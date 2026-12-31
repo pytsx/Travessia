@@ -1,3 +1,5 @@
+import {voxelPreset} from '../studio/voxel-terrain.js'
+import {createVoxelField} from '@travessia/engine/voxel-world'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {terrainGrid} from '../engine/src/terrain.js'
@@ -125,4 +127,46 @@ test('same solver uses native Selva and Veredas surfaces and climate oracles rea
  }
  assert.notDeepEqual(selva.points,veredas.points)
  assert.ok(!veredas.points.some(o=>riverSurfaceAt(land,o.x,o.z)>o.y))
+})
+test('the exposed envelope follows the actual edited voxel faces and leaves caves, snapshots and native datum intact',()=>{
+ const recipe=voxelPreset(),volume=createVoxelField(recipe)
+ const mesh=v=>{
+  const positions=[],indices=[]
+  for(const key of v.keys){
+   const row=v.mesh(key),offset=positions.length/3
+   for(const i of row.indices)indices.push(i+offset)
+   for(const x of row.vertices)positions.push(x)
+  }
+  return {revision:v.revision,positions:Float32Array.from(positions),indices:Uint32Array.from(indices)}
+ }
+ function read(v,checkpoint){
+  const doc=document()
+  doc.ecology.strokes[0].radius=7
+  doc.environment.surface='plain'
+  doc.voxelTerrain={version:1,recipe,snapshot:v.snapshot()}
+  const f=makeWorld(validate(doc),checkpoint).field
+  f.bindHabitat(mesh(v),{x:0,z:4})
+  assert.equal(f.height(1,1),0)
+  assert.ok(f.ecology.points.length>0&&f.ecology.points.every(o=>o.y>0))
+  return f.ecology
+ }
+ const before=read(volume)
+ volume.prepare({revision:0,mode:'dig',center:[8,7,8],radius:2,material:0,workBudget:1e9}).commit()
+ const edited=volume.snapshot(),after=read(volume)
+ assert.ok(after.sample('height',0,0)<before.sample('height',0,0)-.5)
+ assert.deepEqual(volume.snapshot(),edited)
+ const again=read(createVoxelField(recipe,edited),after.checkpoint())
+ assert.deepEqual(again.points,after.points)
+})
+test('low water never blocks placing a rock on a dry upland outside the river mesh',()=>{
+ const d=forest()
+ d.biome='arid';d.strokes.push(course(),stroke('stone',[[9,10]],6))
+ const env=grow(d)
+ env.advanceDays(90,'dry')
+ assert.ok(env.river.lift<0)
+ assert.ok(env.interact(env.points.find(o=>o.kind==='boulder'),'take'))
+ assert.ok(env.interact({x:26,z:23,yaw:Math.PI/2},'place'))
+ const saved=env.checkpoint()
+ assert.ok(saved.added[0][1]>26)
+ assert.deepEqual(grow(d,{snapshot:saved}).checkpoint(),saved)
 })

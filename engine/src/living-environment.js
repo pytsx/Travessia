@@ -1,10 +1,12 @@
 import {checkpointChecksum,checkpointJSON} from './checkpoint-storage.js'
+import {prototypeResistance} from './physical-materials.js'
 import {noise} from './physics.js'
 import {validateTerritory,regionalOrigin,masks,fieldSample,smooth,unit,segmentDistance} from './territorial-intent.js'
 import {runoff,drainTerritory} from './drainage-corridor.js'
 import {mossFormationOpportunity} from './pbr-coating.js'
 import {relaxMaterialMoisture} from './regional-material-state.js'
 import {createEnvironmentalScheduler} from './environment-scheduler.js'
+export {exposedSurface} from './exposed-surface.js'
 export {territory,paintTerritory,regionalOrigin,validateTerritory,intentions,regimes,biomes} from './territorial-intent.js'
 
 const random=(seed,key,salt)=>{
@@ -29,7 +31,7 @@ export function livingEnvironment({recipe:d,field,extent,climatology,protectedSi
  const sample=(key,x,z)=>fieldSample(map,f[key],x,z)
  const rockNoise=noise(d.seed^0x2f243),fractures=noise(d.seed^0x61a2f),variation=noise(d.seed^0x53121)
  function protectedAt(x,z,pad=0){
-  if(sample('reserve',x,z)>.28)return true
+  if(field.hasSurface&&!field.hasSurface(x,z)||sample('reserve',x,z)>.28)return true
   for(const p of protectedSites)if((p.x-x)**2+(p.z-z)**2<=(p.radius+pad)**2)return true
   for(const p of paths)if(segmentDistance(x,z,p.from,p.to)<=p.width/2+pad)return true
   return false
@@ -136,8 +138,8 @@ export function livingEnvironment({recipe:d,field,extent,climatology,protectedSi
    register({id,x,z,y:field.height(x,z),cell:k,layer,kind,scale,yaw:r(6)*Math.PI*2,tint:r(7)})
   }
  }
- seedLayer(0,3.7);seedLayer(1,2.12);seedLayer(2,1.24)
- const identity='territory/1/'+checkpointChecksum(checkpointJSON({d,extent,protectedSites,paths,climate:climate.recipe,bed:checkpointChecksum(new Uint8Array(f.height.buffer))}))
+ seedLayer(0,3.7);seedLayer(1,2.12);seedLayer(2,.79)
+ const identity='territory/1/'+checkpointChecksum(checkpointJSON({d,extent,protectedSites,paths,revision:field.revision,climate:climate.recipe,bed:checkpointChecksum(new Uint8Array(f.height.buffer))}))
  let revision=0,slots=0,frames=0,forcingNow=null,live=null
  const owners=cells.map((items,id)=>({id:String(id),value:{items,tick:0}}))
  const local={}
@@ -152,7 +154,8 @@ export function livingEnvironment({recipe:d,field,extent,climatology,protectedSi
    const film=relaxMaterialMoisture(wet,{rain,temperature,humidity},1.8)
    const reserve=.22*near+.11*f.marsh[i]+.086*pores+.088*f.drainage[i]
    const next=unit(wet+(film-wet)*(.23+.25*sun+.14*sl)+.14*reserve-.034*temperature*sun)
-   const abrasion=rain*sl*(1-green)*.038
+   const material=f.rock[i]>.65?'fractured-scree':f.sediment[i]>.37?'river-sand':'dry-loam'
+   const abrasion=rain*sl*(1-green)*.052*(1-prototypeResistance[material].cohesion)
    const sediment=unit(f.sediment[i]+rain*(1-sl)*(.014*f.drainage[i]+.009*near)-abrasion-.001)
    const carrying=unit((.09+Math.max(f.meadow[i],f.marsh[i],f.canopy[i],near)*.96)*(.04+1.26*next)*(1-.39*f.rock[i])*(.7+.43*temperature))
    const shelter=unit(.56*pores+.46*fr+.39*(1-sun)+.14*sediment)
@@ -226,7 +229,7 @@ export function livingEnvironment({recipe:d,field,extent,climatology,protectedSi
  }
  function place(id,x,z){
   if(![x,z].every(Number.isFinite)||Math.max(Math.abs(x),Math.abs(z))>=extent-.5||protectedAt(x,z,.6)||
-     (river?(river.sample(x,z)?.depth??0)-river.lift>.001:groundWater?.submerged({x,z,y:0},0,1)>.01)||points.some(o=>o.layer<2&&!taken.has(o.id)&&Math.hypot(x-o.x,z-o.z)<.96)||
+     (river?(river.sample(x,z)?.baseDepth??0)>.001:groundWater?.submerged({x,z,y:0},0,1)>.01)||points.some(o=>o.layer<2&&!taken.has(o.id)&&Math.hypot(x-o.x,z-o.z)<.96)||
      [...extras].some(o=>Math.hypot(x-o.x,z-o.z)<.96))return false
   const item={...sites.get(id),x,z,cell:guild(x,z),y:field.height(x,z)}
   dropped.set(id,item);extras.add(item);revision++
@@ -235,18 +238,18 @@ export function livingEnvironment({recipe:d,field,extent,climatology,protectedSi
  function interact(body,action){
   if(action==='take'){
    let candidate,dist=3.2
-   for(const o of [...points,...extras]){
-    if(o.kind!=='boulder'||(taken.has(o.id)&&!extras.has(o)))continue
+   visit(body.x,body.z,dist,o=>{
+    if(o.kind!=='boulder')return
     const r=Math.hypot(body.x-o.x,body.z-o.z)
     if(r<dist){dist=r;candidate=o}
-   }
+   })
    if(!candidate)return false
    taken.add(candidate.id);dropped.delete(candidate.id);extras.delete(candidate);revision++
    return true
   }
   if(action!=='place')return false
   const id=[...taken].find(k=>!dropped.has(k))
-  return id!==undefined&&place(id,body.x-Math.sin(body.yaw)*1.9,body.z-Math.cos(body.yaw)*1.9)
+  return id!==undefined&&place(id,body.x+Math.sin(body.yaw)*1.9,body.z-Math.cos(body.yaw)*1.9)
  }
  function visit(x,z,r,fn){
   for(let a=Math.floor((x-r)/chunkSize);a<=Math.floor((x+r)/chunkSize);a++)
@@ -263,12 +266,13 @@ export function livingEnvironment({recipe:d,field,extent,climatology,protectedSi
   })
   return out
  }
+ const materialAt=(x,z)=>sample('rock',x,z)>.65?'fractured-scree':sample('sediment',x,z)>.37?'river-sand':'dry-loam'
  const maskAt=(x,z,ny,out)=>{
   const rock=sample('rock',x,z),flow=sample('riparian',x,z),grass=sample('meadow',x,z)
   out[0]=unit(.06+.96*rock**1.7+.34*flow+.65*(1-ny)-.13*grass)
   out[1]=.94+.16*sample('canopy',x,z);out[2]=.97+.06*variation(x*.56,z*.56)
  }
- return {map,climate,river,protectedAt,points,chunks,visit,colliders,step,advanceDays,checkpoint,sample,interact,maskAt,
+ return {map,climate,river,materialAt,protectedAt,points,chunks,visit,colliders,step,advanceDays,checkpoint,sample,interact,maskAt,
   get revision(){return revision},get day(){return Math.floor(slots/parcels)},get carried(){return taken.size-dropped.size},
   get removed(){return taken.size},get budget(){return {owners:scheduler.resident,perSlot:1,cellsPerSlot:N/parcels}}}
 }

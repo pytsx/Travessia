@@ -1,3 +1,4 @@
+import {noise} from './physics.js'
 import {smooth,unit,distanceToStroke} from './territorial-intent.js'
 
 // Surface runoff in descending order. A depression retains water locally.
@@ -104,26 +105,41 @@ export function drainTerritory(recipe,map,field,blocked){
  if(!courses.length)return null
  const surface=new Float32Array(n*n).fill(-Infinity),vx=new Float32Array(n*n),vz=new Float32Array(n*n)
  const priority=new Float32Array(n*n).fill(-Infinity)
- const original=heights.slice(),wet=new Set()
+ const original=heights.slice(),wet=new Set(),banks=noise(recipe.seed^0xe9d42)
+ // Vary the wetted section inside the permitted corridor. Round only
+ // interior joints that still clear the full protected footprint.
+ for(const {path,radius} of courses){
+  for(let pass=0;pass<3;pass++){
+   const before=path.slice()
+   for(let j=1;j+1<path.length;j++){
+    const a=before[j-1],p=before[j],b=before[j+1]
+    const x=(a.x+2*p.x+b.x)/4,z=(a.z+2*p.z+b.z)/4
+    if(!blocked(x,z,radius+step))path[j]={x,z,stage:p.stage}
+   }
+  }
+ }
  for(const {path,radius,depth} of courses){
   if(radius<step*1.35)throw Error('Aumente a largura do rio para a resolução física desta malha.')
   for(let k=1;k<path.length;k++){
    const a=path[k-1],b=path[k],dx=b.x-a.x,dz=b.z-a.z,l=Math.hypot(dx,dz)
-   const lo=v=>Math.max(0,Math.floor((v+edge-radius-2*step)/step))
-   const hi=v=>Math.min(r,Math.ceil((v+edge+radius+2*step)/step))
+   const shoulder=Math.max(2.2,radius*.91,2*step)
+   const lo=v=>Math.max(0,Math.floor((v+edge-radius-shoulder)/step))
+   const hi=v=>Math.min(r,Math.ceil((v+edge+radius+shoulder)/step))
    for(let j=lo(Math.min(a.z,b.z));j<=hi(Math.max(a.z,b.z));j++)
     for(let i=lo(Math.min(a.x,b.x));i<=hi(Math.max(a.x,b.x));i++){
      const x=i*step-edge,z=j*step-edge,t=unit(((x-a.x)*dx+(z-a.z)*dz)/(l*l))
-     const d=Math.hypot(x-a.x-t*dx,z-a.z-t*dz)/radius
-     if(d>1+step*1.6/radius)continue
+     const width=radius*(.89+.092*banks(x*.21,z*.16)+.053*banks(x*.71,z*.78))
+     const distance=Math.hypot(x-a.x-t*dx,z-a.z-t*dz),d=distance/width
+     if(distance>width+shoulder)continue
      const q=j*n+i,level=a.stage+t*(b.stage-a.stage),score=1-d
      if(score<=priority[q])continue
      priority[q]=score
-     if(d<1&&!blocked(x,z,0)){
-      const bed=level-depth*(1-smooth(d))+.13*smooth((d-.76)/.24)
-      heights[q]=Math.min(original[q],bed)
-     }else heights[q]=original[q]
-     surface[q]=Math.min(level,heights[q]+(1-d)*depth*1.7)
+     // Taper the excavation into the native bank. Never raise ground
+     // or excavate a vertex supporting a protected triangle.
+     const apron=smooth((distance-width)/shoulder)
+     const bed=level-depth*(1-smooth(d))+.13*smooth((d-.76)/.24)
+     heights[q]=blocked(x,z,step*1.45)?original[q]:Math.min(original[q],bed+(original[q]-bed)*apron)
+     surface[q]=blocked(x,z,0)?heights[q]-.14:Math.min(level,heights[q]+(1-d)*depth*1.7)
      vx[q]=dx/l;vz[q]=dz/l
      for(const offset of [0,-1,-n,-n-1])if(q+offset>=0&&q+offset<r*n&&(q+offset)%n<r)wet.add(q+offset)
     }
@@ -144,8 +160,8 @@ export function drainTerritory(recipe,map,field,blocked){
   const k=j*n+i,f=u-i,g=v-j,points=f+g<=1?[k,k+1,k+n]:[k+n+1,k+n,k+1]
   if(!points.every(q=>Number.isFinite(surface[q])))return null
   const value=A=>f+g<=1?A[k]*(1-f-g)+A[k+1]*f+A[k+n]*g:A[k+n+1]*(f+g-1)+A[k+n]*(1-f)+A[k+1]*(1-g)
-  const y=value(surface)+lift
-  return {surface:y,depth:Math.max(0,y-field.height(x,z)),dx:value(vx),dz:value(vz)}
+  const base=value(surface),ground=field.height(x,z),baseDepth=base-ground
+  return {surface:base+lift,baseDepth,depth:Math.max(0,(base+lift)-ground),dx:value(vx),dz:value(vz)}
  }
  const submerged=body=>Math.max(0,(sample(body.x,body.z)?.depth??0)-Math.max(0,body.y??0))
  return {courses,surface,triangles,n,edge,step,sample,submerged,get lift(){return lift},setStage(wetness){lift=(unit(wetness)-.5)*.136},

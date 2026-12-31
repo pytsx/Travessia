@@ -1,4 +1,4 @@
-import {validateTerritory,regionalOrigin,livingEnvironment} from '@travessia/engine/living-environment'
+import {validateTerritory,regionalOrigin,livingEnvironment,exposedSurface} from '@travessia/engine/living-environment'
 import {checkCourse} from './bridge-course.js'
 import {validateSequence} from './sequence.js'
 import {validateMission,campaignData} from './campaign.js'
@@ -181,8 +181,8 @@ export function validate(doc) {
   if(doc.audio!==undefined)validateStudioAudioBindings(doc.audio,studioAudioBindings(doc))
   if(doc.ecology!==undefined){
     validateTerritory(doc.ecology,worldExtent(doc))
-    if(voxel)throw Error('O volume voxel preserva suas próprias escavações. Escolha um relevo de superfície para pintar.')
-    if(environmentValues(doc).mode!=='outdoor'||environmentValues(doc).surface!=='procedural')throw Error('A região pintada precisa do exterior com superfície procedural. Retire a região antes de trocar o modo.')
+    if(voxel&&doc.ecology.strokes.some(s=>s.kind==='river'))throw Error('O volume exige escavação nativa. Abra um terreno de superfície para esculpir um rio.')
+    if(!voxel&&(environmentValues(doc).mode!=='outdoor'||environmentValues(doc).surface!=='procedural'))throw Error('A região pintada precisa do exterior com superfície procedural. Retire a região antes de trocar o modo.')
   }
   if(doc.water!==undefined||doc.ecology?.strokes.some(s=>s.kind==='river'))makeWorld(doc) // reject actual deep/breached terrain before history commit
   if(voxel)doc.voxelTerrain=voxel
@@ -191,9 +191,18 @@ export function validate(doc) {
 
 export function makeWorld(doc,ecologySnapshot=null,weather=null) {
   const voxel=validateStudioVoxelDocument(doc)
-  if(voxel)return {field:voxelPreviewDatum(voxel),foundations:new Map(),voxel,climate:studioClimate(doc,studioSpec)}
   const origin=doc.ecology?regionalOrigin(doc.ecology):null
   const climate=studioClimate(doc,studioSpec,origin,weather)
+  if(voxel){
+    const field=voxelPreviewDatum(voxel),extent=worldExtent(doc)
+    if(origin)field.bindHabitat=(triangles,spawn)=>{
+      // Native surface first. Leave the zero reference of the voxel KCC untouched.
+      field.ecology=livingEnvironment({field:exposedSurface(triangles,extent),recipe:doc.ecology,extent,
+        climatology:origin,readOnlyBed:true,snapshot:ecologySnapshot,
+        protectedSites:spawn?[{x:spawn.x,z:spawn.z,radius:1.55}]:[]})
+    }
+    return {field,foundations:new Map(),voxel,climate}
+  }
   const native=doc.terrainProfile===undefined?null:terrainProfileField(doc.terrainProfile)
   const river=validateRiverCrossing(doc.riverCrossing)
   if(river&&!native?.spec.valley)throw Error('Travessia requer campo de vale nativo.')
@@ -230,6 +239,7 @@ export function makeWorld(doc,ecologySnapshot=null,weather=null) {
     ]
     field.ecology=livingEnvironment({field,extent,recipe:doc.ecology,climatology:origin,protectedSites,
       paths:field.spec.paths??[],readOnlyBed:!!water||!!native?.spec.valley,snapshot:ecologySnapshot})
+    field.surfaceMaterialAt??=field.ecology.materialAt
   }
   return { field, foundations, water, river, climate }
 }

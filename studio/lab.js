@@ -680,6 +680,7 @@ export async function laboratory(published) {
   function metrics() {
     const { hits, contacts, lastHit } = sim.stats
     if(!editor)return
+    ecologyPanel?.metrics()
     $('metrics').textContent =
       doc.entities.length +
       ' objetos · ' +
@@ -748,7 +749,7 @@ export async function laboratory(published) {
     const native=view.voxelPreview
     if(!native)throw Error('Monte a prévia volumétrica primeiro.')
     const result=commitVoxelAuthorEdit({document:()=>edits.document,edit:fn=>edits.edit(fn),nativeEdit:r=>native.editAuthor(r),restore:()=>refresh(),canEdit:editAllowed},request)
-    if(result?.status==='committed'){doc=edits.document;revision++;inspect();metrics();status('Volume autorado editado; desfazer restaura a revisão anterior.')}
+    if(result?.status==='committed'){doc=edits.document;revision++;if(doc.ecology)refresh();else{inspect();metrics()}status('Volume autorado editado; desfazer restaura a revisão anterior.')}
     return result
   }
   const change = editor ? (fn, id = selected) => {
@@ -886,6 +887,7 @@ export async function laboratory(published) {
   window.addEventListener('keydown',event=>{
     if(!running||!player.body||!field?.ecology||event.repeat||event.ctrlKey||event.altKey||event.metaKey||
        !['KeyH','KeyJ'].includes(event.code)||event.target?.matches?.('input,textarea,select,[contenteditable]'))return
+    if(field.voxelDatum&&Math.abs(field.ecology.sample('height',player.body.x,player.body.z)-player.body.y)>1.2)return
     const take=event.code==='KeyH'
     const changed=field.ecology.interact(player.body,take?'take':'place')
     if(changed)ecosystemSave?.save(field.ecology,climate)
@@ -1002,6 +1004,10 @@ export async function laboratory(published) {
       authoredHud.update({body,operations:interaction?.operations})
       // Voxel exploration has no interaction host; clean publication suppresses IDs.
       writeStudioInteractionHint(hint,interaction,updateOperations,operationActionLabels,diagnosticIds)
+      if(!diagnosticIds&&field.ecology&&!interaction?.active&&interaction?.target==null){
+        const prompt=time<hintUntil?ecoHint:field.ecology.carried?'J · Depositar pedra':'H · Recolher pedra próxima'
+        hint.value='Dia '+field.ecology.day+' · '+(ecosystemSave&&!['ok','missing'].includes(ecosystemSave.status)?'Progresso local indisponível':prompt)
+      }
     }
     // The opaque story map covers the inert viewport. Do not submit a
     // hidden world pass while editing the campaign on software GL.

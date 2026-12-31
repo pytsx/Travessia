@@ -692,9 +692,10 @@ export function viewport(canvas, assets, onTransform = {}) {
     },
     ecologicalView(mode){
       if(player)return
-      const near=mode==='bank',x=near?0:7,z=near?7:22
-      orbit.target.set(0,worldField.height(0,-6)+.6,-6)
-      cam.position.set(x,worldField.height(x,z)+(near?2.4:18),z)
+      const near=mode==='bank',x=near?0:7,z=near?Math.min(7,activeExtent*.82):22
+      const y=(x,z)=>worldField.voxelDatum&&worldField.ecology?worldField.ecology.sample('height',x,z):worldField.height(x,z)
+      orbit.target.set(0,y(0,-6)+.6,-6)
+      cam.position.set(x,y(x,z)+(near?2.4:18),z)
       orbit.update()
     },
     environmentalStats(){
@@ -738,6 +739,11 @@ export function viewport(canvas, assets, onTransform = {}) {
       let geo
       if(authoredVoxel){
         voxelPreview=mountStudioVoxelPreview({scene,document:authoredVoxel,spec:studioSpec,field,rigidPort:sim.voxelPort,quality:studioSpec.visuals.quality});geo=new T.BufferGeometry();if(!voxelEditView){voxelEditView={position:cam.position.clone(),target:orbit.target.clone()};const bounds=new T.Box3().setFromObject(voxelPreview.root),center=bounds.getCenter(new T.Vector3()),span=bounds.getSize(new T.Vector3()).length();orbit.target.copy(center);cam.position.set(center.x+span*.65,bounds.max.y+span*.48,center.z+span*.7);orbit.update()}
+        if(field.bindHabitat){
+          let spawn
+          try{spawn=voxelPreview.resolveSpawn(doc.playerSpawn)}catch{/* keep the existing no-spawn diagnostic */}
+          field.bindHabitat(voxelPreview.navigationInput(),spawn)
+        }
       }else if(isSectorWorld(doc)){
         sectorPhysics=characterController(studioSpec,field,{extent:activeExtent,streamedTerrain:true,splitSupport:false})
         terrainPorts=sim?.sectorPort?createTerrainPortGroup([sectorPhysics,sim.sectorPort]):undefined
@@ -762,7 +768,7 @@ export function viewport(canvas, assets, onTransform = {}) {
         geo.computeVertexNormals()
       }
       terrain.receiveShadow=!!outdoor
-      if(field.ecology)living=mountLivingLandscape(scene,field,catalogue)
+      if(field.ecology)living=mountLivingLandscape(scene,field,catalogue,catalogueWindClock,materials)
       terrain.geometry = geo
       groundView = groundIndex = undefined
       delete terrain.userData.mirrorSectors
@@ -978,7 +984,7 @@ export function viewport(canvas, assets, onTransform = {}) {
       if(residentTerrain){const focus=player&&body?body:orbit.target;residentTerrain.update(focus,sim.prepareSectorBodies(focus,residentTerrain))}
       performanceView?.draw(sim,time,onTransform.actionFrame,posePreview?.id)
       vfx?.draw(sim, time, !!player)
-      living?.update(player&&body?body:cam.position,time)
+      living?.update(player&&body?body:cam.position,time,cam)
       if(outdoor)climateState=outdoor.update(time,climate.state,worldField?.ecology)
       else {climateState=undefined;updateSceneAtmosphere(scene,{time,heightOrigin:0})}
       if(windObjects||living){

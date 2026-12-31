@@ -98,6 +98,10 @@ export function studioPlayer(canvas, { fire, leave, camera, operationPresentatio
       if(voxelMode&&(!sectors?.physics||!sectors.voxelSpawn||saved||profile.camera.startPOV!=='first'))throw Error('A exploração volumétrica exige cápsula nativa e primeira pessoa.')
       voxelSpawn=voxelMode?sectors.voxelSpawn:null
       const requested=saved?.campaign?{version:1,x:saved.x,z:saved.z,yaw:Math.atan2(Math.sin(saved.yaw),Math.cos(saved.yaw))}:document?.playerSpawn
+      if(field.ecology){
+        const at=saved??requested??{x:0,z:7}
+        obstacles.push(...field.ecology.colliders(at.x,at.z))
+      }
       const spawn=voxelMode?{position:voxelSpawn,legacy:false}:resolvePlayerSpawn(requested,{field,obstacles,radius:studioSpec.character.radius,maxStep:studioSpec.character.maxStep})
       const previous=binding
       previous?.releasePhysics()

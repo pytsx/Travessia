@@ -23,7 +23,7 @@ export function validateTerritory(d,extent){
   check(record(s,['kind','radius','strength','softness','erase','points'])&&intentions.includes(s.kind)&&
     range(s.radius,.5,Math.min(45,extent))&&range(s.strength,.01,1)&&range(s.softness,0,1)&&typeof s.erase==='boolean'&&
     Array.isArray(s.points)&&s.points.length>0&&s.points.length<=256&&
-    s.points.every(p=>Array.isArray(p)&&p.length===2&&p.every(n=>range(n,-extent,extent))),
+    Array.from(s.points).every(p=>Array.isArray(p)&&p.length===2&&Array.from(p).every(n=>range(n,-extent,extent))),
     'Traço inválido ou fora do domínio. Ajuste a área pintada antes de trocar o tamanho do mundo.')
   total+=s.points.length
   if(s.kind==='river'){

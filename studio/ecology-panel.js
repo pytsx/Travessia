@@ -19,7 +19,7 @@ const size=896
 // committed world used for Play, including the actual channel and exclusions.
 function cartography(c,field,doc,extent,layer){
  const env=field.ecology,units=size/(2*extent),at=x=>(x+extent)*units,coord=i=>(i+.5)/units-extent
- const sample=(x,z)=>field.height(x,z)
+ const sample=(x,z)=>field.voxelDatum&&env?env.sample('height',x,z):field.height(x,z)
  const step=2/units,scale=layers[layer].slice(1).map(rgb)
  const raster=c.createImageData(size,size),data=raster.data
  for(let j=0;j<size;j+=2)for(let i=0;i<size;i+=2){
@@ -67,7 +67,7 @@ function cartography(c,field,doc,extent,layer){
  for(const e of doc.entities){
   dot(e.x,e.z,12,'#272928');dot(e.x,e.z,9,'#ffb05c');dot(e.x,e.z,4,'#fff4cd')
  }
- const spawn=doc.playerSpawn??{x:0,z:7}
+ const spawn=doc.playerSpawn??{x:0,z:field.voxelDatum?extent*.45:7}
  c.save();c.translate(at(spawn.x),at(spawn.z));c.rotate(-(spawn.yaw??0))
  c.beginPath();c.moveTo(0,-16);c.lineTo(11,13);c.lineTo(0,8);c.lineTo(-11,13);c.closePath()
  c.fillStyle='#fff';c.strokeStyle='#203132';c.lineWidth=3;c.fill();c.stroke();c.restore()
@@ -107,13 +107,17 @@ export function mountEcologyPanel({doc,terrain,extent,prepare,allowed,edit,frame
  function sync(){
   if(!active()||!terrain()||!doc())return
   const env=terrain().ecology,d=doc().ecology,layer=el('layer').value
+  el('mark').disabled=el('river').disabled=!!doc().voxelTerrain
+  if(doc().voxelTerrain&&(brush==='river'||mark))mode('forest')
   el('biome').value=d?.biome??'temperate';el('density').value=d?.density??1
-  el('seed').textContent='Semente '+(d?.seed??doc().terrainProfile?.seed??doc().seed)
+  el('seed').textContent='Semente '+(d?.seed??doc().voxelTerrain?.recipe.seed??doc().terrainProfile?.seed??doc().seed)
   el('clear').disabled=!d;el('reset').disabled=!d?.history.length
+  el('radius').min=brush==='river'?1:Math.max(.75,Math.ceil(sizeM()/(sizeM()<=40?16:32)*3.28)/4)
   el('radius').max=Math.min(sizeM(),brush==='river'?10:32);ranges()
   const f=env?.map.fields,pct=k=>env?Math.round(100*f[k].reduce((a,b)=>a+b,0)/f[k].length)+'%':'—'
   const trees=env?.points.filter(o=>o.layer===0).length??0
-  el('summary').textContent=trees+' árvores  ·  '+(env?.river?.courses.length??0)+' cursos  ·  Dia '+(env?.day??0)
+  const courses=env?.river?.courses.length??0
+  el('summary').textContent=trees+(trees===1?' árvore':' árvores')+'  ·  '+courses+(courses===1?' rio':' rios')+'  ·  Dia '+(env?.day??0)
   el('summary').dataset.points=env?.points.length??0
   el('balance').textContent='Umidade '+pct('moisture')+'   ·   Musgo '+pct('moss')+'   ·   Verde '+pct('cover')
   el('distance').textContent=2*sizeM()+' × '+2*sizeM()+' m'
@@ -136,7 +140,7 @@ export function mountEcologyPanel({doc,terrain,extent,prepare,allowed,edit,frame
   ctx.beginPath();ctx.arc(px(x),px(z),r,0,Math.PI*2);ctx.lineWidth=2
   ctx.strokeStyle=erase?'#ffb07e':'#fff';ctx.stroke()
   const env=terrain().ecology,layer=el('layer').value
-  el('xy').textContent='X '+x.toFixed(1)+'    Z '+z.toFixed(1)+'   ·   '+terrain().height(x,z).toFixed(1)+' m'+
+  el('xy').textContent='X '+x.toFixed(1)+'    Z '+z.toFixed(1)+'   ·   '+(terrain().voxelDatum&&env?env.sample('height',x,z):terrain().height(x,z)).toFixed(1)+' m'+
    (env&&layer!=='intent'?'   ·   '+Math.round(100*env.sample(layer,x,z))+'%':'')
  }
  async function commit(fn,message){
@@ -148,8 +152,8 @@ export function mountEcologyPanel({doc,terrain,extent,prepare,allowed,edit,frame
    if(!allowed()||saved!==terrain()||!active())throw Error('O mundo mudou. Repita a operação.')
    edit(d=>{
     if(!d.ecology){
-     d.ecology=territory((d.terrainProfile?.seed??d.seed)>>>0)
-     d.environment={...environmentValues(d),mode:'outdoor',surface:'procedural',ground:0xf4f1e6}
+     d.ecology=territory((d.voxelTerrain?.recipe.seed??d.terrainProfile?.seed??d.seed)>>>0)
+     if(!d.voxelTerrain)d.environment={...environmentValues(d),mode:'outdoor',surface:'procedural',ground:0xf4f1e6}
     }
     fn(d.ecology,d)
    })
@@ -207,11 +211,12 @@ export function mountEcologyPanel({doc,terrain,extent,prepare,allowed,edit,frame
   }
   el('reset').onclick=()=>commit((d,w)=>{d.history=[];w.environment.weather='clear'},'Equilíbrio inicial restaurado.')
   el('clear').onclick=()=>commit((d,w)=>{delete w.ecology},'Camada retirada. Os objetos manuais continuam na cena.')
-  el('cost').ontoggle=()=>{
+  const updateStats=()=>{
    if(!el('cost').open)return
    const v=stats()
-   el('perf').textContent=v.resident+' instâncias · '+v.draws+' chamadas · '+v.triangles+' triângulos · '+v.textures+' texturas'
+   el('perf').textContent=plan?'Abra Paisagem 3D para medir o desenho.':v.resident+' instâncias · '+v.draws+' chamadas · '+v.triangles+' triângulos · '+v.textures+' texturas'
   }
+  el('cost').ontoggle=updateStats
   const pos=e=>{
    const b=canvas.getBoundingClientRect()
    return [[e.clientX,b.left,b.width],[e.clientY,b.top,b.height]].map(([x,a,w])=>Math.round((clamp((x-a)/w)*2-1)*sizeM()*100)/100)
@@ -231,6 +236,7 @@ export function mountEcologyPanel({doc,terrain,extent,prepare,allowed,edit,frame
   }
   canvas.onpointerleave=()=>{if(!pending)pointer()}
   canvas.onpointercancel=()=>{pending=null;pointer()}
+  canvas.onlostpointercapture=()=>{if(pending){pending=null;pointer()}}
   canvas.onpointerup=e=>{
    if(pending?.id!==e.pointerId)return
    const points=pending.points,[x,z]=pos(e);pending=null
@@ -247,5 +253,5 @@ export function mountEcologyPanel({doc,terrain,extent,prepare,allowed,edit,frame
   }
   mode('forest');show()
  }
- return {connect,sync,get coversWorld(){return active()&&plan}}
+ return {connect,sync,metrics(){if(active()&&el('cost').open)el('cost').ontoggle()},get coversWorld(){return active()&&plan}}
 }

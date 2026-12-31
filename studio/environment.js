@@ -78,7 +78,7 @@ export function createOutdoorEnvironment(scene,spec,doc,textures,extent){
   const owned=scene.children.filter(o=>!previousChildren.has(o)&&o!==rig.sun&&o!==rig.hemisphere)
   const mapped=['forest','rocky'].includes(values.surface)&&values.surfaceFinish==='mapped'
   let projected,port
-  const living=doc.ecology?livingMaterial(doc,extent,values.surfaceScale):null
+  const living=doc.ecology&&!doc.voxelTerrain?livingMaterial(doc,extent,values.surfaceScale):null
   const procedural=values.surface==='procedural'?proceduralTerrainMaterial({
     recipe:{seed:(doc.terrainProfile?.seed??doc.seed)>>>0},...living,quality:spec.visuals.quality,
     color:values.ground,bumpScale:values.surfaceBump}):null
