@@ -84,6 +84,17 @@ export function mountEcologyPanel({doc,terrain,extent,prepare,allowed,edit,frame
   root.toggleAttribute('data-ecology',open)
   tool().setAttribute('aria-pressed',open)
   panel.hidden=!open;chart.hidden=!open||!plan
+  // The scene owns the only canvas outside map editing. Release both 2D
+  // backing stores when returning to the scene, keeping the input bindings.
+  if(!chart.hidden&&!ctx){
+   canvas.height=canvas.width=bed.height=bed.width=size
+   ctx=canvas.getContext('2d')
+   chart.insertBefore(canvas,el('ramp'))
+  }else if(chart.hidden&&ctx){
+   pending=ctx=null
+   canvas.remove()
+   canvas.width=bed.width=0
+  }
   el('plan').setAttribute('aria-pressed',plan);el('view').setAttribute('aria-pressed',!plan)
   el('bank').hidden=plan;el('overview').hidden=plan
   if(open)sync()
@@ -127,6 +138,7 @@ export function mountEcologyPanel({doc,terrain,extent,prepare,allowed,edit,frame
   if(plan){cartography(bed.getContext('2d'),terrain(),doc(),sizeM(),layer);pointer()}
  }
  function pointer(point){
+  if(!ctx)return
   ctx.drawImage(bed,0,0)
   const px=x=>(x/sizeM()+1)*size*.5
   const r=mark?14:Number(el('radius').value)*size/(2*sizeM())
@@ -181,11 +193,10 @@ export function mountEcologyPanel({doc,terrain,extent,prepare,allowed,edit,frame
    <label>Densidade<input type="range" id="eco-density" min=".1" max="1.75" step=".05"></label><small id="eco-seed"></small>
    <button id="eco-clear">Retirar camada de ambiente</button></details>
    <details id="eco-cost"><summary>Orçamento da cena</summary><small id="eco-perf"></small></details>`
-  chart.innerHTML='<header><b id="eco-title"></b><span id="eco-distance"></span><span>↑ N</span></header><canvas id="eco-map" aria-label="Pintar território em metros"></canvas><div id="eco-ramp">0% <i id="eco-gradient"></i> 100%</div><footer><span id="eco-xy">Arraste para pintar</span><span>▲ Início　<span style="color:#ffb05c">●</span> Protegido</span></footer>'
+  chart.innerHTML='<header><b id="eco-title"></b><span id="eco-distance"></span><span>↑ N</span></header><div id="eco-ramp">0% <i id="eco-gradient"></i> 100%</div><footer><span id="eco-xy">Arraste para pintar</span><span>▲ Início　<span style="color:#ffb05c">●</span> Protegido</span></footer>'
   root.querySelector('.ws-main').append(panel);root.querySelector('#ws-view').append(chart)
-  canvas=el('map');bed=document.createElement('canvas')
-  canvas.height=canvas.width=bed.height=bed.width=size
-  ctx=canvas.getContext('2d')
+  canvas=document.createElement('canvas');bed=document.createElement('canvas')
+  canvas.id='eco-map';canvas.setAttribute('aria-label','Pintar território em metros')
   const toggle=()=>{open=!open;pending=null;if(open){ui.open('');plan=true}show()}
   tool().onclick=el('close').onclick=toggle
   el('plan').onclick=()=>{plan=true;show()}
