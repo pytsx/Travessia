@@ -188,7 +188,7 @@ function tile(data, n, scale) {
   map.needsUpdate = true
   return map
 }
-function* buildSteps(recipe,quality,packNormalRoughness,{workerFactory,blocking=false,bakeCache=null}={}) {
+function* buildSteps(recipe,quality,packNormalRoughness,{workerFactory,blocking=false,bakeCache=null,cooperativeFallback=false}={}) {
   const n=sizeFor(quality)
   const bakeKey=JSON.stringify(['pbr-bake-v1',quality,packNormalRoughness,recipe])
   let data=bakeCache?(yield* bakeCache.read(bakeKey,blocking)):null
@@ -202,9 +202,9 @@ function* buildSteps(recipe,quality,packNormalRoughness,{workerFactory,blocking=
     finally{handle?.cancel()}
     // A failed v2 bake can resume in bounded CPU blocks.
     // Keep the pinned v1 synchronous fallback for existing callers.
-    if(!data&&recipe.morphology){
+    if(!data&&(recipe.morphology||cooperativeFallback)){
       data=yield* paintSteps(recipe,n)
-      if(packNormalRoughness)yield* packNormalRoughnessSteps(data,{visibility:true})
+      if(packNormalRoughness)yield* packNormalRoughnessSteps(data,{visibility:!!recipe.morphology})
     }else if(!data)data=paintPacked(recipe,n,packNormalRoughness)
   }else if(!data&&blocking)data=paintPacked(recipe,n,packNormalRoughness)
   else if(!data){
@@ -234,7 +234,7 @@ function* buildSteps(recipe,quality,packNormalRoughness,{workerFactory,blocking=
 }
 
 // Explicit ownership. A caller borrows a shared immutable material until release.
-export function surfacePool({budgetBytes=16*1024*1024,packNormalRoughness=false,workerFactory=null,bakeCache=null}={}){
+export function surfacePool({budgetBytes=16*1024*1024,packNormalRoughness=false,workerFactory=null,bakeCache=null,cooperativeFallback=false}={}){
   if(!Number.isSafeInteger(budgetBytes)||budgetBytes<0)throw RangeError('Orçamento inválido')
   const store=bakeCache===null?null:bakeStores.get(bakeCache)
   if(bakeCache!==null&&!store)throw TypeError('Invalid material bake cache')
@@ -267,7 +267,7 @@ export function surfacePool({budgetBytes=16*1024*1024,packNormalRoughness=false,
     if(blocking&&task?.worker)throw Error('Material em preparação assíncrona')
     if(!task){
       if(bytes+reserved+cost>budgetBytes)throw RangeError('Orçamento de mapas excedido')
-      task={cost,worker:!blocking&&!!workerFactory,iterator:buildSteps(recipe,quality,packNormalRoughness,{workerFactory:blocking?null:workerFactory,blocking,bakeCache:store}),waiters:0,item:null,error:null}
+      task={cost,worker:!blocking&&!!workerFactory,iterator:buildSteps(recipe,quality,packNormalRoughness,{workerFactory:blocking?null:workerFactory,blocking,bakeCache:store,cooperativeFallback}),waiters:0,item:null,error:null}
       pending.set(key,task);reserved+=cost
     }
     task.waiters++
@@ -315,4 +315,63 @@ export function surfacePool({budgetBytes=16*1024*1024,packNormalRoughness=false,
       for(const [key,item] of live)drop(key,item)
     },
   }
+}
+
+// Opt-in residency for one nearby recipe, not a second material factory.
+// The original leases stay resident, so cancellation, failure and eviction
+// fall back to the exact authored far material. Rendering calls this at a
+// bounded cadence; an asynchronous result is only published on update.
+export function surfaceDetailResidency(pool,{near=3.5,far=5.5,margin=.5,interval=.25,quality=2}={}){
+  if(![near,far,margin,interval].every(Number.isFinite)||near<=0||far<=near||margin<0||interval<=0||![1,2].includes(quality))throw RangeError('Invalid material detail policy')
+  let current=null,task=null,elapsed=interval,closed=false,failed=null,chosen=null,inFlight=0
+  let requested=0,committed=0,evicted=0,cancelled=0,rejected=0
+  function stop(){
+    if(!task)return
+    const old=task;task=null;old.abort.abort();old.lease?.release();cancelled++
+  }
+  function drop(){if(current){current.lease.release();current=null;evicted++}}
+  function start(candidate){
+    const state={key:candidate.key,abort:new AbortController(),lease:null,error:null};task=state;requested++;inFlight++
+    pool.acquireAsync(candidate.recipe,quality,{signal:state.abort.signal}).then(lease=>{
+      if(closed||task!==state){lease.release();return}
+      state.lease=lease
+    },error=>{if(task===state)state.error=error}).finally(()=>{inFlight--})
+  }
+  // Every candidate is an independently visible use, grouped by canonical
+  // recipe identity. A single texture set is shared by all matching users.
+  function update(dt,collect,bind){
+    if(closed)return null
+    if(!Number.isFinite(dt)||dt<0)throw RangeError('Invalid material detail delta')
+    elapsed+=Math.min(dt,.25)
+    if(elapsed>=interval||task?.lease){
+      elapsed=0
+      let best=null,incumbent=null
+      for(const row of collect()){
+        if(!Number.isFinite(row.distance)||row.distance<0||row.distance>far)continue
+        const recipe=surfaceRecipe(row.recipe),key=JSON.stringify(recipe),r={recipe,key,distance:row.distance}
+        const incumbentKey=current?.key??task?.key
+        if(row.distance>near&&key!==incumbentKey)continue
+        if(key===incumbentKey&&(!incumbent||r.distance<incumbent.distance))incumbent=r
+        if(!best||r.distance<best.distance||r.distance===best.distance&&key<best.key)best=r
+      }
+      if(incumbent&&(!best||incumbent.distance<=best.distance+margin))best=incumbent
+      if(best&&best.distance>near&&best.key!==(current?.key??task?.key))best=null
+      chosen=best?.key??null
+      if(failed!==chosen)failed=null
+      if(task&&task.key!==chosen)stop()
+      if(current&&current.key!==chosen){bind(null,null);drop()}
+      if(best&&!current&&!task&&!inFlight&&failed!==chosen)start(best)
+    }
+    if(task?.error){failed=task.key;rejected++;task=null}
+    if(task?.lease&&task.key===chosen){
+      const ready=task;task=null;current=ready;committed++
+      bind(current.key,current.lease.material)
+    }
+    return current?.key??null
+  }
+  return Object.freeze({
+    update,
+    get receipt(){return Object.freeze({key:current?.key??null,pending:task?.key??null,requested,committed,evicted,cancelled,rejected,quality})},
+    dispose(bind=()=>{}){if(closed)return;closed=true;stop();bind(null,null);drop()}
+  })
 }

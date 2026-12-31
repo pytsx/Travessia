@@ -38,9 +38,9 @@ async function boot() {
   const game=await farm(dataIn,{mesher:query.get('mesher')??'dual',posedWoodContact:true,environmentalSchedule:__TEST__&&query.get('environmentalSchedule')==='1',authorizePickup:pickup.authorize,authorizeToolFor:(tool,selection)=>tool==='axe'||selection&&work.supports(tool,selection)?work.authorizeTool:undefined})
   const {world}=game,{data,player}=world
   if(data.seed!==seed)throw Error('O save pertence a outra seed')
-  const structural=query.get('matter')==='2'
-  const viewPromise=landscapeView(document.getElementById('world'),game,{structural,
-    workerFactory:structural?createBrowserPbrWorkerFactory(pbrWorkerSource):null})
+  const structural=query.get('matter')==='2',adaptiveDetail=query.get('finishDetail')==='1'
+  const viewPromise=landscapeView(document.getElementById('world'),game,{structural,adaptiveDetail,
+    workerFactory:structural||adaptiveDetail?createBrowserPbrWorkerFactory(pbrWorkerSource):null})
   await game.settle()
   const view=await viewPromise
   function save(){
