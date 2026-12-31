@@ -150,3 +150,40 @@ test('inactive terrain keeps v2, responsive program switches do not invalidate t
  }finally{terrain.release()}
  assert.throws(()=>terrain.setMaterialResponse(true))
 })
+
+test('Studio near residency preserves per-site uniforms, exact base, warm cache and cancellation',async()=>{
+ const {studioSurfaceDetail}=await import('../studio/surface-detail.js')
+ const detail=studioSurfaceDetail(),pool=surfacePool()
+ const lease=pool.acquire(recipe('split-shale'),1),root=new T.Mesh(new T.BoxGeometry(),lease.material)
+ const response=responsiveSurface(lease,{position:root.position})
+ root.material=response.material
+ const use=detail.register(root,lease,response),cam=new T.PerspectiveCamera(55,1,.1,100)
+ let now=0
+ const tick=()=>detail.update(cam,now+=260)
+ async function approach(){
+  cam.position.z=2
+  for(let i=0;i<3000&&!detail.receipt.detail.key;i++){
+   tick();await new Promise(resolve=>setTimeout(resolve,4))
+  }
+  assert.equal(response.material.map.image.width,512)
+  assert.equal(response.material.normalMap.image.width,512)
+  assert.equal(response.material.roughnessMap,response.material.aoMap)
+  assert.equal(detail.receipt.maps.materials,1)
+  assert.equal(detail.receipt.detail.rejected,0)
+ }
+ try{
+   await approach()
+   const uniforms=shaderOf(response.material).uniforms
+   cam.position.z=12;tick()
+   assert.equal(response.material.map,lease.material.map)
+   assert.equal(detail.receipt.maps.bytes,0)
+   await approach()
+   assert.equal(detail.receipt.cache.hits,1)
+   assert.equal(shaderOf(response.material).uniforms.surfaceSite,uniforms.surfaceSite)
+   root.visible=false;tick()
+   assert.equal(response.material.normalMap,lease.material.normalMap)
+   root.visible=true;tick()
+   use.dispose()
+   assert.equal(detail.receipt.maps.bytes,0)
+ }finally{use.dispose();response.dispose();lease.release();pool.dispose();root.geometry.dispose()}
+})
