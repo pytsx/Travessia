@@ -1,4 +1,5 @@
 import * as T from '@travessia/engine/three'
+import {surfacePool,surfaceBytes,surfaceDetailResidency} from '@travessia/engine/pbr-surfaces'
 import {snapFloorPlan} from '@travessia/engine/floor-plan'
 import {region} from './land.js'
 import {hudIcon} from './hud-icons.js'
@@ -13,10 +14,17 @@ const modes={room:'Casa',floor:'Piso',wall:'Parede',door:'Porta',window:'Janela'
 
 // Presentation only. Display the exact catalogue parts returned by the
 // transaction, including openings, per-tile foundations and stair treads.
-export function constructionView(game,scene,cutaway,{bakeCache=null}={}){
+export function constructionView(game,scene,cutaway,{adaptiveDetail=false,workerFactory=null,bakeCache=null}={}){
  const {world}=game,{player}=world
  const {grid:g,storey}=game.plan().doc
  const parts=new Map(),pool=constructionFinishPool(bakeCache),grid=new T.GridHelper(g*10,10,0xffcd77,0xfffbdc)
+ const detailPool=adaptiveDetail?surfacePool({budgetBytes:surfaceBytes(2),workerFactory,cooperativeFallback:true,bakeCache}):null
+ const detail=detailPool?surfaceDetailResidency(detailPool,{near:4.5,far:6.5}):null
+ let detailKey=null,detailMaterial=null
+ function bindDetail(key,material){detailKey=key;detailMaterial=material;for(const {binding} of parts.values())binding.setDetail(key,material)}
+ function updateMaterialDetail(camera,dt){
+  detail?.update(dt,function*(){for(const {binding} of parts.values())yield* binding.candidates(camera.position)},bindDetail)
+ }
  grid.material.transparent=true
  grid.material.opacity=.43
  grid.material.depthTest=grid.material.depthWrite=false
@@ -42,7 +50,7 @@ export function constructionView(game,scene,cutaway,{bakeCache=null}={}){
     continue
    }
    const b=p.instantiate({cutaway}),binding=bindConstructionFinishes(b.root,pool)
-   try{binding.apply(p.finishRecipes);scene.add(b.root);parts.set(key,{piece:p,b,binding})}
+   try{binding.apply(p.finishRecipes);if(detail)binding.setDetail(detailKey,detailMaterial);scene.add(b.root);parts.set(key,{piece:p,b,binding})}
    catch(e){binding.dispose();b.dispose();throw e}
   }
  }
@@ -115,6 +123,7 @@ export function constructionView(game,scene,cutaway,{bakeCache=null}={}){
    ...(p.finishRecipes&&Object.keys(p.finishRecipes).length?{finishes:Object.keys(p.finishRecipes)}:{})}))
  }
  function dispose(){
+  detail?.dispose(bindDetail);detailPool?.dispose()
   for(const [key,entry] of parts)retire(key,entry)
   for(const b of ghosts){b.root.removeFromParent();b.dispose()}
   ghosts.length=0;grid.removeFromParent();grid.geometry.dispose();grid.material.dispose();pool.dispose()
@@ -124,10 +133,10 @@ export function constructionView(game,scene,cutaway,{bakeCache=null}={}){
   if(!e)return null
   return {root:e.b.root.id,meshes:e.b.root.children.filter(m=>m.isMesh).map(m=>({
    slot:m.name,geometry:m.geometry.id,material:m.material.id,
-   hasAlbedo:!!m.material.map?.image?.data,albedo:bytes&&m.material.map?.image?.data?Array.from(m.material.map.image.data):null
-  })),pool:pool.stats}
+   hasAlbedo:!!m.material.map?.image?.data,width:m.material.map?.image?.width??null,albedo:bytes&&m.material.map?.image?.data?Array.from(m.material.map.image.data):null
+  })),pool:pool.stats,...(detail?{detail:detail.receipt,detailPool:detailPool.stats,detailPending:detailPool.preparationStats}:{})}
  }
- return {reconcile,update,keyAt,hitAt,storey,visibleParts,dispose,...(typeof __TEST__!=='undefined'&&__TEST__?{finishReceipt}:{})}
+ return {reconcile,update,updateMaterialDetail,keyAt,hitAt,storey,visibleParts,dispose,...(typeof __TEST__!=='undefined'&&__TEST__?{finishReceipt}:{})}
 }
 
 export function architect(game,view,action,close,message){

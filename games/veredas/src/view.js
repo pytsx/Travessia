@@ -82,7 +82,7 @@ function riverSurface(scene,land) {
     plane.computeVertexNormals()
   }
 }
-export async function landscapeView(canvas,game,{structural=false,workerFactory=null}={}) {
+export async function landscapeView(canvas,game,{structural=false,workerFactory=null,adaptiveDetail=false}={}) {
   const {world}=game,{data,player}=world
   const display=Display.forGame(canvas,gameSpec)
   const {gl,cam:orbit}=display
@@ -97,7 +97,7 @@ export async function landscapeView(canvas,game,{structural=false,workerFactory=
   const impacts=workFeedback(scene,{seed:data.seed})
   const cutaway=architectureCutaway()
   const finishBakeCache=surfaceBakeCache({budgetBytes:4*1024*1024})
-  const construction=constructionView(game,scene,cutaway,{bakeCache:finishBakeCache})
+  const construction=constructionView(game,scene,cutaway,{adaptiveDetail,workerFactory,bakeCache:finishBakeCache})
   scene.background=new T.Color(0xd2dccc)
   scene.fog=new T.Fog(0xcdd9bc,15,26)
   const fill=new T.HemisphereLight(0xfff8e7,0xffd0ae,1.62)
@@ -334,6 +334,7 @@ export async function landscapeView(canvas,game,{structural=false,workerFactory=
         terrainSweep:world.physics.sweepTerrainContact})
       cutaway.update(cam,player,gameSpec.character.height)
     }
+    construction.updateMaterialDetail(cam,dt)
     impacts.sample(impact,data.tick,cam.position)
     sun.position.set(player.x-8,player.y+13,player.z-6)
     sun.target.position.copy(player)

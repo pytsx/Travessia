@@ -1,3 +1,4 @@
+import * as T from '@travessia/engine/three'
 // Visual ownership only. Architecture owns its original fallback materials
 // and geometry; the finish binding owns and releases shared PBR leases.
 // Repainting never mutates a borrowed material or recreates a mesh.
@@ -9,7 +10,7 @@ export function constructionFinishPool(bakeCache=null){
 }
 export function bindConstructionFinishes(root,pool){
  const slots=new Map(),live=new Map()
- let disposed=false
+ let disposed=false,detailKey=null,detailMaterial=null
  root.traverse(mesh=>{
   if(!mesh.isMesh)return
   if(!slots.has(mesh.name))slots.set(mesh.name,[])
@@ -30,10 +31,27 @@ export function bindConstructionFinishes(root,pool){
    const old=live.get(slot),next=acquired.get(slot)
    if(!next&&wanted.has(slot))continue
    if(!next&&!old)continue
-   for(const {mesh,fallback} of meshes)mesh.material=next?.lease.material??fallback
+   for(const {mesh,fallback} of meshes)mesh.material=next?(next.key===detailKey&&detailMaterial?detailMaterial:next.lease.material):fallback
    if(next)live.set(slot,next)
    else live.delete(slot)
    old?.lease.release()
+  }
+ }
+ function setDetail(key,material){
+  if(disposed)return
+  detailKey=key;detailMaterial=material
+  for(const [slot,value] of live)for(const {mesh} of slots.get(slot))mesh.material=key===value.key&&material?material:value.lease.material
+ }
+ // Bounds only for actual painted, visible slots. Called at LOD cadence.
+ const bounds=new T.Box3()
+ function* candidates(camera){
+  if(disposed||!root.visible)return
+  for(const [slot,value] of live)for(const {mesh} of slots.get(slot)){
+   if(!mesh.visible)continue
+   mesh.updateWorldMatrix(true,false)
+   if(!mesh.geometry.boundingBox)mesh.geometry.computeBoundingBox()
+   bounds.copy(mesh.geometry.boundingBox).applyMatrix4(mesh.matrixWorld)
+   yield {recipe:value.recipe,distance:bounds.distanceToPoint(camera)}
   }
  }
  function dispose(){
@@ -43,5 +61,5 @@ export function bindConstructionFinishes(root,pool){
   for(const x of live.values())x.lease.release()
   live.clear()
  }
- return {apply,dispose}
+ return {apply,dispose,setDetail,candidates}
 }
