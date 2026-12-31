@@ -32,6 +32,11 @@ jobs:
           CHROME_BIN: /usr/bin/google-chrome
           VEREDAS_PROOF: temp/veredas
         run: npm run e2e:veredas
+      - name: Inventário modal e rollback de gravação
+        env:
+          CHROME_BIN: /usr/bin/google-chrome
+          INVENTORY_PROOF: temp/veredas/inventory
+        run: node games/veredas/tests/inventory-modal-native.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

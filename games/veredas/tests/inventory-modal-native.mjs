@@ -48,7 +48,19 @@ try{
    if(viewport.width>1000){
     for(const id of ['0:0:0','0:0:1','0:0:2'])await pressPin(p,id,90000)
     await p.keyboard.press('i');await check('resources')
-    const stock=await state();await click('#craft-axe')
+    const stock=await state()
+    // Inject a synchronous durable write failure, without changing resources or UI.
+    assert.equal(await p.locator('#hand').getAttribute('aria-pressed'),'true')
+    await p.evaluate(()=>{window.__restoreStore=Storage.prototype.setItem;Storage.prototype.setItem=function(){throw Error('injected durable write failure')}})
+    try{
+      await click('#craft-axe')
+      await p.waitForFunction(()=>document.querySelector('#message').textContent.includes('Gravação falhou'))
+      assert.deepEqual((await state()).bag,stock.bag)
+      assert.equal(await p.locator('#hand').getAttribute('aria-pressed'),'true')
+      assert.equal(await p.locator('#axe').getAttribute('aria-pressed'),'false')
+      assert.equal(await p.locator('#axe').isDisabled(),true)
+    }finally{await p.evaluate(()=>{Storage.prototype.setItem=window.__restoreStore;delete window.__restoreStore})}
+    await click('#craft-axe')
     await p.waitForFunction(()=>veredas.state().bag.axe===1)
     const crafted=await state();assert.equal(crafted.bag.twig??0,(stock.bag.twig??0)-1);assert.equal(crafted.bag.stone??0,(stock.bag.stone??0)-1)
     assert.equal(await p.locator('[data-item="axe"]').getAttribute('aria-pressed'),'true')
