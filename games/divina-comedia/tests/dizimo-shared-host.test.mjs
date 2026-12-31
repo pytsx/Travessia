@@ -161,3 +161,41 @@ test('campaign wind-up is interruptible once, repeated hits and chapter exit kee
   g.connection=null
  }finally{host.dispose();g.disposeMotion();slot.dispose()}
 })
+
+test('loaded recovery shares one Rapier step across two guards until release',async()=>{
+ const g=new Game(dizimoPreviewData('base'),()=>{},{dizimoPreview:true,guardProtection:true})
+ const guards=prepareDizimoPreview(g)
+ await g.prepareMotion()
+ const slots=new Map(guards.map(a=>[a,slotFor(g,a)]))
+ const host=g.dizimoPilot=createGuardHost({game:g,pool:{get:a=>slots.get(a),acquire:a=>slots.get(a)}})
+ let peak=0,overlap=0
+ const seen=new Set(),terminal=new Set()
+ try{
+  for(let i=0;i<24;i++)g.tick(1/60,{})
+  for(const a of guards){
+   assert.ok(host.acceptsImpact(a))
+   g.effects.apply('brasa-impact',a,g.time,{amount:36},g.p,{direction:{x:3.5,z:4}})
+  }
+  for(let i=0;i<1020;i++){
+   const before=host.stats.worldSteps
+   g.tick(1/60,{})
+   const {worldSteps,worlds,segments,joints}=host.stats,rows=host.receipts
+   assert.ok(worlds<=1&&worldSteps-before<=1)
+   assert.equal(rows.reduce((n,r)=>n+r.joints,0),joints)
+   assert.equal(segments*14,joints*15)
+   peak=Math.max(peak,joints)
+   if(joints===28&&rows.some(r=>r.phase==='rising'))overlap++
+   for(const r of rows){
+    assert.ok(r.impacts<=1&&r.returns<=1)
+    if(r.joints){assert.equal(r.owner,'rapier');seen.add(r.id)}
+    if(r.returns)assert.ok(!terminal.has(r.id)&&!r.joints)
+    if(guards.find(a=>a.id===r.id)?.hp<=0&&!r.returns)terminal.add(r.id)
+   }
+  }
+  assert.equal(peak,28)
+  assert.equal(seen.size,2)
+  assert.ok(overlap>0)
+  console.log('Shared recovery',JSON.stringify({peak,overlap,owners:host.receipts.map(r=>[r.id,r.owner,r.returns,r.peakRecoveryPenetration])}))
+ }finally{host.dispose();g.disposeMotion();for(const slot of slots.values())slot.dispose()}
+ assert.equal(host.stats.worlds+host.stats.joints+host.stats.segments,0)
+})

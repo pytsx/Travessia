@@ -14,7 +14,7 @@ registerHooks({load(url,ctx,next){
   const plugin=String.raw`{name:'body-witness',setup(b){
     if(${baseline})b.onLoad({filter:/[\\/]guard-body\.js$/},async args=>{
       const file=await (await import('node:fs/promises')).readFile(args.path,'utf8')
-      const selection='recipe.recovery.bilateralReplant=true'
+      const selection='Object.assign(recipe.recovery,{bilateralReplant:true,loadFeedback:true})'
       if(file.split(selection).length!==2)throw Error('Campaign opt-in changed')
       return {contents:file.replace(selection,'recipe.recovery.bilateralReplant=false'),loader:'js'}
     })

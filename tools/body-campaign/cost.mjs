@@ -25,6 +25,8 @@ for(const baselineMode of previous?[true,false]:[false]){
 const b=await chromium.launch({executablePath:process.env.CHROME_BIN,timeout:150000,
   args:['--enable-precise-memory-info','--use-gl=angle',...(native?['--use-angle=d3d11','--disable-software-rasterizer']:['--use-angle=swiftshader','--enable-unsafe-swiftshader']),'--disable-audio-output']})
 const draw=process.argv.includes('--draw')
+const sample=process.argv.includes('--sample-render')
+if(sample&&draw)throw Error('Use one rendering mode')
 try{
   async function open(file){
     const page=await b.newPage({offline:true})
@@ -56,11 +58,11 @@ try{
   for(const mode of (pass+(n===8?1:0))%2?['integrated','plain']:['plain','integrated']){
     const old=mode==='plain'
     const tab=old?prior:page,timer=sessions.get(tab),start=await timer?.()
-    const r=await tab.evaluate(list=>run(...list),[n,previous?'integrated':mode,draw])
+    const r=await tab.evaluate(list=>run(...list),[n,previous?'integrated':mode,draw,sample])
     if(timer)r.threadMs=((await timer())-start)*1000
     if(previous&&(r.actorsRecruited!==r.active||r.active+r.idle!==n||!r.hipRecovery))throw Error('Inactive benchmark')
     results.push({...r,pass,revision:old?(previous?source:'plain'):'candidate'})
     console.log(previous?(old?source:'candidate'):mode,n,r.ms,r.submit,r.actorsRecruited,r.hipRecovery)
-    writeFileSync(dir+'/'+(previous?'paired-':'')+(sessions.size?'thread-':'')+(draw?(process.argv.includes('--repeat')?'render-repeat':'render'):'physics')+'.json',JSON.stringify({browser:b.version(),renderer,results}))
+    writeFileSync(dir+'/'+(previous?'paired-':'')+(sessions.size?'thread-':'')+(sample?'sample-render':draw?(process.argv.includes('--repeat')?'render-repeat':'render'):'physics')+'.json',JSON.stringify({browser:b.version(),renderer,results}))
   }
 }finally{await b.close()}

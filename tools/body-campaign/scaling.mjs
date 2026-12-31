@@ -51,7 +51,9 @@ renderer.setSize(1280,720)
 const camera=new PerspectiveCamera(40,1280/720,.03,100)
 const canvas=renderer.domElement
 document.body.append(canvas)
-async function run(count,mode,draw){
+async function run(count,mode,draw,sample=false){
+  const readbacks=[],pixel=new Uint8Array(4)
+  const gl=renderer.getContext()
   const initialHeap=performance.memory?.usedJSHeapSize
   const scene=new Scene()
   scene.add(new HemisphereLight(0xffffff,0xd4e0e4,2))
@@ -88,7 +90,7 @@ async function run(count,mode,draw){
         continue
       }
       if(mode!=='plain'&&mode!=='integrated')throw Error('Use the actual controllers')
-      const lease=world.attachBody({...seed.args,recipe:{...seed.args.recipe,recovery:{...seed.args.recipe.recovery,bilateralReplant:mode==='integrated'}},rig,id:i+1,adaptiveReach:mode==='integrated'})
+      const lease=world.attachBody({...seed.args,recipe:{...seed.args.recipe,recovery:{...seed.args.recipe.recovery,bilateralReplant:mode==='integrated',loadFeedback:mode==='integrated'}},rig,id:i+1,adaptiveReach:mode==='integrated'})
       leases.push({lease,rig,rest:0,acted:false})
     }
     if(world.articulatedCount!==active*15||world.articulatedJoints!==active*14||active===8&&world.canAttachBody(15))
@@ -108,6 +110,13 @@ async function run(count,mode,draw){
       for(const b of leases)b.rig.skeleton.update()
       const physics=performance.now()-start
       if(draw)renderer.render(scene,camera)
+      if(sample&&tick>=0&&tick%30===0){
+        const begin=performance.now()
+        renderer.render(scene,camera)
+        const issued=performance.now()
+        gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel)
+        readbacks.push({tick,submit:issued-begin,fence:performance.now()-issued})
+      }
       const total=performance.now()-start
       if(tick>=0){
         times.push(physics);submit.push(total)
@@ -128,7 +137,7 @@ async function run(count,mode,draw){
     groups.forEach(free)
   }
   if(!release)throw Error('Lease leak')
-  return {mode,count,active,idle:resting.length,draw,warm,duration,states,stimulus,actorsRecruited:leases.filter(b=>b.acted).length,recruited,hipRecovery,release,resources,initialHeap,liveHeap,finalHeap:performance.memory?.usedJSHeapSize,ms:stats(times),msPerActor:stats(times.map(x=>x/count)),
+  return {mode,count,active,...(sample?{readbacks}:{}),idle:resting.length,draw,warm,duration,states,stimulus,actorsRecruited:leases.filter(b=>b.acted).length,recruited,hipRecovery,release,resources,initialHeap,liveHeap,finalHeap:performance.memory?.usedJSHeapSize,ms:stats(times),msPerActor:stats(times.map(x=>x/count)),
     submit:stats(submit),times,submission:submit}
 }
 window.run=run

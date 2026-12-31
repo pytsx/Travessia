@@ -10,7 +10,7 @@ const result={}
 let base
 for(const rate of ['30','60','120','irregular']){
   const root=prefix+'-'+rate
-  const {cadence,draws,raw,acquired}=get(root+'/clock.json')
+  const {cadence,castOnly,inFrame,hidden,draws,raw,acquired}=get(root+'/clock.json')
   const {samples,paid,witness}=get(root+'/07-dizimo-body.json')
   assert.equal(cadence,rate)
   const guard=raw.filter(r=>r.pose)
@@ -35,7 +35,11 @@ for(const rate of ['30','60','120','irregular']){
   if(!isDeepStrictEqual(initial,base.initial)&&(!divergence||acquired.tick<divergence.tick))
     divergence={tick:Math.min(acquired.tick,base.initial.acquired.tick),fields:['acquisition']}
   const bad=guard.find((r,i)=>Math.abs(r.clock-(i+1)/60)>1e-10)
-  result[rate]={draws,ticks:raw.length,birth:guard[0].tick,poses:guard.length,acquired:acquired.tick,shot:hit.tick,
+  if(castOnly){
+    assert.ok(inFrame>0)
+    if(rate==='irregular')assert.ok(hidden>0)
+  }
+  result[rate]={castOnly,inFrame,hidden,draws,ticks:raw.length,birth:guard[0].tick,poses:guard.length,acquired:acquired.tick,shot:hit.tick,
     firstClockError:bad?.tick??null,divergence,acquisitionHash:digest(initial),
     hashes:Object.fromEntries(keys.map(k=>[k,digest(raw.map(row=>row[k]))]))}
   console.log(rate,result[rate].ticks,draws,'first divergence',divergence,'clock error',bad?.tick??null)

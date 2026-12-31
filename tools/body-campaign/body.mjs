@@ -30,9 +30,16 @@ const extra=[
 ]
 const dt=1/60
 function take([name,force,angle,site='pelvis',terrain='flat',walk=false],mode){
-  const {rig,parent,clips}=actor(),s=data.man
+  const anatomy=process.env.ANATOMY??'man',massScale=Number(process.env.MASS_SCALE??1)
+  assert.ok(['man','woman'].includes(anatomy)&&Number.isFinite(massScale)&&massScale>0)
+  const {rig,parent,clips}=actor(anatomy),s=data[anatomy]
   const mesh=humans.skin(rig.root,rig.skeleton,s.points,s.joints,s.weights,s.indices,null,new MeshBasicMaterial())
-  const doc=npcDocument(fitNpcProfile(humanoidBody(rig),rig,s),{action:'free',terrain,recover:true})
+  const profile=fitNpcProfile(humanoidBody(rig),rig,s)
+  for(const part of profile.segments){
+    part.mass*=massScale
+    if(part.inertia)part.inertia=part.inertia.map(x=>x*massScale)
+  }
+  const doc=npcDocument(profile,{model:anatomy,action:'free',terrain,recover:true})
   const stairs=terrain==='steps'
   doc.commands=[...((walk||stairs)?[{tick:1,move:1,turn:0,speed:1.55}]:[]),
     ...(stairs?[{tick:52,move:0,turn:0}]:[]),{tick:stairs?97:40,move:0,turn:0,force,angle,site}]
@@ -88,7 +95,7 @@ function take([name,force,angle,site='pelvis',terrain='flat',walk=false],mode){
     const peak=trace.find(f=>f.tilt>=Math.PI/3)
     const slip=trace.flatMap(f=>Object.values(f.skin).flatMap(s=>s?.slip==null?[]:[s.slip*1000])).sort((a,b)=>a-b)
     const requests=trace.filter(f=>f.decision?.balanceStep).map(f=>({tick:f.t,...f.decision.balanceStep}))
-    const result={name,mode,plan:trace.find(f=>f.plan)?.plan,active:trace.filter(f=>f.active).length,commands:doc.commands,terrain,changes,n:trace.length,requests,
+    const result={name,mode,anatomy,massScale,mass:profile.segments.reduce((sum,p)=>sum+p.mass,0),riseMm:max(f=>f.state==='rising'?f.pen:0)*1000,plan:trace.find(f=>f.plan)?.plan,active:trace.filter(f=>f.active).length,commands:doc.commands,terrain,changes,n:trace.length,requests,
       fall:trace.find(r=>r.state==='falling')?.t??null,back:changes.find(a=>a[4])?.[0]??null,
       lean:peak?Math.atan2(peak.facing.x,peak.facing.z)*180/Math.PI:null,
       hand:trace.find(f=>f.patches.some(p=>p.role==='palm'))?.t??null,

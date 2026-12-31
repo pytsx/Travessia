@@ -59,6 +59,7 @@ function run(input,index){
   const {rig,parent}=actor()
   const {extent,resolution,recipe,bones,solids,seed,warmup,frames,id,hit,velocity,first}=take
   recipe.recovery.bilateralReplant=correction
+  if(mode==='P'&&process.env.PREVIOUS!=='1')recipe.recovery.loadFeedback=true
   const field=relief(1,seed)
   const physics=rigidWorld({resolution,step:2*extent/resolution,height:prepareTrial(take,input,field.height)},
     {extent,contactHz:120,bodyLimit:120,jointLimit:115})
@@ -113,7 +114,7 @@ function run(input,index){
     lease.impact(hit[0],v)
     const sums=[]
     let firstFall=null,lastRise=null
-    let rest=0,refused=false,start,extend,controlled,peak=0,maxGap=0,decision,selected
+    let peakContact=null,rest=0,refused=false,start,extend,controlled,peak=0,maxGap=0,decision,selected
     for(let j=first;j<1020;j++){
       tick=j
       const pose=frames[j-first+1]
@@ -128,7 +129,10 @@ function run(input,index){
       if(f.state==='rising')stages[c.stage]=(stages[c.stage]??0)+1
       rest=f.state==='resting'?rest+1:0
       maxGap=Math.max(maxGap,f.gap)
-      if(f.state==='rising')peak=Math.max(peak,f.penetration)
+      if(f.state==='rising'&&f.penetration>peak){
+        peak=f.penetration
+        peakContact={tick:j,stage:c.stage,face:c.face,...f.deepest}
+      }
       if(j===592)phase592=c.stage
       finalState=f.state
       marginMm=f.margin==null?null:1000*f.margin
@@ -173,12 +177,12 @@ function run(input,index){
       if(refused||(start&&f.state==='falling'))break
     }
     assert.equal(events,1)
-    if(nominal)assert.ok(tick>=670)
+    if(nominal&&tick<670)assert.equal(controlled,tick,"short trace must end in actual control")
     for(const d of Object.values(feet))d.tangent/=d.upNs
     if(process.env.TRANSFER_TRACE)writeFileSync(out+'/'+split+'-'+strategy+'-'+index+'.json.gz',gzipSync(JSON.stringify(trace)))
     return {input,diagnosis:{stages,seen,blocked,missed,firstReady,firstPin},plan,impulseNs,first,firstFall,lastRise,sums,refused,start:start??null,decision:decision??null,selected:selected??null,decisionForces,phase592,
       extend:extend??null,controlled:controlled??null,finalState,last:tick,marginMm,
-      risePenMm:1000*peak,anchorMm:1000*maxGap,assistThrough670:tick>=670?assistCommon:null,
+      peakContact,risePenMm:1000*peak,anchorMm:1000*maxGap,assistThrough670:tick>=670?assistCommon:null,
       assistTotal:assist,auxByOrigin,feet,maxPen,peakSelf,headNs,headPeak,peakEffort}
 
   }finally{

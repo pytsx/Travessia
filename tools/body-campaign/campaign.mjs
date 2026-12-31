@@ -8,6 +8,9 @@ import { fresh } from '../../games/divina-comedia/src/memoria.js'
 import {watch,saveLoads} from './watch.mjs'
 const dir=resolve(process.env.OUT??'dist/scout')
 mkdirSync(dir,{recursive:true})
+const close=process.env.CLOSE_CAMERA==='1'
+const sampleCast=process.env.CAST_ONLY==='1'&&process.env.METRICS_ONLY==='1'
+if(sampleCast&&close)throw Error('Select inspection film or Cast sampling')
 const native=process.env.BODY_GPU==='native'
 const browser=await launchNativeAudioBrowser(chromium,{executablePath:process.env.CHROME_BIN||undefined,
  args:['--use-gl=angle',...(native?['--use-angle=d3d11','--disable-software-rasterizer']:['--use-angle=swiftshader','--enable-unsafe-swiftshader']),'--disable-dev-shm-usage']})
@@ -15,7 +18,7 @@ try{
   const [seed,x,z,prep,frames]=process.argv.slice(2).map(Number)
   const story=!process.env.FREE
   const data=seed=>({...fresh('Dízimo · corpo',!story),chapter:1,seeds:{1:seed}})
-  const page=await newNativeAudioPage(browser,{viewport:{width:1152,height:728},offline:true})
+  const page=await newNativeAudioPage(browser,{viewport:close?{width:800,height:500}:{width:1152,height:728},offline:true})
   page.setDefaultTimeout(150000)
   await watch(page)
   const errors=[],requests=[]
@@ -40,7 +43,7 @@ try{
   await page.reload()
   await page.waitForFunction(()=>window.lab,null,{polling:100})
   assert.equal(await page.evaluate(()=>lab.settings.guardProtection),true)
-  await page.evaluate(()=>{lab.settings.quality=1;lab.settings.music=0;lab.settings.voices=false;document.querySelector('#world').requestPointerLock=undefined})
+  await page.evaluate(close=>{lab.settings.quality=close?0:1;lab.settings.music=0;lab.settings.voices=false;document.querySelector('#world').requestPointerLock=undefined},close)
   await page.evaluate(data=>void lab.begin(data),data(seed))
   if(story){
     await page.waitForFunction(()=>lab.film,null,{polling:100})
@@ -48,7 +51,7 @@ try{
   }
   await page.waitForFunction(()=>lab.game?.i===1&&lab.game.mode==='play'&&document.querySelector('#loading').hidden,null,{polling:100})
 
-  await page.mouse.move(576,364)
+  await page.mouse.move(close?400:576,close?250:364)
   const setup=await page.evaluate(({x,z,prep})=>{
     window.dizimoFrozen=true
     const g=lab.game,p=g.p,v=lab.view
@@ -96,7 +99,7 @@ try{
   assert.ok(!setup.preview&&setup.pilot&&setup.paid===12&&setup.free===!story)
   const stride=frames?Number(process.env.STRIDE??4):30
   for(let t=0;t<Number(process.env.TICKS??750);t+=stride){
-    const shot=await page.evaluate(({t,stride,frames,withdraw,again,detail,metricsOnly})=>{
+    const shot=await page.evaluate(({t,stride,frames,withdraw,again,detail,close,sampleCast,metricsOnly})=>{
       const g=lab.game,v=lab.view,{a,steps,rows}=window.proof
       for(let j=t;j<t+stride;j++){
         if(again&&j===36){
@@ -120,6 +123,27 @@ try{
           soles:r.soles,deepest:r.deepest,pressureY:r.pressureY,braced:r.braced,pen:r.penetration,rise:r.peakRecoveryPenetration,hosts:r.hosts,
           active:r.armActive,impacts:r.impacts,returns:r.returns,joints:r.joints})
       }
+      if(sampleCast&&frames&&t<frames){
+        v.cast.draw(g.time,v.cam,true,-1,0)
+        return
+      }
+      if(close&&frames&&t<frames){
+        // Continuous inspection camera on the actual chapter scene. Keep
+        // the simulation viewpoint, combat target and all other actors.
+        const camera=proof.camera??=v.cam.clone(),y=g.field.height(a.x,a.z)
+        camera.position.set(a.x+2.6,y+1.28,a.z-2.25)
+        camera.lookAt(a.x,y+.81,a.z)
+        camera.fov=41;camera.far=16;camera.updateProjectionMatrix();camera.updateMatrixWorld()
+        const elapsed=stride/60
+        v.age+=elapsed
+        v.cast.draw(v.age,camera,true,-1,0)
+        v.effects(elapsed)
+        v.animateLevel(v.age,elapsed,camera,lab.settings.motion)
+        v.gl.render(v.scene,camera)
+        const gl=v.gl.getContext()
+        if(gl.getError()||gl.isContextLost())throw Error('inspection camera context')
+        return document.querySelector('#world').toDataURL('image/jpeg',.97)
+      }
       if(frames&&t<frames){
         v.draw(stride/60,null)
         const gl=v.display.gl.getContext()
@@ -137,7 +161,7 @@ try{
         }
         return document.querySelector('#world').toDataURL('image/jpeg',.97)
       }
-    },{t,stride,frames,withdraw:process.env.WITHDRAW,again:process.env.SECOND_HIT==='1',detail:process.env.DETAIL==='1',metricsOnly:process.env.METRICS_ONLY==='1'})
+    },{t,stride,frames,close,sampleCast,withdraw:process.env.WITHDRAW,again:process.env.SECOND_HIT==='1',detail:process.env.DETAIL==='1',metricsOnly:process.env.METRICS_ONLY==='1'})
     if(shot)writeFileSync(join(dir,String(t).padStart(4,'0')+'.jpg'),Buffer.from(shot.split(',')[1],'base64'))
   }
   const result=await page.evaluate(()=>{

@@ -1,6 +1,8 @@
 // Browser-only diagnostic. Units of 1/600 s make both half-steps and
 // missed frames exact. Game.tick and the real renderer remain in charge.
-export function installClockTrace(cadence){
+export function installClockTrace({cadence,castOnly=false}){
+  const camera=lab.view.cam.clone()
+  let inFrame=0,hidden=0
   const {game:g,view:v}=lab,dt=1/60,gl=v.display.gl.getContext()
   const intervals=cadence==='irregular'?[3,27,6,11,48,5,9,12,4,19]:[600/Number(cadence)]
   const raw=[],inputs=[],tick=g.tick.bind(g)
@@ -26,7 +28,24 @@ export function installClockTrace(cadence){
     // the simulation's view nor the player's aim is an input to the test.
     const third=lab.settings.third
     if(cadence==='irregular')lab.settings.third=!!(Math.floor(draws/31)%2)
-    try{v.draw((next-last)/600,null,-1,0,(next-t*10)/10)}
+    const alpha=(next-t*10)/10
+    try{
+      if(!castOnly)v.draw((next-last)/600,null,-1,0,alpha)
+      else{
+        // Software-only cadence test. Exercise actual culling, pose
+        // interpolation and batches. Do not claim GPU submissions.
+        const a=g.i===1&&g.mobs.find(m=>m.id===100&&m.kind==='guarda')
+        if(a){
+          const y=g.field.height(a.x,a.z)+1
+          camera.position.set(a.x,y,a.z+4)
+          camera.lookAt(a.x,y,a.z+(cadence==='irregular'&&Math.floor(draws/31)%2?9:0))
+          camera.updateMatrixWorld()
+          v.cast.draw(next/600,camera,true,-1,0,null,alpha)
+          if(v.cast.pool.get(a)?.group.parent)inFrame++
+          else hidden++
+        }
+      }
+    }
     finally{lab.settings.third=third}
     last=next
     next+=intervals[++draws%intervals.length]
@@ -66,6 +85,6 @@ export function installClockTrace(cadence){
     for(const row of raw)if(row.pose){
       for(const k of ['pose','velocity','native','contacts'])row[k]=await hash(row[k])
     }
-    return {cadence,draws,acquired,raw}
+    return {cadence,castOnly,inFrame,hidden,draws,acquired,raw}
   }
 }

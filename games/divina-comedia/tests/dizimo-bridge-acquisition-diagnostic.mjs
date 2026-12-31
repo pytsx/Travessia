@@ -95,7 +95,7 @@ try{
   console.log(renderer)
   if(cadence){
     const {installClockTrace}=await import('../../../tools/body-campaign/clock-trace.mjs')
-    await page.evaluate(installClockTrace,cadence)
+    await page.evaluate(installClockTrace,{cadence,castOnly:process.env.CAST_ONLY==='1'})
   }
   await snap('01-real-selva')
   async function drive(goal,bridge=false,third=false){
