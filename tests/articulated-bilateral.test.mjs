@@ -14,7 +14,7 @@ await prepareCharacters()
 
 // The capture stops at loss of support. No recorded recovery targets,
 // decisions or transforms. KCC adoption is checked separately in Chromium.
-function run(correction,angle=0,input,delay){
+function run(correction,angle=0,input,delay,feedback=false){
   const take=JSON.parse(readFileSync(new URL('./fixtures/bilateral-stance.json',import.meta.url)))
   if(delay!==undefined){
     const capture=JSON.parse(gunzipSync(readFileSync(new URL('./fixtures/bridge-'+delay+'.json.gz',import.meta.url))))
@@ -25,6 +25,7 @@ function run(correction,angle=0,input,delay){
   const {rig,parent}=actor()
   const {extent,resolution,recipe,bones,solids,seed,warmup,frames,id,hit,velocity,first}=take
   recipe.recovery.bilateralReplant=correction
+  if(feedback)recipe.recovery.loadFeedback=true
   const a=angle*Math.PI/180,{x,y,z}=hit[1]
   hit[1]={x:x*Math.cos(a)+z*Math.sin(a),y,z:z*Math.cos(a)-x*Math.sin(a)}
   const field=relief(1,seed)
@@ -47,7 +48,7 @@ function run(correction,angle=0,input,delay){
     sample(frames[0])
     for(let k=0;k<warmup;k++)physics.step()
     const axes=new Set(),inputs=[]
-    let measuredMass=0,loaded=false,members
+    let measuredMass=0,loaded=false,members,priorLoaded=false
     function observeBody(profile,parts,basis,dt){
       members=parts
       for(const p of parts){
@@ -61,6 +62,7 @@ function run(correction,angle=0,input,delay){
       return {
         read(key){assert.notEqual(key,'release','F must stay outside the engine')},
         impulse(origin,b,v,point,angular){
+          if(feedback&&origin==='stance-root')assert.ok(priorLoaded,'stance moment requires loaded sole')
           inputs.push(origin)
           assert.equal(angular,origin!=='impact')
         },
@@ -71,6 +73,10 @@ function run(correction,angle=0,input,delay){
         },
         observe(frame){
           assert.ok(Math.abs(frame.mass-measuredMass)<1e-5)
+          if(feedback){
+            priorLoaded=frame.reactions.some(row=>row.patch?.pad&&row.patch.fixed&&row.ns>0&&row.patch.solverGap<=.002)
+            if(frame.margin!=null)assert.ok(priorLoaded,'unsupported capture margin')
+          }
           if(!correction)return
           for(const row of frame.reactions)if(row.patch){
             const w=row.patch
@@ -217,4 +223,14 @@ test('a loaded shin jam must wait for the trapped shoe to unload without digging
   const deep=run(true,0,validation[22])
   assert.equal(deep.decision,undefined)
   assert.ok(deep.peak<=.004)
+})
+
+test('loaded recovery retains bridge, braking and wind-up with native sole reactions',()=>{
+  for(const delay of [0,11,19]){
+    const r=run(true,0,null,delay,true)
+    assert.ok(r.start<r.extend&&r.extend<r.controlled,JSON.stringify([delay,r.start,r.extend,r.controlled]))
+    assert.equal(r.exit,undefined)
+    assert.equal(r.firstOver,undefined)
+    assert.ok(r.peak>0&&r.peak<=.004)
+  }
 })

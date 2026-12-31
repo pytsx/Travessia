@@ -42,7 +42,7 @@ function createActorPilot(cast,shared){
     const authored=fitHumanoidIntentProfile(humanoidBody(rig),rig,source)
     const contacts=createArticulatedContacts({rig,mesh})
     const recipe=prepareHumanoidIntentProfile(authored,rig,mesh,{rocker:true,contacts})
-    if(g.guardProtection===true)recipe.recovery.bilateralReplant=true
+    if(g.guardProtection===true)Object.assign(recipe.recovery,{bilateralReplant:true,loadFeedback:true})
     const physics=shared.physics
     if(!physics||!shared.covers(a))return null
     const physical={...a}

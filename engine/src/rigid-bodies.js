@@ -226,9 +226,19 @@ export function rigidWorld(field, { extent = field.step * field.resolution / 2, 
     // Opposing knee motors can compress both shanks through this dead band.
     // Scope zero slop to the shared rise step, even with simultaneous leases.
     const params=world.integrationParameters,previous=params.normalizedAllowedLinearError
+    // During a prone press the free shank can reach the floor in one
+    // sample. Resolve the loaded contact more stiffly in the host's own
+    // frequency range. Rapier exposes a setter only. Never change an
+    // unconfigured world's frequency, which we couldn't restore.
+    const press=contactHz!==undefined&&articulated.pressing
     params.normalizedAllowedLinearError=0
-    try{world.step(events,articulated.hooks)}
-    finally{params.normalizedAllowedLinearError=previous}
+    try{
+      if(press)params.contact_natural_frequency=Math.min(240,2*contactHz)
+      world.step(events,articulated.hooks)
+    }finally{
+      if(press)params.contact_natural_frequency=contactHz
+      params.normalizedAllowedLinearError=previous
+    }
   }
   function step(onTrigger,fluidClock) {
     live()

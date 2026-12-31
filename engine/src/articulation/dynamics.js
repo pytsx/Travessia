@@ -416,7 +416,7 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
       // The rise command applies angular impulses immediately. The hip
       // dampers need the relative rates of the last *solved* stance,
       // before the pelvis feels its share and before the knees react.
-      const pelvisRate=state==='rising'&&protection?.singleSupportReach?parts[0].body.angvel():null
+      const pelvisRate=state==='rising'&&(protection?.singleSupportReach||response?.pressing)?parts[0].body.angvel():null
       if(response)response.update(frame,state,height)
       protection?.prepare(frame,response.stage)
       probe?.prepare(frame,state,response?.status())
@@ -424,7 +424,8 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
       // loaded footprint and the declared actuator budget. Only grounded
       // pads can contribute, and no stabilisation acts in free fall.
       if((!response||state!=='rising') && frame && frame.margin!==null && state!=='falling' && state!=='resting' && r.control) {
-        const loaded=parts.filter(p=>p.pad && frame.contacts.some(c=>c.id===p.s.id))
+        const loaded=parts.filter(p=>p.pad&&frame.contacts.some(c=>c.id===p.s.id)&&
+          (!r.recovery?.loadFeedback||supported(p,frame.contacts,frame.reactions)))
         const centroid=V()
         for(const p of loaded)centroid.addScaledVector(p.body.translation(),1/loaded.length)
         const correction=frame.center.clone().sub(centroid.lerp(frame.base.pressure,.45))
@@ -609,6 +610,9 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
       // contacts on a heightfield, never let it crowd out the other feet.
       const feet=[]
       for(const p of parts)if(p.pad && contacts.some(c=>c.id===p.s.id)) {
+        // On the approach a nearby speculative point can predict a
+        // collision. Only a compressed shoe may drive the stance moment.
+        if(r.recovery?.loadFeedback&&!supported(p,contacts,reactions))continue
         const rising=response&&state==='rising'
         const point=rising&&r.recovery.bilateralReplant
           ?solePressure(p.s.id,reactions)
@@ -750,6 +754,7 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
       return true
     }
     const api={drive,finish,release,impact,intent,revise,...(aquaticGate?{observeAquatic}:{}),get frame(){return frame},
+      get pressing(){return state==='rising'&&response?.pressing},
       get preciseContacts(){return state==='rising'&&r.recovery.bilateralReplant}}
     try {
       for(const s of r.segments)build(s)
@@ -775,6 +780,7 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
   return {attach,hooks,owns:id=>members.has(id),has:id=>identities.has(id),
     revise:shape=>{for(const lease of leases)lease.revise(shape)},get count(){return members.size},
     get joints(){return members.size-leases.size},
+    get pressing(){for(const lease of leases)if(lease.pressing)return true;return false},
     get preciseContacts(){for(const lease of leases)if(lease.preciseContacts)return true;return false},
     before(tick,clock){
       if(!fluidParts.size){for(const b of leases)b.drive();return null}

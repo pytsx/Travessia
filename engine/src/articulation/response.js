@@ -22,6 +22,18 @@ function seatedPatch(f,p,trapped,slope){
       row.patch.solverGap<=(trapped?0:.002))
 }
 
+function landingGap(p,surfaces,slope,scale){
+  const q=Q().copy(p.collider.rotation()),h=p.collider.halfExtents(),at=p.collider.translation()
+  const range=Math.min(10,p.pad.reach*scale)
+  let gap=Infinity
+  for(const x of [-h.x,h.x])for(const z of [-h.z,h.z]){
+    const point=V().set(x,-h.y,z).applyQuaternion(q).add(at)
+    const floor=surfaces.sampleFootprint(point,range,p.radius)
+    if(floor&&floor.normal.y>=slope)gap=Math.min(gap,floor.gap)
+  }
+  return Number.isFinite(gap)?gap:null
+}
+
 // A policy on top of the same joint motors, active only for the opted-in
 // protective anatomy. Use anatomical responsibilities, not bone names.
 export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces,send,probe){
@@ -104,7 +116,8 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces,send,pro
   const support=new Set()
   function impact(impulse){
     lead=null
-    separate=0
+    separate=unsupported=0
+    freeLeg=null
     age=shock=recruit=bend=held=progress=tuck=stand=loadToe=replant=0
     face=1
     touch=land=-1
@@ -119,7 +132,8 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces,send,pro
   function begin(prone,retry=false){
     if(!retry)restarts=0
     lead=null
-    separate=0
+    separate=unsupported=0
+    freeLeg=null
     balance=recenter=edge=lost=0
     loadToe=tuck=replant=suspended=unroll=0
     for(const p of parts)p.reachAngle=0
@@ -195,18 +209,54 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces,send,pro
     shock=land<0?0:smooth((age-land)/.6)
     stage=current==='resting'?'rest':land>=0?'settle':touch>=0?'yield':'protect'
   }
-  let lead=null,separate=0
+  let lead=null,separate=0,freeLeg=null,unsupported=0
   let balance=0,recenter=0,edge=0,loadToe=0,tuck=0,travel=0,fold=0,recoil=0,stand=0,stageTime=0
   // The two ways of gathering the feet share the existing anatomical
   // release and recruitment rate. Neither changes the recovery budget.
   const seekAngle=.55, seekDelay=.28, foldTime=.78, tuckTime=.68, hipRelease=.38
   function transition(next){stage=next;stageTime=0}
+  function adjustLength(p,change,budget){
+    const knee=p.parent,hip=knee.parent
+    const a=hip.length,b=knee.length
+    const rest=knee.rest+(split?knee.home:0)
+    const bend=rest+knee.reachAngle
+    const length=t=>Math.sqrt(a*a+b*b+2*a*b*Math.cos(t))
+    const goal=length(bend)+change
+    const target=Math.acos(clamp((goal*goal-a*a-b*b)/(2*a*b),-1,1))
+    const limited=clamp(target,Math.max(knee.s.joint.min,rest-seekAngle),Math.min(knee.s.joint.max,rest+seekAngle))
+    const next=bend+clamp(limited-bend,-budget,budget)
+    hip.reachAngle=hipPitch(hip,knee,next)-hipPitch(hip,knee,rest)
+    knee.reachAngle=next-rest
+    p.reachAngle=-knee.reachAngle-hip.reachAngle
+    return length(next)-length(bend)
+  }
   function rise(f,height){
     held+=dt
     stageTime+=dt
     const ramp=(r.recovery.ramp??.75)/.75
     progress=smooth((held-pressStart)/((face<0 ? 1.2:.42)*ramp))
     const feet=groups.sole.filter(p=>p.loaded).length
+    // A foot can lose its tread after extension even if both legs
+    // completed the first fold. Probe the four physical corners, not
+    // the animation pivot. A sweep is a target, never a load.
+    const free=r.recovery.loadFeedback&&stage==='settle-up'&&feet===1&&
+      f.margin!=null&&f.margin<-.02*scale?groups.sole.find(p=>!p.loaded):null
+    unsupported=free&&free===freeLeg?unsupported+dt:0
+    freeLeg=free
+    if(free&&unsupported>=seekDelay&&suspended<tuckTime){
+      const pivot=groups.sole.find(p=>p.loaded)
+      if(f.reactions.some(row=>row.id===pivot.s.id&&loadedSole(row,r.recovery.slope)&&row.patch.friction>0)){
+        const gap=landingGap(free,surfaces,r.recovery.slope,scale)
+        if(gap>0){
+          // Extend the swing leg first. If little bend remains, flex
+          // the supporting knee to lower the pelvis. Keep both ankles
+          // over the same sagittal axis. Hold the angles on touchdown.
+          const budget=seekAngle*2.5*dt
+          const reach=adjustLength(free,gap,budget)
+          adjustLength(pivot,-Math.max(0,gap-reach),budget)
+        }
+      }
+    }
     // Let the unloaded leg reach for a second patch before committing.
     for(const p of groups.sole){
       const seek=stage==='transfer'&&feet===1&&!p.loaded&&stageTime>seekDelay
@@ -536,6 +586,6 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces,send,pro
     if(i===0){p.k=m.k;p.d=m.d}
     return effort
   }
-  return {impact,begin,update,drive,get stage(){return stage},get committed(){return loss},get settled(){return land>=0&&age-land>.55},
-    get strength(){return recruit*(1-bend)},status:()=>({stage,held,face,progress,assistNm,...(lead?{lead:lead.s.id,separate}:{}),tuck,stand,loadToe,restarts,split,replant,recenter,edge,balance,load:[...support]})}
+  return {impact,begin,update,drive,get stage(){return stage},get pressing(){return face>0&&r.recovery.loadFeedback===true},get committed(){return loss},get settled(){return land>=0&&age-land>.55},
+    get strength(){return recruit*(1-bend)},status:()=>({stage,held,face,progress,assistNm,...(freeLeg?{unloaded:freeLeg.s.id,unsupported}:{}),...(lead?{lead:lead.s.id,separate}:{}),tuck,stand,loadToe,restarts,split,replant,recenter,edge,balance,load:[...support]})}
 }

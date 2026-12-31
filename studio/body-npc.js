@@ -109,7 +109,7 @@ export function driveNpc({rig,mesh,sim,person,spec,sample,resetMotion,referenceO
   }
   const contacts=createArticulatedContacts({rig,mesh})
   const profile=prepareHumanoidIntentProfile(articulation,rig,mesh,{rocker:!!commands,contacts})
-  if(npc.bilateralReplant===true)profile.recovery.bilateralReplant=true
+  if(npc.bilateralReplant===true)Object.assign(profile.recovery,{bilateralReplant:true,loadFeedback:true})
   const model=createIntentBody({id:1,rig,recipe:profile,adaptiveReach:npc.adaptiveReach===true,planSteps:true,walkingResponse:!!commands,loadGait:!!commands,
     freeHands:!!commands&&spec.recipe.steps.every(s=>s.action==='rest'),character:sim.character,physics:sim.physics,
     body:sim.body,place,contacts})
