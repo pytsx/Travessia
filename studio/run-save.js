@@ -10,6 +10,7 @@ const finite=(...values)=>values.every(Number.isFinite)
 const attributes=(value,ids)=>value?.version===1&&Array.isArray(value.entities)&&
   same(value.entities.map(row=>row.id).sort(),ids.sort())&&!value.paused
 function compatible(scene,state){
+  if(!!scene.ecology!==!!state.ecology||scene.ecology&&(state.ecology?.version!==1||state.sky?.version!==1||!Number.isFinite(state.elapsed)))return false
   const {player:p,combat,patrol,observers,objects,actions}=state
   const limit=terrainDocumentBounds(scene).playable
   const inside=({x,z})=>Math.max(Math.abs(x),Math.abs(z))<=limit-.36

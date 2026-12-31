@@ -1,4 +1,5 @@
 import * as T from '@travessia/engine/three'
+import {surfaceBakeCache} from '@travessia/engine/pbr-surfaces'
 import {proceduralTerrainMaterial} from '@travessia/engine/procedural-terrain'
 import { worldClimate } from '@travessia/engine'
 import { atmosphereDome, volume, sceneLighting, terrainBlendMaterial, wetFinish, defineCloudProfile, defineStormAppearance, defineRainFogDensity } from '@travessia/engine/graphics'
@@ -34,14 +35,38 @@ const outdoorProfile=Object.freeze({
 })
 // The fixed-tick host owns this clock; weather, water and movement merely
 // consume its state. Initial settled weather matches the original Lab.
-export function studioClimate(doc,spec){
+export function studioClimate(doc,spec,origin,weather){
   const values=environmentValues(doc)
   if(values.mode!=='outdoor')return undefined
-  const clock=worldClimate({...spec.world,seed:doc.voxelTerrain?.recipe.seed??doc.terrainProfile?.seed??doc.seed,hour:values.hour,weather:values.weather,daySeconds:3600})
-  clock.update(2.4)
-  return {get state(){return clock.state},advance(time){return clock.update(time+2.4)}}
+  const resume=origin&&weather?.sky,offset=resume?weather.elapsed:0
+  if(resume&&(!Number.isFinite(offset)||offset<0||!Number.isFinite(resume.base?.time)))throw Error('Relógio do ambiente inválido.')
+  const clock=worldClimate({...spec.world,seed:doc.voxelTerrain?.recipe.seed??doc.terrainProfile?.seed??doc.seed,hour:values.hour,weather:values.weather,daySeconds:3600,
+    ...(origin?{climatology:origin.recipe}:{})},origin?{spatial:{seed:origin.recipe.seed,size:32,cell:10,frontProfile:'coherent-v1',...(resume?{checkpoint:resume,phaseTime:offset}:{})}}:{})
+  if(!resume)clock.update(2.4)
+  return {get state(){return clock.state},sampleAt:clock.sampleAt,checkpoint:clock.checkpoint,
+    get elapsed(){return clock.fieldTime},advance(time){return clock.update(resume?Math.max(0,time-(weather.time??0)):time+2.4)}}
 }
-export function createOutdoorEnvironment(scene,spec,doc,textures){
+let terrainCache
+function livingMaterial(doc,extent,uvMeters){
+  const layer=(substrate,color,accent,widthMm,depthMm,porosity)=>({
+    color,accent,relief:.74,morphology:{version:2,substrate,widthMm,depthMm,porosity,
+      coat:{kind:'moss',coverage:.96,thicknessMm:11}}})
+  const recipe={seed:doc.ecology.seed,frequencies:[.71,.83,.68].map(k=>Math.min(8,k*uvMeters)),layers:{
+    soil:layer('soil','#696039','#c6b578',39,16,.74),
+    trail:layer('soil','#806142','#dac394',48,12,.59),
+    rock:layer('stone','#69645b','#b6b5a3',210,30,.32)}}
+  const cellM=Math.max(1,Math.ceil(extent/29))
+  return {recipe,bakeCache:terrainCache??=surfaceBakeCache(),regionalWetness:{cellM,uvMeters,living:true,formationAt:()=>0,
+    bounds:{minX:-extent,minZ:-extent,maxX:extent,maxZ:extent}}}
+}
+function livingProjection(env,cell){
+  return {get tick(){return env.revision*15},sampleAt(x,z){
+    return {ix:Math.floor(x/cell),iz:Math.floor(z/cell),tick:this.tick,
+      moisture:env.sample('moisture',x,z),colonization:env.sample('moss',x,z),
+      cover:env.sample('cover',x,z),sediment:env.sample('sediment',x,z)}
+  }}
+}
+export function createOutdoorEnvironment(scene,spec,doc,textures,extent){
   const values=environmentValues(doc)
   const clouds=volume()
   const sky=atmosphereDome(scene,{clouds,cloudProfile:values.cloudProfile,
@@ -52,8 +77,10 @@ export function createOutdoorEnvironment(scene,spec,doc,textures){
   // Owned additions only; never dispose authored scene objects.
   const owned=scene.children.filter(o=>!previousChildren.has(o)&&o!==rig.sun&&o!==rig.hemisphere)
   const mapped=['forest','rocky'].includes(values.surface)&&values.surfaceFinish==='mapped'
+  let projected,port
+  const living=doc.ecology?livingMaterial(doc,extent,values.surfaceScale):null
   const procedural=values.surface==='procedural'?proceduralTerrainMaterial({
-    recipe:{seed:(doc.terrainProfile?.seed??doc.seed)>>>0},quality:spec.visuals.quality,
+    recipe:{seed:(doc.terrainProfile?.seed??doc.seed)>>>0},...living,quality:spec.visuals.quality,
     color:values.ground,bumpScale:values.surfaceBump}):null
   const material=procedural?.material??(values.surface==='plain'?new T.MeshStandardMaterial({color:values.ground,roughness:.92}):
     terrainBlendMaterial({tile:textures?.[values.surface],rock:textures?.moss,trail:textures?.rocky,
@@ -62,11 +89,15 @@ export function createOutdoorEnvironment(scene,spec,doc,textures){
   return {
     material, sky:sky.uniforms,
     get procedural(){return procedural?{maps:procedural.maps.length,bytes:procedural.bytes,wetness:procedural.wetness}:null},
-    update(time,state){
+    update(time,state,env){
       if(!state)throw Error('Missing Studio simulation climate')
       applyWeather(state)
       wet?.(state.rain)
       if(procedural)procedural.setWetness(state.rain)
+      if(living&&env){
+        if(projected!==env){projected=env;port=livingProjection(env,living.regionalWetness.cellM)}
+        procedural.setRegionalMoisture(port)
+      }
       rig.update(time)
       return state
     },

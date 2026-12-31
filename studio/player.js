@@ -129,7 +129,7 @@ export function studioPlayer(canvas, { fire, leave, camera, operationPresentatio
       context()
       binding.assertResident(sim,field)
       const {physics,residency,topology,interactions}=binding
-      physics.sync(sim.colliders())
+      physics.sync(field.ecology?sim.colliders().concat(field.ecology.colliders(body.x,body.z)):sim.colliders())
       binding.support=null
       if(residency&&!residency.ready(body,body,body.r))return
       // Only the actual physics port resolves movement. If the swept

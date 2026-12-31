@@ -33,6 +33,7 @@ function mount(port,routes){
   document.body.classList.remove('ws-boot')
   document.body.classList.add('ws-ready')
   const ui=layout(root);mountEditorTabs(root,api,routes,ui)
+  panel.ecologyPanel?.connect(root,ui)
   // A diagnostic transport control, not a playable action. Pause is explicit
   // through the existing authority; opening the drawer never changes time.
   const behaviorButton=document.createElement('button')

@@ -1,3 +1,4 @@
+import {validateTerritory,regionalOrigin,livingEnvironment} from '@travessia/engine/living-environment'
 import {checkCourse} from './bridge-course.js'
 import {validateSequence} from './sequence.js'
 import {validateMission,campaignData} from './campaign.js'
@@ -178,14 +179,21 @@ export function validate(doc) {
   validatePrefabs(doc)
   validateStudioOperations(doc)
   if(doc.audio!==undefined)validateStudioAudioBindings(doc.audio,studioAudioBindings(doc))
-  if(doc.water!==undefined)makeWorld(doc) // reject actual deep/breached terrain before history commit
+  if(doc.ecology!==undefined){
+    validateTerritory(doc.ecology,worldExtent(doc))
+    if(voxel)throw Error('O volume voxel preserva suas próprias escavações. Escolha um relevo de superfície para pintar.')
+    if(environmentValues(doc).mode!=='outdoor'||environmentValues(doc).surface!=='procedural')throw Error('A região pintada precisa do exterior com superfície procedural. Retire a região antes de trocar o modo.')
+  }
+  if(doc.water!==undefined||doc.ecology?.strokes.some(s=>s.kind==='river'))makeWorld(doc) // reject actual deep/breached terrain before history commit
   if(voxel)doc.voxelTerrain=voxel
   return doc
 }
 
-export function makeWorld(doc) {
+export function makeWorld(doc,ecologySnapshot=null,weather=null) {
   const voxel=validateStudioVoxelDocument(doc)
   if(voxel)return {field:voxelPreviewDatum(voxel),foundations:new Map(),voxel,climate:studioClimate(doc,studioSpec)}
+  const origin=doc.ecology?regionalOrigin(doc.ecology):null
+  const climate=studioClimate(doc,studioSpec,origin,weather)
   const native=doc.terrainProfile===undefined?null:terrainProfileField(doc.terrainProfile)
   const river=validateRiverCrossing(doc.riverCrossing)
   if(river&&!native?.spec.valley)throw Error('Travessia requer campo de vale nativo.')
@@ -213,7 +221,17 @@ export function makeWorld(doc) {
     foundations.set(e.id, field.foundation(e.x, e.z, width, width, level))
   }
   water?.seal()
-  return { field, foundations, water, river, climate:studioClimate(doc,studioSpec) }
+  if(origin){
+    const extent=worldExtent(doc),structure=constructionPlan(doc,extent)
+    const protectedSites=[
+      {...(doc.playerSpawn??{x:0,z:7}),radius:1.55},
+      ...doc.entities.map(e=>({x:e.x,z:e.z,radius:Math.max(.9,e.scale*(e.kind==='platform'?1.6:1))})),
+      ...(structure?.colliders??[]).map(c=>({x:c.x,z:c.z,radius:Math.hypot(c.halfX,c.halfZ)+.4})),
+    ]
+    field.ecology=livingEnvironment({field,extent,recipe:doc.ecology,climatology:origin,protectedSites,
+      paths:field.spec.paths??[],readOnlyBed:!!water||!!native?.spec.valley,snapshot:ecologySnapshot})
+  }
+  return { field, foundations, water, river, climate }
 }
 
 // A new Play/reset simulation copies authored transforms into one Rapier
