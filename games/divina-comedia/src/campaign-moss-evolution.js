@@ -12,9 +12,9 @@ export function mossCellCenter(k){return {x:min+(k%size+.5)*cell,z:min+(Math.flo
 export const relaxColonization=(value,target,elapsedTicks)=>relaxSurfaceColonization(value,target,elapsedTicks/60)
 const clock=g=>Math.round((g.weatherEpoch+g.time)*60)
 export function createCampaignMossEvolution(game,manifest,{enabled=false}={}){
- if(!enabled||game.i!==0||!game.materialRegion||game.data.free||game.voxelMode)return null
- const region=game.materialRegion,baseline=game.climate?.field?.climatology??game.climate?.field?.baseline
- const habitat=typeof baseline?.sampleAt==='function'?(x,z)=>baseline.sampleAt(x,z):typeof game.climate?.field?.habitatHumidity==='function'?(x,z)=>{const humidity=game.climate.field.habitatHumidity(x,z);return {humidity,precipitation:humidity}}:null
+ if(!enabled||![0,5].includes(game.i)||!game.materialRegion||game.data.free||game.voxelMode)return null
+ const region=game.materialRegion,climate=region.climate??game.climate,baseline=climate?.field?.climatology??climate?.field?.baseline
+ const habitat=typeof baseline?.sampleAt==='function'?(x,z)=>baseline.sampleAt(x,z):typeof climate?.field?.habitatHumidity==='function'?(x,z)=>{const humidity=climate.field.habitatHumidity(x,z);return {humidity,precipitation:humidity}}:null
  if(!habitat||typeof game.field?.bank!=='function')return null
  const start=clock(game),rows=new Map(),factors=new Float32Array(size*size).fill(1)
  // Stable canonical cell center, admitted only when an actual tree owns
@@ -26,7 +26,7 @@ export function createCampaignMossEvolution(game,manifest,{enabled=false}={}){
   const base=surfaceColonizationWetness(h.humidity,h.precipitation,soil)
   rows.set(k,{k,x,z,base,last:start,value:1,display:1,dormantUntil:0})
  }
- const saved=game.data.mossEvolution
+ const saved=game.i===0?game.data.mossEvolution:game.level?.mossEvolution
  // Only same authored seed and bounded canonical IDs can restore; changed
  // resident roster intersects the checkpoint (new owners start neutral). An old or
  // corrupt optional visual record cannot prevent opening an existing save.
@@ -54,7 +54,7 @@ export function createCampaignMossEvolution(game,manifest,{enabled=false}={}){
  let scheduler
  try{scheduler=createEnvironmentalScheduler({...configuration,checkpoint})}catch{scheduler=createEnvironmentalScheduler(configuration)}
  scheduler.replaceChunk('forest:'+game.seed,[...rows.values()].map(value=>({id:String(value.k),value})))
- return {field:{factors,min,cell,size},
+ return {field:{factors,min,cell,size},roster:[...rows.keys()].sort((a,b)=>a-b).join(','),
   step(now=clock(game)){const epoch=Math.floor(now/60);if(epoch===lastEpoch||now%60!==0)return null;lastEpoch=epoch;receipt=scheduler.step(now);if(receipt.failures.length)console.warn('Environmental colonization owner quarantined',receipt.failures);return receipt},
   // A bridge may return to the same borrowed visit. Mark its unknown
   // interval in O(1), with no owner callbacks or buffer publication.
