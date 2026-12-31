@@ -1,5 +1,6 @@
 // Real loopback trainer + Studio UX + disposable Divina. All votes here are
 // automated fixtures, not owner feedback or physical homologation.
+import {installNativeSilentSink} from '../native-browser-audio.mjs'
 import assert from 'node:assert/strict'
 import {chromium} from 'playwright-core'
 import {mkdirSync,writeFileSync,readFileSync,createWriteStream} from 'node:fs'
@@ -19,6 +20,12 @@ try{[url]=await Promise.race([once(lines,'line'),once(trainer,'exit').then(([cod
 const b=await chromium.launch({executablePath:process.env.CHROME_BIN,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-audio-output']})
 const supervise=!!process.env.REVIEW
 const p=await b.newPage({viewport:{width:1500,height:930},acceptDownloads:true,...supervise?{deviceScaleFactor:.50}:{} })
+async function prepareReviewPage(page){
+ if(!supervise)return
+ await installNativeSilentSink(page)
+ await page.addInitScript(()=>Object.defineProperty(HTMLCanvasElement.prototype,'requestPointerLock',{value:undefined,configurable:true}))
+}
+await prepareReviewPage(p)
 const errors=[],requests=[],outside=[],offlineRequests=[]
 p.on('pageerror',err=>{console.error(err);errors.push(err.message)})
 p.on('request',r=>{if(/^https?:/.test(r.url())){requests.push(new URL(r.url()).pathname);if(new URL(r.url()).origin!==url)outside.push(r.url())}})
@@ -162,12 +169,25 @@ try{
  const chapterBefore=await p.locator('#chapter').inputValue()
  await ui('game').click()
  const game=p.frameLocator('#game-frame')
- await game.getByRole('button',{name:/Teste neural · Aqueronte/}).click()
+ const start=game.getByRole('button',{name:/Teste neural · Aqueronte/})
+ if(supervise){
+   await start.waitFor()
+   await p.setViewportSize({width:960,height:600})
+   await start.click({trial:true,timeout:150000})
+   await snap('05b-compact')
+   await p.setViewportSize({width:1500,height:930})
+ }
+ await start.click()
+ console.log('Iniciando teste isolado do Aqueronte')
  await game.locator('#dizimoPreviewHud').waitFor({state:'visible',timeout:supervise?360000:150000})
  await game.locator('#dizimoPreviewState').filter({hasText:'Neural v'+selected.generation+' · '+session.fingerprint+' · R4'}).waitFor()
  await snap('06-divina-studio')
  await filmStart('game');await p.waitForTimeout(3000);await filmStop()
- await p.keyboard.press('Escape');await p.locator('#motor-return').click();if(await p.locator('#ws[data-review]').count())await ui('focus').click();await ready()
+ await p.keyboard.press('Escape')
+ await p.locator('#motor-return').click()
+ await ui('focus').waitFor({state:'visible'})
+ if(await p.locator('#ws[data-review]').count())await ui('focus').click()
+ await ready()
  assert.equal(await p.locator('#ws-documents button',{hasText:'Divina · teste neural'}).count(),0)
  assert.equal(await p.locator('#chapter').inputValue(),chapterBefore)
  assert.deepEqual(await download('export','after-game.json'),selected)
@@ -187,7 +207,8 @@ try{
  await p.waitForFunction(()=>document.querySelector('[data-m=connection]').textContent.includes('indisponível'))
  assert.equal(await ui('train').isDisabled(),true)
  await snap('08b-trainer-stopped')
- const offline=await b.newPage({offline:true,viewport:{width:1400,height:900}})
+ const offline=await b.newPage({offline:true,viewport:{width:1400,height:900},...supervise?{deviceScaleFactor:.5}:{}})
+ await prepareReviewPage(offline)
  offline.on('pageerror',error=>errors.push(error.message))
  offline.on('request',r=>{if(/^https?:/.test(r.url()))offlineRequests.push(r.url())})
  offline.setDefaultTimeout(150000)

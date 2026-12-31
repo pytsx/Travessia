@@ -1,10 +1,10 @@
 TRAVESSIA STUDIO — TREINAMENTO NEURAL R4
-Versão experimental da ferramenta; o controlador de jogo padrão não foi substituído.
+Ferramenta experimental. O jogo mantém o controlador de produção.
 
 ABRIR E COMPARAR SEM PYTHON
-Abra Travessia-Studio.html no Chrome ou Edge com WebGL 2. Clique com o botão direito em um personagem, escolha Treinamento neural · motor, ou mostre os Painéis e procure o recurso homônimo. A referência A é o corpo de pesquisa sem rede. B é a política R4 em avaliação; versões R1–R3 também estão disponíveis. O limite físico permanece em 4 mm.
+Abra Travessia-Studio.html no Chrome ou Edge com WebGL 2. Escolha Projeto e Avaliar movimentos. Na cena, selecione uma pessoa, abra Personagem e clique em Avaliar A/B. Para acompanhar rodadas, use Acompanhar treino. A referência A é o corpo de pesquisa sem rede. B é a política R4 em avaliação. Versões R1–R3 também estão disponíveis. O limite físico permanece em 4 mm.
 
-O Studio sugere episódios de comportamentos menos qualificados. Reproduza a situação inteira, arraste a linha do tempo, compare movimentos e marque Início/Fim no trecho relevante. Pode reforçar B, desestimular B, preferir A/B ou marcar inconclusivo. Escolha um motivo, autorize o uso no treino e registre. A avaliação não altera nem instala pesos imediatamente; preserva contexto, versões e amostras.
+O Studio sugere episódios de comportamentos menos qualificados. Reproduza a situação inteira, arraste a linha do tempo, compare movimentos e marque Início/Fim no trecho relevante. Use Prefiro A, Prefiro B, Aprovar B, Reprovar B ou Inconclusivo. Escolha um motivo, autorize o uso no treino e registre. O Studio confirma o salvamento e sugere outra tomada. O voto preserva os pesos atuais.
 
 O estudo é salvo localmente quando o navegador permite. Use Salvar estudo (JSON) para guardar cópia portátil; Abrir estudo reabre. Política JSON é um artefato diferente, usado para inferência. Nunca confunda política com aprovação física.
 

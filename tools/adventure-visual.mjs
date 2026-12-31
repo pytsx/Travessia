@@ -57,7 +57,12 @@ for(const chapter of (process.env.CHAPTERS??'0,1,7').split(',').map(Number)){
      assert.ok(bytes.length>10000);assert.deepEqual(errors,[]);assert.equal(proof.gl,0)
      writeFileSync(stem+'.png',bytes);writeFileSync(stem+'.json',JSON.stringify(proof,null,2))
      console.log(stem,proof.seed,proof.width,proof.height,bytes.length)
-     if(kind==='document')assert.deepEqual(proof,JSON.parse(readFileSync(out+'/'+chapter+'-reference.json','utf8')))
+     if(kind==='document'){
+       // Compare the two persisted observations. JSON canonicalizes the
+       // sign bit of exact zero in both camera matrices.
+       assert.deepEqual(JSON.parse(readFileSync(stem+'.json','utf8')),JSON.parse(readFileSync(out+'/'+chapter+'-reference.json','utf8')))
+       console.log('PNG idêntico',bytes.equals(readFileSync(out+'/'+chapter+'-reference.png')))
+     }
    }finally{await browser.close()}
  }
 }

@@ -527,6 +527,11 @@ body.ws-ready:has(#lab-panel:not([hidden])) #studio-bar,
 
 /* A research visit is a disposable game, not a second authoring project. */
 #ws[data-motor-training-visit] .scene-view-controls > :not(#motor-return){display:none!important}
+/* Narrow windows normally float authoring panels over the viewport.
+   A disposable visit has no editable objects. Keep its menu reachable. */
+@media(max-width:990px) {
+  #ws[data-document=game][data-motor-training-visit] :is(#ws-left,#ws-right){display:none!important}
+}
 
 /* Territory replaces the inspector while leaving the official transport, undo and export live. */
 #ws[data-ecology]:not([data-document]):not([data-play]) :is(#ws-right,#ws-right-split,#ws-show-right,#ws-panels){display:none}

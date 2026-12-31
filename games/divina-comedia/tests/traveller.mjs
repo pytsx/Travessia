@@ -2,11 +2,11 @@ import { strike } from './prova.mjs'
 import assert from 'node:assert/strict'
 import { Game } from '../src/jogo.js'
 import { steer } from '@travessia/engine'
-import { angle, dist, blocked, regions } from '../src/mundo.js'
+import { angle, dist, blocked, regions, exit } from '../src/mundo.js'
 import { fresh } from '../src/memoria.js'
 
 // One driver for the reference journey and the Studio build.
-export function travel(origin,inspect=()=>{},verbose=true){
+export function travel(origin,inspect=()=>{},verbose=true,checkpoint,sample){
     const s = fresh('Flora')
     s.origin = origin
     s.seeds ??= Object.fromEntries(Array.from({ length: 8 }, (_, i) => [i, 234890 + i]))
@@ -32,6 +32,7 @@ export function travel(origin,inspect=()=>{},verbose=true){
         prev = 999
       for (let tick = 0; tick < 60 * 180; tick++) {
         frames++
+        sample?.(g,frames)
         const p = g.p
         const boss = g.boss
         if (boss?.duel.turn) attacks.add(boss.kind + boss.phase)
@@ -102,6 +103,7 @@ export function travel(origin,inspect=()=>{},verbose=true){
           })
           continue
         } else if (d < (goal.kind === 'boat' ? 2.8 : 2.25) && g.interact()?.o === goal) {
+          if(goal===exit&&checkpoint){g.save();checkpoint(g)}
           g.action('use')
           continue
         }

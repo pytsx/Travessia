@@ -1,10 +1,12 @@
+import {newNativeAudioPage} from '../../tools/native-browser-audio.mjs'
 import {chromium} from 'playwright-core'
 import assert from 'node:assert/strict'
 import {readFile,mkdir} from 'node:fs/promises'
 import {pathToFileURL} from 'node:url'
 const out='dist/proof/',errors=[]
 await mkdir(out,{recursive:true})
-const browser=await chromium.launch({executablePath:process.env.CHROME_BIN,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage','--disable-audio-output']})
+const launch=()=>chromium.launch({executablePath:process.env.CHROME_BIN,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage','--disable-audio-output']})
+let browser=await launch()
 const page=()=>browser.newPage({offline:true,viewport:{width:1280,height:800},deviceScaleFactor:.48,acceptDownloads:true})
 const watch=p=>{
  p.setDefaultTimeout(300000)
@@ -12,7 +14,7 @@ const watch=p=>{
  p.on('request',r=>{if(/^https?:/.test(r.url()))errors.push(r.url())})
  p.on('console',m=>{if(m.type()==='error')console.log(m.text().slice(0,240))})
 }
-let p=await page();watch(p)
+const p=await page();watch(p)
 const shot=async (name,tab=p)=>{await tab.screenshot({path:out+name+'.png',scale:'css'});console.log(name)}
 const click=async s=>{console.log(s);await p.locator(s).first().click({timeout:30000})}
 const save=async (button,name)=>{
@@ -29,6 +31,7 @@ const set=async(path,text)=>{
 p.on('dialog',async d=>{console.log(d.message());await d.accept()})
 const line='Na mata, a primeira luz se acende com o seu nome.'
 try{
+ if(!process.env.RELEASE_ONLY){
  await p.goto(pathToFileURL('dist/studio.html').href)
  await p.waitForFunction(()=>document.querySelector('#lab-panel')?.workspacePort?.snapshot().canEdit)
  await click('#ws-file');await click('#adv-example');await ready();console.log(await p.innerText('#adv-note'))
@@ -59,16 +62,21 @@ try{
  assert.deepEqual(await get('reaberto'),d)
  await save('publish','alterado.html')
  await p.close()
- const q=await page();watch(q)
+ await browser.close()
+ browser=await launch()
+ }else await p.close()
+ const q=await newNativeAudioPage(browser,{offline:true,viewport:{width:1000,height:640},deviceScaleFactor:.65});watch(q)
+ await q.addInitScript(()=>Object.defineProperty(HTMLCanvasElement.prototype,'requestPointerLock',{value:undefined,configurable:true}))
  console.log('Jogo publicado')
  await q.goto(pathToFileURL(out+'alterado.html').href)
  await q.getByText('Campanha',{exact:true}).first().click()
  await q.getByText('Iniciar campanha',{exact:true}).click()
- await q.waitForFunction(()=>!document.querySelector('#movie').hidden)
+ await q.waitForFunction(()=>document.querySelector('#loading').hidden&&!document.querySelector('#movie').hidden)
  const firstLine=await q.innerText('body')
  console.log('Legenda',firstLine.includes(line))
- await shot('07-voz',q);console.log('fala',await q.innerText('#movie'));assert.ok(firstLine.includes(line))
- await q.keyboard.press('Space');await q.waitForFunction(()=>!document.querySelector('#hud').hidden)
+ assert.ok(firstLine.includes(line))
+ await shot('07-voz',q);console.log('fala',await q.innerText('#movie'))
+ if(await q.isVisible('#skip'))await q.locator('#skip').click();await q.waitForFunction(()=>!document.querySelector('#hud').hidden)
  await shot('08-jogo',q);assert.deepEqual(errors,[]);console.log('OK')
 }catch(e){
  if(!p.isClosed()){console.log((await p.innerText('body')).slice(0,520));await shot('failure')}

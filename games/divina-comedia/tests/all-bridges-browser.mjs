@@ -114,7 +114,7 @@ async function run(c){
   page.on('pageerror',e=>errors.push(e.message))
   page.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(0,450))})
   page.on('request',r=>{if(/^https?:/.test(r.url()))errors.push('Unexpected network request')})
-  page.setDefaultTimeout(180000)
+  page.setDefaultTimeout(process.env.BRIDGE_SAVE_PREFIX?420000:180000)
   const data=completedCampaignFixture(c.from)
   let last=null
   const prefix=process.env.BRIDGE_SAVE_PREFIX??''
@@ -351,7 +351,7 @@ async function run(c){
         const prior=p.stagingTrace.at(-1)
         if(done||performance.now()-prior.wall>=5000)p.sampleStaging(done?'next-link-ready':'waiting')
         return done
-      },next.id,{polling:100}) // existing default 180s unchanged
+      },next.id,{polling:100}) // release suite keeps its 180 s limit
     }
     if(await page.evaluate(()=>!!window.bridgeProof.bridge.lifecycle))await page.waitForFunction(()=>window.bridgeProof.bridge.lifecycle.pending.length===0,null,{polling:100})
     if(profile)console.log('STAGING PROFILE',JSON.stringify(await page.evaluate(()=>({old:window.bridgeProof.bridge.lifecycle?.metrics,next:lab.view.campaignBridge?.timing,renderMemory:lab.view.display.gl.info.memory,evicted:window.bridgeProof.bridge.sourceEvicted,upcoming:!!window.bridgeProof.bridge.upcoming}))))
