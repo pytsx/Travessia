@@ -1,7 +1,7 @@
 import { gameSpec } from '../game.js'
 import { bindHumanoidBody } from '@travessia/engine/articulated-body'
 import { swordPoseFor } from './sword-lunge.js'
-import { spellInteraction, spellActionHands } from './spell-presentation.js'
+import { spellInteraction, spellActionHands,brasaGameplayInteraction,brasaReadyInteraction } from './spell-presentation.js'
 import { spellState } from './spell-state.js'
 import * as T from '@travessia/engine/three'
 import { vambrace } from './ourivesaria.js'
@@ -19,7 +19,7 @@ function motion(rig, m, region, shadows) {
     new URLSearchParams(globalThis.location?.search).get('articulated')==='1'
   let controller, surfaces
   const scale = m.boss ? 2.03 : 1
-  const pose = rig.motion({ player: m.kind === 'player', scale,
+  const pose = rig.motion({ player: m.kind === 'player', scale,prepareHandInteractions:m.kind==='player'?[brasaReadyInteraction]:[],
     floor: (x,z) => ground(region,x,z)+(m.support||0), clock: Math.abs(m.id ?? m.face ?? 0)*0.31 })
   const onContact=(i, point, foot, base, scale)=>{
     const {shade}=shadows[i]
@@ -76,7 +76,7 @@ function motion(rig, m, region, shadows) {
       gesture:player?{
         armed:!m.equipped||m.equipped==='sword',
         magic:!!m.equipped&&m.equipped!=='sword',charge:m.charge||0,
-        actionHands:spellActionHands(),handInteraction:spellInteraction(...spellState(m)),heavy:!!m.heavy,swap:(m.switchTime||0)/0.24,
+        actionHands:spellActionHands(),handInteraction:player?brasaGameplayInteraction(...spellState(m)):spellInteraction(...spellState(m)),readyHandInteraction:brasaReadyInteraction,readyHandGain:m.brasaReadyGain??0,heavy:!!m.heavy,swap:(m.switchTime||0)/0.24,
         guard:!!m.shield,attacking:m.swing>0,casting:m.cast>0,attackPhase:m.swing>0?1-m.swing/(m.swingDuration||0.39):0,
         castPhase:m.cast>0?1-m.cast/(m.castDuration||0.46):0,pitch:m.pitch,yaw:heading-(m.yaw??PI),
       }:null,
@@ -342,5 +342,5 @@ export function outfit(a, parent, m, id, robe, trim, region) {
     run(dt,talk,viewmodel)
   }
   animate.reset=run.reset
-  return {createViewmodel:()=>viewmodel??=rig.viewmodel(),run:animate,head,back,bones,hands,animateFace:features?.animate,rig,source}
+  return {createViewmodel:()=>viewmodel??=rig.viewmodel({prepareHandInteractions:m.kind==='player'?[brasaReadyInteraction]:[]}),run:animate,head,back,bones,hands,animateFace:features?.animate,rig,source}
 }

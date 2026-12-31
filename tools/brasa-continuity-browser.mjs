@@ -74,13 +74,15 @@ async function run(mode){
  // Settle same existing camera/pose with 16 presentation frames.
  for(let i=0;i<16;i++)await page.evaluate(()=>window.__brasaStep())
  const snapshot=()=>page.evaluate(()=>{
-  const g=lab.game,p=g.p,v=lab.view,formation=v.magic.inspectBrasaCharge?.()??null
+  const g=lab.game,p=g.p,v=lab.view,formation=v.magic.inspectBrasaCharge?.()??null,heldOrb=v.magic.inspectBrasaReady?.()??null
   if(formation){
    const screen=a=>v.cam.position.clone().fromArray(a).project(v.cam).toArray(),[a,b,c]=[formation.palms.l,formation.palms.r,formation.launch].map(screen)
    const dx=b[0]-a[0],dy=b[1]-a[1],u=Math.max(0,Math.min(1,((c[0]-a[0])*dx+(c[1]-a[1])*dy)/Math.max(1e-12,dx*dx+dy*dy)))
    formation.palmScreenError=Math.hypot(c[0]-a[0]-u*dx,c[1]-a[1]-u*dy)
+   // New normal design intentionally floats above the dominant palm instead of the line segment.
+   if(heldOrb)formation.sharedOrbError=Math.hypot(...formation.launch.map((x,i)=>x-heldOrb.center[i]))
   }
-  return {time:g.time,position:[p.x,p.y,p.z,p.yaw,p.pitch],camera:[v.cam.position.x,v.cam.position.y,v.cam.position.z,v.cam.quaternion.x,v.cam.quaternion.y,v.cam.quaternion.z,v.cam.quaternion.w],hp:p.hp,mana:p.mana,spells:g.data.spells,rank:g.book.rank('fire'),equipped:p.equipped,charge:p.charge,heavy:p.heavy,cast:p.cast,wait:p.wait,shots:g.shots.filter(b=>b.from===p&&b.kind==='fire').map(b=>[b.x,b.y,b.z,b.life,b.damage,b.heavy,b.vx,b.vy,b.vz]),mobs:g.mobs.map(m=>[m.id,m.hp,m.x,m.z]),gl:v.gl.getContext().getError(),third:lab.settings.third,first:!!v.cast.hero.run.viewmodel?.active,pilot:v.magic.brasaFlightStats??null,formation,legacyOverlay:v.magic.legacyOverlaySegments??null,handles:g.shots.filter(b=>b.from===p&&b.kind==='fire').map(b=>v.magic.inspectBrasaFlight?.(b)??null)}
+  return {time:g.time,position:[p.x,p.y,p.z,p.yaw,p.pitch],camera:[v.cam.position.x,v.cam.position.y,v.cam.position.z,v.cam.quaternion.x,v.cam.quaternion.y,v.cam.quaternion.z,v.cam.quaternion.w],hp:p.hp,mana:p.mana,spells:g.data.spells,rank:g.book.rank('fire'),equipped:p.equipped,charge:p.charge,heavy:p.heavy,cast:p.cast,wait:p.wait,shots:g.shots.filter(b=>b.from===p&&b.kind==='fire').map(b=>[b.x,b.y,b.z,b.life,b.damage,b.heavy,b.vx,b.vy,b.vz]),mobs:g.mobs.map(m=>[m.id,m.hp,m.x,m.z]),gl:v.gl.getContext().getError(),third:lab.settings.third,first:!!v.cast.hero.run.viewmodel?.active,pilot:v.magic.brasaFlightStats??null,formation,heldOrb,orbHandles:g.shots.filter(b=>b.from===p&&b.kind==='fire').map(b=>v.magic.inspectBrasaOrb?.(b)??null),legacyOverlay:v.magic.legacyOverlaySegments??null,handles:g.shots.filter(b=>b.from===p&&b.kind==='fire').map(b=>v.magic.inspectBrasaFlight?.(b)??null)}
  })
  const initial=await snapshot();assert.equal(initial.equipped,'fire');assert.equal(fixture.seed,234890)
  const samples=[];let switchedOnFlight=false
@@ -111,7 +113,7 @@ async function run(mode){
   assert.ok(live.some(a=>live.some(b=>a.id===b.id&&a.first!==b.first)),'same accepted flight must survive real V camera switch')
   const formation=samples.flatMap(x=>x.formation?[{...x.formation,first:x.first}]:[])
   assert.ok(formation.length>=10,'actual hold samples');assert.ok(formation.some(f=>f.first)&&formation.some(f=>!f.first),'actual two camera hold')
-  const id=formation[0].id;assert.ok(formation.every(f=>f.id===id&&f.flight===0),'one formation identity');assert.ok(formation.every(f=>f.palmScreenError<=1e-5),'focus remains between projected posed palms');assert.ok(samples.filter(s=>s.formation).every(s=>s.legacyOverlay===0),'no duplicate old overlay')
+  const id=formation[0].id;assert.ok(formation.every(f=>f.id===id&&f.flight===0),'one formation identity');const shared=formation.filter(f=>f.sharedOrbError!==undefined);if(shared.length){assert.equal(shared.length,formation.length);assert.ok(shared.every(f=>f.sharedOrbError<=1e-5),'native heavy graph shares exactly the floating orb');const hs=samples.filter(s=>s.formation&&s.heldOrb).map(s=>s.heldOrb.serial);assert.ok(hs.every(x=>x===hs[0]),'same sustained sphere while charging');assert.ok(samples.some(s=>s.orbHandles.some(h=>h?.serial===hs[0])),'the same visible sphere launches')}else assert.ok(formation.every(f=>f.palmScreenError<=1e-5),'legacy focus remains between projected posed palms');assert.ok(samples.filter(s=>s.formation).every(s=>s.legacyOverlay===0),'no duplicate old overlay')
   const released=samples.flatMap(x=>x.handles.filter(h=>h?.heavy).map(h=>({...h,first:x.first})))
   assert.ok(released.length>=3&&released.every(h=>h.id===id),'same heavy flight identity');assert.ok(released[0].time>=formation.at(-1).time,'monotonic graph age')
   assert.ok(released.some(h=>h.flight===1),'completed morph');assert.equal(samples.at(-1).pilot.handoffs,1)
@@ -126,7 +128,7 @@ async function run(mode){
 try{
  const stock=await run('stock'),catalog=await run('catalog')
  assert.deepEqual(stock.fixture,catalog.fixture)
- const facts=proof=>proof.samples.map(({pilot,handles,camera,formation,legacyOverlay,...s})=>s)
+ const facts=proof=>proof.samples.map(({pilot,handles,camera,formation,heldOrb,orbHandles,legacyOverlay,...s})=>s)
  // Exact authoritative facts; camera quaternion arithmetic can differ by an IEEE754 last bit.
  assert.deepEqual(facts(stock),facts(catalog),'VFX must not alter any gameplay fact')
  let maxCameraError=0

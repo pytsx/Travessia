@@ -481,7 +481,7 @@ export function firstPersonArms({ root, bones, skeleton }) {
 
 // Camera-local presentation owns no action clock: capture the pose already
 // evaluated by the actor's native mixer, before its world-space gesture.
-export function firstPersonViewmodel(rig, clips, { fov = 62, eye = 1.64, setback = 0.12 } = {}) {
+export function firstPersonViewmodel(rig, clips, { fov = 62, eye = 1.64, setback = 0.12,prepareHandInteractions=[] } = {}) {
   const scene = new T.Scene(), camera = new T.PerspectiveCamera(fov, 1, 0.025, 5)
   camera.position.set(0, eye, -setback)
   camera.rotation.y = Math.PI
@@ -537,6 +537,7 @@ export function firstPersonViewmodel(rig, clips, { fov = 62, eye = 1.64, setback
     o.onBeforeRender === T.Object3D.prototype.onBeforeRender)
   attachments()
   const upper = upperBody(bones), gesture = playerGestures(bones,clips)
+  for(const profile of prepareHandInteractions)gesture.prepareHandInteraction(profile)
   const ambient = new T.HemisphereLight(0xd9dfff,0x8d6652,2)
   const key = new T.DirectionalLight(0xffedd8,2)
   key.position.set(-1,2,-1)
@@ -651,7 +652,7 @@ export { humanMotionCatalog }
 // Ground styles share the same actual-distance clock and airborne state;
 // aquatic styles instead submit action weights and a moving support frame.
 export function humanMotion({ root, bones, hands }, clips, {
-  ground = false, floor = null, scale = 1, player = false, secondary = false, keys,
+  ground = false, floor = null, scale = 1, player = false, secondary = false, keys,prepareHandInteractions=[],
 } = {}) {
   const selected = keys ? Object.fromEntries(keys.map(id => [id, clips[id]])) : clips
   const clip = clipMixer(root, selected)
@@ -659,6 +660,7 @@ export function humanMotion({ root, bones, hands }, clips, {
   const feet = floor ? footPlacement(bones) : null
   const layer = secondary ? poseLayer(bones) : null
   const gestures = player ? playerGestures(bones, clips) : null
+  if(gestures)for(const profile of prepareHandInteractions)gestures.prepareHandInteraction(profile)
   const newGait = () => new Gait({ walkLength: 1.45, runLength: 2.53, runContact: 0.29 })
   let gait = ground ? newGait() : null
   const flight = ground ? new FlightPose() : null
@@ -735,13 +737,13 @@ export function humanMotion({ root, bones, hands }, clips, {
 export function groundActionMotion(rig, clips, { floor, scale = 1, player = false, sole = [], clock = 0,
   // Only allocate clips for a character's declared intent set. Existing
   // combat actors keep their original eight contextual actions.
-  contextual = baseContextual,
+  contextual = baseContextual,prepareHandInteractions=[],
 } = {}) {
   const { root, bones } = rig
   const selected = new Set(['idle', ...humanMotionCatalog.locomotion, ...contextual])
   for (const key of selected) if (!Object.hasOwn(clips, key)) throw new RangeError('Missing action clip: ' + key)
   const keys = Object.keys(clips).filter(key => selected.has(key))
-  const motion = humanMotion(rig, clips, { ground: true, floor, scale, player, secondary: true, keys })
+  const motion = humanMotion(rig, clips, { ground: true, floor, scale, player, secondary: true, keys,prepareHandInteractions })
   const { feet, upper, layer, gestures, actions, hands } = motion
   actions.idle.weight = 1
   root.userData.gait = motion.gait

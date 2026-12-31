@@ -1,4 +1,4 @@
-import { defineHandInteraction, mirrorHandInteraction, resolveRankInteraction } from '@travessia/engine/spell-hands'
+import { defineHandInteraction, mirrorHandInteraction, resolveRankInteraction,defineSphericalGrasp } from '@travessia/engine/spell-hands'
 
 const pose=(at,l,r,ln=[-1,0,0],rn=[1,0,0],anchor)=>({
   at,anchor,hands:{l:{position:l,normal:ln},r:{position:r,normal:rn}},
@@ -112,3 +112,28 @@ const genericInteraction=mirrorHandInteraction(defineHandInteraction({
 export const spellInteraction=(kind,rank=1,variant='tap') => spellPresentation(kind,rank,variant) ??
   (typeof kind==='string'&&kind&&kind!=='sword'?genericInteraction:undefined)
 export const spellActionHands = () => dominantSpellHands
+
+// Unilateral conjuration and throw. Same native arm/contact and finger curves,
+// right-hand target declared in shoulder coordinates; not a second animation clock.
+const firePalmPosition=[-.13,.07,.43],firePalmNormal=[0,1,0]
+export const brasaSphereGrasp=defineSphericalGrasp({center:[-.076,.099,.004],radius:.044,chargeCenter:[-.087,.099,.004],chargeRadius:.056})
+const fireDigits={r:{index:.78,middle:.84,ring:.90,pinky:.91,thumb:.35}}
+const firePose=(at,position=firePalmPosition,normal=firePalmNormal)=>({at,hands:{r:{position,normal}}})
+export const brasaReadyInteraction=defineHandInteraction({activeHands:['r'],fingerWeights:fireDigits,prepareDigitPhase:.25,sphereGrasps:{r:brasaSphereGrasp},
+  phases:[firePose(0),firePose(1)]})
+const fireOneHand=defineHandInteraction({activeHands:['r'],fingerWeights:fireDigits,castFromPrepared:true,prepareDigitPhase:.25,sphereGrasps:{r:brasaSphereGrasp},
+  markers:{prepared:.32,released:.40,recover:.73},phases:[
+    firePose(0),firePose(.32),firePose(.40,[-.17,.05,.53],[0,0,1]),
+    firePose(.58,[-.18,.03,.48],[0,0,1]),firePose(.78),firePose(1)
+  ]})
+const chargePose=(at,r,l,rn=firePalmNormal,ln=[-1,0,0],anchor={r:1})=>({at,anchor,hands:{r:{position:r,normal:rn},l:{position:l,normal:ln}}})
+const fireCharge=defineHandInteraction({activeHands:['r','l'],prepareDigitPhase:.25,sphereGrasps:{r:brasaSphereGrasp},fingerWeights:{...fireDigits,l:{index:.45,middle:.50,ring:.55,pinky:.60,thumb:.45}},castFromPrepared:true,
+ markers:{prepared:.32,released:.40,recover:.73},phases:[
+  chargePose(0,firePalmPosition,[.24,-.08,.25]),
+  chargePose(.17,[-.15,.09,.43],[.15,.055,.38],[.25,1,0],[-1,.35,0]),
+  chargePose(.32,[-.13,.12,.43],[.10,.14,.43],[.45,1,0],[-1,.25,0]),
+  chargePose(.40,[-.16,.07,.53],[.24,-.02,.30],[0,0,1],[-1,0,0]),
+  chargePose(.58,[-.18,.03,.48],[.24,-.04,.28],[0,0,1]),
+  chargePose(.78,firePalmPosition,[.24,-.08,.25]),chargePose(1,firePalmPosition,[.24,-.08,.25])
+ ]})
+export const brasaGameplayInteraction=(kind,rank,variant)=>kind==='fire'?(variant==='hold'?fireCharge:fireOneHand):spellInteraction(kind,rank,variant)
