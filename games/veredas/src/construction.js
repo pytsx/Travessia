@@ -13,10 +13,10 @@ const modes={room:'Casa',floor:'Piso',wall:'Parede',door:'Porta',window:'Janela'
 
 // Presentation only. Display the exact catalogue parts returned by the
 // transaction, including openings, per-tile foundations and stair treads.
-export function constructionView(game,scene,cutaway){
+export function constructionView(game,scene,cutaway,{bakeCache=null}={}){
  const {world}=game,{player}=world
  const {grid:g,storey}=game.plan().doc
- const parts=new Map(),pool=constructionFinishPool(),grid=new T.GridHelper(g*10,10,0xffcd77,0xfffbdc)
+ const parts=new Map(),pool=constructionFinishPool(bakeCache),grid=new T.GridHelper(g*10,10,0xffcd77,0xfffbdc)
  grid.material.transparent=true
  grid.material.opacity=.43
  grid.material.depthTest=grid.material.depthWrite=false
@@ -225,6 +225,7 @@ export function architect(game,view,action,close,message){
  const overWorld=e=>document.elementFromPoint(e.clientX,e.clientY)===canvas
  const choose=k=>{state.kind=k;if(k!=='finish')priorKind=k;refresh()}
  const finish=finishEditor(game,{
+  bakeCache:view.finishBakeCache,
   preview(command){state.presented=null;state.shown=game.previewPlan(command);return state.shown},
   commit:apply,
   isPresented:shown=>shown===state.shown&&shown===state.presented&&shown.prior===game.plan(),

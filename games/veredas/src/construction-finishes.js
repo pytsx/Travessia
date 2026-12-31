@@ -2,10 +2,10 @@
 // and geometry; the finish binding owns and releases shared PBR leases.
 // Repainting never mutates a borrowed material or recreates a mesh.
 import {surfaceRecipe,surfacePool,surfaceBytes} from '@travessia/engine/pbr-surfaces'
-export function constructionFinishPool(){
+export function constructionFinishPool(bakeCache=null){
  // The plan permits 32 live recipe IDs; one extra lease allows an atomic
  // replacement while the former material is still visible.
- return surfacePool({budgetBytes:33*surfaceBytes(0)})
+ return surfacePool({budgetBytes:33*surfaceBytes(0),bakeCache})
 }
 export function bindConstructionFinishes(root,pool){
  const slots=new Map(),live=new Map()
