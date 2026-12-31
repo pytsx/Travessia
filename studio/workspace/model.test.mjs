@@ -66,3 +66,14 @@ test('story map traces only preceding reward nodes to conditional speech',async(
  assert.equal(references[0][1].ch.id,'b');assert.equal(references[0][1].missing,false)
  assert(nodes.find(n=>n.kind==='condition'&&n.ch.id==='c').missing)
 })
+
+test('DAG graph links each choice to its actual destination and path-specific reward',async()=>{
+ const {events}=await import('./story-map.js'),base={when:'talk',actor:1,title:'Ouvir',x:0,z:0,radius:1}
+ const chapters=[{id:'a',title:'Bosque',mission:{...base,reward:'Chave',reply:{first:'Sim',second:'Não',reward:'Folha'},routes:{version:1,first:'ab',second:'ac'}},links:[{id:'ab',to:'b'},{id:'ac',to:'c'}],cues:[]},
+ {id:'b',title:'Rio',mission:{...base,echo:{item:'Chave',line:'Chave'}},links:[],cues:[]},
+ {id:'c',title:'Jardim',mission:{...base,echo:{item:'Folha',line:'Folha'}},links:[],cues:[]}]
+ const {edges,references}=events(projectRewardReferences(chapters))
+ assert.deepEqual(edges.filter(([a,b])=>a.kind==='next'&&b.kind==='scene').map(([a,b])=>[a.ch.id,b.ch.id]),[['a','b'],['a','c']])
+ assert.equal(edges.filter(([a,b])=>a.ch.id==='b'&&b.ch.id==='c').length,0)
+ assert.deepEqual(references.map(([a,b])=>[a.action,b.ch.id]),[['reward','b'],['alternative','c']])
+})

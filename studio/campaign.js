@@ -1,5 +1,6 @@
 import {runStore} from './run-save.js'
 import {rewardSources} from './reward-links.js'
+import {campaignOrder,isGraph,checkGraph,routeLink} from './campaign-graph.js'
 import {expandCourse,packCourse} from './bridge-course.js'
 import {createObjectiveRun} from '@travessia/engine'
 import {validateStudioSceneCollection} from './scene-collection-authoring.js'
@@ -26,8 +27,12 @@ export function validateMission(world){
   if(m.reply!==undefined){
     const r=m.reply
     requireValue(m.when==='talk'&&name(r?.first,42)&&name(r.second,42)&&r.first.trim()!==r.second.trim()&&
-      typeof r.reward==='string'&&r.reward.length<=50&&(r.reward!==m.reward||m.opponent),
+      typeof r.reward==='string'&&r.reward.length<=50&&(r.reward!==m.reward||m.opponent||m.routes?.first!==m.routes?.second),
       'dê nomes diferentes às respostas e defina consequências distintas')
+  }
+  if(m.routes!==undefined){
+    const r=m.routes,link=id=>typeof id==='string'&&/^[a-zA-Z0-9_-]{1,64}$/.test(id)
+    requireValue(m.reply&&r&&Object.keys(r).length===3&&r.version===1&&link(r.first)&&link(r.second)&&r.first!==r.second,'confira os destinos das respostas')
   }
   if(m.echo!==undefined)requireValue(m.when==='talk'&&name(m.echo?.item,50)&&name(m.echo.line,180),
     'confira o objeto e a fala condicional')
@@ -50,12 +55,13 @@ export function campaignData(world){
   if(c===undefined)return
   requireValue(c?.version===1&&name(c.title)&&typeof c.id==='string'&&/^[a-z0-9-]{8,64}$/.test(c.id),'identidade inválida')
   const raw=structuredClone(c.collection)
-  requireValue(raw?.topology==='sequence'&&Array.isArray(raw.documents)&&
+  requireValue(['sequence','graph'].includes(raw?.topology)&&Array.isArray(raw.documents)&&
     raw.documents.every(d=>d?.world?.campaign===undefined),'use cenas sem campanhas aninhadas')
   const current=sceneDoc(raw,c.active)
   requireValue(current.world===null,'cena ativa duplicada')
   const {campaign,models,...scene}=world
   current.world=scene
+  if(raw.topology==='graph')requireValue(raw.transitions.every(l=>l.mode==='discrete'),'caminhos ramificados não convertem pontes contínuas')
   expandCourse(raw,c.active,sceneDoc)
   for(const d of raw.documents){
     requireValue(d.world&&d.world.voxelTerrain===undefined,'use cenas de superfície para ligar capítulos')
@@ -68,7 +74,10 @@ export function campaignData(world){
   const {document,collection}=validateStudioSceneCollection(raw)
   requireValue(document.transitions.every(l=>sceneDoc(document,l.from.scene).anchors[1]?.id===l.from.anchor&&
     sceneDoc(document,l.to.scene).anchors[0]?.id===l.to.anchor),'ligação sem entrada e saída compatíveis')
-  return {id:c.id,title:c.title,active:c.active,document,collection}
+  const data={id:c.id,title:c.title,active:c.active,document,collection}
+  if(isGraph(data))checkGraph(data,id=>sceneDoc(document,id).world)
+  else requireValue(document.documents.every(d=>!d.world.mission?.routes),'destinos de resposta exigem mapa de caminhos')
+  return data
 }
 export function campaignWorld(data,id){
   const collection=structuredClone(data.document),item=sceneDoc(collection,id)
@@ -78,7 +87,8 @@ export function campaignWorld(data,id){
   return {...world,campaign:{version:1,id:data.id,title:data.title,active:id,collection}}
 }
 export function campaignRewardChapters(data){
-  return data.collection.order.map(id=>{const {title,world}=sceneDoc(data.document,id);return {id,title,mission:world.mission}})
+  return campaignOrder(data).map(id=>{const {title,world}=sceneDoc(data.document,id);return {id,title,mission:world.mission,
+    ...(isGraph(data)?{links:data.collection.outgoing(id).map(l=>({id:l.id,to:l.to.scene,mode:l.mode}))}:{})}})
 }
 export function checkCampaign(data){
   if(!data)return
@@ -88,7 +98,7 @@ export function checkCampaign(data){
   const chapters=campaignRewardChapters(data)
   for(const {id,title,mission:m} of chapters)if(m?.echo&&!rewardSources(chapters,id,m.echo.item).length)
     throw Error(title+' · Condição sem origem anterior: '+m.echo.item)
-  for(const id of data.collection.order){
+  for(const id of campaignOrder(data)){
     const {world,title}=sceneDoc(data.document,id)
     requireValue(world.mission,'defina uma missão em '+title)
     let sim
@@ -115,18 +125,19 @@ function direction(body,target){
   return ['↑','↗','→','↘','↓','↙','←','↖'][(Math.round(angle*4/Math.PI)+16)%8]
 }
 export function campaignVisit(data,{storage,restore=false,models=[]}={}){
-  const key=storageKey(data),order=data.collection.order
+  const key=storageKey(data),graph=isGraph(data),order=campaignOrder(data)
   const store=storage&&runStore(data,storage,id=>sceneDoc(data.document,id).world,models)
-  let alternates=[]
+  let alternates=[],path=[]
   let id=data.active,rewards=[],completed=[],notice='',resume
   if(restore&&store?.entry.status==='ok'){
     resume=store.entry.value
     alternates=resume.alternates??[]
+    if(graph)path=resume.path
     id=resume.scene;completed=resume.completed;rewards=resume.inventory
     notice='Partida retomada'
   }else if(restore&&store&&store.entry.status!=='missing'){
     notice='Partida local indisponível · progresso preservado'
-  }else if(restore&&storage)try{
+  }else if(!graph&&restore&&storage)try{
     const saved=JSON.parse(storage.getItem(key))
     if(saved?.version===1&&saved.id===data.id&&order.includes(saved.scene)&&Array.isArray(saved.completed)&&
        saved.completed.length===order.indexOf(saved.scene)&&saved.completed.every((v,i)=>v===order[i])){
@@ -134,13 +145,13 @@ export function campaignVisit(data,{storage,restore=false,models=[]}={}){
       rewards=completed.map(k=>sceneDoc(data.document,k).world.mission.reward).filter(Boolean)
     }
   }catch{notice='Progresso local indisponível'}
-  let run,world,mission,title,dialogue,choice,prompt,deferred=false,done=false,waiting=false,deck=false,region
+  let run,world,mission,title,dialogue,choice,prompt,deferred=false,done=false,waiting=false,deck=false,region,pendingLink=null
   function open(scene){
     id=scene
     ;({world,title}=sceneDoc(data.document,id))
     mission=world.mission
     region=scene;deck=false
-    dialogue='';choice='';prompt='';deferred=false;waiting=false
+    dialogue='';choice='';prompt='';deferred=false;waiting=false;pendingLink=null
     buildRun(resume?.objective)
     if(resume){region=resume.region;deck=resume.deck}
   }
@@ -159,9 +170,11 @@ export function campaignVisit(data,{storage,restore=false,models=[]}={}){
     run=createObjectiveRun({id:'chapter',quests},handlers,{visit:id,saved})
   }
   open(id)
+  const decision=()=>mission.reply&&run.current!=='event'?(alternates.includes(id)?'second':'first'):null
+  const selectedLink=()=>graph?routeLink(data.collection,id,mission,decision()):data.collection.successor(id)
   function save(runtime){
     if(!store||done||waiting)return false
-    const status=store.write({scene:id,region,deck,completed,alternates,inventory:rewards,objective:run.snapshot(),runtime})
+    const status=store.write({scene:id,region,deck,completed,alternates,inventory:rewards,objective:run.snapshot(),runtime,...(graph?{path,decision:decision()}: {})})
     notice=status==='ok'?'Partida salva':status==='conflict'?'Outra janela já salvou. Reabra o jogo.':'Não foi possível salvar · '+status
     return status==='ok'
   }
@@ -171,7 +184,7 @@ export function campaignVisit(data,{storage,restore=false,models=[]}={}){
     dormant:actor=>(run.current==='event'||alternates.includes(id))&&actor===mission.opponent,
     get stage(){return run.current},get id(){return id},get region(){return region},get world(){return world},get done(){return done},
     get items(){return [...rewards]},get title(){return title},
-    get next(){const link=data.collection.successor(id);return link?.mode==='discrete'?link.to.scene:undefined},
+    get next(){const link=selectedLink();return link?.mode==='discrete'?link.to.scene:undefined},
     get message(){return [done?'Campanha concluída':region&&region!==id?sceneDoc(data.document,region).title+' · retorno':title,done?'':prompt||mission.title,dialogue,
       rewards.length?'Inventário · '+rewards.join(' · '):'',notice].filter(Boolean).join('\n')},
     choose(key){if((key==='1'||key==='2')&&dialogue)choice=key},
@@ -227,19 +240,21 @@ export function campaignVisit(data,{storage,restore=false,models=[]}={}){
       const reward=alternates.includes(id)?m.reply.reward:m.reward
       if(reward)rewards.push(reward)
       completed.push(id)
-      const target=data.collection.successor(id)?.to.scene
+      pendingLink=selectedLink()
+      const target=pendingLink?.to.scene
+      if(graph&&pendingLink)path.push({scene:id,choice:decision()??'single',link:pendingLink.id})
       if(!target){
         done=true
         try{store?.clear();storage?.removeItem(key)}catch{notice='Não foi possível limpar a partida.'}
       }
-      if(target&&data.collection.successor(id).mode==='continuous'){
+      if(target&&pendingLink.mode==='continuous'){
         this.enter(target)
         return
       }
       return target
     },
     enter(scene){
-      requireValue(waiting&&scene===data.collection.successor(id)?.to.scene,'destino não liberado')
+      requireValue(waiting&&scene===(graph?pendingLink?.to.scene:data.collection.successor(id)?.to.scene),'destino não liberado')
       resume=undefined
       open(scene)
       // The live, continuous host records the actual pose on the bank.

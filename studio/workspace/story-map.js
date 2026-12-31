@@ -4,7 +4,8 @@ import {icon} from './icons.js'
 // Layout is derived from the ordered engine visit and its legal objectives.
 // Edges do not store a competing copy of the campaign.
 export function events(chapters){
-  const nodes=[],edges=[],references=[]
+  const nodes=[],edges=[],references=[],sceneNodes=new Map(),pendingLinks=[]
+  const graph=chapters.some(ch=>ch.links!==undefined)
   let previous
   for(const [index,ch] of chapters.entries()){
     const m=ch.mission,base=index*236
@@ -15,7 +16,8 @@ export function events(chapters){
     }
     const link=(a,b)=>{if(a&&b)edges.push([a,b]);return b}
     const scene=add(0,0,'scene','Cena '+String(index+1).padStart(2,'0'),ch.title,'chapter')
-    link(previous,scene)
+    sceneNodes.set(ch.id,scene)
+    if(!graph)link(previous,scene)
     let cursor=link(scene,add(1,0,'goal','Objetivo',m?.title||'Definir missão','quest'))
     let col=2,alternative
     if(m?.when==='talk'){
@@ -39,6 +41,21 @@ export function events(chapters){
     if(m?.opponent||m?.when==='defeat')
       cursor=link(cursor,add(col++,alternative?-1:0,'combat','Vencer',ch.enemy??ch.speaker,'speaker',m.opponent??m.actor))
     if(m?.when==='operation')cursor=link(cursor,add(col++,0,'condition','Condição','Concluir interações','operations'))
+    if(graph&&m?.routes){
+      // Same physical exit, distinct accepted rewards and destination links.
+      // No fictitious edge between the two alternatives after the dialogue.
+      const exit=(row,from)=>link(from,add(col,row,'exit','Saída '+(row<0?'1':'2'),
+        'X '+(+m.x.toFixed(2))+'   Z '+(+m.z.toFixed(2))+' · '+m.radius+' m','x'))
+      for(const [row,from,choice,item] of [[-1,cursor,'reward',m.reward],[1,alternative,'alternative',m.reply.reward]]){
+        const reward=link(exit(row,from),add(col+1,row,'reward',row<0?'Se escolheu 1':'Se escolheu 2',item||'Sem objeto',choice))
+        const selected=ch.links.find(l=>l.id===m.routes[row<0?'first':'second'])
+        const destination=chapters.find(c=>c.id===selected.to)
+        const end=link(reward,add(col+2,row,'next','Destino '+(row<0?'1':'2'),destination.title,'nextScene'))
+        end.destination=selected.to;pendingLinks.push([end,selected.to])
+      }
+      if(ch.cues.length)add(0,1.7,'time','Linha do tempo',ch.cues.map(c=>c.label).join(' · '),'time')
+      continue
+    }
     if(m){
       const exit=add(col++,0,'exit',ch.mode==='continuous'?'Cruzar a ponte':'Alcançar a saída',
         'X '+(+m.x.toFixed(2))+'   Z '+(+m.z.toFixed(2))+'   ·   '+m.radius+' m','x')
@@ -50,12 +67,15 @@ export function events(chapters){
         cursor=primary;col++
       }else alternative=null
     }
+    const destination=graph?ch.links[0]?.to:null
     const end=add(col,0,'next',ch.mode==='continuous'?'Ponte contínua':ch.mode?'Transição':'Final',
-      ch.mode?chapters[index+1]?.title:'Ligar nova cena',ch.mode?'nextScene':'next')
+      ch.mode?(graph?chapters.find(c=>c.id===destination)?.title:chapters[index+1]?.title):'Ligar nova cena',ch.mode?'nextScene':'next')
+    if(destination){end.destination=destination;pendingLinks.push([end,destination])}
     link(cursor,end);if(m)link(alternative,end)
     previous=end
     if(ch.cues.length)add(0,1.7,'time','Linha do tempo',ch.cues.map(c=>c.label).join(' · '),'time')
   }
+  for(const [a,id] of pendingLinks)edges.push([a,sceneNodes.get(id)])
   return {nodes,edges,references}
 }
 
@@ -125,8 +145,8 @@ export function storyMap({api,ui,storyMode,inspect,clear}){
     button.click()
     if($('story-error').value)pending=null
   }
-  function jump({ch,action,actor}){
-    if(action==='nextScene')return activate(chapters[chapters.indexOf(ch)+1],()=>section('chapter'))
+  function jump({ch,action,actor,destination}){
+    if(action==='nextScene')return activate(destination?chapters.find(c=>c.id===destination):chapters[chapters.indexOf(ch)+1],()=>section('chapter'))
     activate(ch,()=>{
       if(action==='speaker'){
         close()
@@ -158,15 +178,19 @@ export function storyMap({api,ui,storyMode,inspect,clear}){
     }
     const {nodes,edges,references}=events(chapters)
     const right=Math.max(...nodes.map(n=>n.x))+190
-    track.style.width=right+(references.length?40:0)+'px'
+    track.style.width=right+(references.length||nodes.some(n=>n.destination)?40:0)+'px'
     track.style.height=chapters.length*236+20+'px'
     const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
     svg.innerHTML='<defs><marker id="map-arrow" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0 1L6 4 0 7Z" fill="#8fb5ba" stroke="none"/></marker></defs>'
     svg.setAttribute('aria-hidden','true')
-    for(const [a,b] of edges){
+    for(const [edgeIndex,[a,b]] of edges.entries()){
       const path=document.createElementNS(svg.namespaceURI,'path')
       path.setAttribute('marker-end','url(#map-arrow)')
-      path.setAttribute('d',curve(a,b));path.setAttribute('class',a.ch.active?'live':'')
+      if(a.destination===b.ch.id){
+        const rail=right+8+(edgeIndex%4)*5
+        path.setAttribute('d','M'+(a.x+166)+' '+(a.y+32)+' H'+rail+' V'+(b.y+32)+' H'+(b.x+166))
+        path.setAttribute('class','route-edge'+(a.ch.active?' live':''))
+      }else{path.setAttribute('d',curve(a,b));path.setAttribute('class',a.ch.active?'live':'')}
       svg.append(path)
     }
     for(const [i,[a,b]] of references.entries()){
@@ -214,7 +238,10 @@ export function storyMap({api,ui,storyMode,inspect,clear}){
   toggle.onclick=()=>panel.hidden?open():close()
   $('map-back').onclick=()=>close()
   $('map-details').onclick=()=>section('quest')
-  $('map-append').onclick=()=>activate(chapters.at(-1),()=>section(chapters.at(-1).mission?'next':'quest'))
+  $('map-append').onclick=()=>{
+    const ch=chapters.some(c=>c.links!==undefined)?chapters.find(c=>c.active):chapters.at(-1)
+    activate(ch,()=>section(ch.mission?'next':'quest'))
+  }
   $('map-play').onclick=()=>{close();lab('play').click()}
   for(const id of ['story-pick','story-origin','story-landing','story-back','ws-inspector','ws-world','ws-hide-right','ws-content','ws-timeline','ws-max','ws-panels','lab-play'])
     $(id).addEventListener('click',()=>close(false),true)

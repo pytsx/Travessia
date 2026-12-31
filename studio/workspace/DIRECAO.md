@@ -49,3 +49,23 @@ DIRECTION_VIDEO=1 node studio/workspace/direction-browser.mjs
 A comparação usa uma janela de 1366 × 768 e tarefas roteirizadas. Um controle conta quando está inteiro na janela e seu centro recebe o clique. A área é o retângulo do canvas, incluindo ferramentas sobrepostas. O tempo é o do navegador até alcançar o campo, com espera de renderização e rolagem. Cliques de preparação entre tarefas ficam fora das somas. O erro de posição é provocado nos dois lados. A medição não estima o tempo que uma pessoa leva para descobrir o caminho.
 
 O ensaio gravado dirige a versão de produção com mouse e teclado pelo Playwright. Consulta a interseção do terreno para localizar um pixel. O círculo do cursor é só uma indicação visual durante a gravação. Um segundo navegador offline confere o HTML do jogo, o JSON incorporado e a outra escolha. O ensaio interrompe a execução se a comparação do projeto falhar.
+
+## Caminhos narrativos reais (DAG)
+No mesmo mapa de acontecimentos, aplique um diálogo com duas respostas.
+Em Passagem, **Criar e ligar os caminhos** cria dois destinos (ou preserva a
+passagem existente como resposta 1 e cria a resposta 2), em um único passo
+de histórico. Clique em cada destino para editar o mundo e sua missão.
+Cenas finais podem continuar por uma nova cena ou ligar a uma existente;
+o editor rejeita ciclos. Cada resposta mantém sua recompensa, combate
+opcional e saída física; só a saída aceita autoriza a passagem indicada.
+Uma referência de inventário existe apenas se a recompensa puder chegar
+pela rota que a concede; após convergência, a fala pode variar por percurso.
+
+O projeto linear anterior não é convertido ao abrir/salvar. Ramificação
+é uma escolha explícita e só usa transições discretas nesta versão;
+campanhas com pontes contínuas permanecem no formato linear. Mantemos
+o limite atual de oito cenas, 32 ligações e 2 MiB de documentos. Ciclos,
+revisitas e migração de pontes não são simulados, e GLB/voxel mantêm
+as restrições já documentadas. O jogo publicado começa na entrada e
+salva a rota efetivamente percorrida, não uma ordem de apresentação;
+o preview do Studio começa na cena escolhida sem inventar recompensas.

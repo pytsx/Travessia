@@ -1,5 +1,6 @@
 import {checkpointStorage,checkpointJSON,checkpointChecksum} from '@travessia/engine'
 import {terrainDocumentBounds} from './terrain-profile.js'
+import {campaignOrder,isGraph,graphCheckpoint} from './campaign-graph.js'
 
 const same=(a,b)=>checkpointJSON(a)===checkpointJSON(b)
 const indexMatches=(map,ids)=>map&&typeof map==='object'&&!Array.isArray(map)&&
@@ -35,15 +36,18 @@ function compatible(scene,state){
 // Native checkpoint envelope supplies canonical JSON, version and write
 // conflicts. Only stable ids and accepted state cross the save boundary.
 export function runStore(data,storage,worldAt,models=[]){
-  const order=data.collection.order
+  const graph=isGraph(data),order=campaignOrder(data)
   const revision=checkpointChecksum(checkpointJSON({document:data.document,models}))
   const validate=v=>{
     const alt=v?.alternates??[]
     if(!Array.isArray(alt)||new Set(alt).size!==alt.length||!Array.isArray(v?.completed)||
       !alt.every(id=>order.includes(id)&&worldAt(id).mission.reply&&
         (v.completed.includes(id)||id===v.scene&&v.objective?.current==='exit')))return false
-    if(v?.project!==data.id||v.revision!==revision||!order.includes(v.scene)||
-      !same(v.completed,order.slice(0,order.indexOf(v.scene)))||
+    if(v?.project!==data.id||v.revision!==revision||!order.includes(v.scene))return false
+    if(graph){
+      const expected=graphCheckpoint(data,worldAt,v)
+      if(!expected||!same(v.completed,expected.completed)||!same(alt,expected.alternates)||!same(v.inventory,expected.inventory))return false
+    }else if(!same(v.completed,order.slice(0,order.indexOf(v.scene)))||
       !same(v.inventory,v.completed.map(id=>{const m=worldAt(id).mission;return alt.includes(id)?m.reply.reward:m.reward}).filter(Boolean)))return false
     const world=worldAt(v.scene),c=world.bridgeCourse
     if(![v.scene,c?.from].filter(Boolean).includes(v.region)||typeof v.deck!=='boolean'||
@@ -56,7 +60,7 @@ export function runStore(data,storage,worldAt,models=[]){
     setItem:(key,value)=>storage.setItem(key,value),
   })
   const port=checkpointStorage({storage:provider,app:'travessia-studio',schema:'campaign-'+data.id,
-    revision,type:'visit',version:2,validate})
+    revision,type:'visit',version:graph?3:2,validate})
   const entry=port.read()
   let serial=entry.serial??0
   return {
