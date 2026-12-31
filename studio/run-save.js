@@ -1,3 +1,4 @@
+import {chapterRun} from './story-beats.js'
 import {checkpointStorage,checkpointJSON,checkpointChecksum} from '@travessia/engine'
 import {terrainDocumentBounds} from './terrain-profile.js'
 import {campaignOrder,isGraph,graphCheckpoint} from './campaign-graph.js'
@@ -42,7 +43,7 @@ export function runStore(data,storage,worldAt,models=[]){
     const alt=v?.alternates??[]
     if(!Array.isArray(alt)||new Set(alt).size!==alt.length||!Array.isArray(v?.completed)||
       !alt.every(id=>order.includes(id)&&worldAt(id).mission.reply&&
-        (v.completed.includes(id)||id===v.scene&&v.objective?.current==='exit')))return false
+        (v.completed.includes(id)||id===v.scene&&v.objective?.current!=='event')))return false
     if(v?.project!==data.id||v.revision!==revision||!order.includes(v.scene))return false
     if(graph){
       const expected=graphCheckpoint(data,worldAt,v)
@@ -52,6 +53,9 @@ export function runStore(data,storage,worldAt,models=[]){
     const world=worldAt(v.scene),c=world.bridgeCourse
     if(![v.scene,c?.from].filter(Boolean).includes(v.region)||typeof v.deck!=='boolean'||
       v.objective?.visit!==v.scene||!v.objective.current)return false
+    if(world.mission.beats){
+      try{chapterRun(world.mission,v.scene,alt.includes(v.scene),v.objective)}catch{return false}
+    }
     if(v.runtime===null)return v.objective.completed.length===0&&v.region===v.scene&&!v.deck
     return compatible(world,v.runtime)
   }
