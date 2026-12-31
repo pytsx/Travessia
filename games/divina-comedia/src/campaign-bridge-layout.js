@@ -6,16 +6,7 @@ import { sceneCollection } from '@travessia/engine/scene-transition'
 import { extent } from './relevo.js'
 
 // Campaign-owned declarative connection catalogue. The engine has no chapter knowledge.
-const chapterIds=Object.freeze(['selva','aqueronte','vendaval','cocito','sete-marcas','eden','esferas','empireo'])
-const connectionSpecs=[
-  ['selva-aqueronte','selva','aqueronte','guarda','arauto'],
-  ['aqueronte-vendaval','aqueronte','vendaval','guarda','arauto'],
-  ['vendaval-cocito','vendaval','cocito','arauto','guarda'],
-  ['cocito-sete-marcas','cocito','sete-marcas','guarda','arauto'],
-  ['sete-marcas-eden','sete-marcas','eden','guarda','loba'],
-  ['eden-esferas','eden','esferas','loba','onça'],
-  ['esferas-empireo','esferas','empireo','arauto','guarda'],
-]
+import {chapterIds,connectionSpecs} from './adventure-content.js'
 // IDs and anchor references are neutral data. The host alone owns chapter
 // seeds, terrain anchors, encounter/quest rules and actual bridge geometry.
 export const CAMPAIGN_COLLECTION=sceneCollection({version:1,topology:'sequence',entry:chapterIds[0],

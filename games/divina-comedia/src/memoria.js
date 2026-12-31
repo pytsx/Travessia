@@ -1,3 +1,4 @@
+import {production} from './adventure-content.js'
 import { checkpointStorage } from '@travessia/engine'
 import { gifts } from './dons.js'
 import { storageScope } from '../campaign.js'
@@ -13,11 +14,12 @@ export const clean = (str) =>
 // Normal saves keep their original keys. Preserve the isolated prototype
 // namespace only for players explicitly reopening its old URL, never merge profiles.
 const pilot=typeof location!=='undefined'&&new URLSearchParams(location.search).get('mastery')==='defeats'
-const scope = (pilot?'mastery-defeats.':'')+storageScope(campaign)
+const scope = (pilot?'mastery-defeats.':'')+storageScope(production??campaign)
 export const key = (name, free) =>
   'comedia.1.' + (free ? 'livre.' : 'campanha.') + clean(name).toLocaleLowerCase('pt-BR')
 export function fresh(name, free = false) {
   return {
+    ...(production?{seeds:production.regions.map(r=>r.seed)}:{}),
     name: clean(name),
     free,
     chapter: 0,
@@ -172,39 +174,10 @@ export function memory(s, topic) {
         '.'
       )
     case 'end':
-      return address + 'seu nome voltou inteiro. ' + total(s) + ' Agora conte aos vivos o que viu.'
+      return address + (production?.ending??'seu nome voltou inteiro.') + ' ' + total(s) + ' Agora conte aos vivos o que viu.'
   }
 }
-const decisions = {
-  1: [
-    'Tenho duas vozes a bordo e só uma delas respira. Quem entra na minha barca?',
-    'Dizer meu nome · aparar restaura 8 de vida',
-    'Guardar silêncio · esquiva mais rápida',
-    'Então responda, {n}. A outra voz chamou você antes de mim.',
-    'O silêncio também pesa. Suba, {n}. O outro já está a bordo.',
-  ],
-  2: [
-    'Paolo e eu líamos juntos. Quando ele me beijou, o livro caiu. O que fará com essas páginas?',
-    'Guardar a história · sobreviver a um golpe fatal',
-    'Devolver o livro ao vento · duas memórias',
-    'Leve meu nome aos vivos, {n}. Um de nós ainda pode sair daqui.',
-    'Escute, {n}. O papel no vento parece um par de asas.',
-  ],
-  5: [
-    'Quando o Eco se aproximar, de que você vai precisar?',
-    'Coragem · mais dano',
-    'Paciência · mais vida',
-    'Então sustente a lâmina, {n}. Cada golpe levará um pouco da minha luz.',
-    'Então resista, {n}. Vou lhe dar o tempo que o medo roubou.',
-  ],
-  7: [
-    'A rosa se abriu. Qual lembrança você levará de volta aos vivos?',
-    'Quem me guiou',
-    'Quem deixei pelo caminho',
-    'Então lembre de Virgílio, {n}. Ele sabia onde precisava parar.',
-    'Leve os nomes, {n}. Há coisas que sobrevivem porque alguém se lembra.',
-  ],
-}
+import {decisions} from './adventure-content.js'
 export function dialogue(s, speaker, quest = false) {
   const options = decisions[s.chapter]
   if (quest && options) {
@@ -222,7 +195,7 @@ export function dialogue(s, speaker, quest = false) {
   return {
     speaker,
     who: names[speaker],
-    line: memory(s, 'arrival'),
+    line: production?.regions[s.chapter].greeting||memory(s, 'arrival'),
     answers: [
       { label: 'Quantas sombras derrotei?', result: memory(s, 'count') },
       { label: 'Como tenho lutado?', result: memory(s, 'style') },

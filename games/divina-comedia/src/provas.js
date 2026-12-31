@@ -65,7 +65,7 @@ export class Trial {
     this.fraction = 0
     if (g.i === 1)
       for (const o of g.items) {
-        o.x = [-21, -31, -41][o.id]
+        o.x = g.region.landmarks?.[o.id]?.fixed ? g.region.landmarks[o.id].x : [-21, -31, -41][o.id]
         o.z = g.field.river(o.x)
       }
     if (g.i === 2)
