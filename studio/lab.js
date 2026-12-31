@@ -939,6 +939,7 @@ export async function laboratory(published) {
     }
   }
   function tick(now) {
+    if(editor&&$('panel').hasAttribute('data-adventure')){last=now;frame=requestAnimationFrame(tick);return}
     const wall = (now - (last ?? now)) / 1000
     const elapsed = Math.min(0.1,wall)
     view.vfx?.elapsed(elapsed)
@@ -1404,7 +1405,10 @@ export async function laboratory(published) {
   }
 
   if(editor){
-  $('file').onchange = () => {const file=$('file').files[0];$('file').value='';return importWorld(file)}
+  $('file').onchange = async () => {
+    const file=$('file').files[0];$('file').value=''
+    if(file&&!await $('panel').openAdventure?.(file))return importWorld(file)
+  }
   $('command').onsubmit = (event) => {
     event.preventDefault()
     safely(() => {
@@ -1617,7 +1621,7 @@ export async function laboratory(published) {
       revision,selected:selected==null?'':String(selected),
       objects:doc.entities.map(e=>({id:String(e.id),type:e.kind==='vegetation'?e.asset:e.kind,
         name:e.kind==='vegetation'?vegetationCatalogue[e.asset].label:e.character?.name??kinds[e.kind],
-        character:!!e.character,role:e.character?.role,line:e.character?.line,asset:e.asset??null,kind:e.kind,x:e.x,y:e.y,z:e.z,yaw:e.yaw,scale:e.scale,solid:e.solid,dynamic:e.dynamic===true})),
+        model:e.model??(e.id%2?"man":"woman"),character:!!e.character,role:e.character?.role,line:e.character?.line,asset:e.asset??null,kind:e.kind,x:e.x,y:e.y,z:e.z,yaw:e.yaw,scale:e.scale,solid:e.solid,dynamic:e.dynamic===true})),
       catalogue,documents:(doc.studioRecipes?.items??[]).map(({kind,key})=>({kind,key})),playing:!!player.body||crossing,running,posing:posePreview.blocked,busy,active,behaviorIds:[...(agents?.actorIds()??[]),...(patrols?.actorIds()??[])],
       elapsed:time,canEdit:available()&&!running&&!pending,
       canUndo:edits.canUndo,canRedo:edits.canRedo,

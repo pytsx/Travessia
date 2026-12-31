@@ -15,7 +15,7 @@ const names={walk:'Queda em marcha',oblique:'Impacto oblíquo',rear:'De costas',
 const phases={brace:'Preparação',press:'Apoio',gather:'Flexão',transfer:'Transferência',extend:'Extensão','settle-up':'Estabilização',
   balance:'Equilíbrio',settle:'Acomodação',yield:'Absorção',protect:'Proteção',rest:'Repouso',falling:'Queda',rising:'Retomada',controlled:'Estável',
   resting:'Repouso',handoff:'Transição',supported:'Apoio',balancing:'Equilíbrio',stepping:'Passo'}
-const votes={approve:'＋ Reforçar B',reject:'− Desestimular B',A:'Prefiro A',B:'Prefiro B',unsure:'Inconclusivo'}
+const votes={A:'Prefiro A',B:'Prefiro B',approve:'Aprovar B',reject:'Reprovar B',unsure:'Inconclusivo'}
 const reasons=['Movimento convincente','Perda de equilíbrio','Pé deslizando','Mão sem apoio','Rigidez','Postura estranha','Interpenetração','Retomada pouco natural','Outro']
 const download=(file,data)=>{
   const link=document.createElement('a')
@@ -49,7 +49,7 @@ export function mountMotor(root,{pause,host,commit,library,read,refresh,playGame
     parent.append(panel);nodes.push(panel)
     return panel
   }
-  slot('.hs-bar','bar',`<div class="line"><strong>Treinamento neural · motor</strong>
+  slot('.hs-bar','bar',`<div class="line"><strong>Movimento · experimental</strong><button data-m="focus">Avaliar tomada</button>
     <button data-m="exit">Voltar ao NPC</button><button data-m="save">Salvar estudo</button><button data-m="load">Abrir estudo</button>
     <button data-m="export">Exportar política</button><button data-m="import">Importar política</button>
     <button data-m="revert">Reverter B</button>
@@ -120,7 +120,36 @@ export function mountMotor(root,{pause,host,commit,library,read,refresh,playGame
     <svg viewBox="0 0 600 64" preserveAspectRatio="none" data-m="curves"></svg></div>
     <div><div class="line spread"><h3>Aprendizagem</h3><b class="b" data-m="count"></b></div><small data-m="gain"></small>
     <svg data-m="chart" viewBox="0 0 600 64" preserveAspectRatio="none"></svg><small data-m="used"></small></div>`)
+  const review=slot('.hs-bottom','review',`
+    <div class="line" data-m="cut"></div>
+    <div class="line" data-m="judgment"></div>
+    <div class="line" data-m="after"></div>
+    <div class="line" data-m="receipt" role="status"></div>`,false)
   const ui=Object.fromEntries(nodes.flatMap(node=>Array.from(node.querySelectorAll('[data-m]'),n=>[n.dataset.m,n])))
+  // Reparent the actual controls, including consent, replay and the review
+  // receipt. Changing views never forks the episode, vote or trainer.
+  let focused=false
+  const moved=[]
+  function focusReview(on){
+    for(const [element,marker] of moved.splice(0))marker.replaceWith(element)
+    focused=on
+    const ws=screen.closest('#ws')
+    ws?.toggleAttribute('data-review',on)
+    ui.focus.textContent=on?'Acompanhar treino':'Avaliar tomada'
+    review.hidden=!on
+    if(!on)return
+    const receive=(target,...items)=>{
+      for(const el of items){
+        const marker=document.createComment('review')
+        moved.push([el,marker]);el.before(marker);target.append(el)
+      }
+    }
+    receive(ui.cut,ui.play,ui.prev,ui.next,ui.tick,ui.time,ui.rate,ui.from,ui.to,ui.range)
+    receive(ui.judgment,ui.votes,ui.reason.closest('label'),ui.submit)
+    receive(ui.after,ui.consent.closest('label'),ui.reviewState,ui.suggest)
+    if(!ui.receipt.textContent)ui.receipt.textContent='Arraste para girar · use a roda para aproximar · marque Início e Fim para avaliar um trecho.'
+  }
+  ui.focus.onclick=()=>focusReview(!focused)
   Object.entries(names).forEach(([k,v],i)=>ui.scenario.add(new Option(v,'preset-'+i)))
   for(const r of reasons)ui.reason.add(new Option(r))
   const models=JSON.parse(document.getElementById('studio-motor-models')?.textContent??'[]')
@@ -134,7 +163,7 @@ export function mountMotor(root,{pause,host,commit,library,read,refresh,playGame
     if(!loadedLocal||autoSaveDisabled)return
     try{
       exp.display=pair?{scenario:pair.scenario,a:pair.A.doc.npc.motorPolicy??null}:exp.display??null
-      await storage.save(exp);ui.storage.textContent='Estudo salvo neste navegador · exportação JSON disponível.'
+      await storage.save(exp);ui.storage.textContent='Estudo salvo neste navegador · exportação JSON disponível.';return true
     }catch{ui.storage.textContent='Armazenamento local indisponível · salve o estudo JSON.'}
   }
   async function loadLocal(){
@@ -565,7 +594,7 @@ export function mountMotor(root,{pause,host,commit,library,read,refresh,playGame
   }
   ui.from.onclick=()=>{from=position;to=Math.max(from,to);mark()}
   ui.to.onclick=()=>{to=position;from=Math.min(from,to);mark()}
-  ui.submit.onclick=()=>{
+  ui.submit.onclick=async()=>{
     if(busy||!pair||!vote)return
     const r=qualify(pair,{from,to,vote,reason:ui.reason.value,authorized:ui.consent.checked},exp.reviews.length+1)
     exp.reviews.push(r)
@@ -573,7 +602,12 @@ export function mountMotor(root,{pause,host,commit,library,read,refresh,playGame
     for(const b of ui.votes.children)b.classList.remove('ml-on')
     mark()
     ui.reviewState.textContent='Registro '+r.id+' · '+(r.examples?.length??0)+' comandos · '+(r.authorized&&r.vote!=='unsure'?'aguardando treino':'somente histórico')+'. Use a próxima rodada para aprender com esta avaliação.'
-    void saveLocal()
+    const study=exp,episode=pair
+    ui.receipt.textContent='Gravando avaliação…'
+    const saved=await saveLocal()
+    if(study!==exp||!visible)return
+    ui.receipt.textContent=saved?'Avaliação '+r.id+' armazenada · '+votes[r.vote]+' · '+r.from+'–'+r.to+' · '+exp.reviews.length+' no estudo.':'Avaliação só em memória. Use Salvar estudo antes de sair.'
+    if(saved&&focused&&pair===episode&&!busy)ui.suggest.click()
   }
   ui.save.onclick=()=>{exp.display=pair?{scenario:pair.scenario,a:pair.A.doc.npc.motorPolicy??null}:null;void saveLocal();download('Travessia-Estudo.json',exp);msg('Estudo exportado · '+exp.rounds.length+' rodadas')}
   ui.export.onclick=()=>download('Travessia-Motor-v'+model('b').generation+'.json',model('b'))
@@ -662,6 +696,7 @@ export function mountMotor(root,{pause,host,commit,library,read,refresh,playGame
   new ResizeObserver(()=>{if(visible)draw(position)}).observe(screen)
   function toggle(on){
     visible=on
+    if(!on)focusReview(false)
     screen.classList.toggle('ml-screen',on)
     for(const el of nodes)el.hidden=!on
     for(const el of hide)el.classList.toggle('ml-hide',on)
@@ -676,10 +711,11 @@ export function mountMotor(root,{pause,host,commit,library,read,refresh,playGame
     view?.dispose();view=null;pair=null
     if(redraw)refresh()
   }
-  async function show(){
+  async function show(focus=true){
     if(visible||!host())return
-    pause();toggle(true);await loadLocal();if(!visible)return
+    pause();toggle(true);focusReview(focus);await loadLocal();if(!visible)return
     const applied=read().npc.motorPolicy??null
+    ui.receipt.textContent='NPC · '+(applied?labelFor(applied):'controlador padrão')+'   /   '+exp.reviews.length+' avaliações no estudo · A e B são ensaios.'
     const selected=resumeMotorStudy(exp,applied,studyOpened);studyOpened=true
     refreshPolicies();reviewLog();controls();void checkTrainer()
     if(applied){ui.scenario.value='doc';ui.scenario.onchange()}
@@ -692,6 +728,6 @@ export function mountMotor(root,{pause,host,commit,library,read,refresh,playGame
     else ui.suggest.click()
   }
   ui.exit.onclick=()=>close()
-  open.onclick=show
+  open.onclick=()=>show(true)
   return {close,show,get visible(){return visible},available(value){open.hidden=!value}}
 }

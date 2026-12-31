@@ -7,7 +7,7 @@ import {pathToFileURL} from 'node:url'
 import assert from 'node:assert/strict'
 const out=process.env.RIVER_DIR??'dist/river-story',record=!!process.env.RIVER_VIDEO
 const phase=process.argv[2]??'author'
-assert.ok(['legacy','author','debt','weave','editor','rehearse','package'].includes(phase))
+assert.ok(['canvas','legacy','author','debt','weave','editor','rehearse','package'].includes(phase))
 await mkdir(out,{recursive:true})
 const browser=await chromium.launch({executablePath:process.env.CHROME_BIN,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage','--disable-audio-output']})
 const viewport={width:1280,height:800},errors=[],audit=[],moves=[]
@@ -29,6 +29,10 @@ async function open(file='dist/studio.html'){
        if(name==='mousedown')dot.animate([{scale:1.8},{scale:1}],300)
      },true)
    })
+ })
+ if(phase==='canvas')await p.addInitScript(()=>{
+   window.operations=[]
+   addEventListener('pointerdown',e=>window.operations.push({button:e.button,element:e.target.closest('button,input,select,canvas')?.id||e.target.closest('[data-action]')?.dataset.action||'',x:e.clientX,y:e.clientY}),true)
  })
  await p.goto(pathToFileURL(file).href)
 }
@@ -384,7 +388,48 @@ async function play(){
  await publishedSnapshot(p,doc)
 }
 try{
- if(phase==='author')await author()
+ if(phase==='canvas'){
+   const prior=process.env.STUDIO_BEFORE
+   await open(prior||'dist/studio.html');await ready()
+   await shot('01-mundo')
+   if(prior){await click('#ws-panels');await click('#ws-ecology')}
+   else{await right(0,-3);await option('biome')}
+   await click('#eco-meadow')
+   const rect=await p.locator('#eco-map').boundingBox()
+   await p.mouse.move(rect.x+.35*rect.width,rect.y+.29*rect.height)
+   await p.mouse.down();await p.mouse.move(rect.x+.66*rect.width,rect.y+.34*rect.height,{steps:9});await p.mouse.up()
+   await ready();await shot('02-pintura');await click('#eco-close');await hide()
+   await right(1.75,5);await option('actor');await click('[data-insert=guide]')
+   await action('confirm');await ready();await shot('03-elenco')
+   if(prior){await action('actions');await option('talk')}
+   else await action('talk')
+   await set('#cast-name','Nara');await set('#cast-line','O rio levou o nome do meu irmão.')
+   await click('#cast-actor');await ready();await shot('04-fala')
+   assert.equal((await state()).objects.find(o=>o.role==='guide').line,'O rio levou o nome do meu irmão.')
+   if(!prior)await click('#ws-character header button')
+   await hide()
+   if(prior)await action('actions')
+   if(prior)await option('link')
+   else {await action('talk');await click('#cast-person [data-action=connect]')}
+   await set('#story-title','Duas vozes');await set('#story-chapter','O nome do rio')
+   await click('#story-branch');await set('#story-first','Cobrar a dívida');await set('#story-second','Ouvir a tecelã')
+   await set('#story-alternative','Fita azul')
+   await mission('Escolha a quem pedir o nome','Moeda de cobre',-2)
+   await click('#map-back');await hide()
+   await beat('say','Guarde o recibo','Ele escondeu o recibo junto à pedra.','first','05-acontecimento')
+   await beat('say','Guarde a fita','A fita é da tecelã. Mostre o nó a ela.','second')
+   await map();await shot('06-escolha')
+   await click('#map-play');await hud('Ouvir a tecelã');await shot('07-play')
+   await p.keyboard.press('Escape');await p.waitForSelector('#ws:not([data-play])');await ready()
+   await map();await part('mission');await set('#story-alternative','Fita de Nara')
+   await click('#story-save');await check();await shot('08-volta');await click('#map-back')
+   const final=await save('vozes')
+   assert.equal(final.mission.beats.length,2)
+   assert.ok(JSON.stringify(final.mission).includes('Fita de Nara'))
+   await download('#lab-publish','vozes.html')
+   log('cliques',await p.evaluate(()=>operations));await shot('09-publicado')
+   await p.close()
+ }else if(phase==='author')await author()
  else await play()
  assert.deepEqual(errors,[])
  console.log('PASS',phase)

@@ -1,3 +1,4 @@
+import {mountAdventure} from './adventure.js'
 import {direction} from './direction.js'
 import {context} from './context.js'
 import {$,lab,host} from './adapter.js'
@@ -102,7 +103,7 @@ function mount(port,routes){
     root.setAttribute('aria-busy',String(value))
   }
   async function load(entry){
-    if(loading||api.playing)return
+    if(loading||api.playing||panel.closeAdventure?.()===false)return
     busy(true)
     try{
       const bytes=entry?await new Response(new Blob([Uint8Array.from(atob(entry.data),s=>s.charCodeAt(0))])
@@ -267,7 +268,7 @@ function mount(port,routes){
     lastField=undefined
   }
   const onKey=e=>{
-    if(panel.hidden||e.defaultPrevented||root.hasAttribute('data-document'))return
+    if(root.hasAttribute('data-adventure')||panel.hidden||e.defaultPrevented||root.hasAttribute('data-document'))return
     if(modal.open||document.querySelector('dialog[open]')||loading){
       e.stopImmediatePropagation()
       return
@@ -299,6 +300,7 @@ function mount(port,routes){
   window.addEventListener('keydown',onKey,true)
 
   refresh();transport()
+  mountAdventure(root,panel,api,()=>{refresh();transport()})
   if(examples.length){if(api.state.active)load(examples[0]);else {const off=api.subscribe(next=>{if(next.active){off();load(examples[0])}})}}
 }
 function start(){

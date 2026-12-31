@@ -20,8 +20,8 @@ export async function workspaceHtml(host,examples=[]){
     define:{__CATALOG__:JSON.stringify({kinds,snapSteps,empty:blank()})}
   })
   for(const path of Object.keys(metafile.inputs))
-    if(path!=='<define:__CATALOG__>'&&!path.startsWith(root))throw Error('O shell deve consumir apenas o host pronto. '+path)
-  const shell='<style id="ws-style">'+readFileSync(root+'shell.css','utf8')+
+    if(path!=='<define:__CATALOG__>'&&path!=='studio/history.js'&&!path.startsWith(root))throw Error('O shell deve consumir apenas o host pronto. '+path)
+  const shell='<style id="ws-style">'+readFileSync(root+'shell.css','utf8')+readFileSync(root+'adventure.css','utf8')+
     '</style><script id="ws-runtime">'+outputFiles[0].text.replace(/<\/script/gi,'<\\/script')+'</script>'
   return host.slice(0,-14)+data+shell+'</body></html>'
 }
