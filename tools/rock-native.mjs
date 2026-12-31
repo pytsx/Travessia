@@ -10,6 +10,7 @@ import {fresh} from '../games/divina-comedia/src/memoria.js'
 
 const [type='shale',folder='temp/rocks',html='dist/test-index.html',frames='16']=process.argv.slice(2)
 const n=Number(frames)
+assert.ok(Number.isInteger(n)&&n>=0&&n<=512&&['reference','shale','tuff'].includes(type))
 const history=process.env.ROCK_PROJECT?JSON.parse(readFileSync(process.env.ROCK_PROJECT)):undefined
 const moss=!process.argv.includes('--bare'),erosion=!process.argv.includes('--intact')
 const out=resolve(folder,type)
@@ -150,6 +151,7 @@ try{
  })
  console.log('Ready',loadMs,meta)
  assert.deepEqual(errors,[])
+ meta.moss=moss;meta.erosion=erosion;meta.revision=history?.revision
  const shots=[['horizon',33.78],['sun',1.4],['wide',6],['face',1.85],['inspect',1],['close',.35]]
  if(n>1)for(let i=0;i<n;i++)shots.push(['run',.35+6*(1-i/(n-1))])
  if(n!==0)shots.push(['wet',1],['shade',1])

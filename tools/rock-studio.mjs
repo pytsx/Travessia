@@ -1,5 +1,6 @@
 // Use the official Studio's existing GLB and document ports unchanged.
 import assert from 'node:assert/strict'
+import {publishedSnapshot} from './studio-published-test.mjs'
 import {chromium} from 'playwright-core'
 import {build} from 'esbuild'
 import {resolve,join} from 'node:path'
@@ -110,5 +111,13 @@ try{
  })
  writeFileSync(join(folder,'studio-close.png'),Buffer.from(receipt.shot.split(',')[1],'base64'))
  writeFileSync(join(folder,'time.json'),JSON.stringify(receipt.rows))
+ await page.close()
+ const runtime=await open()
+ await runtime.goto(pathToFileURL(resolve(folder,'Afloramentos.html')).href)
+ await publishedSnapshot(runtime,saved)
+ await runtime.waitForSelector('#lab-canvas')
+ await runtime.waitForFunction(()=>document.querySelector('#lab-player-motion')?.dataset.waterDepth!=null,null,{timeout:60000})
+ await runtime.screenshot({path:join(folder,'runtime.png')})
+ console.log('Offline runtime')
  assert.deepEqual(errors,[])
 }finally{await browser.close()}
