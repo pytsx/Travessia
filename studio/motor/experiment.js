@@ -135,6 +135,14 @@ export function restoreExperiment(x){
   for(const item of x.saved)train(item)
   for(const r of x.rounds){
     readMotorPolicy(r.policy)
+    if(r.receipt!==undefined){
+      const {request,plan,result}=r.receipt
+      if(!r.run||result?.run!==r.run||result.parent!==r.parent||request?.parent!==r.parent||
+        fingerprint(result.policy)!==fingerprint(r.policy)||fingerprint(result.results)!==fingerprint(r.results)||
+        fingerprint(plan?.options)!==fingerprint(r.options)||fingerprint(request.scenarios)!==fingerprint(r.scenarios)||
+        request.reviews.some(v=>!v.authorized||!x.reviews.some(item=>item.id===v.id&&item.authorized)))
+        throw Error('O recibo do treinador não corresponde à rodada.')
+    }
     r.scenarios.forEach(train)
     if(r.options!==undefined){
       if(!Array.isArray(r.options)||r.options.length!==3||!r.options.every(p=>readMotorPolicy(p).contract===responsiveContract)||

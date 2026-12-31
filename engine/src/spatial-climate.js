@@ -11,12 +11,16 @@ const keys=['pressure','temperature','humidity','cloud','windX','windZ','gust']
 const N=keys.length
 const roundWind=v=>Math.round(clamp(v/2*.5+.5,0,1)*255)
 
-export function meteorology({seed=0,size=32,cell=10,originX=0,originZ=0,interval=.25,sky=false,frontProfile="legacy",climatology}={}) {
+export function meteorology({seed=0,size=32,cell=10,originX=0,originZ=0,interval=.25,sky=false,frontProfile="legacy",climatology,windBearing}={}) {
+  if(windBearing!==undefined&&(!Number.isFinite(windBearing)||windBearing<0||windBearing>=360))throw new RangeError('Invalid prevailing wind')
   if(!Number.isInteger(seed)||!Number.isInteger(size)||size<4||size>64||
     ![cell,interval,originX,originZ].every(Number.isFinite)||cell<=0||interval<=0||typeof sky!=='boolean'||!['legacy','coherent-v1','air-mass-v2'].includes(frontProfile))
     throw new RangeError('Invalid meteorology grid')
   const low=-(size-1)*cell*.5, high=-low, n=noise(seed^0x17c419), humidNoise=noise(seed^0x44fa17)
-  const rng=random(seed^0x7ad921),phase=rng()*Math.PI*2,phase2=rng()*Math.PI*2,bearing=rng()*Math.PI*2
+  const rng=random(seed^0x7ad921),phase=rng()*Math.PI*2,phase2=rng()*Math.PI*2,seeded=rng()*Math.PI*2
+  // Azimuth of transport, clockwise from north (-Z). Keep the same
+  // random stream, pressure gradients, gusts and packed vegetation field.
+  const bearing=windBearing===undefined?seeded:(windBearing-90)*Math.PI/180
   const cx=Math.cos(bearing),cz=Math.sin(bearing),coherent=frontProfile==="coherent-v1",macro=frontProfile==="air-mass-v2"
   const rotationX=Math.cos(phase),rotationZ=Math.sin(phase),macroScale=1/180
   let a=new Float32Array(size*size*N),b=new Float32Array(a.length),bucket=NaN,revision=0,blend=0

@@ -29,6 +29,9 @@ export function mountEditorTabs(root,api,routes,layout,contextChanged=()=>{}){
   const panel=by('hand-panel')
   const closers=new Map()
   const btn=(parent,text,click)=>{const b=document.createElement('button');b.textContent=text;b.type='button';b.onclick=click;parent.append(b);return b}
+  const group=title=>{
+    const label=document.createElement('small');label.className='ws-intent';label.textContent=title;files.append(label)
+  }
   function render(){
     bar.replaceChildren()
     for(const t of doc.list()){
@@ -45,8 +48,10 @@ export function mountEditorTabs(root,api,routes,layout,contextChanged=()=>{}){
     }
     files.replaceChildren()
     btn(files,'Cena',()=>routes.scene())
+    group('Personagens · ensaios')
     btn(files,'NPC físico',()=>routes.body({title:'NPC físico',trial:true}))
-    btn(files,'Treinamento neural · motor',()=>routes.body({title:'Treinamento neural · motor',trial:true,learn:true}))
+    btn(files,'Treinamento neural · rodadas',()=>routes.body({title:'Movimento · rodadas',trial:true,learn:true,focus:false}))
+    if(api.state.documents?.length)group('Recursos salvos')
     for(const item of api.state.documents??[])if(['hands','body','face','vfx','behavior'].includes(item.kind)){
       const match=/^response-(\d+)$/.exec(item.key)
       const who=match&&api.objects().find(o=>o.id===match[1])?.name
@@ -54,7 +59,10 @@ export function mountEditorTabs(root,api,routes,layout,contextChanged=()=>{}){
       const button=btn(files,label,()=>api.command('openDocument',item.key))
       button.title=label===item.key?item.key:label+' · '+item.key
     }
-    btn(files,'＋ Novo gesto',()=>routes.hands());btn(files,'＋ Corpo inteiro',()=>routes.body());btn(files,'＋ Expressões',()=>routes.face());btn(files,'＋ Efeito',()=>routes.vfx());btn(files,'＋ Comportamento',()=>routes.behavior());for(const item of routes.gameDocuments?.()??[])btn(files,'Exemplo · '+item.title,()=>routes.game(item))
+    group('Criar recurso reutilizável')
+    btn(files,'＋ Novo gesto',()=>routes.hands());btn(files,'＋ Corpo inteiro',()=>routes.body());btn(files,'＋ Expressões',()=>routes.face());btn(files,'＋ Efeito',()=>routes.vfx());btn(files,'＋ Comportamento',()=>routes.behavior())
+    group('Cenas dos jogos · compatibilidade')
+    for(const item of routes.gameDocuments?.()??[])btn(files,'Exemplo · '+item.title,()=>routes.game(item))
   }
   function mode(type){
     if(type==='scene')root.removeAttribute('data-document')

@@ -1,0 +1,3652 @@
+{
+  "type": "travessia.adventure",
+  "version": 1,
+  "title": "Divina Comédia",
+  "hud": {
+    "objective": true,
+    "vitals": true,
+    "direction": true,
+    "gifts": true,
+    "reticle": true,
+    "interaction": true,
+    "labels": true,
+    "life": "#b44744",
+    "mana": "#62bcea",
+    "energy": "#ecc77c",
+    "customColors": false
+  },
+  "ending": "seu nome voltou inteiro.",
+  "acts": [
+    "I",
+    "II",
+    "III",
+    "IV",
+    "V",
+    "VI",
+    "VII",
+    "VIII"
+  ],
+  "chapterIds": [
+    "selva",
+    "aqueronte",
+    "vendaval",
+    "cocito",
+    "sete-marcas",
+    "eden",
+    "esferas",
+    "empireo"
+  ],
+  "colors": [
+    [
+      2244169,
+      13166079,
+      10672890,
+      2892059,
+      463649
+    ],
+    [
+      9843235,
+      16760714,
+      16747083,
+      6232849,
+      2101015
+    ],
+    [
+      7877956,
+      14011135,
+      15896426,
+      4526882,
+      1641763
+    ],
+    [
+      4614795,
+      13232383,
+      9164031,
+      3490663,
+      1056308
+    ],
+    [
+      14467494,
+      16772306,
+      16768930,
+      7890775,
+      5402528
+    ],
+    [
+      13162160,
+      16775637,
+      16767883,
+      5400138,
+      4749742
+    ],
+    [
+      4216201,
+      12967935,
+      16768150,
+      3421280,
+      463145
+    ],
+    [
+      15522231,
+      14937855,
+      16773064,
+      7430784,
+      3167113
+    ]
+  ],
+  "guardians": {
+    "Fome da Loba": {
+      "stats": [
+        570,
+        3.65,
+        13
+      ],
+      "tint": "fire",
+      "cue": "Saia da trilha do bote",
+      "phases": [
+        [
+          "O faro",
+          "Ela fareja seus passos. Mude de direção quando ela baixar a cabeça."
+        ],
+        [
+          "Caçada",
+          "O bote se alonga. Saia da trilha e ataque pelo flanco."
+        ],
+        [
+          "Fome sem fim",
+          "As brasas ficam na trilha. Salte ou recue."
+        ]
+      ]
+    },
+    "Remo de Caronte": {
+      "stats": [
+        690,
+        2.1,
+        15
+      ],
+      "tint": "ice",
+      "cue": "Apare o disparo com a espada",
+      "phases": [
+        [
+          "Óbolo",
+          "O barqueiro ficou na margem. É a sombra do remo que cobra passagem."
+        ],
+        [
+          "Contracorrente",
+          "Erga a espada antes que o remo toque a água."
+        ],
+        [
+          "Última margem",
+          "As duas margens avançam. Apare um disparo para romper o casco."
+        ]
+      ]
+    },
+    "Minos": {
+      "stats": [
+        840,
+        2.5,
+        16
+      ],
+      "tint": "pull",
+      "cue": "Laço + espada interrompe a sentença",
+      "phases": [
+        [
+          "Confissão",
+          "Conte as voltas da cauda. Cada uma anuncia um golpe."
+        ],
+        [
+          "Sentença",
+          "Prenda a cauda com Laço e corte o nó com a espada."
+        ],
+        [
+          "Espiral",
+          "Ele fechou a saída. Salte a última volta."
+        ]
+      ]
+    },
+    "Peso da Soberba": {
+      "stats": [
+        1050,
+        1.95,
+        20
+      ],
+      "tint": "bolt",
+      "cue": "Salte o impacto ou use Laço + Raio",
+      "phases": [
+        [
+          "Pedra",
+          "O peso que dobrou os orgulhosos se ergueu. Salte quando ele cair."
+        ],
+        [
+          "Fardo",
+          "A pedra conduz o raio. Faça do laço um fio."
+        ],
+        [
+          "Desmoronamento",
+          "A montanha responde duas vezes. Observe o chão."
+        ]
+      ]
+    },
+    "Dragão do Lete": {
+      "stats": [
+        1140,
+        2.8,
+        17
+      ],
+      "tint": "drain",
+      "cue": "Use Alento durante a inspiração",
+      "phases": [
+        [
+          "A fenda",
+          "A antiga fera sob o carro voltou. Saia do rastro do veneno."
+        ],
+        [
+          "Esquecimento",
+          "Ele bebe suas forças. Use Alento quando abrir as asas."
+        ],
+        [
+          "Eunoé",
+          "Lembre-se do bem. A cura também fere a fera."
+        ]
+      ]
+    },
+    "Véu do Indizível": {
+      "stats": [
+        1350,
+        2.25,
+        18
+      ],
+      "tint": "holy",
+      "cue": "Mantenha Z e a mira no centro",
+      "phases": [
+        [
+          "O primeiro arco",
+          "O que o impede de ver está em você. Fixe a luz como fez nos círculos."
+        ],
+        [
+          "As pétalas",
+          "O olhar firme desfaz as pétalas antes que se fechem."
+        ],
+        [
+          "O rosto",
+          "Agora sustente o olhar. É seu rosto que a luz devolve."
+        ]
+      ]
+    }
+  },
+  "marks": [
+    "Orgulho",
+    "Inveja",
+    "Ira",
+    "Preguiça",
+    "Avareza",
+    "Gula",
+    "Luxúria"
+  ],
+  "names": [
+    "Virgílio",
+    "Beatriz",
+    "Caronte",
+    "Francesca",
+    "Bernardo",
+    "O Eco",
+    "Alma do rio"
+  ],
+  "profile": {
+    "onça": [
+      56,
+      3.8,
+      11
+    ],
+    "leão": [
+      92,
+      2.55,
+      17
+    ],
+    "loba": [
+      64,
+      4.1,
+      12
+    ],
+    "guarda": [
+      90,
+      2.45,
+      15
+    ],
+    "arauto": [
+      66,
+      2.25,
+      10
+    ],
+    "Carcereiro": [
+      1320,
+      2.4,
+      24
+    ],
+    "Eco": [
+      1380,
+      2.9,
+      23
+    ]
+  },
+  "recordings": {
+    "v0": [
+      "v",
+      0.95,
+      5.05,
+      "Não suba a colina. Há três feras entre você e o sol."
+    ],
+    "v1": [
+      "v",
+      6,
+      6,
+      "Beatriz me pediu que viesse. Para sair da selva, teremos de descer."
+    ],
+    "v2": [
+      "v",
+      12,
+      6,
+      "Caronte conhece os mortos pelo nome. Escute bem quem responde por você."
+    ],
+    "v3": [
+      "v",
+      18,
+      5,
+      "Ouviu? Essa voz também atravessou o rio."
+    ],
+    "v4": [
+      "v",
+      23,
+      6,
+      "O vento levou as páginas. Francesca ainda lembra onde pararam de ler."
+    ],
+    "v5": [
+      "v",
+      29,
+      5,
+      "Não se apresse em julgar. Primeiro, escute."
+    ],
+    "v6": [
+      "v",
+      34,
+      6,
+      "Veja as asas de Lúcifer. Quanto mais ele se agita, mais o lago congela."
+    ],
+    "v7": [
+      "v",
+      40,
+      5,
+      "Aquela coisa no gelo aprendeu a usar a sua voz."
+    ],
+    "v8": [
+      "v",
+      46.95,
+      4.05,
+      "Fazia tanto tempo que eu não via as estrelas."
+    ],
+    "v9": [
+      "v",
+      51,
+      6,
+      "Sete marcas na testa. A cada uma que se apaga, o corpo fica mais leve."
+    ],
+    "v10": [
+      "v",
+      57,
+      6,
+      "Daqui em diante, confie nos seus passos. Já pode caminhar sem mim."
+    ],
+    "v11": [
+      "v",
+      63,
+      3,
+      "Cuidado! À sua esquerda!"
+    ],
+    "v12": [
+      "v",
+      66,
+      3,
+      "Agora! Ele baixou a guarda."
+    ],
+    "v13": [
+      "v",
+      69,
+      4,
+      "Chegue perto. Deixe que eu cuide desse ferimento."
+    ],
+    "v14": [
+      "v",
+      73,
+      4,
+      "Fique atrás de mim. Eu seguro os outros."
+    ],
+    "v15": [
+      "v",
+      77,
+      4,
+      "O caminho está livre. Vamos."
+    ],
+    "v16": [
+      "v",
+      81,
+      4,
+      "Você ainda respira. É assim que sei quem é."
+    ],
+    "b0": [
+      "b",
+      2.2,
+      3.8,
+      "Você atravessou o mundo inteiro e ainda evita olhar para mim."
+    ],
+    "b1": [
+      "b",
+      6,
+      6,
+      "Beba primeiro da fonte do esquecimento. Depois, procure a água que devolve o bem à memória."
+    ],
+    "b2": [
+      "b",
+      12,
+      6,
+      "Nas esferas, até a sombra de uma dúvida pode vestir a sua armadura."
+    ],
+    "b3": [
+      "b",
+      18,
+      6,
+      "Se ela imitar seus golpes, mude o ritmo. Escolha o que ela não pode prever."
+    ],
+    "b4": [
+      "b",
+      24,
+      6,
+      "Meu lugar é entre as pétalas da rosa. Bernardo espera por você."
+    ],
+    "b5": [
+      "b",
+      30,
+      5,
+      "Há três círculos na luz. Procure neles um rosto humano."
+    ],
+    "b6": [
+      "b",
+      35,
+      4,
+      "Respire. Agora você pode voltar."
+    ],
+    "b7": [
+      "b",
+      39,
+      4,
+      "Cuidado! Afaste-se do círculo!"
+    ],
+    "b8": [
+      "b",
+      43,
+      4,
+      "Deixe que eu feche as suas feridas."
+    ],
+    "b9": [
+      "b",
+      47,
+      4,
+      "A luz encontrou uma brecha. Ataque!"
+    ],
+    "b10": [
+      "b",
+      51,
+      4,
+      "Eu estou aqui. Pode seguir."
+    ],
+    "b11": [
+      "b",
+      55,
+      5,
+      "Diga o seu nome. Quero ouvir a sua voz."
+    ]
+  },
+  "starters": [
+    "fire",
+    "ice",
+    "pull"
+  ],
+  "unlockChapters": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+  ],
+  "presentation": {
+    "vol": 0.78,
+    "music": 0.55,
+    "sensitivity": 1,
+    "third": false,
+    "voices": true,
+    "hints": true
+  },
+  "mix": {
+    "slash": 1,
+    "clash": 1,
+    "dash": 1,
+    "hit": 1,
+    "cast": 1,
+    "ice": 1,
+    "roar": 1,
+    "hurt": 1,
+    "gate": 1,
+    "step": 1,
+    "burst": 1,
+    "bell": 1
+  },
+  "assets": [
+    {
+      "id": "cover",
+      "file": "capa.webp",
+      "sha256": "2a9691220d4cb24bc61b2898fbaf742b7e09a989cd858879f259cfd2f07090e4"
+    },
+    {
+      "id": "theme",
+      "file": "tema.mp3",
+      "sha256": "db391f94173bb11dd4aaac88c4a412402d48467b874e3a98c6613c6e6b7d8fde"
+    },
+    {
+      "id": "combat",
+      "file": "eco.mp3",
+      "sha256": "cb0cce2ef0b5df3aa31d20af594b9fd245a742c4ff3ce06d06d9684f872fc332"
+    },
+    {
+      "id": "sky",
+      "file": "estrelas.mp3",
+      "sha256": "97e6dc1b1f6e1326b2db9494393ad47d395b46ae56e624109502db9b4de509b5"
+    },
+    {
+      "id": "voice-a",
+      "file": "virgilio.mp3",
+      "sha256": "f8c51432d6a5c3d0999d57cd3f41832f1729a20e2d9fe6176984ce678e1ba262"
+    },
+    {
+      "id": "voice-b",
+      "file": "beatriz.mp3",
+      "sha256": "d5579667c58957839f4fea0ce58abddc8d7ab514b98121ed2ac00aaa50402f30"
+    },
+    {
+      "id": "effects",
+      "file": "efeitos.mp3",
+      "sha256": "8e316eff3d1e296956226b43b8553ff2914ef133139220c6004d3d65ad34cc9d"
+    }
+  ],
+  "menu": {
+    "play": "Campanha",
+    "subtitle": "O nome que voltou"
+  },
+  "spoken": [],
+  "spec": {
+    "apiVersion": 1,
+    "id": "divina-comedia",
+    "world": {
+      "generator": "terrain",
+      "size": [
+        112,
+        112
+      ],
+      "margin": 16,
+      "resolution": 192,
+      "seed": 234890,
+      "biome": "dark-forest",
+      "hour": 23,
+      "tree": "tree",
+      "density": 510,
+      "valley": {
+        "variant": 0,
+        "amplitude": 10,
+        "radius": 3.45,
+        "ridgeRoundness": 0.12,
+        "rockRelief": 0.14,
+        "earthRelief": 0.055,
+        "reliefPatchSize": 10,
+        "frozen": false,
+        "grade": 0,
+        "ridges": "none"
+      },
+      "weather": "auto",
+      "daySeconds": 1800,
+      "water": {
+        "components": [
+          [
+            1.3,
+            0.86,
+            2,
+            0.052
+          ],
+          [
+            2.8,
+            -0.82,
+            2.6,
+            0.023
+          ],
+          [
+            -0.45,
+            1.58,
+            1.94,
+            0.027
+          ]
+        ],
+        "sharpness": 0.18,
+        "current": [
+          0.52,
+          0.04
+        ]
+      }
+    },
+    "variants": [
+      {
+        "biome": "dark-forest",
+        "hour": 23,
+        "tree": "tree",
+        "density": 510,
+        "valley": {
+          "variant": 0,
+          "amplitude": 10,
+          "radius": 3.45,
+          "ridgeRoundness": 0.12,
+          "rockRelief": 0.14,
+          "earthRelief": 0.055,
+          "reliefPatchSize": 10,
+          "frozen": false,
+          "grade": 0,
+          "ridges": "none"
+        }
+      },
+      {
+        "biome": "river",
+        "hour": 17,
+        "tree": null,
+        "density": 245,
+        "valley": {
+          "variant": 1,
+          "amplitude": 13,
+          "radius": 5,
+          "frozen": false,
+          "grade": 0,
+          "ridges": "none"
+        }
+      },
+      {
+        "biome": "ravine",
+        "hour": 16,
+        "tree": null,
+        "density": 245,
+        "valley": {
+          "variant": 2,
+          "amplitude": 15,
+          "radius": 3.7,
+          "frozen": false,
+          "grade": 0,
+          "ridges": "rings"
+        }
+      },
+      {
+        "biome": "ice",
+        "hour": 2,
+        "tree": null,
+        "density": 245,
+        "valley": {
+          "variant": 3,
+          "amplitude": 9,
+          "radius": 4,
+          "frozen": true,
+          "grade": 0,
+          "ridges": "none"
+        }
+      },
+      {
+        "biome": "ascent",
+        "hour": 7,
+        "tree": null,
+        "density": 245,
+        "valley": {
+          "variant": 4,
+          "amplitude": 18,
+          "radius": 2.9,
+          "frozen": false,
+          "grade": 0.227,
+          "ridges": "none"
+        }
+      },
+      {
+        "biome": "garden",
+        "hour": 11,
+        "tree": "cypress",
+        "density": 510,
+        "valley": {
+          "variant": 5,
+          "amplitude": 9,
+          "radius": 3.9,
+          "frozen": false,
+          "grade": 0,
+          "ridges": "waves"
+        }
+      },
+      {
+        "biome": "spheres",
+        "hour": 21,
+        "tree": null,
+        "density": 245,
+        "valley": {
+          "variant": 6,
+          "amplitude": 10,
+          "radius": 3.25,
+          "frozen": false,
+          "grade": 0,
+          "ridges": "rings"
+        }
+      },
+      {
+        "biome": "summit",
+        "hour": 10,
+        "tree": null,
+        "density": 245,
+        "valley": {
+          "variant": 7,
+          "amplitude": 7,
+          "radius": 3.8,
+          "frozen": false,
+          "grade": 0,
+          "ridges": "radial"
+        }
+      }
+    ],
+    "environmentalHazards": {
+      "ravine": {
+        "target": "player",
+        "damage": 14,
+        "recipe": {
+          "version": 1,
+          "id": "vendaval-strike",
+          "effect": "electrical-contact",
+          "threshold": 0.62,
+          "interval": [
+            300,
+            540
+          ],
+          "warningTicks": 72,
+          "radius": 2.1,
+          "maxTargets": 1,
+          "bounds": {
+            "minX": -5.5,
+            "maxX": 5.5,
+            "minZ": 10,
+            "maxZ": 42
+          }
+        }
+      }
+    },
+    "character": {
+      "rig": "humanoid",
+      "model": "man",
+      "motion": "actions",
+      "outfit": "pilgrim",
+      "radius": 0.38,
+      "height": 1.8,
+      "maxStep": 0.42,
+      "acceleration": 16,
+      "jumpSpeed": 5.9,
+      "eye": 1.67
+    },
+    "systems": [
+      "adventure"
+    ],
+    "input": {
+      "doubleTap": {
+        "windowMs": 250,
+        "bindings": {
+          "KeyW": {
+            "action": "dash",
+            "direction": [
+              0,
+              1
+            ]
+          },
+          "KeyA": {
+            "action": "dash",
+            "direction": [
+              -1,
+              0
+            ]
+          },
+          "KeyS": {
+            "action": "dash",
+            "direction": [
+              0,
+              -1
+            ]
+          },
+          "KeyD": {
+            "action": "dash",
+            "direction": [
+              1,
+              0
+            ]
+          }
+        }
+      }
+    },
+    "actions": [
+      "idle",
+      "talk",
+      "attack",
+      "guard",
+      "cast",
+      "prepare",
+      "death",
+      "hit"
+    ],
+    "camera": {
+      "fov": 73,
+      "distance": 3.36,
+      "response": 6,
+      "shoulder": 0.64,
+      "zoom": 16,
+      "sway": 0.005,
+      "eyeResponse": 20
+    },
+    "visuals": {
+      "quality": 1,
+      "far": 365,
+      "exposure": 1,
+      "span": 46,
+      "range": 32,
+      "postprocessing": true,
+      "shadowOrbitTolerance": 0.4,
+      "opticalProfile": {
+        "enabled": true,
+        "farFocus": 24,
+        "farStrength": 1.2,
+        "aperture": 0.3,
+        "maxBlur": 2.5,
+        "shutter": 0.18,
+        "maxMotion": 5,
+        "blend": 0.35
+      },
+      "atmosphereHDRComposition": "display",
+      "atmosphereWeather": {
+        "height": 36,
+        "dryHeight": 12,
+        "optics": "column-v1",
+        "variation": 0.11,
+        "frequency": 0.065,
+        "strength": 0.7,
+        "clear": 0.35
+      },
+      "atmosphereProfiles": {
+        "rank": {
+          "distance": 4.5,
+          "transmittance": 0.005,
+          "color": 10000019,
+          "horizon": 1,
+          "layer": {
+            "near": 0.35,
+            "height": 2.8,
+            "variation": 0.33,
+            "frequency": 0.62,
+            "far": 9.5
+          }
+        },
+        "bridge": {
+          "distance": 12,
+          "transmittance": 0.08,
+          "color": 8750980,
+          "horizon": 1,
+          "layer": {
+            "near": 1.1,
+            "height": 4.8,
+            "variation": 0.24,
+            "frequency": 0.3
+          }
+        }
+      }
+    },
+    "assets": {
+      "pilgrim": {
+        "kind": "outfit",
+        "robe": "#a12227",
+        "face": 2
+      }
+    },
+    "budgets": {
+      "voices": 16,
+      "particles": 4096
+    },
+    "rules": {
+      "walk": 4.75,
+      "sprint": 7.35,
+      "guard": 2.32,
+      "collisionResolution": 288
+    },
+    "abilities": {
+      "fire": {
+        "practice": [
+          8,
+          24
+        ],
+        "mastery": {
+          "stepsPerRank": 3,
+          "thresholds": [
+            8,
+            8,
+            8,
+            24,
+            24,
+            24,
+            24,
+            24
+          ],
+          "window": 12
+        },
+        "name": "Brasa",
+        "key": "2",
+        "alt": "Meteoro · explosão de brasas",
+        "color": "#ff904a",
+        "desc": "Dispare uma chama. Contra gelo, causa ruptura.",
+        "thermalStimulus": {
+          "tap": {
+            "mode": "thermal",
+            "heatJ": 600,
+            "radiusM": 0.2,
+            "durationTicks": 0
+          },
+          "hold": {
+            "mode": "thermal",
+            "heatJ": 2400,
+            "radiusM": 0.35,
+            "durationTicks": 0
+          }
+        },
+        "physicalStimulus": {
+          "tap": {
+            "mode": "impact",
+            "energyJ": 500,
+            "radiusM": 0.2,
+            "durationTicks": 0
+          },
+          "hold": {
+            "mode": "impact",
+            "energyJ": 6000,
+            "radiusM": 0.35,
+            "durationTicks": 0
+          }
+        },
+        "ranks": [
+          {
+            "cost": 12,
+            "cooldown": 0.4,
+            "damage": 36,
+            "reachM": {
+              "tap": 24,
+              "hold": 24
+            },
+            "tip": "36 de dano · alcance de 24 m"
+          },
+          {
+            "cost": 10,
+            "cooldown": 0.35,
+            "damage": 45,
+            "reachM": {
+              "tap": 31,
+              "hold": 31
+            },
+            "tip": "45 de dano · alcance de 31 m"
+          },
+          {
+            "cost": 9,
+            "cooldown": 0.31,
+            "damage": 52,
+            "reachM": {
+              "tap": 38,
+              "hold": 38
+            },
+            "tip": "52 de dano · alcance de 38 m e explosão ao atingir"
+          }
+        ]
+      },
+      "ice": {
+        "practice": [
+          8,
+          24
+        ],
+        "mastery": {
+          "stepsPerRank": 3,
+          "thresholds": [
+            8,
+            8,
+            8,
+            24,
+            24,
+            24,
+            24,
+            24
+          ],
+          "window": 12
+        },
+        "name": "Geada",
+        "key": "3",
+        "alt": "Nevasca · congela uma área maior",
+        "color": "#8de4ff",
+        "desc": "Congele os inimigos em volta. Interrompe ataques.",
+        "thermalStimulus": {
+          "tap": {
+            "mode": "thermal-extraction",
+            "heatJ": 450,
+            "radiusM": 7,
+            "durationTicks": 0
+          },
+          "hold": {
+            "mode": "thermal-extraction",
+            "heatJ": 1800,
+            "radiusM": 11,
+            "durationTicks": 0
+          }
+        },
+        "ranks": [
+          {
+            "cost": 29,
+            "cooldown": 4,
+            "radius": 7,
+            "damage": 34,
+            "tip": "Raio de 7 m"
+          },
+          {
+            "cost": 26,
+            "cooldown": 3.6,
+            "radius": 8,
+            "damage": 38,
+            "tip": "Raio de 8 m e custo menor"
+          },
+          {
+            "cost": 23,
+            "cooldown": 3,
+            "radius": 9,
+            "damage": 42,
+            "tip": "Raio de 9 m e paralisação prolongada"
+          }
+        ]
+      },
+      "pull": {
+        "practice": [
+          8,
+          24
+        ],
+        "mastery": {
+          "stepsPerRank": 3,
+          "thresholds": [
+            8,
+            8,
+            8,
+            24,
+            24,
+            24,
+            24,
+            24
+          ],
+          "window": 12
+        },
+        "name": "Laço",
+        "key": "4",
+        "alt": "Vórtice · puxa o grupo",
+        "color": "#7bf2ce",
+        "desc": "Puxe o alvo para a espada. Chefes resistem ao puxão.",
+        "ranks": [
+          {
+            "cost": 16,
+            "cooldown": 2.1,
+            "range": 16,
+            "damage": 16,
+            "tip": "Puxe a até 16 m"
+          },
+          {
+            "cost": 14,
+            "cooldown": 1.7,
+            "range": 20,
+            "damage": 22,
+            "tip": "Alcance de 20 m"
+          },
+          {
+            "cost": 12,
+            "cooldown": 1.4,
+            "range": 24,
+            "damage": 28,
+            "tip": "Alcance de 24 m e golpe duplo de espada"
+          }
+        ]
+      },
+      "heal": {
+        "practice": [
+          8,
+          24
+        ],
+        "mastery": {
+          "stepsPerRank": 3,
+          "thresholds": [
+            8,
+            8,
+            8,
+            24,
+            24,
+            24,
+            24,
+            24
+          ],
+          "window": 12
+        },
+        "name": "Alento",
+        "key": "5",
+        "alt": "Renascença · cura e queima inimigos próximos",
+        "color": "#ffda86",
+        "desc": "Recupere vida sem interromper a caminhada.",
+        "chargedAreaM": 8,
+        "ranks": [
+          {
+            "cost": 36,
+            "cooldown": 8,
+            "hp": 42,
+            "tip": "Recupere 42 de vida"
+          },
+          {
+            "cost": 32,
+            "cooldown": 7,
+            "hp": 55,
+            "tip": "Recupere 55 de vida"
+          },
+          {
+            "cost": 28,
+            "cooldown": 6,
+            "hp": 70,
+            "tip": "Recupere 70 de vida e toda a energia"
+          }
+        ]
+      },
+      "ward": {
+        "practice": [
+          8,
+          24
+        ],
+        "mastery": {
+          "stepsPerRank": 3,
+          "thresholds": [
+            8,
+            8,
+            8,
+            24,
+            24,
+            24,
+            24,
+            24
+          ],
+          "window": 12
+        },
+        "name": "Véu",
+        "key": "6",
+        "alt": "Espelho · devolve disparos e repele sombras",
+        "color": "#c9acff",
+        "desc": "Absorva disparos de qualquer direção e atenue rupturas.",
+        "chargedAreaM": 7,
+        "chargedPushM": 6,
+        "ranks": [
+          {
+            "cost": 32,
+            "cooldown": 10,
+            "seconds": 3,
+            "tip": "Proteção por 3 s"
+          },
+          {
+            "cost": 28,
+            "cooldown": 9,
+            "seconds": 4,
+            "tip": "Proteção por 4 s"
+          },
+          {
+            "cost": 25,
+            "cooldown": 8,
+            "seconds": 5,
+            "tip": "Proteção por 5 s e disparos devolvidos"
+          }
+        ]
+      },
+      "bolt": {
+        "practice": [
+          8,
+          24
+        ],
+        "mastery": {
+          "stepsPerRank": 3,
+          "thresholds": [
+            8,
+            8,
+            8,
+            24,
+            24,
+            24,
+            24,
+            24
+          ],
+          "window": 12
+        },
+        "key": "7",
+        "name": "Raio",
+        "alt": "Tempestade · salta entre quatro alvos",
+        "desc": "Eletrocute uma sombra. Alvos presos pelo Laço conduzem a descarga.",
+        "targetRangeM": 22,
+        "chainHopM": 8,
+        "color": "#83aaff",
+        "ranks": [
+          {
+            "damage": 28,
+            "cost": 17,
+            "cooldown": 1.25,
+            "tip": "28 de dano elétrico · alcance de 22 m"
+          },
+          {
+            "damage": 36,
+            "cost": 16,
+            "cooldown": 1.13,
+            "tip": "36 de dano elétrico · alcance de 22 m"
+          },
+          {
+            "damage": 44,
+            "cost": 15,
+            "cooldown": 1.01,
+            "tip": "44 de dano elétrico · alcance de 22 m"
+          }
+        ]
+      },
+      "gust": {
+        "practice": [
+          8,
+          24
+        ],
+        "mastery": {
+          "stepsPerRank": 3,
+          "thresholds": [
+            8,
+            8,
+            8,
+            24,
+            24,
+            24,
+            24,
+            24
+          ],
+          "window": 12
+        },
+        "key": "8",
+        "name": "Vendaval",
+        "areaStimulus": {
+          "tap": {
+            "mode": "impact",
+            "energyJ": 240,
+            "radiusM": 10,
+            "durationTicks": 0,
+            "halfAngleRad": 0.85,
+            "heightM": 2.4
+          },
+          "hold": {
+            "mode": "impact",
+            "energyJ": 650,
+            "radiusM": 10,
+            "durationTicks": 0,
+            "halfAngleRad": 3.141592653589793,
+            "heightM": 2.4
+          }
+        },
+        "alt": "Tufão · arremessa em todas as direções",
+        "desc": "Afaste inimigos à frente. Quebre a Geada para causar dano extra.",
+        "areaM": 10,
+        "color": "#9cffe2",
+        "ranks": [
+          {
+            "range": 5,
+            "cost": 19,
+            "cooldown": 2.8,
+            "damage": 18,
+            "tip": "Área de 10 m · empurrão de até 5 m"
+          },
+          {
+            "range": 7,
+            "cost": 18,
+            "cooldown": 2.5,
+            "damage": 23,
+            "tip": "Área de 10 m · empurrão de até 7 m"
+          },
+          {
+            "range": 9,
+            "cost": 17,
+            "cooldown": 2.1999999999999997,
+            "damage": 28,
+            "tip": "Área de 10 m · empurrão de até 9 m"
+          }
+        ]
+      },
+      "drain": {
+        "practice": [
+          8,
+          24
+        ],
+        "mastery": {
+          "stepsPerRank": 3,
+          "thresholds": [
+            8,
+            8,
+            8,
+            24,
+            24,
+            24,
+            24,
+            24
+          ],
+          "window": 12
+        },
+        "key": "9",
+        "name": "Eclipse",
+        "alt": "Colheita · drena as sombras ao redor",
+        "desc": "Absorva parte da vida roubada de um alvo.",
+        "targetRangeM": 22,
+        "chargedAreaM": 10,
+        "color": "#ff7ca9",
+        "ranks": [
+          {
+            "damage": 24,
+            "cost": 24,
+            "cooldown": 4,
+            "tip": "24 de dano e até 12 de vida · alcance de 22 m"
+          },
+          {
+            "damage": 32,
+            "cost": 23,
+            "cooldown": 3.6,
+            "tip": "32 de dano e até 16 de vida · alcance de 22 m"
+          },
+          {
+            "damage": 40,
+            "cost": 22,
+            "cooldown": 3.2,
+            "tip": "40 de dano e até 20 de vida · alcance de 22 m"
+          }
+        ]
+      }
+    },
+    "combat": {
+      "statuses": [
+        "frozen",
+        "stun",
+        "wind",
+        "bound",
+        "pulling",
+        "aegis",
+        "ward"
+      ],
+      "resources": [
+        "energy"
+      ],
+      "impactProfiles": {
+        "brasa": {
+          "momentum": 150,
+          "duration": 0.26,
+          "maxSpeed": 3,
+          "maxDistance": 0.65
+        }
+      },
+      "impactBodies": {
+        "ordinary": {
+          "mass": 75,
+          "resistance": 0.2
+        },
+        "feline": {
+          "mass": 60,
+          "resistance": 0.1
+        },
+        "heavy": {
+          "mass": 110,
+          "resistance": 0.25
+        },
+        "light": {
+          "mass": 50,
+          "resistance": 0.1
+        },
+        "guardian": {
+          "mass": 240,
+          "resistance": 1,
+          "anchored": true
+        }
+      },
+      "actions": {
+        "sword": {
+          "window": [
+            0.14625,
+            0.24375000000000002
+          ],
+          "commands": [
+            {
+              "op": "damage",
+              "amount": {
+                "param": "amount"
+              },
+              "channel": "espada"
+            }
+          ]
+        },
+        "damage": {
+          "window": [
+            0,
+            0
+          ],
+          "commands": [
+            {
+              "op": "damage",
+              "amount": {
+                "param": "amount"
+              },
+              "channel": "magia"
+            }
+          ]
+        },
+        "environmental-contact": {
+          "window": [
+            0,
+            0
+          ],
+          "commands": [
+            {
+              "op": "damage",
+              "amount": {
+                "param": "amount"
+              },
+              "channel": "environment"
+            }
+          ]
+        },
+        "brasa-impact": {
+          "window": [
+            0,
+            0
+          ],
+          "commands": [
+            {
+              "op": "damage",
+              "amount": {
+                "param": "amount"
+              },
+              "channel": "magia"
+            },
+            {
+              "op": "impact",
+              "profile": "brasa"
+            }
+          ]
+        },
+        "assist": {
+          "window": [
+            0,
+            0
+          ],
+          "commands": [
+            {
+              "op": "damage",
+              "amount": {
+                "param": "amount"
+              },
+              "channel": "guia"
+            }
+          ]
+        },
+        "freeze": {
+          "window": [
+            0,
+            0
+          ],
+          "commands": [
+            {
+              "op": "status",
+              "status": "frozen",
+              "amount": {
+                "param": "freeze"
+              },
+              "merge": "set"
+            },
+            {
+              "op": "status",
+              "status": "stun",
+              "amount": {
+                "param": "stun"
+              },
+              "merge": "set"
+            },
+            {
+              "op": "clear",
+              "status": "wind"
+            },
+            {
+              "op": "damage",
+              "amount": {
+                "param": "amount"
+              },
+              "channel": "magia"
+            }
+          ]
+        },
+        "guard": {
+          "window": [
+            0,
+            0
+          ],
+          "commands": [
+            {
+              "op": "status",
+              "status": "frozen",
+              "amount": {
+                "param": "freeze"
+              },
+              "merge": "set"
+            },
+            {
+              "op": "status",
+              "status": "stun",
+              "amount": {
+                "param": "stun"
+              },
+              "merge": "set"
+            },
+            {
+              "op": "clear",
+              "status": "wind"
+            }
+          ]
+        },
+        "parry": {
+          "window": [
+            0,
+            0
+          ],
+          "commands": [
+            {
+              "op": "status",
+              "status": "stun",
+              "amount": {
+                "param": "stun"
+              },
+              "merge": "max"
+            }
+          ]
+        },
+        "bind": {
+          "window": [
+            0,
+            0
+          ],
+          "commands": [
+            {
+              "op": "clear",
+              "status": "wind"
+            },
+            {
+              "op": "status",
+              "status": "stun",
+              "amount": {
+                "param": "stun"
+              },
+              "merge": "set"
+            },
+            {
+              "op": "status",
+              "status": "bound",
+              "amount": 2,
+              "merge": "set"
+            }
+          ]
+        },
+        "pull": {
+          "window": [
+            0,
+            0
+          ],
+          "commands": [
+            {
+              "op": "status",
+              "status": "pulling",
+              "amount": 0.32,
+              "merge": "set"
+            }
+          ],
+          "blockedBy": [
+            "anchored"
+          ]
+        },
+        "shock": {
+          "window": [
+            0,
+            0
+          ],
+          "commands": [
+            {
+              "op": "status",
+              "status": "stun",
+              "amount": 0.4,
+              "merge": "max"
+            }
+          ]
+        },
+        "restore": {
+          "window": [
+            0,
+            0
+          ],
+          "commands": [
+            {
+              "op": "heal",
+              "amount": {
+                "param": "amount"
+              }
+            }
+          ]
+        },
+        "energize": {
+          "window": [
+            0,
+            0
+          ],
+          "commands": [
+            {
+              "op": "resource",
+              "resource": "energy",
+              "amount": 100
+            }
+          ]
+        },
+        "protect": {
+          "window": [
+            0,
+            0
+          ],
+          "commands": [
+            {
+              "op": "status",
+              "status": "ward",
+              "amount": {
+                "param": "seconds"
+              },
+              "merge": "set"
+            }
+          ]
+        },
+        "repel": {
+          "window": [
+            0,
+            0
+          ],
+          "commands": [
+            {
+              "op": "clear",
+              "status": "wind"
+            },
+            {
+              "op": "status",
+              "status": "stun",
+              "amount": 0.58,
+              "merge": "max"
+            }
+          ]
+        },
+        "impulse": {
+          "window": [
+            0,
+            0
+          ],
+          "commands": [
+            {
+              "op": "impulse",
+              "distance": {
+                "param": "distance"
+              },
+              "duration": 0.32,
+              "maxSpeed": 28.125
+            },
+            {
+              "op": "clear",
+              "status": "pulling"
+            }
+          ],
+          "blockedBy": [
+            "anchored"
+          ]
+        },
+        "rank-pulse": {
+          "window": [
+            0,
+            0
+          ],
+          "commands": [
+            {
+              "op": "impulse",
+              "distance": {
+                "param": "distance"
+              },
+              "duration": 0.32,
+              "maxSpeed": 2.1
+            }
+          ],
+          "blockedBy": [
+            "anchored"
+          ]
+        }
+      },
+      "combinations": {
+        "rupture": {
+          "requires": "frozen",
+          "consume": true,
+          "multiplier": 1.85
+        },
+        "shatter": {
+          "requires": "frozen",
+          "consume": true,
+          "multiplier": 2.5
+        },
+        "cut": {
+          "requires": "bound",
+          "consume": true,
+          "multiplier": {
+            "param": "multiplier"
+          }
+        },
+        "conduction": {
+          "requires": "bound",
+          "consume": false,
+          "multiplier": 1
+        }
+      }
+    },
+    "projectiles": {
+      "friendly": {
+        "speed": [
+          23,
+          23
+        ],
+        "lifetime": 3.5,
+        "clock": "remaining",
+        "gravity": 0,
+        "group": "friendly",
+        "sweeps": [
+          {
+            "id": "wall",
+            "radius": 0.09
+          },
+          {
+            "id": "actor",
+            "radius": 0.36
+          }
+        ],
+        "volumes": {
+          "charged": {
+            "shape": "disc",
+            "radius": 5
+          },
+          "advanced": {
+            "shape": "disc",
+            "radius": 3.5
+          }
+        }
+      },
+      "hostile": {
+        "speed": [
+          9,
+          9
+        ],
+        "lifetime": 3.5,
+        "clock": "remaining",
+        "gravity": 0,
+        "group": "hostile",
+        "sweeps": [
+          {
+            "id": "wall",
+            "radius": 0.09
+          },
+          {
+            "id": "actor",
+            "radius": 0.36
+          }
+        ]
+      }
+    },
+    "strike": {
+      "duration": 0.39,
+      "reach": 2.85,
+      "halfAngle": 0.96,
+      "curve": [
+        [
+          0.375,
+          1.1677
+        ],
+        [
+          0.4166666666666667,
+          0.7259
+        ],
+        [
+          0.4583333333333333,
+          0.3139
+        ],
+        [
+          0.5,
+          0.0564
+        ],
+        [
+          0.5416666666666666,
+          -0.2164
+        ],
+        [
+          0.5833333333333334,
+          -0.4077
+        ],
+        [
+          0.625,
+          -0.5144
+        ]
+      ]
+    },
+    "quests": [
+      {
+        "id": "collect",
+        "next": "decision"
+      },
+      {
+        "id": "decision",
+        "next": "guardian"
+      },
+      {
+        "id": "guardian",
+        "next": "exit"
+      },
+      {
+        "id": "exit"
+      }
+    ]
+  },
+  "regions": [
+    {
+      "name": "Selva Escura",
+      "objective": "Acenda os três faróis",
+      "action": "Acender o farol",
+      "exit": "Descer ao Aqueronte",
+      "seed": 234890,
+      "guide": 0,
+      "guideAt": {
+        "x": -1.45,
+        "z": 39.8
+      },
+      "sky": 0,
+      "weather": "auto",
+      "lighting": {
+        "fog": 0.024,
+        "sun": 3.12,
+        "ambient": 1.12,
+        "rim": 0.55
+      },
+      "lore": "Uma loba, um leão e uma onça fecham a subida. O poeta enviado por Beatriz conhece outra via.",
+      "cantica": "Inferno",
+      "verse": "I – II",
+      "scene": [
+        "v0",
+        "v1"
+      ],
+      "shots": [
+        {
+          "mode": "auto",
+          "target": "first",
+          "distance": 6,
+          "height": 3.8,
+          "angle": 0,
+          "arc": 1.3,
+          "fov": 68
+        },
+        {
+          "mode": "auto",
+          "target": "guide",
+          "distance": 6,
+          "height": 3.8,
+          "angle": 0,
+          "arc": 1.3,
+          "fov": 44
+        }
+      ],
+      "music": 0,
+      "items": [
+        [
+          -3,
+          12
+        ],
+        [
+          4,
+          1
+        ],
+        [
+          -3,
+          -11
+        ]
+      ],
+      "landmarks": [
+        {
+          "fixed": false,
+          "x": -6.485674175061285,
+          "z": 29.71464002152905
+        },
+        {
+          "fixed": false,
+          "x": 7.680957378167658,
+          "z": 1.965398960802704
+        },
+        {
+          "fixed": false,
+          "x": -7.3839508999139065,
+          "z": -27.115650185067206
+        }
+      ],
+      "star": {
+        "fixed": false,
+        "x": 36.93485867511481,
+        "z": -17.768079814407976
+      },
+      "ordered": false,
+      "boss": "Fome da Loba",
+      "threats": [
+        "onça",
+        "leão",
+        "loba"
+      ],
+      "spawns": [
+        [
+          "onça",
+          -2,
+          4
+        ],
+        [
+          "leão",
+          5,
+          -4
+        ],
+        [
+          "loba",
+          -4,
+          -11
+        ],
+        [
+          "Fome da Loba",
+          0,
+          -15
+        ]
+      ],
+      "anchored": [
+        false,
+        false,
+        false,
+        false
+      ],
+      "perception": {
+        "Fome da Loba": {
+          "range": 18,
+          "memory": 8
+        },
+        "Remo de Caronte": {
+          "range": 18,
+          "memory": 8
+        },
+        "Minos": {
+          "range": 18,
+          "memory": 8
+        },
+        "Peso da Soberba": {
+          "range": 18,
+          "memory": 8
+        },
+        "Dragão do Lete": {
+          "range": 18,
+          "memory": 8
+        },
+        "Véu do Indizível": {
+          "range": 18,
+          "memory": 8
+        },
+        "onça": {
+          "range": 12,
+          "memory": 4
+        },
+        "leão": {
+          "range": 12,
+          "memory": 4
+        },
+        "loba": {
+          "range": 12,
+          "memory": 4
+        },
+        "guarda": {
+          "range": 12,
+          "memory": 4
+        },
+        "arauto": {
+          "range": 12,
+          "memory": 4
+        },
+        "Carcereiro": {
+          "range": 18,
+          "memory": 8
+        },
+        "Eco": {
+          "range": 18,
+          "memory": 8
+        }
+      },
+      "requirements": [
+        {
+          "kind": "use",
+          "gift": "origin",
+          "cost": 0,
+          "seconds": 2,
+          "radius": 3,
+          "escort": false
+        },
+        {
+          "kind": "gift",
+          "gift": "origin",
+          "cost": 0,
+          "seconds": 2,
+          "radius": 3,
+          "escort": false
+        },
+        {
+          "kind": "gift",
+          "gift": "origin",
+          "cost": 0,
+          "seconds": 2,
+          "radius": 3,
+          "escort": false
+        }
+      ],
+      "greeting": "",
+      "props": [],
+      "brushes": [],
+      "cues": []
+    },
+    {
+      "name": "Aqueronte",
+      "objective": "Resgate as três almas",
+      "action": "Romper o lacre",
+      "exit": "Embarcar com Caronte",
+      "seed": 234891,
+      "guide": 0,
+      "guideAt": {
+        "x": -1.45,
+        "z": 39.8
+      },
+      "sky": 1,
+      "weather": "auto",
+      "lighting": {
+        "fog": 0.021,
+        "sun": 3.12,
+        "ambient": 1.12,
+        "rim": 0.55
+      },
+      "lore": "Dois passageiros atenderam pelo seu nome. Caronte se recusa a levar um vivo antes de saber quem respondeu primeiro.",
+      "cantica": "Inferno",
+      "verse": "III",
+      "scene": [
+        "v2",
+        "v3"
+      ],
+      "shots": [
+        {
+          "mode": "auto",
+          "target": "first",
+          "distance": 6,
+          "height": 3.8,
+          "angle": 0,
+          "arc": 1.3,
+          "fov": 68
+        },
+        {
+          "mode": "auto",
+          "target": "guide",
+          "distance": 6,
+          "height": 3.8,
+          "angle": 0,
+          "arc": 1.3,
+          "fov": 44
+        }
+      ],
+      "music": 0,
+      "items": [
+        [
+          -6,
+          8
+        ],
+        [
+          7,
+          0
+        ],
+        [
+          -4,
+          -9
+        ]
+      ],
+      "landmarks": [
+        {
+          "fixed": false,
+          "x": -12.636836832342668,
+          "z": 19.773232491202652
+        },
+        {
+          "fixed": false,
+          "x": 14.776832561148328,
+          "z": -0.5486337710171938
+        },
+        {
+          "fixed": false,
+          "x": -8.433349673217162,
+          "z": -21.73107191924006
+        }
+      ],
+      "star": {
+        "fixed": false,
+        "x": -44.900340223219246,
+        "z": -14.664997585117817
+      },
+      "ordered": false,
+      "guardPatrol": {
+        "speed": 1.35,
+        "offsets": [
+          [
+            0,
+            0
+          ],
+          [
+            2.3,
+            0
+          ],
+          [
+            2.3,
+            2.3
+          ],
+          [
+            0,
+            2.3
+          ]
+        ]
+      },
+      "stranger": [
+        2,
+        0,
+        -13
+      ],
+      "talk": 2,
+      "boss": "Remo de Caronte",
+      "threats": [
+        "guarda",
+        "arauto"
+      ],
+      "spawns": [
+        [
+          "guarda",
+          -4,
+          4
+        ],
+        [
+          "arauto",
+          5,
+          -5
+        ],
+        [
+          "guarda",
+          -6,
+          -11
+        ],
+        [
+          "Remo de Caronte",
+          0,
+          -15
+        ]
+      ],
+      "anchored": [
+        false,
+        false,
+        false,
+        false
+      ],
+      "perception": {
+        "Fome da Loba": {
+          "range": 18,
+          "memory": 8
+        },
+        "Remo de Caronte": {
+          "range": 18,
+          "memory": 8
+        },
+        "Minos": {
+          "range": 18,
+          "memory": 8
+        },
+        "Peso da Soberba": {
+          "range": 18,
+          "memory": 8
+        },
+        "Dragão do Lete": {
+          "range": 18,
+          "memory": 8
+        },
+        "Véu do Indizível": {
+          "range": 18,
+          "memory": 8
+        },
+        "onça": {
+          "range": 12,
+          "memory": 4
+        },
+        "leão": {
+          "range": 12,
+          "memory": 4
+        },
+        "loba": {
+          "range": 12,
+          "memory": 4
+        },
+        "guarda": {
+          "range": 12,
+          "memory": 4
+        },
+        "arauto": {
+          "range": 12,
+          "memory": 4
+        },
+        "Carcereiro": {
+          "range": 18,
+          "memory": 8
+        },
+        "Eco": {
+          "range": 18,
+          "memory": 8
+        }
+      },
+      "requirements": [
+        {
+          "kind": "ride",
+          "gift": "",
+          "cost": 0,
+          "seconds": 2,
+          "radius": 2.3,
+          "escort": false
+        },
+        {
+          "kind": "ride",
+          "gift": "",
+          "cost": 0,
+          "seconds": 2,
+          "radius": 2.3,
+          "escort": false
+        },
+        {
+          "kind": "ride",
+          "gift": "",
+          "cost": 0,
+          "seconds": 2,
+          "radius": 2.3,
+          "escort": false
+        }
+      ],
+      "greeting": "",
+      "props": [],
+      "brushes": [],
+      "cues": []
+    },
+    {
+      "name": "O vendaval",
+      "objective": "Reúna as páginas no vento",
+      "action": "Recolher a página",
+      "exit": "Descer ao lago gelado",
+      "seed": 234892,
+      "guide": 0,
+      "guideAt": {
+        "x": -1.45,
+        "z": 39.8
+      },
+      "sky": 1,
+      "weather": "auto",
+      "lighting": {
+        "fog": 0.022,
+        "sun": 3.12,
+        "ambient": 1.12,
+        "rim": 0.55
+      },
+      "lore": "Um livro, duas pessoas que liam juntas. A tempestade arrasta as palavras que Francesca ainda tenta dizer.",
+      "cantica": "Inferno",
+      "verse": "V",
+      "scene": [
+        "v4",
+        "v5"
+      ],
+      "shots": [
+        {
+          "mode": "auto",
+          "target": "first",
+          "distance": 6,
+          "height": 3.8,
+          "angle": 0,
+          "arc": 1.3,
+          "fov": 68
+        },
+        {
+          "mode": "auto",
+          "target": "guide",
+          "distance": 6,
+          "height": 3.8,
+          "angle": 0,
+          "arc": 1.3,
+          "fov": 44
+        }
+      ],
+      "music": 0,
+      "items": [
+        [
+          8,
+          8
+        ],
+        [
+          -10,
+          2
+        ],
+        [
+          6,
+          -7
+        ]
+      ],
+      "landmarks": [
+        {
+          "fixed": false,
+          "x": 16.071301768627016,
+          "z": 12.491553745102086
+        },
+        {
+          "fixed": false,
+          "x": -20.69429371971637,
+          "z": 1.8665887282919318
+        },
+        {
+          "fixed": false,
+          "x": 11.062441739905625,
+          "z": -16.3831197800301
+        }
+      ],
+      "star": {
+        "fixed": false,
+        "x": -31.1419693864882,
+        "z": 21.61342680985108
+      },
+      "ordered": false,
+      "stranger": [
+        3,
+        0,
+        -12
+      ],
+      "talk": 3,
+      "boss": "Minos",
+      "threats": [
+        "arauto",
+        "loba",
+        "guarda"
+      ],
+      "spawns": [
+        [
+          "arauto",
+          0,
+          0
+        ],
+        [
+          "guarda",
+          10,
+          2
+        ],
+        [
+          "arauto",
+          -6,
+          -8
+        ],
+        [
+          "loba",
+          -8,
+          8
+        ],
+        [
+          "Minos",
+          0,
+          -15
+        ]
+      ],
+      "anchored": [
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "perception": {
+        "Fome da Loba": {
+          "range": 18,
+          "memory": 8
+        },
+        "Remo de Caronte": {
+          "range": 18,
+          "memory": 8
+        },
+        "Minos": {
+          "range": 18,
+          "memory": 8
+        },
+        "Peso da Soberba": {
+          "range": 18,
+          "memory": 8
+        },
+        "Dragão do Lete": {
+          "range": 18,
+          "memory": 8
+        },
+        "Véu do Indizível": {
+          "range": 18,
+          "memory": 8
+        },
+        "onça": {
+          "range": 12,
+          "memory": 4
+        },
+        "leão": {
+          "range": 12,
+          "memory": 4
+        },
+        "loba": {
+          "range": 12,
+          "memory": 4
+        },
+        "guarda": {
+          "range": 12,
+          "memory": 4
+        },
+        "arauto": {
+          "range": 12,
+          "memory": 4
+        },
+        "Carcereiro": {
+          "range": 18,
+          "memory": 8
+        },
+        "Eco": {
+          "range": 18,
+          "memory": 8
+        }
+      },
+      "requirements": [
+        {
+          "kind": "freeze-use",
+          "gift": "pull",
+          "cost": 0,
+          "seconds": 6,
+          "radius": 3,
+          "escort": false
+        },
+        {
+          "kind": "freeze-use",
+          "gift": "pull",
+          "cost": 0,
+          "seconds": 6,
+          "radius": 3,
+          "escort": false
+        },
+        {
+          "kind": "freeze-use",
+          "gift": "pull",
+          "cost": 0,
+          "seconds": 6,
+          "radius": 3,
+          "escort": false
+        }
+      ],
+      "greeting": "",
+      "props": [],
+      "brushes": [],
+      "cues": []
+    },
+    {
+      "name": "Cócito",
+      "objective": "Quebre as três correntes",
+      "action": "Quebrar a corrente",
+      "exit": "Atravessar o centro da Terra",
+      "seed": 234893,
+      "guide": 0,
+      "guideAt": {
+        "x": -1.45,
+        "z": 39.8
+      },
+      "sky": 0,
+      "weather": "auto",
+      "lighting": {
+        "fog": 0.019,
+        "sun": 3.12,
+        "ambient": 1.12,
+        "rim": 0.55
+      },
+      "lore": "As asas do prisioneiro congelam o lago. O carcereiro traz no elmo o som da sua própria voz.",
+      "cantica": "Inferno",
+      "verse": "XXXI – XXXIV",
+      "scene": [
+        "v6",
+        "v7"
+      ],
+      "shots": [
+        {
+          "mode": "auto",
+          "target": "first",
+          "distance": 6,
+          "height": 3.8,
+          "angle": 0,
+          "arc": 1.3,
+          "fov": 68
+        },
+        {
+          "mode": "auto",
+          "target": "guide",
+          "distance": 6,
+          "height": 3.8,
+          "angle": 0,
+          "arc": 1.3,
+          "fov": 44
+        }
+      ],
+      "music": 0,
+      "items": [
+        [
+          4,
+          11
+        ],
+        [
+          -5,
+          -2
+        ],
+        [
+          3,
+          -12
+        ]
+      ],
+      "landmarks": [
+        {
+          "fixed": false,
+          "x": 7.870139111345633,
+          "z": 27.274212291989464
+        },
+        {
+          "fixed": false,
+          "x": -9.498418536735699,
+          "z": -4.984437380097806
+        },
+        {
+          "fixed": false,
+          "x": 5.91304296660237,
+          "z": -30.078541514202954
+        }
+      ],
+      "star": {
+        "fixed": false,
+        "x": -39.107450934592634,
+        "z": 1.3165090391412377
+      },
+      "ordered": false,
+      "boss": "Carcereiro",
+      "threats": [
+        "guarda",
+        "arauto"
+      ],
+      "spawns": [
+        [
+          "Carcereiro",
+          0,
+          -6
+        ],
+        [
+          "guarda",
+          -7,
+          4
+        ],
+        [
+          "guarda",
+          7,
+          4
+        ]
+      ],
+      "anchored": [
+        false,
+        false,
+        false
+      ],
+      "perception": {
+        "Fome da Loba": {
+          "range": 18,
+          "memory": 8
+        },
+        "Remo de Caronte": {
+          "range": 18,
+          "memory": 8
+        },
+        "Minos": {
+          "range": 18,
+          "memory": 8
+        },
+        "Peso da Soberba": {
+          "range": 18,
+          "memory": 8
+        },
+        "Dragão do Lete": {
+          "range": 18,
+          "memory": 8
+        },
+        "Véu do Indizível": {
+          "range": 18,
+          "memory": 8
+        },
+        "onça": {
+          "range": 12,
+          "memory": 4
+        },
+        "leão": {
+          "range": 12,
+          "memory": 4
+        },
+        "loba": {
+          "range": 12,
+          "memory": 4
+        },
+        "guarda": {
+          "range": 12,
+          "memory": 4
+        },
+        "arauto": {
+          "range": 12,
+          "memory": 4
+        },
+        "Carcereiro": {
+          "range": 18,
+          "memory": 8
+        },
+        "Eco": {
+          "range": 18,
+          "memory": 8
+        }
+      },
+      "requirements": [
+        {
+          "kind": "freeze-strike",
+          "gift": "",
+          "cost": 0,
+          "seconds": 6,
+          "radius": 3,
+          "escort": false
+        },
+        {
+          "kind": "freeze-strike",
+          "gift": "",
+          "cost": 0,
+          "seconds": 6,
+          "radius": 3,
+          "escort": false
+        },
+        {
+          "kind": "freeze-strike",
+          "gift": "",
+          "cost": 0,
+          "seconds": 6,
+          "radius": 3,
+          "escort": false
+        }
+      ],
+      "greeting": "",
+      "props": [],
+      "brushes": [],
+      "cues": []
+    },
+    {
+      "name": "As sete marcas",
+      "objective": "Apague as sete marcas",
+      "action": "Apagar a marca",
+      "exit": "Despedir-se de Virgílio",
+      "seed": 234894,
+      "guide": 0,
+      "guideAt": {
+        "x": -1.45,
+        "z": 39.8
+      },
+      "sky": 2,
+      "weather": "auto",
+      "lighting": {
+        "fog": 0.016,
+        "sun": 3.85,
+        "ambient": 1.18,
+        "rim": 0.36
+      },
+      "lore": "Virgílio viu de novo as estrelas. O caminho pesa sete vezes sobre a sua testa. A cada marca, escolha o que deixar para trás.",
+      "cantica": "Purgatório",
+      "verse": "IX – XXVII",
+      "scene": [
+        "v8",
+        "v9"
+      ],
+      "shots": [
+        {
+          "mode": "auto",
+          "target": "first",
+          "distance": 6,
+          "height": 3.8,
+          "angle": 0,
+          "arc": 1.3,
+          "fov": 68
+        },
+        {
+          "mode": "auto",
+          "target": "guide",
+          "distance": 6,
+          "height": 3.8,
+          "angle": 0,
+          "arc": 1.3,
+          "fov": 44
+        }
+      ],
+      "music": 2,
+      "items": [
+        [
+          -3,
+          13
+        ],
+        [
+          6,
+          9
+        ],
+        [
+          9,
+          4
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          -8,
+          -4
+        ],
+        [
+          -4,
+          -9
+        ],
+        [
+          4,
+          -13
+        ]
+      ],
+      "landmarks": [
+        {
+          "fixed": false,
+          "x": -6.4810235459357495,
+          "z": 30.880270142834632
+        },
+        {
+          "fixed": false,
+          "x": 10.997456646244972,
+          "z": 21.781529888082297
+        },
+        {
+          "fixed": false,
+          "x": 19.213644193299114,
+          "z": 7.860846748574695
+        },
+        {
+          "fixed": false,
+          "x": -1.0558001822791994,
+          "z": 0.6065304228104651
+        },
+        {
+          "fixed": false,
+          "x": -17.113753197342156,
+          "z": -9.315068023968488
+        },
+        {
+          "fixed": false,
+          "x": -6.895690302643924,
+          "z": -22.75520297376439
+        },
+        {
+          "fixed": false,
+          "x": 7.063346162252127,
+          "z": -31.067382238600402
+        }
+      ],
+      "star": {
+        "fixed": false,
+        "x": -31.36000726837665,
+        "z": 17.430457913897257
+      },
+      "ordered": true,
+      "boss": "Peso da Soberba",
+      "threats": [
+        "guarda",
+        "loba",
+        "arauto"
+      ],
+      "spawns": [
+        [
+          "guarda",
+          4,
+          3
+        ],
+        [
+          "arauto",
+          -5,
+          -8
+        ],
+        [
+          "guarda",
+          6,
+          -13
+        ],
+        [
+          "Peso da Soberba",
+          0,
+          -15
+        ]
+      ],
+      "anchored": [
+        false,
+        false,
+        false,
+        false
+      ],
+      "perception": {
+        "Fome da Loba": {
+          "range": 18,
+          "memory": 8
+        },
+        "Remo de Caronte": {
+          "range": 18,
+          "memory": 8
+        },
+        "Minos": {
+          "range": 18,
+          "memory": 8
+        },
+        "Peso da Soberba": {
+          "range": 18,
+          "memory": 8
+        },
+        "Dragão do Lete": {
+          "range": 18,
+          "memory": 8
+        },
+        "Véu do Indizível": {
+          "range": 18,
+          "memory": 8
+        },
+        "onça": {
+          "range": 12,
+          "memory": 4
+        },
+        "leão": {
+          "range": 12,
+          "memory": 4
+        },
+        "loba": {
+          "range": 12,
+          "memory": 4
+        },
+        "guarda": {
+          "range": 12,
+          "memory": 4
+        },
+        "arauto": {
+          "range": 12,
+          "memory": 4
+        },
+        "Carcereiro": {
+          "range": 18,
+          "memory": 8
+        },
+        "Eco": {
+          "range": 18,
+          "memory": 8
+        }
+      },
+      "requirements": [
+        {
+          "kind": "defend",
+          "gift": "",
+          "cost": 0,
+          "seconds": 2,
+          "radius": 3,
+          "escort": false
+        },
+        {
+          "kind": "mana",
+          "gift": "",
+          "cost": 25,
+          "seconds": 2,
+          "radius": 3,
+          "escort": false
+        },
+        {
+          "kind": "aim",
+          "gift": "",
+          "cost": 0,
+          "seconds": 2,
+          "radius": 3,
+          "escort": false
+        },
+        {
+          "kind": "dash",
+          "gift": "",
+          "cost": 0,
+          "seconds": 2,
+          "radius": 2.8,
+          "escort": false
+        },
+        {
+          "kind": "energy",
+          "gift": "",
+          "cost": 40,
+          "seconds": 2,
+          "radius": 3,
+          "escort": false
+        },
+        {
+          "kind": "jump",
+          "gift": "",
+          "cost": 0,
+          "seconds": 2,
+          "radius": 2.8,
+          "escort": false
+        },
+        {
+          "kind": "ward",
+          "gift": "",
+          "cost": 0,
+          "seconds": 2,
+          "radius": 3,
+          "escort": false
+        }
+      ],
+      "greeting": "",
+      "props": [],
+      "brushes": [],
+      "cues": []
+    },
+    {
+      "name": "Jardim do Éden",
+      "objective": "Beba do Lete",
+      "action": "Beber da fonte",
+      "exit": "Subir com Beatriz",
+      "seed": 234895,
+      "guide": 1,
+      "guideAt": {
+        "x": -1.45,
+        "z": 39.8
+      },
+      "sky": 2,
+      "weather": "auto",
+      "lighting": {
+        "fog": 0.019,
+        "sun": 3.85,
+        "ambient": 1.18,
+        "rim": 0.36
+      },
+      "lore": "Virgílio se foi. No jardim, duas fontes nascem da mesma água. O Lete apaga a memória da falta. O Eunoé recorda o bem.",
+      "cantica": "Purgatório",
+      "verse": "XXVIII – XXXIII",
+      "scene": [
+        "b0",
+        "b1"
+      ],
+      "shots": [
+        {
+          "mode": "auto",
+          "target": "first",
+          "distance": 6,
+          "height": 3.8,
+          "angle": 0,
+          "arc": 1.3,
+          "fov": 68
+        },
+        {
+          "mode": "auto",
+          "target": "guide",
+          "distance": 6,
+          "height": 3.8,
+          "angle": 0,
+          "arc": 1.3,
+          "fov": 44
+        }
+      ],
+      "music": 2,
+      "items": [
+        [
+          -9,
+          4
+        ],
+        [
+          9,
+          -7
+        ]
+      ],
+      "landmarks": [
+        {
+          "fixed": false,
+          "x": -18.782186203217133,
+          "z": 10.738862612508237
+        },
+        {
+          "fixed": false,
+          "x": 18.093331829225644,
+          "z": -17.3325028437376
+        }
+      ],
+      "star": {
+        "fixed": false,
+        "x": 32.23314529331401,
+        "z": 27.513473724270856
+      },
+      "ordered": true,
+      "prompts": [
+        "Beba do Lete",
+        "Beba do Eunoé"
+      ],
+      "talk": 1,
+      "boss": "Dragão do Lete",
+      "threats": [
+        "loba",
+        "onça"
+      ],
+      "spawns": [
+        [
+          "Dragão do Lete",
+          0,
+          -15
+        ]
+      ],
+      "anchored": [
+        false
+      ],
+      "perception": {
+        "Fome da Loba": {
+          "range": 18,
+          "memory": 8
+        },
+        "Remo de Caronte": {
+          "range": 18,
+          "memory": 8
+        },
+        "Minos": {
+          "range": 18,
+          "memory": 8
+        },
+        "Peso da Soberba": {
+          "range": 18,
+          "memory": 8
+        },
+        "Dragão do Lete": {
+          "range": 18,
+          "memory": 8
+        },
+        "Véu do Indizível": {
+          "range": 18,
+          "memory": 8
+        },
+        "onça": {
+          "range": 12,
+          "memory": 4
+        },
+        "leão": {
+          "range": 12,
+          "memory": 4
+        },
+        "loba": {
+          "range": 12,
+          "memory": 4
+        },
+        "guarda": {
+          "range": 12,
+          "memory": 4
+        },
+        "arauto": {
+          "range": 12,
+          "memory": 4
+        },
+        "Carcereiro": {
+          "range": 18,
+          "memory": 8
+        },
+        "Eco": {
+          "range": 18,
+          "memory": 8
+        }
+      },
+      "requirements": [
+        {
+          "kind": "use",
+          "gift": "",
+          "cost": 0,
+          "seconds": 2,
+          "radius": 3,
+          "escort": false
+        },
+        {
+          "kind": "gift",
+          "gift": "heal",
+          "cost": 0,
+          "seconds": 2,
+          "radius": 5,
+          "escort": true
+        }
+      ],
+      "greeting": "",
+      "props": [],
+      "brushes": [],
+      "cues": []
+    },
+    {
+      "name": "As esferas",
+      "objective": "Restaure as quatro vozes",
+      "action": "Sintonizar a esfera",
+      "exit": "Entrar na rosa",
+      "seed": 234896,
+      "guide": 1,
+      "guideAt": {
+        "x": -1.45,
+        "z": 39.8
+      },
+      "sky": 3,
+      "weather": "auto",
+      "lighting": {
+        "fog": 0.016,
+        "sun": 3.85,
+        "ambient": 1.18,
+        "rim": 0.36
+      },
+      "lore": "Nas órbitas de luz, o Eco aprendeu a erguer a sua espada. Enfrente o hábito que o devolve a ele.",
+      "cantica": "Paraíso",
+      "verse": "I – XXIX",
+      "scene": [
+        "b2",
+        "b3"
+      ],
+      "shots": [
+        {
+          "mode": "auto",
+          "target": "first",
+          "distance": 6,
+          "height": 3.8,
+          "angle": 0,
+          "arc": 1.3,
+          "fov": 68
+        },
+        {
+          "mode": "auto",
+          "target": "guide",
+          "distance": 6,
+          "height": 3.8,
+          "angle": 0,
+          "arc": 1.3,
+          "fov": 44
+        }
+      ],
+      "music": 2,
+      "items": [
+        [
+          -4,
+          12
+        ],
+        [
+          4,
+          4
+        ],
+        [
+          -5,
+          -4
+        ],
+        [
+          3,
+          -12
+        ]
+      ],
+      "landmarks": [
+        {
+          "fixed": false,
+          "x": -8.524047602247446,
+          "z": 29.528715324793012
+        },
+        {
+          "fixed": false,
+          "x": 7.222205548360943,
+          "z": 6.848654583674461
+        },
+        {
+          "fixed": false,
+          "x": -9.489963166881353,
+          "z": -9.081432843338698
+        },
+        {
+          "fixed": false,
+          "x": 6.852866398729383,
+          "z": -29.67963403576985
+        }
+      ],
+      "star": {
+        "fixed": false,
+        "x": -35.40122295264155,
+        "z": -23.397058304119856
+      },
+      "ordered": false,
+      "boss": "Eco",
+      "threats": [
+        "arauto",
+        "guarda"
+      ],
+      "spawns": [
+        [
+          "Eco",
+          0,
+          -6
+        ],
+        [
+          "arauto",
+          -9,
+          -4
+        ],
+        [
+          "arauto",
+          9,
+          -4
+        ]
+      ],
+      "anchored": [
+        false,
+        false,
+        false
+      ],
+      "perception": {
+        "Fome da Loba": {
+          "range": 18,
+          "memory": 8
+        },
+        "Remo de Caronte": {
+          "range": 18,
+          "memory": 8
+        },
+        "Minos": {
+          "range": 18,
+          "memory": 8
+        },
+        "Peso da Soberba": {
+          "range": 18,
+          "memory": 8
+        },
+        "Dragão do Lete": {
+          "range": 18,
+          "memory": 8
+        },
+        "Véu do Indizível": {
+          "range": 18,
+          "memory": 8
+        },
+        "onça": {
+          "range": 12,
+          "memory": 4
+        },
+        "leão": {
+          "range": 12,
+          "memory": 4
+        },
+        "loba": {
+          "range": 12,
+          "memory": 4
+        },
+        "guarda": {
+          "range": 12,
+          "memory": 4
+        },
+        "arauto": {
+          "range": 12,
+          "memory": 4
+        },
+        "Carcereiro": {
+          "range": 18,
+          "memory": 8
+        },
+        "Eco": {
+          "range": 18,
+          "memory": 8
+        }
+      },
+      "requirements": [
+        {
+          "kind": "gift",
+          "gift": "fire",
+          "cost": 0,
+          "seconds": 2,
+          "radius": 3,
+          "escort": false
+        },
+        {
+          "kind": "gift",
+          "gift": "ice",
+          "cost": 0,
+          "seconds": 2,
+          "radius": 3,
+          "escort": false
+        },
+        {
+          "kind": "gift",
+          "gift": "pull",
+          "cost": 0,
+          "seconds": 2,
+          "radius": 3,
+          "escort": false
+        },
+        {
+          "kind": "gift",
+          "gift": "ward",
+          "cost": 0,
+          "seconds": 2,
+          "radius": 3,
+          "escort": false
+        }
+      ],
+      "greeting": "",
+      "props": [],
+      "brushes": [],
+      "cues": []
+    },
+    {
+      "name": "Empíreo",
+      "objective": "Contemple os três círculos",
+      "action": "Contemplar a luz",
+      "exit": "Voltar às estrelas",
+      "seed": 234897,
+      "guide": 4,
+      "guideAt": {
+        "x": -1.45,
+        "z": 39.8
+      },
+      "sky": 3,
+      "weather": "auto",
+      "lighting": {
+        "fog": 0.014,
+        "sun": 3.85,
+        "ambient": 1.18,
+        "rim": 0.36
+      },
+      "lore": "Bernardo espera ao pé da rosa branca. Entre três círculos de luz, um rosto enfim responde pelo seu nome.",
+      "cantica": "Paraíso",
+      "verse": "XXX – XXXIII",
+      "scene": [
+        "b4",
+        "b5"
+      ],
+      "shots": [
+        {
+          "mode": "auto",
+          "target": "first",
+          "distance": 6,
+          "height": 3.8,
+          "angle": 0,
+          "arc": 1.3,
+          "fov": 68
+        },
+        {
+          "mode": "auto",
+          "target": "guide",
+          "distance": 6,
+          "height": 3.8,
+          "angle": 0,
+          "arc": 1.3,
+          "fov": 44
+        }
+      ],
+      "music": 2,
+      "items": [
+        [
+          -6,
+          5
+        ],
+        [
+          6,
+          1
+        ],
+        [
+          0,
+          -9
+        ]
+      ],
+      "landmarks": [
+        {
+          "fixed": false,
+          "x": -12.62521025952883,
+          "z": 15.39441289414134
+        },
+        {
+          "fixed": false,
+          "x": 12.268080731341614,
+          "z": 2.631693547181785
+        },
+        {
+          "fixed": false,
+          "x": -1.239361940184608,
+          "z": -22.77685457751155
+        }
+      ],
+      "star": {
+        "fixed": false,
+        "x": 35.245524742174894,
+        "z": 14.374139578376692
+      },
+      "ordered": false,
+      "talk": 4,
+      "boss": "Véu do Indizível",
+      "threats": [
+        "guarda",
+        "arauto"
+      ],
+      "spawns": [
+        [
+          "Véu do Indizível",
+          0,
+          -15
+        ]
+      ],
+      "anchored": [
+        false
+      ],
+      "perception": {
+        "Fome da Loba": {
+          "range": 18,
+          "memory": 8
+        },
+        "Remo de Caronte": {
+          "range": 18,
+          "memory": 8
+        },
+        "Minos": {
+          "range": 18,
+          "memory": 8
+        },
+        "Peso da Soberba": {
+          "range": 18,
+          "memory": 8
+        },
+        "Dragão do Lete": {
+          "range": 18,
+          "memory": 8
+        },
+        "Véu do Indizível": {
+          "range": 18,
+          "memory": 8
+        },
+        "onça": {
+          "range": 12,
+          "memory": 4
+        },
+        "leão": {
+          "range": 12,
+          "memory": 4
+        },
+        "loba": {
+          "range": 12,
+          "memory": 4
+        },
+        "guarda": {
+          "range": 12,
+          "memory": 4
+        },
+        "arauto": {
+          "range": 12,
+          "memory": 4
+        },
+        "Carcereiro": {
+          "range": 18,
+          "memory": 8
+        },
+        "Eco": {
+          "range": 18,
+          "memory": 8
+        }
+      },
+      "requirements": [
+        {
+          "kind": "focus",
+          "gift": "",
+          "cost": 0,
+          "seconds": 1.65,
+          "radius": 14,
+          "escort": false
+        },
+        {
+          "kind": "focus",
+          "gift": "",
+          "cost": 0,
+          "seconds": 1.65,
+          "radius": 14,
+          "escort": false
+        },
+        {
+          "kind": "focus",
+          "gift": "",
+          "cost": 0,
+          "seconds": 1.65,
+          "radius": 14,
+          "escort": false
+        }
+      ],
+      "greeting": "",
+      "props": [],
+      "brushes": [],
+      "cues": []
+    }
+  ],
+  "decisions": {
+    "1": [
+      "Tenho duas vozes a bordo e só uma delas respira. Quem entra na minha barca?",
+      "Dizer meu nome · aparar restaura 8 de vida",
+      "Guardar silêncio · esquiva mais rápida",
+      "Então responda, {n}. A outra voz chamou você antes de mim.",
+      "O silêncio também pesa. Suba, {n}. O outro já está a bordo."
+    ],
+    "2": [
+      "Paolo e eu líamos juntos. Quando ele me beijou, o livro caiu. O que fará com essas páginas?",
+      "Guardar a história · sobreviver a um golpe fatal",
+      "Devolver o livro ao vento · duas memórias",
+      "Leve meu nome aos vivos, {n}. Um de nós ainda pode sair daqui.",
+      "Escute, {n}. O papel no vento parece um par de asas."
+    ],
+    "5": [
+      "Quando o Eco se aproximar, de que você vai precisar?",
+      "Coragem · mais dano",
+      "Paciência · mais vida",
+      "Então sustente a lâmina, {n}. Cada golpe levará um pouco da minha luz.",
+      "Então resista, {n}. Vou lhe dar o tempo que o medo roubou."
+    ],
+    "7": [
+      "A rosa se abriu. Qual lembrança você levará de volta aos vivos?",
+      "Quem me guiou",
+      "Quem deixei pelo caminho",
+      "Então lembre de Virgílio, {n}. Ele sabia onde precisava parar.",
+      "Leve os nomes, {n}. Há coisas que sobrevivem porque alguém se lembra."
+    ]
+  },
+  "stars": [
+    [
+      10,
+      -6,
+      "O primeiro passo",
+      "A leste, entre as árvores, procure a luz que não vem das tochas."
+    ],
+    [
+      -6,
+      -5,
+      "A moeda",
+      "Na margem oeste, as brasas escondem uma estrela."
+    ],
+    [
+      -12,
+      8,
+      "O livro",
+      "Vá para oeste antes que o vento leve a primeira folha."
+    ],
+    [
+      -6,
+      0,
+      "O degelo",
+      "O gelo azul guarda uma luz à esquerda do centro do lago."
+    ],
+    [
+      -7,
+      6,
+      "A pedra",
+      "A oeste da segunda marca, ouça o silêncio da montanha."
+    ],
+    [
+      11,
+      8,
+      "A lembrança",
+      "Procure a clareira a leste, antes das duas fontes."
+    ],
+    [
+      -11,
+      -8,
+      "O espelho",
+      "Passe pelo arauto do oeste e olhe para a última arcada."
+    ],
+    [
+      13,
+      2,
+      "O regresso",
+      "Uma estrela repousa entre as colunas do leste."
+    ]
+  ],
+  "connectionSpecs": [
+    [
+      "selva-aqueronte",
+      "selva",
+      "aqueronte",
+      "guarda",
+      "arauto"
+    ],
+    [
+      "aqueronte-vendaval",
+      "aqueronte",
+      "vendaval",
+      "guarda",
+      "arauto"
+    ],
+    [
+      "vendaval-cocito",
+      "vendaval",
+      "cocito",
+      "arauto",
+      "guarda"
+    ],
+    [
+      "cocito-sete-marcas",
+      "cocito",
+      "sete-marcas",
+      "guarda",
+      "arauto"
+    ],
+    [
+      "sete-marcas-eden",
+      "sete-marcas",
+      "eden",
+      "guarda",
+      "loba"
+    ],
+    [
+      "eden-esferas",
+      "eden",
+      "esferas",
+      "loba",
+      "onça"
+    ],
+    [
+      "esferas-empireo",
+      "esferas",
+      "empireo",
+      "arauto",
+      "guarda"
+    ]
+  ]
+}

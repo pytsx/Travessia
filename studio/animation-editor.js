@@ -190,11 +190,14 @@ export function animationEditor(type,dock,project,builtGame,playGame){
       library??=await actors()
       if(body)await prepareCharacters()
       if(current!==generation||!visible)return
-      if(body&&item?.trial)item={...item,data:npcDocument(bindProfile(library,'man'))}
+      if(body&&item?.trial){
+        const model=['man','woman'].includes(item.model)?item.model:'man'
+        item={...item,data:npcDocument(bindProfile(library,model),{model})}
+      }
       if(body&&id!==next)npc.reset()
       if(body&&item?.data?.npc)bindProfile(library,item.data.npc.model,item.data.articulation)
       if(id!==next){retain();id=next;const d=drafts.get(id);if(d){({edits,baseline,index,reference,compare}=d);ui.key.value=d.key;ui.model.value=d.model}else{edits=history(item?.data??source(),codec);baseline=JSON.stringify(edits.document);index=0;reference=undefined;compare=false;ui.key.value=item?.key??(item?.trial?'npc-fisico':body?'postura':'expressao')}}
       refresh(drafts.get(id)?.at??0);makeStage();clock.seek(drafts.get(id)?.at??0)
-      if(body&&item?.learn)motor.show()
+      if(body&&item?.learn)motor.show(item.focus!==false)
       else if(item?.trial&&!drafts.has(id))clock.play()},hide(){if(body){motor.close(false);input.release()}++generation;retain();visible=false;clock.stop();closeStage()},close(tab){drafts.delete(tab);if(id===tab)id=undefined}}
 }

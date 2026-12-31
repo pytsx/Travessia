@@ -1,5 +1,6 @@
 // Production browser proof. All game writes use real controls; probes read.
 import {pressControl,aimReachableWork} from './input.mjs'
+import {installStorageDiagnostic} from './storage-diagnostic.mjs'
 import {chromium} from 'playwright-core'
 import {pathToFileURL} from 'node:url'
 import {mkdirSync,writeFileSync,copyFileSync} from 'node:fs'
@@ -26,13 +27,14 @@ page.on('pageerror',e=>errors.push(e.message))
 page.on('console',m=>{if(m.type()==='error')errors.push(m.text())})
 page.on('request',r=>{if(/^https?:/.test(r.url()))network.push(r.url())})
 page.setDefaultTimeout(60000)
-await page.context().addInitScript(({slot,earned})=>{if(localStorage.getItem(slot)===null)localStorage.setItem(slot,JSON.stringify(earned))},{slot,earned})
+const storageDiagnostic=await installStorageDiagnostic(page,cdp,slot,{earned})
 const state=()=>page.evaluate(()=>veredas.state()),click=id=>pressControl(page,'#'+id,60000),pin=i=>pressControl(page,'[data-id="0:0:'+i+'"]',60000)
 const work=()=>page.evaluate(()=>veredas.work())
 async function capture(name){const s=await state();events.push({name,tick:s.tick,player:s.player,matter:s.matter,work:await work()});if(out)await page.screenshot({path:out+'/'+name+'.jpg',quality:91})}
 try{
  const testUrl=new URL(pathToFileURL('dist/test-veredas.html'));if(process.env.VEREDAS_MATTER==='2')testUrl.searchParams.set('matter','2');await page.goto(testUrl.href)
  await page.waitForFunction(()=>window.veredas?.state().player.grounded)
+ await storageDiagnostic.late()
  const loaded=await state();assert.deepEqual(loaded.bag,earned.bag);assert.deepEqual(loaded.removed,earned.removed);assert.deepEqual(loaded.matter,earned.matter)
  await click('hoe')
  await page.keyboard.press('KeyV')
@@ -113,7 +115,11 @@ try{
  final={...final,pickImpact}
  await capture('picareta')
  await page.waitForFunction(()=>veredas.workFeedback().effects===0&&veredas.workFeedback().particles===0&&veredas.workFeedback().drawCalls===0)
- await click('save');await page.reload();await page.waitForFunction(()=>window.veredas?.state().player.grounded)
+ await storageDiagnostic.sample('pre-explicit-save')
+ await storageDiagnostic.frame('before-reload')
+ await click('save');await storageDiagnostic.sample('post-explicit-save')
+ await page.reload();await page.waitForFunction(()=>window.veredas?.state().player.grounded)
+ await storageDiagnostic.late()
  const restored=await state();assert.deepEqual(restored.matter,second.matter)
  assert.equal(await page.evaluate(()=>veredas.workFeedback().accepted),0);assert.equal(await page.evaluate(()=>veredas.workFeedback().drawCalls),0)
  assert.deepEqual(errors,[]);assert.deepEqual(network,[])

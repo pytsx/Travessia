@@ -1,5 +1,6 @@
 import {reserveCampaignIncomingPadding} from './campaign-bridge-lights.js'
 import {campaignLinkFor} from './campaign-bridge-layout.js'
+import {production} from './adventure-content.js'
 import {campaignOpticalProfile} from './settings.js'
 import { monitor, sweepCamera, createCameraChargeTension } from '@travessia/engine'
 import {chargeCameraProfiles,chargeCameraState} from './charge-camera.js'
@@ -193,7 +194,13 @@ export class View {
       this.terrainStability?.reset()
       const k = smooth(clamp(film.progress, 0, 1))
       const m = g.boss || g.questNPC || g.guide
-      if (film.exit) {
+      const shot=!film.exit&&g.region.shots?.[film.part]
+      if(shot?.mode==='track'){
+        const target=shot.target==='player'?g.p:shot.target==='guide'?g.guide:shot.target==='star'?g.star:g.items[0]
+        const a=shot.angle+k*shot.arc
+        cam.position.copy(pos(target.x+Math.sin(a)*shot.distance,shot.height,target.z+Math.cos(a)*shot.distance))
+        cam.lookAt(pos(target.x,1.3,target.z))
+      } else if (film.exit) {
         cam.position.copy(pos(0, 2.2 + k * 1.8, -37 - k * 7))
         cam.lookAt(pos(0, 3.2 + k * 7, -48))
       } else if (film.part === 0 && g.trial && [1, 2, 3, 5, 6, 7].includes(i)) {
@@ -218,7 +225,7 @@ export class View {
         )
         cam.lookAt(pos(m.x, height - 0.075, m.z))
       }
-      fov = film.part === 1 ? 44 : 68
+      fov = shot?.mode==='track'?shot.fov:film.part === 1 ? 44 : 68
     } else {
       const rig = g.view
       const pitch = clamp(effective.pitch + rig.pitch, -1.49, 1.49)
