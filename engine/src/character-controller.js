@@ -124,9 +124,67 @@ export function sweepSolidContact(from,to,targets,radius,describe,meshCache,{ref
   return result
 }
 
+// A single-use native heightfield receipt can reuse samples already produced
+// by an authoritative, immutable staged terrain. The caller supplies a
+// conservative revision/identity guard; receipts are never a world cache.
+const preparedHeightfields=new WeakMap()
+export function prepareHeightfieldRows(field,extent,resolution,current){
+  if(typeof field?.height!=='function'||!Number.isFinite(extent)||extent<=0||!Number.isInteger(resolution)||resolution<1||resolution>1024||typeof current!=='function')
+    throw new TypeError('Invalid prepared heightfield authority')
+  const stride=resolution+1, height=field.height, xs=new Float32Array(stride)
+  for(let x=0;x<stride;x++)xs[x]=(2*extent*x)/resolution-extent
+  let heights=new Float32Array(stride*stride), covered=new Uint8Array(stride),offset,closed=false
+  const valid=()=>{try{return field.height===height&&current()===true}catch{return false}}
+  const dispose=()=>{closed=true;heights=covered=null}
+  const reject=()=>{dispose();return false}
+  return Object.freeze({
+    // Input is an existing row-major XYZ mesh; output matches Rapier's
+    // column-major X/Z ordering. Verify lattice and consistent seam samples.
+    // No field.height call, second mesh, or change of world-space transform.
+    addRows(vertices,first,last,offsetZ=0){
+      if(closed)return false
+      if(!(vertices instanceof Float32Array)||!Number.isInteger(first)||!Number.isInteger(last)||first<0||last>resolution||first>=last||
+        vertices.length!==(last-first+1)*stride*3||!Number.isFinite(offsetZ)||offset!==undefined&&offset!==offsetZ)return reject()
+      offset=offsetZ
+      let k=0
+      for(let z=first;z<=last;z++){
+        const pz=Math.fround((2*extent*z)/resolution-extent+offsetZ),duplicate=covered[z]
+        for(let x=0;x<stride;x++,k+=3){
+          const y=vertices[k+1],i=x*stride+z
+          if(vertices[k]!==xs[x]||vertices[k+2]!==pz||!Number.isFinite(y)||duplicate&&!Object.is(heights[i],y))return reject()
+          heights[i]=y
+        }
+        covered[z]=1
+      }
+      return true
+    },
+    finish(){
+      if(closed)return null
+      if(!covered.every(v=>v===1)||!valid()){dispose();return null}
+      const receipt=Object.freeze({})
+      preparedHeightfields.set(receipt,{field,extent,resolution,heights,valid})
+      dispose();return receipt
+    },
+    dispose,
+  })
+}
+export function discardPreparedHeightfield(receipt){return preparedHeightfields.delete(receipt)}
+function takePreparedHeightfield(field,extent,resolution,receipt){
+  const row=preparedHeightfields.get(receipt)
+  if(!row)return null
+  preparedHeightfields.delete(receipt)
+  return row.field===field&&row.extent===extent&&row.resolution===resolution&&row.valid()?row.heights:null
+}
+function nativeHeightfield(extent,resolution,heights){
+  return R.ColliderDesc.heightfield(resolution,resolution,heights,
+    {x:2*extent,y:1,z:2*extent},R.HeightFieldFlags.FIX_INTERNAL_EDGES)
+}
+
 // Match terrainGrid's diagonal exactly. For application-specific surfaces
 // (e.g. a bridge), sample its authoritative walkable height instead.
-export function rapierTerrain(field, extent, resolution) {
+export function rapierTerrain(field, extent, resolution, preparedTerrain=null) {
+  const prepared=takePreparedHeightfield(field,extent,resolution,preparedTerrain)
+  if(prepared)return nativeHeightfield(extent,resolution,prepared)
   const stride = resolution + 1
   // Rapier stores heightfield columns in X, rows in Z. Its diagonal
   // matches terrainGrid's (verified by an asymmetric cell regression).
@@ -137,8 +195,7 @@ export function rapierTerrain(field, extent, resolution) {
         (2 * extent * i) / resolution - extent,
         (2 * extent * j) / resolution - extent,
       )
-  return R.ColliderDesc.heightfield(resolution, resolution, heights,
-    { x: 2 * extent, y: 1, z: 2 * extent }, R.HeightFieldFlags.FIX_INTERNAL_EDGES)
+  return nativeHeightfield(extent,resolution,heights)
 }
 
 export function characterWorld(field, {
@@ -151,12 +208,16 @@ export function characterWorld(field, {
   streamedTerrain = false,
   terrainOcclusion = false,
   walkableGrounded = false,
+  preparedTerrain = null,
 
 } = {}) {
   if(typeof walkableGrounded!=='boolean')throw new TypeError('Invalid walkable support policy')
   if(typeof terrainOcclusion!=='boolean'||terrainOcclusion&&!streamedTerrain)throw RangeError('Terrain occlusion requires streamed terrain')
   const world = new R.World({ x: 0, y: -acceleration, z: 0 })
-  const heightfieldCollider=streamedTerrain?null:world.createCollider(rapierTerrain(field,extent,resolution))
+  let preparedHeights=streamedTerrain?null:takePreparedHeightfield(field,extent,resolution,preparedTerrain)
+  const terrainPrepared=!!preparedHeights
+  const heightfieldCollider=streamedTerrain?null:world.createCollider(preparedHeights?nativeHeightfield(extent,resolution,preparedHeights):rapierTerrain(field,extent,resolution))
+  preparedHeights=null
   const heightfieldBody=heightfieldCollider?Object.freeze({kind:'terrain',id:'heightfield'}):null
   const terrainParts=new Map()
   const offset = 0.015
@@ -506,7 +567,7 @@ export function characterWorld(field, {
       rollback(){if(applied){collider.setShape(prior);dirty=wasDirty;applied=false}}}
   }
   const surfaces = surfaceQueries(world, () => !dirty && !disposed)
-  return { sync, step, probeAdoption, clearSegment, toolOcclusion, sweepTerrainContact, sweepHeightfieldContact, stageHeightfieldEdit, stageTerrainPartEdit, addTerrain, removeTerrain, surfaces, get terrainCount(){return terrainParts.size}, dispose() {
+  return { sync, step, probeAdoption, clearSegment, toolOcclusion, sweepTerrainContact, sweepHeightfieldContact, stageHeightfieldEdit, stageTerrainPartEdit, addTerrain, removeTerrain, surfaces, get terrainCount(){return terrainParts.size}, terrainPrepared, dispose() {
     if (disposed) return
     disposed = true
     world.removeCharacterController(movement.controller)

@@ -159,8 +159,8 @@ export class Game {
     this.disposeMotion()
     this.createMotion()
   }
-  createMotion() {
-    this.character = characterController(gameSpec, this.field, { resolution: gameSpec.rules.collisionResolution, ...(this.voxelMode?{streamedTerrain:true,terrainOcclusion:true}:{}) })
+  createMotion({preparedTerrain=null}={}) {
+    this.character = characterController(gameSpec, this.field, { resolution: gameSpec.rules.collisionResolution,preparedTerrain, ...(this.voxelMode?{streamedTerrain:true,terrainOcclusion:true}:{}) })
     this.syncMotion()
   }
   disposeMotion() {
