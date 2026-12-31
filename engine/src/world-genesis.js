@@ -1,5 +1,6 @@
 // Deterministic, bounded regional preparation. Positions are metres. The
 // normalized soil, flux and population indices are not SI measurements.
+import {atmosphericAxes,terrainWind} from './spatial-climate.js'
 import {noise} from './physics.js'
 import {habitualSubstrateMoisture} from './moss-substrate.js'
 import {createRegionalClimatology} from './regional-climatology.js'
@@ -8,10 +9,12 @@ import {finishSteps} from './preparation.js'
 const unit=x=>Math.max(0,Math.min(1,x))
 const range=(n,a,b)=>Number.isFinite(n)&&n>=a&&n<=b
 const fields=(o,keys)=>o&&Object.getPrototypeOf(o)===Object.prototype&&Object.keys(o).every(k=>keys.includes(k))
-const names=['height','delta','rock','rain','temperature','exposure','flow','water','wear','sediment','moisture','soil','pioneer','canopy','moss','litter','reserve']
+const names=['height','delta','rock','rain','temperature','exposure','flow','water','wear','sediment','moisture','soil','pioneer','canopy','moss','litter','reserve',
+ 'slopeX','slopeZ','shelter','windX','windZ','windLoadX','windLoadZ','windLoad',
+ 'rainWear','riverWear','windWear','dust','weathering']
 const defaults={version:1,age:240,rain:1,erosion:1,fertility:1}
 export function genesisRecipe(raw=defaults){
-  if(!fields(raw,Object.keys(defaults))||raw.version!==1||!Number.isInteger(raw.age)||!range(raw.age,0,100000)||
+  if(!fields(raw,Object.keys(defaults))||raw.version!==1||!Number.isInteger(raw.age)||!range(raw.age,0,200000)||
      !range(raw.rain,0,2)||!range(raw.erosion,0,2)||!range(raw.fertility,0,2))throw RangeError('Receita de gênese inválida')
   return Object.freeze({...raw})
 }
@@ -73,8 +76,11 @@ function capture(src,stride,pad,cells,step,x0,z0,stage,year,age,protectedAt){
 }
 
 export function* genesisSteps({seed,recipe,step,cells,x0,z0,heightAt,climate=genesisClimate(seed),
-  waterAt=()=>0,protectedAt=()=>false,woodland=1,habitatAt=null,snapshots=true,sliced=false}){
+  solar=[-.35,.55,-1],windSeed=seed,waterAt=()=>0,protectedAt=()=>false,woodland=1,habitatAt=null,snapshots=true,sliced=false}){
   const {age,rain,erosion,fertility}=genesisRecipe(recipe)
+  const {bearing}=atmosphericAxes(windSeed),wx=Math.cos(bearing),wz=Math.sin(bearing),wind={}
+  const sunLength=Math.hypot(...solar)
+  if(!Number.isInteger(windSeed)||!(sunLength>0&&Number.isFinite(sunLength))||solar.length!==3)throw RangeError('Atmosfera inválida')
   if(!Number.isInteger(seed)||!range(seed,0,0xffffffff)||!range(step,.125,64)||!Number.isInteger(cells)||!range(cells,4,160)||
      !range(x0,-1e6,1e6)||!range(z0,-1e6,1e6)||!range(woodland,0,1)||typeof heightAt!=='function'||typeof climate?.sampleAt!=='function')
     throw RangeError('Domínio da gênese inválido')
@@ -83,7 +89,7 @@ export function* genesisSteps({seed,recipe,step,cells,x0,z0,heightAt,climate=gen
   // dependency cone, including the final normal. No neighbour cache reads.
   const passes=age?Math.min(6,1+Math.floor(Math.log2(1+age))):0
   const epochs=age?Math.min(9,Math.ceil(Math.log2(1+age))):0
-  const pad=2*passes+epochs+2,n=cells+1+2*pad,count=n*n
+  const pad=2*passes+epochs+6,n=cells+1+2*pad,count=n*n
   const field=()=>new Float32Array(count)
   const g=Object.fromEntries(names.map(name=>[name,field()]))
   const humidity=field(),sun=field(),source=field(),marsh=field(),forest=field(),meadow=field(),bank=field()
@@ -117,57 +123,94 @@ export function* genesisSteps({seed,recipe,step,cells,x0,z0,heightAt,climate=gen
   yield result
   if(!age)return result
   const offsets=[-n,-1,1,n,-n-1,-n+1,n-1,n+1]
-  const debris=field(),incoming=field(),flux=field(),change=field()
+  const debris=field(),incoming=field(),flux=field(),change=field(),dust=field(),air=field()
   const baseYears=age*.18
-  for(let t=0;t<passes;t++){
-    incoming.fill(0);flux.fill(0);change.fill(0)
-    const duration=Math.min(1.65,Math.log1p(baseYears/passes)/1.8)
+  // Windward aspect and solar incidence are recomputed after each terrain
+  // change. Neither transport sweep reads its own outgoing buffers.
+  function aspect(k){
+    const dx=g.slopeX[k]=(g.height[k+1]-g.height[k-1])/(2*step)
+    const dz=g.slopeZ[k]=(g.height[k+n]-g.height[k-n])/(2*step)
+    const light=(solar[1]-solar[0]*dx-solar[2]*dz)/(sunLength*Math.sqrt(1+dx*dx+dz*dz))
+    g.exposure[k]=unit(sun[k]+.52*(light-solar[1]/sunLength))
+    terrainWind(wx,wz,dx,dz,g.canopy[k],wind)
+    g.windX[k]=wind.windX;g.windZ[k]=wind.windZ;g.shelter[k]=wind.shelter
+  }
+  function transport(duration){
+    incoming.fill(0);flux.fill(0);change.fill(0);air.fill(0)
     for(let j=1;j<n-1;j++)for(let i=1,k=j*n+1;i<n-1;i++,k++){
+      aspect(k)
       let slope=0,to=k
       for(let d=0;d<8;d++){
         const q=k+offsets[d],s=(g.height[k]-g.height[q])/(d<4?step:step*Math.SQRT2)
         if(s>slope){slope=s;to=q}
       }
-      const runoff=g.rain[k]*(.32+.45*g.rock[k])+source[k]*1.8+g.flow[k]
-      const move=to===k?0:unit(.54+1.3*slope)
-      const wear=g.reserve[k]?0:duration*erosion*.052*unit(slope*3.5)*unit(runoff)*(.98-.82*g.rock[k])
-      const load=debris[k]+wear
+      const roots=unit(.69*g.canopy[k]+.31*g.pioneer[k]+.16*g.litter[k])
+      const rain=g.rain[k]*(.32+.45*g.rock[k])*(1-.44*roots)
+      const channel=source[k]*1.8+g.flow[k],runoff=rain+channel
+      const move=to===k?0:unit(.54+1.3*slope-.14*roots)
+      const soft=g.reserve[k]?0:duration*erosion*(.98-.82*g.rock[k])*(1-.82*roots)
+      const splash=soft*.043*unit(slope*3.5)*rain
+      const incision=soft*.055*unit(slope*3.5)*unit(channel)
+      const speed=Math.sqrt(wind.windX**2+wind.windZ**2)
+      const loose=unit(1-.68*humidity[k]-.52*g.rain[k]-g.water[k]-source[k]-.6*g.moisture[k])
+      const scour=soft*.017*speed*speed*loose
+      const downwind=k+(Math.abs(wind.windX)>.38*speed?Math.sign(wind.windX):0)+
+        (Math.abs(wind.windZ)>.38*speed?n*Math.sign(wind.windZ):0)
+      const load=debris[k]+splash+incision,suspended=dust[k]+scour
       const settled=g.reserve[k]?0:load*(1-move*.83)
-      g.wear[k]+=wear
-      g.sediment[k]+=settled
-      change[k]=settled-wear
-      incoming[to]+=load-settled
-      flux[to]+=move*runoff*.83
+      const trapped=g.reserve[k]?0:suspended*(1-unit(speed)*.92)
+      g.rainWear[k]+=splash;g.riverWear[k]+=incision;g.windWear[k]+=scour
+      g.wear[k]+=splash+incision+scour;g.sediment[k]+=settled+trapped;g.dust[k]+=trapped
+      change[k]=settled+trapped-splash-incision-scour
+      air[downwind]+=suspended-trapped
+      incoming[to]+=load-settled;flux[to]+=move*runoff*.83
       g.water[k]=unit(Math.max(source[k],.85*marsh[k],unit((runoff-1.4)*.22)*(.92-.45*move)))
     }
-    debris.set(incoming);g.flow.set(flux)
+    debris.set(incoming);dust.set(air);g.flow.set(flux)
     for(let k=0;k<count;k++){
       g.height[k]+=change[k];g.delta[k]+=change[k]
+      g.temperature[k]=unit(g.temperature[k]-.006*change[k])
     }
+  }
+  function substrate(){
+    for(let j=1;j<n-1;j++)for(let k=j*n+1;k<j*n+n-1;k++){
+      aspect(k)
+      const retention=habitualSubstrateMoisture(humidity[k],g.rain[k],Math.max(g.water[k],.75*marsh[k]))
+      const damp=unit(humidity[k]+g.rain[k]+g.water[k])
+      g.moisture[k]=unit(.17*humidity[k]+.77*retention+.21*unit(g.flow[k])+.17*forest[k]-.12*g.exposure[k]+
+        damp*(.08*g.shelter[k]+.052*g.litter[k]+.055*g.canopy[k]-.04))
+      g.soil[k]=unit(fertility*(.21+.39*g.moisture[k]+.29*(1-g.rock[k])+.45*forest[k]+.31*meadow[k]+
+        2*g.sediment[k]-.32*unit(Math.hypot(g.slopeX[k],g.slopeZ[k]))-.68*g.wear[k]+.15*g.litter[k]))
+    }
+  }
+  for(let t=0;t<passes;t++){
+    transport(Math.log1p(baseYears/passes)/3.2)
     result=frame('water',baseYears*(t+1)/passes)
     yield result
   }
-  for(let k=n+1;k<count-n-1;k++){
-    const dx=(g.height[k+1]-g.height[k-1])/(2*step),dz=(g.height[k+n]-g.height[k-n])/(2*step)
-    g.exposure[k]=unit(sun[k]+.36*(dx-dz)/Math.hypot(1,dx,dz))
-    const retention=habitualSubstrateMoisture(humidity[k],g.rain[k],Math.max(g.water[k],.75*marsh[k]))
-    g.moisture[k]=unit(.17*humidity[k]+.77*retention+.21*unit(g.flow[k])+.17*forest[k]-.12*g.exposure[k])
-    g.soil[k]=unit(fertility*(.21+.39*g.moisture[k]+.29*(1-g.rock[k])+.45*forest[k]+.31*meadow[k]+
-      2*g.sediment[k]-.32*unit(Math.hypot(dx,dz))-.68*g.wear[k]))
-  }
+  substrate()
   result=frame('soil',baseYears)
   yield result
   const previous=field(),out={}
   let year=baseYears
   for(let t=1;t<=epochs;t++){
     const next=t===epochs?age:baseYears+(age-baseYears)*((2**t-1)/(2**epochs-1))
+    // Two return sweeps add two D8 radii to the dependency cone.
+    // Root cover changes infiltration, drag and sediment retention.
+    if(t===Math.ceil(epochs/2)||t===epochs){transport(Math.log1p(next-year)/7);substrate()}
     previous.set(g.canopy)
     for(let k=n+1;k<count-n-1;k++){
+      const elapsed=next-year,carry=Math.exp(-elapsed/145)
+      g.windLoadX[k]=g.windLoadX[k]*carry+g.windX[k]*(1-carry)
+      g.windLoadZ[k]=g.windLoadZ[k]*carry+g.windZ[k]*(1-carry)
+      g.windLoad[k]=Math.sqrt(g.windLoadX[k]**2+g.windLoadZ[k]**2)
+      const damage=.33*g.rain[k]+.28*g.exposure[k]+.24*g.windLoad[k]+.15*g.moisture[k]
+      g.weathering[k]=unit(g.weathering[k]+(damage-g.weathering[k])*response(elapsed,.012))
       if(g.reserve[k]||source[k]>.55)continue
       const dispersal=(previous[k-1]+previous[k+1]+previous[k-n]+previous[k+n])*.25
       const seeds=unit(bank[k]+.84*dispersal)*woodland*(1-meadow[k])*(1-.86*marsh[k])
       succession(out,g.pioneer[k],previous[k],g.moss[k],g.litter[k],g.moisture[k],g.temperature[k],
-        g.exposure[k],g.soil[k],seeds,next-year)
+        g.exposure[k]*(1-.26*g.shelter[k]),g.soil[k],seeds,next-year)
       g.pioneer[k]=out.pioneer;g.canopy[k]=out.canopy;g.moss[k]=out.moss;g.litter[k]=out.litter
       g.soil[k]=unit(g.soil[k]+.069*fertility*out.litter*(1-g.soil[k]))
     }

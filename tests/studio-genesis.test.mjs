@@ -53,7 +53,7 @@ test('age controls occupancy and history seeds the existing layers at the coordi
  }
  doc.ecology.genesis={...genesisRecipe(),age:0}
  assert.equal(makeWorld(doc).field.ecology.points.length,0)
- doc.ecology.genesis.age=100001
+ doc.ecology.genesis.age=200001
  assert.throws(()=>validate(doc),/gênese/)
 })
 test('altitude, native manual anchors and protected areas share the ordinary Studio history',()=>{

@@ -3,17 +3,18 @@ import {drawGenesisMap,drawGenesisPanorama,genesisStages,historicalDate,coverMea
 import {makeWorld} from './world.js'
 
 const layers={land:'Paisagem',height:'Altitude',water:'Água superficial',flow:'Escoamento',wear:'Erosão',
- sediment:'Sedimentos',soil:'Solo fértil',moisture:'Umidade',rain:'Chuva',temperature:'Temperatura',
+ rainWear:'Erosão pluvial',riverWear:'Erosão fluvial',windWear:'Erosão eólica',dust:'Depósito eólico',
+ windLoad:'Vento acumulado',shelter:'Abrigo',weathering:'Intemperismo',sediment:'Sedimentos',soil:'Solo fértil',moisture:'Umidade',rain:'Chuva',temperature:'Temperatura',
  exposure:'Insolação',rock:'Rocha',pioneer:'Pioneiras',canopy:'Copa',moss:'Musgo',litter:'Matéria morta',reserve:'Áreas protegidas'}
 const options=items=>Object.entries(items).map(([id,name])=>'<option value="'+id+'">'+name+'</option>').join('')
-const limits={flow:4,wear:.16,sediment:.12,litter:.5}
+const limits={rainWear:.10,riverWear:.10,windWear:.03,dust:.02,flow:4,wear:.16,sediment:.12,litter:.5}
 const count=(n,one,many=one+'s')=>n.toLocaleString('pt-BR')+' '+(n===1?one:many)
 const percent=n=>Math.round(n*100)+'%'
 const one=n=>n.toFixed(1).replace('.',',')
 function describe(k,v){
  if(k==='height')return one(v)+' m'
  if(k==='flow')return v.toFixed(2)
- if(k==='sediment'||k==='wear')return one(v*100)+' cm'
+ if(['sediment','wear','rainWear','riverWear','windWear','dust'].includes(k))return one(v*100)+' cm'
  return percent(v)
 }
 
@@ -43,7 +44,7 @@ export function openGenesis({doc,assets,apply}){
     </div>
     <div class="gn-tools">
      <h3>Condição inicial</h3>
-     <label>Idade em anos<input type="number" id="gn-age" min="0" max="100000" step="1" value="${recipe.age}"></label>
+     <label>Idade em anos<input type="number" id="gn-age" min="0" max="200000" step="1" value="${recipe.age}"></label>
      <p id="gn-origin"></p>
      <h3>Regras globais</h3>
      ${[['rain','Chuva'],['erosion','Erosão'],['fertility','Fertilidade']].map(([k,label])=>
@@ -112,7 +113,7 @@ export function openGenesis({doc,assets,apply}){
    pause()
    el('apply').disabled=true
    try{
-     if(!el('age').checkValidity()||!Number.isInteger(el('age').valueAsNumber))throw Error('Use de 0 a 100.000 anos inteiros.')
+     if(!el('age').checkValidity()||!Number.isInteger(el('age').valueAsNumber))throw Error('Use de 0 a 200.000 anos inteiros.')
      const atEnd=index===frames.length-1||!frames.length
      for(const k of ['age','rain','erosion','fertility'])recipe[k]=el(k).valueAsNumber
      doc.ecology.genesis=genesisRecipe(recipe)

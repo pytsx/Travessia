@@ -14,8 +14,10 @@ export function coverMean(frame,field){
   const f=frame.grid[field]
   return Math.round(100*f.reduce((s,v)=>s+v,0)/f.length)
 }
-const colorScale={flow:4,wear:.16,sediment:.12,litter:.5}
+const colorScale={rainWear:.10,riverWear:.10,windWear:.03,dust:.02,flow:4,wear:.16,sediment:.12,litter:.5}
 const ramp={
+ rainWear:[151,189,207],riverWear:[102,193,249],windWear:[245,167,109],dust:[234,206,146],
+ windLoad:[120,216,187],shelter:[152,176,239],weathering:[244,181,97],
  water:[73,189,208],moisture:[97,199,190],flow:[87,178,228],canopy:[77,196,135],pioneer:[185,207,108],
  soil:[232,191,124],moss:[164,192,94],temperature:[254,154,97],rain:[120,172,226],exposure:[255,213,114],
  rock:[211,198,179],sediment:[248,200,126],wear:[237,148,103],litter:[204,145,92],reserve:[245,196,115]

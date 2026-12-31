@@ -55,3 +55,24 @@ test('seed, intent, pins and validation precede allocation; cached and cold gene
    assert.throws(()=>genesisRecipe({...recipe,...mutation}))
  assert.throws(()=>generateGenesis({...settings,cells:1e7}))
 })
+
+test('200 millennia couple shelter, erosion, succession and transport without opening seams',()=>{
+ const territory={...settings,recipe:{...recipe,age:200000}}
+ const full=generateGenesis({...territory,cells:48}),piece=generateGenesis({...territory,x0:0,z0:0})
+ for(const [key,values] of Object.entries(piece.grid))for(let j=0;j<25;j++){
+   const first=(j+24)*49+24
+   assert.deepEqual(values.slice(j*25,j*25+25),full.grid[key].slice(first,first+25),key)
+ }
+ const g=full.grid
+ for(const k of ['rainWear','riverWear','windWear','windLoad','weathering','shelter','dust'])assert(mean(g[k])>0,k)
+ for(let k=0;k<g.wear.length;k++){
+   assert(Math.abs(g.wear[k]-g.windWear[k]-g.rainWear[k]-g.riverWear[k])<1e-5)
+   assert(Math.abs(g.delta[k]-g.sediment[k]+g.wear[k])<1e-5)
+ }
+ const bare=generateGenesis({...territory,cells:48,woodland:0})
+ assert.notDeepEqual(bare.grid.height,g.height)
+ assert.notDeepEqual(bare.grid.windLoad,g.windLoad)
+ const rotated=generateGenesis({...territory,cells:48,windSeed:123})
+ assert.notDeepEqual(rotated.grid.dust,g.dust)
+ assert.notDeepEqual(rotated.grid.height,g.height)
+})
