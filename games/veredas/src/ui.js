@@ -412,5 +412,5 @@ export function controls(g,view,save,work=null,pickup=null,options={}) {
   // Prepare the first compact raster while the game's loading cover exists.
   drawMini({land:world.land,sky:g.weather(),player,markers:mapMarkers()})
   lastMini=Math.floor(data.tick/30)
-  return {tick,keys,message,disposeCursor:pointer.dispose,get editor(){return builder.current},get tool(){return tool},get aim(){return aim}}
+  return {tick,keys,message,disposeCursor:pointer.dispose,...(__TEST__&& typeof __WATER_NETWORK__!=='undefined'&&__WATER_NETWORK__?{waterPresented:()=>vesselUI?.presented?.()??null}:{}),get editor(){return builder.current},get tool(){return tool},get aim(){return aim}}
 }

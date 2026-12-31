@@ -12,10 +12,10 @@ const profiles=Object.freeze({
 })
 export const bedWaterId=b=>'bed:'+b.x+':'+b.z
 export const bedWaterCapacity=b=>{const p=profiles[b.material];return p?4*HALF_ROOT**2*ROOT_DEPTH*p.availableFraction:0}
-const inDomain=b=>b.x>=pilotBounds[0]&&b.x<=pilotBounds[1]&&b.z>=pilotBounds[2]&&b.z<=pilotBounds[3]
-const receiverFor=(b,local)=>{
+const inDomain=(b,bounds,halfOpen)=>b.x>=bounds[0]&&(halfOpen?b.x<bounds[1]:b.x<=bounds[1])&&b.z>=bounds[2]&&(halfOpen?b.z<bounds[3]:b.z<=bounds[3])
+const receiverFor=(b,local,bounds,halfOpen)=>{
  const p=profiles[b.material],capacityM3=bedWaterCapacity(b)
- if(!p||!capacityM3||!inDomain(b))return null
+ if(!p||!capacityM3||!inDomain(b,bounds,halfOpen))return null
  const roomM3=capacityM3*(1-b.moisture)
  // Catchment includes the bed's actual 1.24 m footprint plus a narrow
  // lateral capillary margin; water below the material's lift limit is
@@ -31,7 +31,7 @@ const receiverFor=(b,local)=>{
   drainageM3PerSecond:0,
   uptakeM3PerSecond:b.planted&&b.growth<1?.00000016:0}
 }
-export function createBedWaterPort(game){
+export function createBedWaterPort(game,{bounds=pilotBounds,halfOpen=false}={}){
  const {world:w}=game
  const known=new Map()
  let lastRevision=-1
@@ -39,7 +39,7 @@ export function createBedWaterPort(game){
   // The bed was admitted by the native dry-footprint authority. Recheck
   // on terrain revisions, not every simulation frame. The receiver must
   // remain actual, resident, and supported at its original elevation.
-  if(!inDomain(b)||!w.editable(b.x,b.z)||!bedWaterCapacity(b))return false
+  if(!inDomain(b,bounds,halfOpen)||!w.editable(b.x,b.z)||!bedWaterCapacity(b))return false
   if(lastRevision!==w.changed){known.clear();lastRevision=w.changed}
   if(!known.has(b)){
    const p=w.surface(b.x,b.z)
@@ -53,16 +53,16 @@ export function createBedWaterPort(game){
   if(!w.data.beds.includes(b)||!eligible(b))return null
   const sky=game.weather()
   if(riverWetAt(w.land,b.x,b.z,b.y,sky.state))return null
-  return receiverFor(b,sky.source.sampleAt(b.x,b.z))
+  return receiverFor(b,sky.source.sampleAt(b.x,b.z),bounds,halfOpen)
  }
  function receivers(){
   if(!w.data.beds.length)return []
   const sky=game.weather()
-  return liveBeds().filter(b=>!riverWetAt(w.land,b.x,b.z,b.y,sky.state)).map(b=>receiverFor(b,sky.source.sampleAt(b.x,b.z)))
+  return liveBeds().filter(b=>!riverWetAt(w.land,b.x,b.z,b.y,sky.state)).map(b=>receiverFor(b,sky.source.sampleAt(b.x,b.z),bounds,halfOpen))
  }
  function validate(rows){
   if(!Array.isArray(rows))return false
-  const expected=new Map(w.data.beds.filter(b=>inDomain(b)&&bedWaterCapacity(b)>0).map(b=>[bedWaterId(b),bedWaterCapacity(b)]))
+  const expected=new Map(w.data.beds.filter(b=>inDomain(b,bounds,halfOpen)&&bedWaterCapacity(b)>0).map(b=>[bedWaterId(b),bedWaterCapacity(b)]))
   return rows.every(row=>expected.get(row[0])===row[1])
  }
  function nearest(x,z){
