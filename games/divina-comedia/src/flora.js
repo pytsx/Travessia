@@ -81,7 +81,7 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
   }
   for (const [sceneryIndex,source] of game.scenery.entries()) {
     const { x, y, z, r, h, kind, spin }=source
-    if (kind === 'rock'){
+    if (kind === 'rock'&&!game.outcrops?.rocks.has(source)){
       const pose=rockVegetationPose({x,y,z,r,h,spin})
       plant('stone',pose.x,pose.y,pose.z,pose.sx,pose.sy,pose.sz,pose.yaw,Math.max(r,h)*1.6)
     }

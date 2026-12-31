@@ -91,7 +91,7 @@ export class Game {
   #interactions
   #saveScope
   #environmentSurface
-  constructor(data, dispatch = () => {}, {physicalBrasa=false,defeatMastery=true,stormHazard=true,dizimoPreview=false,dizimoBodyEnabled=false,motorSession=null,forestOwnership=true,posedWoodContact=true,heightfieldImpact=false,heightfieldMutationAllowed=true,mossEvolutionEnabled=!(typeof __TEST__!=='undefined'&&__TEST__&&new URLSearchParams(globalThis.location?.search).get('mossEvolution')==='0')}={}) {
+  constructor(data, dispatch = () => {}, {prepareOutcrops=null,physicalBrasa=false,defeatMastery=true,stormHazard=true,dizimoPreview=false,dizimoBodyEnabled=false,motorSession=null,forestOwnership=true,posedWoodContact=true,heightfieldImpact=false,heightfieldMutationAllowed=true,mossEvolutionEnabled=!(typeof __TEST__!=='undefined'&&__TEST__&&new URLSearchParams(globalThis.location?.search).get('mossEvolution')==='0')}={}) {
     if(motorSession!==null){if(dizimoBodyEnabled!==true)throw Error('Sessão neural exige corpo experimental');this.motorSession=motorSession}
     this.dizimoPreview=dizimoPreview===true
     this.dizimoBodyEnabled=this.dizimoPreview||dizimoBodyEnabled===true
@@ -105,6 +105,7 @@ export class Game {
     this.physicalBrasa = physicalBrasa === true
     this.stormHazardEnabled=stormHazard===true
     this.defeatMastery=defeatMastery===true
+    this.prepareOutcrops=prepareOutcrops
     this.data = data
     this.send = dispatch
     this.audioSequence = 0
@@ -174,10 +175,14 @@ export class Game {
     this.character = this.motionSolids = undefined
   }
   motionSolid(o) {
+    const rock=this.outcrops?.rocks.get(o)
+    if(rock)return rock.solid
     const bottom=this.voxelSelva?o.y:this.field.height(o.x,o.z)
     return {id:o,x:o.x,z:o.z,r:o.r,bottom,top:bottom+(o.stepHeight||o.h||1.2)}
   }
   projectileSolid(o) {
+    const rock=this.outcrops?.rocks.get(o)
+    if(rock)return rock.solid
     return o.kind==='rock'&&!this.voxelSelva ? rockVegetationContact(o)??this.motionSolid(o):this.motionSolid(o)
   }
   syncMotion() {
@@ -254,7 +259,8 @@ export class Game {
     }
     // Campaign maps share one deterministic meteorological continuum. The
     // normal map uses 32×32 samples over an 806m continuum, aligned on the bridge's 260m stride.
-    this.climate = worldClimate(this.field.spec, !edit&&!s.free ? {
+    const skySpec=this.prepareOutcrops?{...this.field.spec,hour:12}:this.field.spec
+    this.climate = worldClimate(skySpec, !edit&&!s.free ? {
       spatial:{seed:s.seeds[0]??s.seeds[i],originZ:-260*i,cell:26,frontProfile:"air-mass-v2",sky:true,phaseTime:this.weatherEpoch+this.time,x:0,z:start,
         checkpoint:!this.climate&&s.weatherFieldCheckpoint?.chapter===i&&s.weatherFieldCheckpoint?.seed===s.seeds[0]?s.weatherFieldCheckpoint.value:null},
     } : {})
@@ -318,6 +324,7 @@ export class Game {
       swordAction:null,swordFrame:null,
       hit: 0,
     })
+    this.outcrops=this.prepareOutcrops?.(this)
     this.p.items.equip('r', { use: (game) => game.swingSword() })
     this.guide = Object.assign(actor('friend', -1.45, start - 3.2), {
       face: this.region.guide,
@@ -1113,7 +1120,7 @@ export class Game {
     if(this.shots.length&&(!this.projectileContactCache||this.projectileContactObstacles!==this.obstacles)){
       this.projectileContactCache?.dispose();this.projectileContactCache=staticSolidContactCache()
       this.projectileContactObstacles=this.obstacles
-      this.projectileRockMargin=this.obstacles.reduce((margin,o)=>o.kind==='rock'?Math.max(margin,rockVegetationContactOverhang(o.r)):margin,0)
+      this.projectileRockMargin=this.obstacles.reduce((margin,o)=>o.kind==='rock'?Math.max(margin,rockVegetationContactOverhang(o.r),(this.outcrops?.rocks.get(o)?.solid.r??o.r)-o.r):margin,0)
     }
     this.shots = this.shots.filter((b) => this.withDefeatResolution(()=>{
       if (b.life <= 0) return false

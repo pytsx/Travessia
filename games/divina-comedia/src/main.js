@@ -739,8 +739,72 @@ function options(back) {
     panel.append(row)
     if(id==='cloudDetail'){cloudPending=paragraph('','muted');cloudPending.setAttribute('role','status');updateCloudPending()}
   }
+  if((__TEST__||(typeof __RESEARCH_PREVIEW__!=='undefined'&&__RESEARCH_PREVIEW__))&&
+    !game&&!custom&&!campaign&&!studioTest&&!bridgeMode&&!dedicatedVoxelMode&&!dedicatedDizimoMode)
+    button('Rochas · experimental',rockMenu)
   button('Controles', () => controls(() => options(back)))
   button('Voltar', back, true)
+}
+function rockMenu(){
+  modal('Rochas','Expedição experimental sem salvamento',home)
+  paragraph('Compare as mesmas rochas na Selva ao meio-dia. A visita preserva sua campanha.')
+  const row=document.createElement('label'),seed=document.createElement('input')
+  row.className='row'
+  row.textContent='Semente'
+  seed.type='number'
+  seed.min='0'
+  seed.max='4294967295'
+  seed.required=true
+  seed.value='234890'
+  row.append(seed)
+  panel.append(row)
+  const rain=document.createElement('input'),weather=document.createElement('label')
+  rain.type='checkbox'
+  weather.className='row'
+  weather.textContent='Chuva'
+  weather.append(rain)
+  panel.append(weather)
+  const file=document.createElement('input'),source=document.createElement('label')
+  source.textContent='Histórico geológico opcional'
+  file.type='file'
+  file.accept='.json'
+  source.append(file)
+  panel.append(source)
+  let history
+  const status=paragraph('Sem arquivo, usa os campos disponíveis neste mundo.','muted')
+  file.onchange=async()=>{
+    history=null
+    const input=file.files[0]
+    if(!input){seed.disabled=false;return}
+    try{
+      if(input.size>64000)throw Error('Arquivo grande demais')
+      const doc=JSON.parse(await input.text())
+      if(__TEST__||(typeof __RESEARCH_PREVIEW__!=='undefined'&&__RESEARCH_PREVIEW__)){
+        const {readRockHistory,rockSites}=await import('./rock-study.js')
+        const {layout}=await import('./mundo.js')
+        const frame=readRockHistory(doc),sites=rockSites(layout(0,doc.seed))
+        if(sites.length!==doc.sites.length||!sites.every(o=>frame.sampleAt(o.x,o.z)))throw Error('Semente incompatível')
+        history=doc
+        seed.value=doc.seed
+        seed.disabled=true
+        status.textContent=doc.age+' anos · '+sites.length+' afloramentos'
+      }
+    }catch{
+      seed.disabled=false
+      file.value=''
+      status.textContent='Histórico inválido. Escolha um projeto de rochas da Selva.'
+    }
+  }
+  for(const [type,name] of [['mixed','Formações variadas'],['shale','Folhelho · estratos'],['tuff','Tufo · cavidades'],['reference','Referência · original']]){
+    button(name,()=>{
+      if(!seed.reportValidity())return
+      const data=fresh('Expedição')
+      data.seeds={0:seed.valueAsNumber}
+      data.rockStudy={type,chapter:0,history,weather:rain.checked?'rain':'clear'}
+      begin(data)
+    })
+  }
+  button('Voltar',home,true)
 }
 function credits() {
   modal('Divina Comédia', 'O nome que voltou', home)
@@ -1048,7 +1112,7 @@ function dispatch(type, data) {
     )
   }
   if (type === 'nova') view.burst(data)
-  if (type === 'save') saved = motorTrainingPreview || custom || studioTest || bridgeMode || voxelMode || dizimoBodyRequested ? true : save(data)
+  if (type === 'save') saved = !!game?.prepareOutcrops || motorTrainingPreview || custom || studioTest || bridgeMode || voxelMode || dizimoBodyRequested ? true : save(data)
   if (type === 'toast') toast(data)
   if (type === 'say') say(data.line, data.face)
   if (type === 'dialog') dialogue(data)
@@ -1163,7 +1227,9 @@ async function begin(data,voxelEntry='surface',dizimoEntry=null) {
     const researchRuntime=motorTrainingPreview&&motorVisit?motorRuntime:(__TEST__||(typeof __RESEARCH_PREVIEW__!=='undefined'&&__RESEARCH_PREVIEW__))&&(voxelMode||dizimoBodyRequested)?await import('./research-runtime.js'):null
     if((voxelMode||dizimoBodyRequested)&&!researchRuntime)throw Error('Visita experimental requer o HTML de pesquisa.')
     monitor.reset('divina-comedia')
-    game = new Game(data, dispatch, { heightfieldImpact:!voxelMode&&!bridgeMode&&!studioTest&&research.requested('heightfield-impact'), heightfieldMutationAllowed:research.enabled, physicalBrasa:research.requested('brasa-impact'),dizimoPreview:dizimoPreviewMode,dizimoBodyEnabled:dizimoBodyRequested&&!voxelMode,motorSession:motorTrainingPreview&&motorVisit?motorVisit:null,posedWoodContact:!(__TEST__&&new URLSearchParams(location.search).get('posed-wood')==='0'),forestOwnership:!voxelMode&&!bridgeMode&&!studioTest&&!dizimoPreviewMode&&!dizimoBodyRequested&&!(__TEST__&&(new URLSearchParams(location.search).has('proceduralTree')||new URLSearchParams(location.search).has('proceduralWood'))) })
+    const prepareOutcrops=(__TEST__||(typeof __RESEARCH_PREVIEW__!=='undefined'&&__RESEARCH_PREVIEW__))&&data.rockStudy
+      ?(await import('./rock-study.js')).prepareOutcrops:null
+    game = new Game(data, dispatch, { prepareOutcrops,heightfieldImpact:!voxelMode&&!bridgeMode&&!studioTest&&research.requested('heightfield-impact'), heightfieldMutationAllowed:research.enabled, physicalBrasa:research.requested('brasa-impact'),dizimoPreview:dizimoPreviewMode,dizimoBodyEnabled:dizimoBodyRequested&&!voxelMode,motorSession:motorTrainingPreview&&motorVisit?motorVisit:null,posedWoodContact:!(__TEST__&&new URLSearchParams(location.search).get('posed-wood')==='0'),forestOwnership:!voxelMode&&!bridgeMode&&!studioTest&&!dizimoPreviewMode&&!dizimoBodyRequested&&!(__TEST__&&(new URLSearchParams(location.search).has('proceduralTree')||new URLSearchParams(location.search).has('proceduralWood'))) })
     game.researchRuntime=researchRuntime
     if(dizimoPreviewMode)prepareDizimoPreview(game)
     if(voxelMode){researchRuntime.prepareVoxelGame(game,voxelEntry);if(game.voxelSelvaFar)game.voxelFarWorkerFactory=researchRuntime.createBrowserVoxelFarFactory(researchRuntime.voxelFarWorkerSource)}
@@ -1202,14 +1268,14 @@ async function buildLevel() {
   if(bridgeMode) await (await import('./bridge-prototype.js')).buildBridgePrototype(view,game)
   else {
     view.campaignBridge?.dispose();view.campaignBridge=null
-    connectionRuntime = !custom && !campaign && !studioTest && game.i<7 && !game.data.free ? await import('./campaign-bridge.js') : null
+    connectionRuntime = !game.prepareOutcrops && !custom && !campaign && !studioTest && game.i<7 && !game.data.free ? await import('./campaign-bridge.js') : null
     const prepared = connectionRuntime?.prepareCampaignLink(game)
     await game.prepareMotion()
     game.prepareForestVisit()
     const jobs = view.build(game, true)
     if (jobs) await prepare(jobs)
     if(prepared){view.campaignBridge=connectionRuntime.attachCampaignLink(view,game,prepared); const saved=connectionRuntime.readCampaignLink(game.data); if(saved&&view.campaignBridge.begin(saved)){show('hud');game.mode='play'}}
-    if (studioTest) game.mode = 'play'
+    if (studioTest||game.prepareOutcrops) game.mode = 'play'
     else if (!game.data.free && !view.campaignBridge?.active) cinema()
   }
   view.draw(0.016, film)
