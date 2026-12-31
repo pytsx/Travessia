@@ -33,7 +33,7 @@ async function boot() {
   }
   if((dataIn.climatologyKey??null)!==climatologyKey)throw Error('Climatologia do slot incompatível')
   const work=groundToolAuthority(),pickup=pickupAuthority()
-  const game=await farm(dataIn,{mesher:query.get('mesher')??'dual',posedWoodContact:true,authorizePickup:pickup.authorize,authorizeToolFor:(tool,selection)=>tool==='axe'||selection&&work.supports(tool,selection)?work.authorizeTool:undefined})
+  const game=await farm(dataIn,{mesher:query.get('mesher')??'dual',posedWoodContact:true,environmentalSchedule:__TEST__&&query.get('environmentalSchedule')==='1',authorizePickup:pickup.authorize,authorizeToolFor:(tool,selection)=>tool==='axe'||selection&&work.supports(tool,selection)?work.authorizeTool:undefined})
   const {world}=game,{data,player}=world
   if(data.seed!==seed)throw Error('O save pertence a outra seed')
   const viewPromise=landscapeView(document.getElementById('world'),game)
@@ -51,12 +51,13 @@ async function boot() {
   let last=performance.now(),pending=0,lastSave=data.tick
   const probe=__TEST__?instrument(view,world):null
   const held=id=>Number(ui.keys.has(id))
+  const environmentalReport=receipt=>{if(receipt?.failures?.length)ui.message('Evolução ambiental suspensa em '+receipt.failures.length+' item(ns)')}
   function frame(now) {
     const elapsed=Math.max(0,now-last)
     last=now
     const dt=Math.min(.15,elapsed/1000)
     probe?.start()
-    game.update()
+    environmentalReport(game.update())
     pending+=dt
     const x=held('KeyD')-held('KeyA'),z=held('KeyS')-held('KeyW')
     const speed=held('ShiftLeft')||held('ShiftRight')?gameSpec.rules.sprint:gameSpec.rules.walk
@@ -77,6 +78,7 @@ async function boot() {
       }
       const reason=work?.advance(ui.tool,moving)??pickup.advance(ui.tool,moving)
       if(reason&&reason!=='complete')ui.message(reason)
+      environmentalReport(game.stepEnvironment?.()) // only opt-in slow work, after native actions
       pending-=fixedStep
     }
     view.render(dt,ui.tool,ui.aim,editor,work?.frame??pickup.frame,work?.impact)
@@ -93,6 +95,7 @@ async function boot() {
     visibility:view.visibility,
     constructionFinishReceipt:view.constructionFinishReceipt,
     estimate:()=>ui.editor?.shown?.cost,
+    environmentSchedule:()=>game.environmentReceipt?.()??null,
     selection:()=>ui.aim?.selection,
     presentedSelection:()=>view.presentedSelection,
     workRecord:()=>work?.record,
