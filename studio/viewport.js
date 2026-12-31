@@ -5,6 +5,8 @@ import {bodyClips,createBodyActions} from '@travessia/engine/body-actions'
 import {mountConstruction} from './authoring/construction.js'
 import {compileLibrary} from './authoring/library.js'
 import {playback} from './authoring/playback.js'
+import {studioSurfaceDetail} from './surface-detail.js'
+import {responsiveSurface} from '@travessia/engine/material-relations'
 import {surfacePool} from '@travessia/engine/pbr-surfaces'
 import {mountRiverCrossing} from '@travessia/engine/river-crossing'
 import {createLocalLights} from '@travessia/engine/local-lights'
@@ -186,6 +188,7 @@ export function viewport(canvas, assets, onTransform = {}) {
   })
   let loadingActors, actorData, selected, player, posePreview,library,performanceView
   let construction
+  const detail=studioSurfaceDetail()
   const materials=surfacePool({budgetBytes:24*1024*1024})
   function resetPlayback(){
     performanceView?.dispose()
@@ -522,7 +525,14 @@ export function viewport(canvas, assets, onTransform = {}) {
     } else {
       const surface=library?.bindings.find(l=>l.kind==='surface'&&l.target===e.id)
       const lease=surface&&materials.acquire(surface.data,1)
-      const material=lease?.material??new T.MeshStandardMaterial({ color: colors[e.kind], roughness: 0.76 })
+      const response=lease?.recipe.morphology&&outdoor&&activeDoc.environment?.materialResponse?
+        responsiveSurface(lease,{field:()=>worldField,position:root.position,
+          weather:(x,z)=>({rain:climate?.sampleAt?.(x,z)?.rain??climate?.state.rain,wet:climate?.wet})}):null
+      if(response){
+        owned.push(detail.register(root,lease,response),response)
+        response.ready.catch(error=>console.error('Falha ao preparar a camada biológica',error))
+      }
+      const material=response?.material??lease?.material??new T.MeshStandardMaterial({ color: colors[e.kind], roughness: 0.76 })
       owned.push(lease?{dispose:lease.release}:material)
       const mesh = new T.Mesh(geometries[e.kind], material)
       mesh.position.y = e.kind === 'platform' ? 0.09 : 0.5
@@ -981,6 +991,7 @@ export function viewport(canvas, assets, onTransform = {}) {
       projectiles.end()
       if (gizmo?.enabled && !drag && entities.has(selected)) placeProxy(entities.get(selected))
       if (!player) orbit.update()
+      detail.update(cam,performance.now())
       if(residentTerrain){const focus=player&&body?body:orbit.target;residentTerrain.update(focus,sim.prepareSectorBodies(focus,residentTerrain))}
       performanceView?.draw(sim,time,onTransform.actionFrame,posePreview?.id)
       vfx?.draw(sim, time, !!player)
