@@ -25,7 +25,7 @@ async function visit(p,label,standalone=false){
    await p.click('#ws-world');if(!await p.locator('#lab-reset').isVisible())await p.getByText('Teste de física',{exact:true}).click();await p.click('#lab-reset');assert.deepEqual(await save(p),source)}
 }
 try{
- const p=await open(process.env.STUDIO_BINDING_HTML??'dist/studio.html','legacy-workspace');await p.waitForSelector('#ws:not([inert])');await p.setInputFiles('#lab-file',{name:'legacy.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(source))});await p.waitForFunction(()=>document.querySelector('#lab-status').textContent==='Mundo carregado.');assert.deepEqual(await save(p),source)
+ const p=await open(process.env.STUDIO_BINDING_HTML??'dist/studio.html','legacy-workspace');await p.waitForSelector('#ws:not([inert])');await p.click('#ws-panels');await p.setInputFiles('#lab-file',{name:'legacy.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(source))});await p.waitForFunction(()=>document.querySelector('#lab-status').textContent==='Mundo carregado.');assert.deepEqual(await save(p),source)
  await visit(p,'editor-visit1');await visit(p,'editor-visit2');const html=join(out,'legacy-binding-offline.html');await(await download(p,'lab-publish')).saveAs(html);await p.close()
  const exported=await open(html,'legacy-offline');assert.deepEqual(await exported.locator('#travessia-world').evaluate(n=>JSON.parse(n.textContent)),source);await visit(exported,'offline-visit',true);await exported.close()
  assert.deepEqual(errors,[]);assert.deepEqual(network,[]);console.log('Native legacy player scene binding: three visits, E/motion/view/jump, twice exit/reset, exact authored/offline world PASS')

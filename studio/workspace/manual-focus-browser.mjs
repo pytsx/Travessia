@@ -85,7 +85,7 @@ async function post(expected,label,editor=false){
 async function enter(){await page.click('#lab-play');await page.waitForSelector('#ws[data-play]');await page.waitForFunction(()=>!document.querySelector('#lab-player-motion').hidden)}
 async function leave(){await page.keyboard.press('Escape');await page.waitForSelector('#ws:not([data-play])')}
 try{
- page=await open('dist/studio.html','manual-focus-editor');await page.waitForSelector('#ws:not([inert])')
+ page=await open('dist/studio.html','manual-focus-editor');await page.waitForSelector('#ws:not([inert])');await page.click('#ws-panels')
  await load(base);await page.click('#ws-world');await page.locator('#lab-play-profile-mount summary').click()
  assert.equal(await page.inputValue('#lab-play-profile-focusDistance'),'0');assert.equal((await save()).playProfile,undefined)
  const savedBase=await save()

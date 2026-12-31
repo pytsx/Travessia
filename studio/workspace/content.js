@@ -64,6 +64,7 @@ export function outliner(api,onPick) {
       if(!groups.size)list.innerHTML='<p>'+(next.length?'Nenhum resultado.':'Cena vazia. Use + para inserir um objeto.')+'</p>'
       if(focus)list.querySelector('[data-entity="'+focus+'"]')?.focus({preventScroll:true})
     }
+    for(const row of list.querySelectorAll('[data-entity]'))row.toggleAttribute('data-member',api.state.group.includes(row.dataset.entity))
     list.querySelector('[aria-current]')?.removeAttribute('aria-current')
     const active=list.querySelector('[data-entity="'+selected+'"]')
     if(active){
@@ -100,38 +101,52 @@ export function library(api,preferences,save,arm,onMaterial) {
   const search=$('ws-find'),filter=$('ws-filter'),grid=$('ws-assets')
   const catalogue=api.catalog()
   const canvas=lab('canvas')
-  let dragging
+  let dragging,anchor
+  const leave=()=>{if(dragging)api.command('dragOver','',0,0)}
+  canvas.addEventListener('dragleave',leave)
   canvas.addEventListener('dragover',event=>{
-    if(dragging&&api.state.canEdit){event.preventDefault();event.dataTransfer.dropEffect='copy'}
+    if(dragging&&api.state.canEdit){
+      event.preventDefault();event.dataTransfer.dropEffect='copy'
+      api.command('dragOver',dragging,event.clientX,event.clientY)
+    }
   })
   canvas.addEventListener('drop',async event=>{
     if(!dragging||!api.state.canEdit)return
     event.preventDefault()
     // Resolve the ray before closing the drawer changes viewport dimensions.
     const type=dragging
-    dragging=undefined
+    leave();dragging=undefined
+    if(event.shiftKey){
+      const hit=api.command('hit',event.clientX,event.clientY)
+      if(hit?.at){await api.command('insertAt',type,hit.at);arm(type);return}
+    }
     if(await api.command('drop',type,event.clientX,event.clientY))arm(type)
   })
   for(const key of new Set(catalogue.map(({type})=>category(type))))filter.add(new Option(key,key))
-  // Only visible material tiles request the host's native albedo thumbnail;
-  // never bundle a second material generator into the workspace shell.
+  // Lazy native previews and albedo samples share the bounded visible queue.
+  // No second material generator is bundled into the workspace shell.
   const thumbs=new Map(),queue=[]
   let scheduled=false
   const idle=fn=>globalThis.requestIdleCallback?requestIdleCallback(fn,{timeout:500}):setTimeout(fn,0)
   function next(){
     if(scheduled||!queue.length)return
-    scheduled=true;idle(()=>{
-      scheduled=false
+    scheduled=true;idle(async()=>{
       const image=queue.shift()
-      if(image?.isConnected){
-        const key=image.dataset.materialThumbnail
-        try{if(!thumbs.has(key))thumbs.set(key,api.command('materialThumbnail',key));image.src=thumbs.get(key)}catch{image.hidden=true}
+      if(image?.isConnected&&image.closest('#ws-assets')?.getClientRects().length){
+        const material=image.dataset.materialThumbnail,key=material?'material:'+material:image.dataset.preview
+        try{
+          if(!thumbs.has(key))thumbs.set(key,await api.command(material?'materialThumbnail':'preview',material??key))
+          image.src=thumbs.get(key)
+          image.hidden=false
+          image.parentElement.querySelector('svg')?.remove()
+        }catch{image.hidden=true}
       }
-      next()
+      else if(image?.isConnected)observer.observe(image.parentElement)
+      scheduled=false;next()
     })
   }
   const observer=new IntersectionObserver(entries=>{
-    for(const entry of entries)if(entry.isIntersecting){observer.unobserve(entry.target);queue.push(entry.target)}
+    for(const entry of entries)if(entry.isIntersecting){observer.unobserve(entry.target);queue.push(entry.target.querySelector("img"))}
     next()
   },{root:grid})
   function display(){
@@ -152,17 +167,26 @@ export function library(api,preferences,save,arm,onMaterial) {
         button.setAttribute('aria-label',name+' · Material')
         const image=document.createElement('img');image.className='ws-material-thumb';image.alt='Amostra de albedo';image.dataset.materialThumbnail=material
         button.prepend(image)
-        if(thumbs.has(material))image.src=thumbs.get(material);else observer.observe(image)
+        if(thumbs.has(type))image.src=thumbs.get(type);else observer.observe(button)
         button.onclick=()=>{onMaterial();api.command('material',material)}
       }else{
         button.dataset.insert=type
         if(type!=='import'){
+          const image=document.createElement('img')
+          image.className='ws-object-thumb';image.dataset.preview=type;image.alt='';image.draggable=false
+          button.prepend(image)
+          if(thumbs.has(type)){image.src=thumbs.get(type);button.querySelector('svg')?.remove()}
+          else observer.observe(button)
           button.draggable=true
           button.ondragstart=e=>{dragging=type;e.dataTransfer.effectAllowed='copy';e.dataTransfer.setData('text/plain',name)}
-          button.ondragend=()=>{dragging=undefined}
+          button.ondragend=()=>{leave();dragging=undefined}
         }
         button.title=name+' · '+source+' · '+(type==='import'?'Selecione um arquivo incorporado':'Clique e posicione no terreno')
-        button.onclick=()=>{api.insert(type);arm(type)}
+        button.onclick=()=>{
+          if(anchor&&type!=='import')api.command('insertAt',type,anchor)
+          else api.insert(type)
+          anchor=undefined;arm(type)
+        }
       }
       button.querySelector('span').textContent=short(name)
       fav.setAttribute('aria-pressed',String(starred))
@@ -178,5 +202,11 @@ export function library(api,preferences,save,arm,onMaterial) {
     if(!grid.childElementCount)grid.innerHTML='<p>Nenhum item com este filtro.</p>'
   }
   search.oninput=filter.onchange=display
+  $('ws-content').addEventListener('click',()=>{anchor=undefined})
+  api.subscribe((a,b)=>{if(a.revision!==b.revision||a.playing||a.selected!==b.selected)anchor=undefined})
   display()
+  return (category='',point)=>{
+    anchor=point
+    search.value='';filter.value=category;display();grid.scrollLeft=0;search.focus()
+  }
 }

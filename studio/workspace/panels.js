@@ -55,6 +55,7 @@ export function panels(root,values){
           ${tool('snap','snap','Ajuste dos eixos · '+increment('translate')+' m, '+increment('rotate')+'° e '+increment('scale'),'')}
           <span id="ws-step"></span>
           <em></em>
+          ${tool('panels','group','Mostrar ou recolher os painéis avançados','Painéis')}
           ${tool('focus','focus','Enquadrar seleção ou origem · F')}
           ${tool('max','max','Maximizar ou restaurar · M')}
           ${tool('show-right','right','Mostrar propriedades')}
@@ -65,6 +66,7 @@ export function panels(root,values){
         </div>
         <div id="ws-tabs" class="ws-inline">
           ${tool('content','blocks','Biblioteca de conteúdo','Catálogo')}
+          ${tool('graph','path','Dirigir a história · G','História')}
           ${tool('timeline','marks','Editores e linha do tempo','Animação')}
           ${tool('console','console','Console e métricas','Console')}
           <em></em><span id="ws-fps"></span>
@@ -74,7 +76,7 @@ export function panels(root,values){
           <div id="ws-content-page">
             <div class="ws-inline">${search('find','Buscar conteúdo')}<select id="ws-filter" aria-label="Filtrar catálogo"><option value="">Todos os tipos</option><option value="favorites">Favoritos</option></select></div>
             <div id="ws-assets"></div>
-            <small>Arraste para o terreno ou clique para posicionar · Esc cancela · Natureza Poly Haven, CC0</small>
+            <small>Arraste para inserir · Shift ao soltar para ajustar · Esc cancela · Natureza Poly Haven, CC0</small>
           </div>
           <div id="ws-timeline-page" hidden>
             <div id="ws-editors" class="ws-inline"></div>

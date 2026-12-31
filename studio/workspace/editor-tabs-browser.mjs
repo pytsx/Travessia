@@ -11,7 +11,7 @@ const open=async file=>{const page=await browser.newPage({offline:true,acceptDow
 const download=async(page,id)=>(await Promise.all([page.waitForEvent('download'),page.click(id)]))[0]
 const save=async(page,id='#lab-save')=>JSON.parse(await readFile(await (await download(page,id)).path(),'utf8'))
 try{
- const page=await open('dist/studio.html');await page.waitForSelector('#ws:not([inert])')
+ const page=await open('dist/studio.html');await page.waitForSelector('#ws:not([inert])');await page.click('#ws-panels')
  await page.click('#ws-content');await page.click('[data-insert=block]');await page.click('#lab-canvas');await page.waitForSelector('[data-entity="1"][aria-current]')
  const original=await save(page)
  await page.click('#ws-timeline');await page.click('#ws-hands');await page.waitForSelector('#ws[data-document=hands] #hand-screen canvas')

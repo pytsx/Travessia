@@ -45,7 +45,7 @@ async function resume(page){
 }
 try{
   const page=await open('dist/studio.html')
-  await page.waitForSelector('#ws:not([inert])')
+  await page.waitForSelector('#ws:not([inert])');await page.click('#ws-panels')
   const initial=blank(),actor={id:1,kind:'actor',solid:true,x:0,y:0,z:3,yaw:180,scale:1}
   initial.entities.push(actor,{...actor,id:2,x:18,model:'woman'})
   saveRecipe(initial,'behavior','vigia',postureRecipe({range:6,halfAngle:1.35,memory:5,hold:0,priority:1,rest:'idle',alert:'talk'}))

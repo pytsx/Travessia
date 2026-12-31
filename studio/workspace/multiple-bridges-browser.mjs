@@ -68,7 +68,7 @@ async function walk(p,source,target,label){
  return trace
 }
 try{
- stage='load';const p=await open(process.env.STUDIO_HTML??'dist/studio.html');await p.waitForSelector('#ws:not([inert])')
+ stage='load';const p=await open(process.env.STUDIO_HTML??'dist/studio.html');await p.waitForSelector('#ws:not([inert])');await p.click('#ws-panels')
  await loaded(p,'Primeiro-par.json',initial);await p.click('#ws-story');await p.waitForSelector('#lab-story:not([hidden])')
  stage='append-valley';await append(p,'Segundo vale','river-valley')
  const valley=await save(p,'novo-vale.json')

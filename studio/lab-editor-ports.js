@@ -34,3 +34,5 @@ export {characterPreset,encounterPanel,releaseCharacter,roles} from './encounter
 export {example as castHands} from './hand-document.js'
 export {chapterPanel} from './chapter-panel.js'
 export {sequencePanel} from './sequence-panel.js'
+export {sceneTools} from './authoring/scene-tools.js'
+export {groupTransform} from './transform.js'

@@ -1,0 +1,212 @@
+import {$,lab} from './adapter.js'
+import {icon} from './icons.js'
+
+// Layout is derived from the ordered engine visit and its legal objectives.
+// Edges do not store a competing copy of the campaign.
+export function events(chapters){
+  const nodes=[],edges=[]
+  let previous
+  for(const [index,ch] of chapters.entries()){
+    const m=ch.mission,base=index*236
+    const add=(column,row,kind,title,text,action,actor)=>{
+      const n={x:24+column*196,y:base+92+row*47,kind,title,text,action,actor,ch}
+      nodes.push(n)
+      return n
+    }
+    const link=(a,b)=>{if(a&&b)edges.push([a,b]);return b}
+    const scene=add(0,0,'scene','Cena '+String(index+1).padStart(2,'0'),ch.title,'chapter')
+    link(previous,scene)
+    let cursor=link(scene,add(1,0,'goal','Objetivo',m?.title||'Definir missão','quest'))
+    let col=2,alternative
+    if(m?.when==='talk'){
+      cursor=link(cursor,add(col++,0,'speech',ch.speaker,ch.line,'speaker',m.actor))
+      if(m.echo){
+        const rule=add(col-1,-1.65,'condition','Se tem '+m.echo.item,m.echo.line,'item')
+        link(rule,cursor)
+      }
+      const first=link(cursor,add(col,-1,'choice','1 · Resposta',m.reply?.first??'Aceitar','branch'))
+      const second=link(cursor,add(col++,1,'choice','2 · Resposta',m.reply?.second??'Adiar e voltar','branch'))
+      if(m.reply)alternative=second
+      else link(second,cursor)
+      cursor=first
+    }
+    if(m?.opponent||m?.when==='defeat')
+      cursor=link(cursor,add(col++,alternative?-1:0,'combat','Vencer',ch.enemy??ch.speaker,'speaker',m.opponent??m.actor))
+    if(m?.when==='operation')cursor=link(cursor,add(col++,0,'condition','Condição','Concluir interações','operations'))
+    if(m){
+      const exit=add(col++,0,'exit',ch.mode==='continuous'?'Cruzar a ponte':'Alcançar a saída',
+        'X '+(+m.x.toFixed(2))+'   Z '+(+m.z.toFixed(2))+'   ·   '+m.radius+' m','x')
+      link(cursor,exit);link(alternative,exit)
+      cursor=exit
+      if(m.reward||m.reply){
+        const primary=link(cursor,add(col,m.reply?-1:0,'reward',m.reply?'Se escolheu 1':'Receber',m.reward||'Sem objeto','reward'))
+        alternative=m.reply?link(cursor,add(col,1,'reward','Se escolheu 2',m.reply.reward||'Sem objeto','alternative')):null
+        cursor=primary;col++
+      }else alternative=null
+    }
+    const end=add(col,0,'next',ch.mode==='continuous'?'Ponte contínua':ch.mode?'Transição':'Final',
+      ch.mode?chapters[index+1]?.title:'Ligar nova cena',ch.mode?'nextScene':'next')
+    link(cursor,end);if(m)link(alternative,end)
+    previous=end
+    if(ch.cues.length)add(0,1.7,'time','Linha do tempo',ch.cues.map(c=>c.label).join(' · '),'time')
+  }
+  return {nodes,edges}
+}
+
+function curve(a,b){
+  const right=a.x+166,mid=a.y+32,end=b.y+32
+  if(b.x<a.x&&a.ch!==b.ch){
+    const y=a.y+150
+    return 'M'+(right-83)+' '+(mid+32)+' V'+y+' H'+(b.x+83)+' V'+b.y
+  }
+  if(a.x===b.x)return 'M'+(a.x+83)+' '+(a.y+64)+' V'+b.y
+  if(b.x<a.x)return 'M'+(a.x+83)+' '+(mid+32)+' v12 H'+(b.x+83)+' V'+(end+32)
+  const half=(right+b.x)/2
+  return 'M'+right+' '+mid+' C'+half+' '+mid+' '+half+' '+end+' '+b.x+' '+end
+}
+
+export function storyMap({api,ui,storyMode,inspect,clear}){
+  const view=$('ws-view'),toggle=$('ws-graph'),panel=document.createElement('div')
+  panel.id='ws-map';panel.hidden=true
+  panel.setAttribute('aria-label','Mapa de acontecimentos')
+  panel.innerHTML='<header><b></b><small></small><em></em><button id="map-details">Editar missão</button><button id="map-append">'+icon('plus')+'Cena</button><button id="map-play">'+icon('play')+'Jogar daqui</button><button id="map-back">'+icon('cube')+'Voltar ao mundo</button></header><div id="map-scroll"><div id="map-track"></div></div>'
+  view.append(panel)
+  const track=$('map-track'),scroller=$('map-scroll')
+  let chapters=[],pending,restoreRight=false
+  const nav=document.createElement('nav')
+  nav.id='map-sections'
+  const parts=[['mission','Acontecimento'],['link','Passagem'],['style','Publicação']]
+  for(const [key,title] of parts){
+    const tab=document.createElement('button')
+    tab.textContent=title;tab.dataset.part=key
+    tab.onclick=()=>section(({mission:'quest',link:'next',style:'subtitle'})[key])
+    nav.append(tab)
+  }
+  $('story-flow').before(nav)
+  let part='mission'
+  for(const el of $('story-edit').children){
+    if(el.tagName==='B'&&el.textContent==='Continuidade')part='link'
+    if(el.tagName==='B'&&el.textContent==='Arte da campanha')part='style'
+    if(el!==nav&&el.id!=='story-error')el.dataset.section=part
+  }
+  function present(key){
+    lab('story').dataset.part=key
+    for(const tab of nav.children)tab.setAttribute('aria-pressed',String(key===tab.dataset.part))
+  }
+  function close(returnToScene=true){
+    if(panel.hidden)return
+    pending=null
+    panel.hidden=true;toggle.setAttribute('aria-expanded','false')
+    lab('canvas').inert=false
+    delete lab('story').dataset.part
+    if(restoreRight&&returnToScene)ui.reveal('right',false)
+    if(returnToScene){storyMode(false);clear();lab('canvas').focus()}
+  }
+  function section(id){
+    storyMode(true)
+    const field=$('story-'+id)
+    present(field?.closest('[data-section]')?.dataset.section??'mission')
+    if(id==='branch'&&$('story-when').value!=='talk')id='when'
+    const control=field?.getClientRects().length?field:$('story-'+id)
+    control?.scrollIntoView({block:'center'});control?.focus({preventScroll:true})
+  }
+  function activate(ch,fn){
+    if(!api.state.canEdit)return
+    if(ch.active)return fn()
+    const button=[...lab('chapters').children].find(b=>b.dataset.chapter===ch.id)
+    if(!button)return
+    pending={id:ch.id,fn}
+    button.click()
+    if($('story-error').value)pending=null
+  }
+  function jump({ch,action,actor}){
+    if(action==='nextScene')return activate(chapters[chapters.indexOf(ch)+1],()=>section('chapter'))
+    activate(ch,()=>{
+      if(action==='speaker'){
+        close()
+        api.choose(String(actor));api.focus()
+        queueMicrotask(()=>inspect('cast-line','Diálogo e reação'))
+      }else if(action==='time'){close();ui.open('timeline')}
+      else if(action==='operations'){close();inspect('ops-panel','Interações')}
+      else section(action)
+    })
+  }
+  function draw(){
+    chapters=api.command('outline')
+    const current=chapters.find(c=>c.active)
+    panel.querySelector('b').textContent=$('story-title').value
+    panel.querySelector('small').textContent=current?.title??'Uma história começa na cena atual'
+    $('map-append').disabled=!current||chapters.length===8
+    $('map-details').disabled=!current
+    $('map-play').disabled=!current||chapters.some(c=>!c.mission)
+    track.replaceChildren()
+    if(!current){
+      track.style.width=track.style.height='100%'
+      track.innerHTML='<div id="map-start">'+icon('path')+'<h2>Comece por esta cena</h2><p>Dê um nome à história e ao primeiro capítulo no painel ao lado.</p><button>Nomear a história</button></div>'
+      track.querySelector('button').onclick=()=>section('title')
+      return
+    }
+    const {nodes,edges}=events(chapters)
+    track.style.width=Math.max(...nodes.map(n=>n.x))+190+'px'
+    track.style.height=chapters.length*236+20+'px'
+    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
+    svg.innerHTML='<defs><marker id="map-arrow" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0 1L6 4 0 7Z" fill="#8fb5ba" stroke="none"/></marker></defs>'
+    svg.setAttribute('aria-hidden','true')
+    for(const [a,b] of edges){
+      const path=document.createElementNS(svg.namespaceURI,'path')
+      path.setAttribute('marker-end','url(#map-arrow)')
+      path.setAttribute('d',curve(a,b));path.setAttribute('class',a.ch.active?'live':'')
+      svg.append(path)
+    }
+    track.append(svg)
+    for(const n of nodes){
+      const button=document.createElement('button')
+      button.style.left=n.x+'px';button.style.top=n.y+'px'
+      button.dataset.node=n.kind;button.dataset.scene=n.ch.id
+      button.dataset.jump=n.action
+      if(n.ch.active)button.setAttribute('aria-current','step')
+      button.innerHTML='<small></small><span></span>'
+      button.firstChild.textContent=n.title
+      button.lastChild.textContent=n.text
+      button.title=n.title+' · '+n.text
+      button.onclick=()=>jump(n)
+      track.append(button)
+    }
+    const zoom=Math.max(.73,Math.min(1,(scroller.clientWidth-4)/parseFloat(track.style.width)))
+    track.style.zoom=String(zoom)
+    const row=chapters.indexOf(current)*236*zoom
+    if(row<scroller.scrollTop||row+206>scroller.scrollTop+scroller.clientHeight)scroller.scrollTop=row
+  }
+  function open(){
+    if(!api.state.canEdit||api.state.voxelWorld)return
+    restoreRight=$('ws-right').hidden
+    clear();ui.open('');storyMode(true)
+    panel.hidden=false;toggle.setAttribute('aria-expanded','true')
+    lab('canvas').inert=true
+    draw()
+    section(chapters.length?'quest':'title')
+  }
+  $('ws-context').addEventListener('click',e=>{
+    if(!panel.hidden&&e.target.closest('button'))close(false)
+  },true)
+  for(const n of ['ws-list','ws-story','ws-layout'])$(n).addEventListener('click',()=>close(false),true)
+  toggle.onclick=()=>panel.hidden?open():close()
+  $('map-back').onclick=()=>close()
+  $('map-details').onclick=()=>section('quest')
+  $('map-append').onclick=()=>activate(chapters.at(-1),()=>section(chapters.at(-1).mission?'next':'quest'))
+  $('map-play').onclick=()=>{close();lab('play').click()}
+  for(const id of ['story-pick','story-origin','story-landing','story-back','ws-inspector','ws-world','ws-hide-right','ws-content','ws-timeline','ws-max','ws-panels','lab-play'])
+    $(id).addEventListener('click',()=>close(false),true)
+  api.subscribe((a,b)=>{
+    toggle.disabled=a.voxelWorld||!a.canEdit
+    if(a.playing||a.posing||!a.active){close(false);pending=null}
+    if(!panel.hidden&&a.revision!==b.revision){
+      const prev=chapters.find(c=>c.active)?.id
+      draw()
+      if(prev!==chapters.find(c=>c.active)?.id){present('mission');$('ws-scroll').scrollTop=0}
+      const task=pending;pending=null
+      if(task&&chapters.some(c=>c.active&&c.id===task.id))task.fn()
+    }
+  })
+  return {open,close,visible:()=>!panel.hidden}
+}

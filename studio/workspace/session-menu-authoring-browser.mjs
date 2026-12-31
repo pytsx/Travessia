@@ -47,7 +47,7 @@ async function accept(p){
 }
 try{
   const p=await open(process.env.STUDIO_SESSION_MENU_HTML??'dist/studio.html','session-menu-editor')
-  await p.waitForSelector('#ws:not([inert])');await load(p,base)
+  await p.waitForSelector('#ws:not([inert])');await p.click('#ws-panels');await load(p,base)
   stage='author actual objective and HUD'
   await p.locator('#ops-panel summary').click()
   const op=id=>p.locator('#ops-'+id)

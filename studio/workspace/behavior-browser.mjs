@@ -21,7 +21,7 @@ async function exercise(page,kind){
   return receipt
 }
 try{
- const page=await open('dist/studio.html');await page.waitForSelector('#ws:not([inert])')
+ const page=await open('dist/studio.html');await page.waitForSelector('#ws:not([inert])');await page.click('#ws-panels')
  const actor={id:1,kind:'actor',solid:true,x:0,y:0,z:3,yaw:180,scale:1},initial={...blank(),entities:[actor,{...actor,id:2,x:18,model:'woman'}]}
  await load(page,initial)
  await page.locator('#ws-project-files button',{hasText:'Comportamento'}).click();await page.waitForSelector('#ws[data-document=behavior] #behavior-graph')

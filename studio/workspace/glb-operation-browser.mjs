@@ -68,7 +68,7 @@ async function play(p,blocked=false){
 }
 try{
   const p=await open(process.env.STUDIO_GLB_HTML??'dist/studio.html','GLB authoring')
-  await p.waitForSelector('#ws:not([inert])')
+  await p.waitForSelector('#ws:not([inert])');await p.click('#ws-panels')
   await load(p,original)
   stage='author eligible native asset only'
   await p.locator('#ops-panel summary').click()

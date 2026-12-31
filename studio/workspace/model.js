@@ -12,6 +12,6 @@ export function preferences(stored) {
     bottom:number('bottom',142,450,190),
     favorites:Array.isArray(stored?.favorites)
       ? [...new Set(stored.favorites.filter(v=>typeof v==='string'))].slice(0,40) : [],
-    leftHidden:stored?.leftHidden===true,rightHidden:stored?.rightHidden===true
+    leftHidden:stored?.leftHidden!==false,rightHidden:stored?.rightHidden!==false
   }
 }

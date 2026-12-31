@@ -21,10 +21,11 @@ export function layout(root) {
   function sync(){
     const full=maximized||playing
     for(const side of ['left','right']){
-      const hidden=full||(narrow.matches?mobilePanel!==side:prefs[side+'Hidden'])
+      const hidden=full||(!root.dataset?.document&&(narrow.matches?mobilePanel!==side:prefs[side+'Hidden']))
       $('ws-'+side).hidden=$('ws-'+side+'-split').hidden=hidden
       $('ws-show-'+side).hidden=!hidden||playing
     }
+    $('ws-panels').setAttribute('aria-pressed',String(!$('ws-left').hidden&&!$('ws-right').hidden))
     $('ws-right-tabs').querySelectorAll('button').forEach(b=>{
       if(b.id!=='ws-hide-right') b.setAttribute('aria-pressed',String(b.id==='ws-'+page))
     })
@@ -93,6 +94,13 @@ export function layout(root) {
   }
   for(const tab of ['content','timeline','console'])$('ws-'+tab).onclick=()=>open(!maximized&&drawer===tab?'':tab)
   $('ws-max').onclick=toggle
+  $('ws-panels').onclick=()=>{
+    const hide=!$('ws-left').hidden&&!$('ws-right').hidden
+    prefs.leftHidden=prefs.rightHidden=hide
+    maximized=false
+    mobilePanel=narrow.matches?'right':''
+    save();sync()
+  }
   $('ws-inspector').onclick=()=>select('inspector')
   $('ws-world').onclick=$('ws-configure').onclick=()=>select('world')
   $('ws-layout').onclick=()=>{
@@ -103,5 +111,5 @@ export function layout(root) {
   }
   narrow.addEventListener('change',sync)
   sync()
-  return {prefs,save,open,select,reveal,toggle,campaign,play(value){playing=value;if(!value)inspecting=false;sync()},inspect(value){inspecting=playing&&value;sync()}}
+  return {prefs,save,sync,open,select,reveal,toggle,campaign,play(value){playing=value;if(!value)inspecting=false;sync()},inspect(value){inspecting=playing&&value;sync()}}
 }

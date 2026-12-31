@@ -49,9 +49,10 @@ test('all asynchronous Studio asset operations share the gizmo interlock',()=>{
     ['chapter activation','async function travel(id)','await prepareScene(next)','await enterPlayer()'],
     ['landscape packs','async run(tool,options)','await view.prepareVegetation()','replace(asset,radius)'],
     ['catalogue drop','async function drop(type,clientX,clientY)','await view.prepareActor()','async function armPlacement'],
+    ['context brush','landscapeAt:guard(async','await view.prepareVegetation()','select:guard(id=>'],
     ['collectionOperation','async function collectionOperation(operation)','return await operation()','const collections='],
     ['enterPlayer','const enterPlayer=async () =>','await Promise.all([view.prepareActor(), player.prepare()])',"$('play').onclick=enterPlayer"],
-    ['placement','async function armPlacement(kind, asset)','await view.prepareActor()','function fire()'],
+    ['placement','async function armPlacement(kind, asset, at)','await view.prepareActor()','function fire()'],
     ['environment terrain pack',"if(['forest','rocky'].includes(environment.surface))",'await view.prepareTerrain()',"if(doc!==before)"],
     ['GLB import',"$('glb').onchange = async () =>",'await batch.admit(bytes)','function serializeWorld(publish=false)'],
     ['world open','async function importWorld(file)','await loadWorld(await file.text())',"$('file').onchange"],
@@ -77,4 +78,12 @@ test('collection async host operation denies concurrent admission and always unl
  const operation=new Function('editAllowed','setBusy','return '+source.slice(start,end))(()=>!busy,value=>{busy=value;changes.push(value)})
  let resolve;const pending=operation(()=>new Promise(r=>{resolve=r}));assert.equal(busy,true);await assert.rejects(operation(()=>assert.fail('busy operation admitted')),/Pause/);assert.deepEqual(changes,[true]);resolve(42);assert.equal(await pending,42);assert.equal(busy,false);assert.deepEqual(changes,[true,false])
  await assert.rejects(operation(async()=>{assert.equal(busy,true);throw Error('actual async failure')}),/actual async failure/);assert.equal(busy,false);assert.deepEqual(changes,[true,false,true,false])
+})
+
+test('group gizmo uses a common pivot and one snapped world delta',async()=>{
+ const {groupTransform}=await import('../studio/transform.js')
+ const a={id:1,x:1,y:0,z:2,scale:1,yaw:0}
+ const b={...a,id:2,x:3}
+ assert.deepEqual(groupTransform(a,{...a,z:3},b),{x:3,y:0,z:3,scale:1,yaw:0})
+ assert.deepEqual(groupTransform(a,{...a,yaw:90,scale:2},b),{x:1,y:0,z:-2,scale:2,yaw:90})
 })

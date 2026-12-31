@@ -90,7 +90,7 @@ async function exercise(page,name,{sphere=false,cancel=false}={}){
   return records
 }
 try{
-  const page=await open('dist/studio.html');await page.waitForSelector('#ws:not([inert])')
+  const page=await open('dist/studio.html');await page.waitForSelector('#ws:not([inert])');await page.click('#ws-panels')
   const initial=blank()
   initial.entities.push({id:7,kind:'block',x:0,y:0,z:5.75,yaw:0,scale:1,solid:true,dynamic:true})
   // Existing nonmusical push cue gives an independently observable count of

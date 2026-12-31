@@ -29,7 +29,7 @@ async function travel(page,label){await page.bringToFront();await page.focus('#l
  await framebufferCheckpoint(page,label+'-return');rows.push({label,records});console.log(label,'actual three-zone roundtrip with 5 ready visits, ground & focus',records.map(r=>[r.hud,r.position.x,r.position.z]))
 }
 try{
- const page=await open(test?'dist/test-workspace.html':'dist/studio.html');await page.waitForSelector('#ws:not([inert])')
+ const page=await open(test?'dist/test-workspace.html':'dist/studio.html');await page.waitForSelector('#ws:not([inert])');await page.click('#ws-panels')
  const entity=(id,kind,x,z)=>({id,kind,x,z,y:0,scale:1,yaw:0,solid:true})
  const base={...blank(),playerSpawn:{version:1,x:-20,z:0,yaw:Math.PI/2},entities:[entity(1,'block',-21,5),entity(2,'block',0,5),entity(3,'block',21,5),entity(4,'platform',-8,5),entity(5,'ball',-10,-6)]}
  await load(page,base);await page.click('#ws-world');await page.click('#lab-segment-mount summary')

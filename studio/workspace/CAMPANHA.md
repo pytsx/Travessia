@@ -1,5 +1,7 @@
 # Construir e publicar uma campanha curta no Studio
 
+Abra **História** ou pressione **G** para seguir os acontecimentos no mapa. **Painéis** mostra a hierarquia e o inspetor usados nos roteiros abaixo. Consulte também [Direção no mundo](DIRECAO.md).
+
 **O caminho de volta** usa um projeto comum do Studio, oito cenas editáveis e sete passagens. A primeira cena parte do plano vazio. As demais usam ambientes que viram objetos, elementos de arquitetura e perfis de clima no mesmo histórico. Os nomes de lugares e personagens pertencem ao roteiro de demonstração. Os motores e os jogos existentes permanecem independentes.
 
 ## Duas margens em um vale

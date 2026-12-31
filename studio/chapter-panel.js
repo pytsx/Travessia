@@ -20,6 +20,17 @@ export function chapterPanel({commit,point,prepare,crossing}){
         <option value="defeat">Vencer um inimigo</option><option value="operation">Concluir interações</option></select></label>
       <label>Personagem<select id="story-actor"></select></label>
       <label>Após a conversa<select id="story-opponent"></select></label>
+      <div id="story-dialogue" class="studio-compose">
+        <label class="studio-inline"><input type="checkbox" id="story-branch">Oferecer dois caminhos</label>
+        <div id="story-options" class="studio-compose" hidden>
+          <label>1 · Resposta<input id="story-first" maxlength="42"></label>
+          <label>2 · Resposta sem combate<input id="story-second" maxlength="42"></label>
+          <label>Recompensa da resposta 2<input id="story-alternative" maxlength="50"></label>
+          <small>Os dois caminhos se encontram na saída. Só a resposta 1 exige o combate escolhido acima.</small>
+        </div>
+        <label>Se já recebeu<select id="story-item"></select></label>
+        <label>Fala alternativa<input id="story-echo" maxlength="180"></label>
+      </div>
       <label>Saída X (m)<input type="number" step="any" id="story-x"></label>
       <label>Saída Z (m)<input type="number" step="any" id="story-z"></label>
       <label>Raio (m)<input type="number" min=".5" max="10" step=".25" id="story-radius"></label>
@@ -96,9 +107,16 @@ export function chapterPanel({commit,point,prepare,crossing}){
   get('save').onclick=run(()=>edit({type:'mission',mission:{
     title:get('quest').value.trim(),when:get('when').value,actor:Number(get('actor').value),
     ...(get('when').value==='talk'&&Number(get('opponent').value)?{opponent:Number(get('opponent').value)}:{}),
+    ...(get('when').value==='talk'&&get('branch').checked?{reply:{
+      first:get('first').value.trim(),second:get('second').value.trim(),reward:get('alternative').value.trim()
+    }}:{}),
+    ...(get('when').value==='talk'&&get('item').value?{echo:{item:get('item').value,line:get('echo').value.trim()}}:{}),
     x:get('x').valueAsNumber,z:get('z').valueAsNumber,radius:get('radius').valueAsNumber,reward:get('reward').value.trim()
   }}))
+  get('item').onchange=()=>{get('echo').parentElement.hidden=!get('item').value}
+  get('branch').onchange=()=>{get('options').hidden=!get('branch').checked}
   get('when').onchange=()=>{
+    get('dialogue').hidden=get('when').value!=='talk'
     get('actor').parentElement.hidden=!['talk','defeat'].includes(get('when').value)
     get('opponent').parentElement.hidden=get('when').value!=='talk'
   }
@@ -120,7 +138,19 @@ export function chapterPanel({commit,point,prepare,crossing}){
     return pin
   })
   let spawn
-  return {panel,tree,project(canvas,view){
+  // Expose a detached, lightweight projection on demand, never the collection or its assets.
+  function outline(){
+    if(!current)return []
+    return current.collection.order.map(id=>{
+      const {world,title}=sceneDoc(current.document,id),m=world.mission
+      const actor=n=>world.entities.find(e=>e.id===n)?.character
+      return {id,title,active:id===current.active,mission:m&&structuredClone(m),
+        speaker:actor(m?.actor)?.name,line:actor(m?.actor)?.line,enemy:actor(m?.opponent)?.name,
+        mode:current.collection.successor(id)?.mode,
+        cues:world.sequence?.cues.map(c=>({at:c.at,label:c.label}))??[]}
+    })
+  }
+  return {panel,tree,outline,project(canvas,view){
     if(!view||panel.hidden||!current||!panel.getClientRects().length){
       for(const pin of pins)if(!pin.hidden)pin.hidden=true
       return
@@ -174,6 +204,21 @@ export function chapterPanel({commit,point,prepare,crossing}){
     get('opponent').replaceChildren(new Option('Seguir até a saída',0),
       ...world.entities.filter(e=>e.character?.role==='enemy').map(e=>new Option('Vencer '+e.character.name,e.id)))
     get('opponent').value=m?.opponent??0
+    get('branch').checked=!!m?.reply
+    get('first').value=m?.reply?.first??'Aceitar'
+    get('second').value=m?.reply?.second??'Seguir em paz'
+    get('alternative').value=m?.reply?.reward??'Ramo de paz'
+    get('branch').onchange()
+    const items=new Set(collection.order.slice(0,collection.order.indexOf(active)).flatMap(id=>{
+      const mission=sceneDoc(raw,id).world.mission
+      return [mission?.reward,mission?.reply?.reward].filter(Boolean)
+    }))
+    get('item').replaceChildren(new Option('Usar a fala do personagem',''),...[...items].map(i=>new Option(i,i)))
+    if(m?.echo&&!items.has(m.echo.item))get('item').add(new Option(m.echo.item+' · ausente',m.echo.item))
+    get('item').value=m?.echo?.item??''
+    get('item').parentElement.hidden=!items.size&&!m?.echo
+    get('echo').value=m?.echo?.line??''
+    get('item').onchange()
     get('when').onchange()
     get('x').value=m?.x??p.x
     get('z').value=m?.z??(world.riverCrossing?p.z-20:suggested)

@@ -72,7 +72,7 @@ const open=async name=>page.locator('#ws-project-files button',{hasText:name}).c
 async function shot(name,selector){const png=await page.locator(selector).screenshot({path:out+'/'+name+'.png'});images[name]=createHash('sha256').update(png).digest('hex')}
 try{
  await page.goto(pathToFileURL(process.env.STUDIO_GL_TARGET??'dist/studio.html').href)
- await page.waitForSelector('#ws:not([inert]) #lab-canvas')
+ await page.waitForSelector('#ws:not([inert]) #lab-canvas');await page.click('#ws-panels')
  await page.click('#ws-content');await page.click('[data-insert=block]');await page.click('#lab-canvas');await page.waitForSelector('[data-entity="1"][aria-current]')
  const document=await save();assert.equal(document.entities[0].kind,'block')
  const sceneStart=find(await snapshot(),'lab-canvas');assert.ok(sceneStart?.draws>0)

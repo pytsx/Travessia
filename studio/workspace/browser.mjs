@@ -37,7 +37,7 @@ async function load(page,doc){
 }
 try{
   const page=await open(process.env.STUDIO_WORKSPACE_TARGET??'dist/studio.html')
-  await page.waitForSelector('#ws:not([inert])')
+  await page.waitForSelector('#ws:not([inert])');await page.click('#ws-panels')
   assert.equal(await page.locator('#lab-panel canvas').count(),1)
   assert.equal(await page.locator('#lab-tools').isVisible(),false)
   assert.equal(await page.locator('#studio-bar').isVisible(),false)

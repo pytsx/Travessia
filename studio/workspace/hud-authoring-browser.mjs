@@ -84,7 +84,7 @@ async function prove(p,{author,label}){
 }
 try{
   const p=await open(process.env.STUDIO_HUD_HTML??'dist/studio.html','hud-editor')
-  await p.waitForSelector('#ws:not([inert])')
+  await p.waitForSelector('#ws:not([inert])');await p.click('#ws-panels')
   await load(p,base)
   assert.equal((await save(p)).hud,undefined)
   stage='author objectives'

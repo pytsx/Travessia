@@ -53,7 +53,7 @@ async function walk(p,id,target,label){
  await p.screenshot({path:join(out,label+'.png')})
 }
 try{
- stage='open';const p=await open(process.env.STUDIO_HTML??'dist/studio.html');await p.waitForSelector('#ws:not([inert])');await load(p,initial)
+ stage='open';const p=await open(process.env.STUDIO_HTML??'dist/studio.html');await p.waitForSelector('#ws:not([inert])');await p.click('#ws-panels');await load(p,initial)
  stage='choose-exploration';await profile(p);await p.selectOption('#lab-movement-profile','explore');const chosen=await save(p,'01-explore.json');assert.equal(chosen.movementProfile,'explore')
  await p.click('#ws-story');await p.waitForSelector('#lab-story:not([hidden])')
  stage='append';await p.fill('#story-next','Aqueronte');await p.selectOption('#story-location','');await p.click('#story-append');await p.waitForFunction(()=>document.querySelector('#story-chapter').value==='Aqueronte')

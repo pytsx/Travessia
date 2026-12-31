@@ -37,7 +37,7 @@ async function traverse(page,label){
  const trusted=await page.evaluate(()=>window.boundaryProofInputs);assert.ok(trusted.every(e=>e.focus&&e.target==='lab-canvas'&&e.visible==='visible'));assert.deepEqual(trusted.map(e=>[e.type,e.code]),[['keydown','KeyW'],['keyup','KeyW'],['keydown','KeyS'],['keyup','KeyS']]);receipts.push({label,start,west,east,trusted});console.log(label,'trusted W/S both native boundary gates, real HUD support',west.x,west.z,east.x,east.z)
 }
 try{
- const page=await open('dist/studio.html');await page.waitForSelector('#ws:not([inert])')
+ const page=await open('dist/studio.html');await page.waitForSelector('#ws:not([inert])');await page.click('#ws-panels')
  const base={...blank(),environment:{...environmentDefaults,mode:'outdoor',weather:'clear',hdr:false},playerSpawn:{version:1,x:29.5,z:0,yaw:Math.PI/2}}
  await load(page,base);await page.click('#ws-world');await page.click('#lab-boundary-mount summary')
  await page.fill('#lab-boundary-b-center','1.5');await page.fill('#lab-boundary-b-width','5')

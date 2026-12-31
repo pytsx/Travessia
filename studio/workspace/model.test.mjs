@@ -27,3 +27,25 @@ test('Campaign trigger follows the presented inspector, not a hidden story form'
  right.hidden=false;check(true)
  story.hidden=true;check(false) // Explicit close/return to scene.
 })
+
+test('a cena inicia sem formulários e as escolhas explícitas de layout sobrevivem',()=>{
+  const defaults=preferences()
+  assert.ok(defaults.leftHidden&&defaults.rightHidden)
+  const saved=preferences({...defaults,rightHidden:false})
+  assert.ok(saved.leftHidden&&!saved.rightHidden)
+})
+
+test('mapa de direção deriva convergência, duelo, condição e ponte dos dados da visita',async()=>{
+  const {events}=await import('./story-map.js')
+  const mission={when:'talk',actor:3,opponent:4,title:'Ouvir',x:0,z:0,radius:1,
+    echo:{item:'Luz',line:'Voltou!'},reply:{first:'Lutar',second:'Poupar',reward:'Folha'},reward:'Chave'}
+  const chapters=[{id:'a',mission,mode:'continuous',cues:[],speaker:'Lia',enemy:'Vigia'},{id:'b',title:'Jardim',cues:[]}]
+  const {nodes,edges}=events(chapters)
+  const path=(a,b)=>edges.some(([from,to])=>from.kind===a&&to.kind===b)
+  assert.ok(path('condition','speech')&&path('speech','choice'))
+  assert.ok(path('choice','combat')&&path('combat','exit')&&path('choice','exit'))
+  assert.ok(path('next','scene'))
+  assert.equal(nodes.filter(n=>n.kind==='reward').length,2)
+  assert.equal(nodes.find(n=>n.kind==='speech').actor,3)
+  assert.equal(nodes.find(n=>n.kind==='exit').title,'Cruzar a ponte')
+})

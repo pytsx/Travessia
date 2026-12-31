@@ -28,7 +28,7 @@ async function expect(tag,visible){
  return row
 }
 try{
- await p.goto(pathToFileURL(resolve(process.env.STUDIO_HTML??'dist/studio.html')).href);await p.waitForSelector('#ws:not([inert])')
+ await p.goto(pathToFileURL(resolve(process.env.STUDIO_HTML??'dist/studio.html')).href);await p.waitForSelector('#ws:not([inert])');await p.click('#ws-panels')
  stage='create';await p.click('#ws-story');await p.waitForSelector('#story-start:visible');await p.click('#story-start')
  await p.waitForSelector('#story-menu:visible')
  const source=await save()

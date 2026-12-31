@@ -104,7 +104,7 @@ async function prove(p,{label,clean,controls,expected,menu=false}){
 }
 try{
   const p=await open(process.env.STUDIO_PUBLICATION_HTML??'dist/studio.html','publication-editor')
-  await p.waitForSelector('#ws:not([inert])');await load(p,base)
+  await p.waitForSelector('#ws:not([inert])');await p.click('#ws-panels');await load(p,base)
   stage='author actual objective, HUD and audio unlock'
   await p.locator('#ops-panel summary').click()
   const op=id=>p.locator('#ops-'+id)

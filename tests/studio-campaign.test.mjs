@@ -83,3 +83,39 @@ test('acabamento em lote compartilha histórico e mantém nomes reservados e sup
  assert.equal(h.document.localLights.lights.length,1)
  checkCampaign(campaignData(h.document))
 })
+
+test('respostas distintas convergem, a memória do inventário atravessa o checkpoint',()=>{
+ const d=blank()
+ const guide=()=>({id:1,kind:'actor',x:2,y:0,z:5,solid:true,scale:1,yaw:0,
+   character:{role:'guide',life:80,strike:0,name:'Guia',line:'Siga o caminho.'}})
+ d.entities.push(guide())
+ edit(d,'start')
+ const mission={title:'Escolha',when:'talk',actor:1,x:0,z:0,radius:1,reward:'Luz'}
+ const reply={first:'O sol',second:'A lua',reward:'Prata'}
+ authorChapter(d,{type:'mission',title:'Viagem',chapter:'Bosque',mission:{...mission,reply}})
+ edit(d,'append','Rio')
+ d.entities.push(guide())
+ authorChapter(d,{type:'mission',title:'Viagem',chapter:'Rio',mission:{...mission,echo:{item:'Prata',line:'Vejo a lua.'}}})
+ const [first,second]=campaignData(d).collection.order
+ authorChapter(d,{type:'open',scene:first})
+ validate(d)
+ const data=campaignData(d),initial=structuredClone(d)
+ const near={x:0,z:6,yaw:0,grounded:true},exit={...near,z:0}
+ for(const [key,reward] of [['1','Luz'],['2','Prata']]){
+   const store=new Map(),storage={getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)}
+   const run=campaignVisit(data,{storage})
+   run.step(near)
+   assert.match(run.message,/A lua/)
+   run.choose(key);run.step(near)
+   assert.equal(run.step(exit),second)
+   run.enter(second)
+   const resumed=campaignVisit(data,{storage,restore:true})
+   assert.equal(resumed.id,second)
+   assert.deepEqual(resumed.items,[reward])
+   resumed.step(near)
+   assert.match(resumed.message,key==='1'?/Siga o caminho/:/Vejo a lua/)
+ }
+ assert.deepEqual(d,initial)
+ d.mission.reply.second=reply.first
+ assert.throws(()=>validate(d),/respostas/)
+})
