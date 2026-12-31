@@ -1,5 +1,5 @@
 import {brasaReadyOrb} from './brasa-ready-orb.js'
-import {brasaReadyGain,sampleBrasaReady} from './brasa-ready-state.js'
+import {brasaReadyGain,brasaReadySource,sampleBrasaReady} from './brasa-ready-state.js'
 import {masteryVisualScale} from './gifts.js'
 import { handInteractionPhase, handInteractionAnchor } from '@travessia/engine/spell-hands'
 import { spellPresentation, spellActionHands,brasaGameplayInteraction } from './spell-presentation.js'
@@ -335,7 +335,7 @@ export function magicEffects(scene, hero, quality, viewmodel, {historicalFlight=
       const gain=kind==='fire'&&player.equipped==='fire'&&!casting&&!suppressHand?brasaReadyGain(g.p):0
       if(gain>0){
         const level=masteryVisualScale(player.equippedRank,player.equippedSublevel)
-        const held=readyOrb.palm({socket:chosenPalm,support:otherPalm,camera,worldCamera:liveCamera,gain,charge:player.charge||0,level,t})
+        const held=readyOrb.palm({socket:chosenPalm,support:otherPalm,camera,worldCamera:liveCamera,gain,source:brasaReadySource(g.p),charge:player.charge||0,level,t})
         if(held&&player.charge>0&&interaction?.charging&&otherPalm){
           secondHand.setFromMatrixPosition(otherPalm.matrixWorld)
           const palms=primary==='r'?{r:hand,l:secondHand}:{l:hand,r:secondHand}
