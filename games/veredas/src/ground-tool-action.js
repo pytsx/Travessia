@@ -191,9 +191,14 @@ export function groundToolAuthority(){
   const a=native.aim(tree),p=game.world.player
   if(!a)throw Error('Tronco não está disponível')
   const yaw=Math.atan2(-a.normal.x,a.normal.z),origin={x:p.x,y:p.y,z:p.z}
-  const probes=[.46,.52,.58,.64,.70].map(phase=>{const b=nominalAxe.toolPose(phase,origin,yaw),q=b.base.lerp(b.tip,.75);return {x:q.x,y:q.y,z:q.z}})
+  const phases=[.46,.52,.58,.64,.70],probes=phases.map(phase=>{const b=nominalAxe.toolPose(phase,origin,yaw),q=b.base.lerp(b.tip,.75);return {x:q.x,y:q.y,z:q.z}})
   let firstError=null,planned=false
-  for(const aim of native.aims(tree,probes)){
+  const current=native.aims(tree,probes),start=game.world.data.tick
+  function* candidates(){
+   yield* current
+   yield* native.futureAims(tree,probes.map((point,i)=>({point,tick:start+Math.round(phases[i]*108)})),current)
+  }
+  for(const aim of candidates()){
    let trial
    try{
     trial=prepareTreeAim(game,tree,()=>false,aim);planned=true
