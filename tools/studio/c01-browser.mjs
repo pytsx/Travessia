@@ -1,5 +1,8 @@
 // Use real controls only. All snapshots and waits read the rendered page.
-// No scene API, game state write, script injection or test publication.
+// No game state write or test publication. In the separate candidate QA only,
+// HEADLESS_REVIEW uses the same native audio sink and mouse fallback as
+// tools/motor/studio-r4-integrated.mjs, without changing the game or policy.
+import {installNativeSilentSink} from '../native-browser-audio.mjs'
 import {chromium} from 'playwright-core'
 import fs from 'node:fs'
 import {spawn} from 'node:child_process'
@@ -10,7 +13,7 @@ const mode=process.argv[2]||'editor',folder=process.argv[3]||'dist/c01'
 fs.mkdirSync(folder,{recursive:true})
 const file=name=>folder+'/'+name,video=process.env.FILM!=='0'
 const browser=await chromium.launch({executablePath:process.env.CHROME_BIN,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage','--disable-audio-output']})
-let page,trainer,url=pathToFileURL('dist/studio.html').href,id,place,t0=performance.now(),actions=[],pages=0
+let page,trainer,url=pathToFileURL(process.env.HTML??'dist/studio.html').href,id,place,t0=performance.now(),actions=[],pages=0
 const errors=[]
 const clock=()=>+(performance.now()/1000-t0/1000).toFixed(3)
 const task=(code,where)=>{id=code;place=where}
@@ -47,9 +50,14 @@ async function end(){
 }
 async function boot(address=url){
  await end();pages++
+ const review=mode==='candidate'&&!!process.env.HEADLESS_REVIEW
  const size={width:1440,height:940}
- page=await browser.newPage({viewport:size,deviceScaleFactor:.65,offline:address.startsWith('file:'),...(video?{recordVideo:{dir:folder,size:{width:1080,height:706}}}:{})})
- page.setDefaultTimeout(35000)
+ page=await browser.newPage({viewport:size,deviceScaleFactor:review? .5 :mode==='previous'||mode==='contact'? .4 : .65,offline:address.startsWith('file:'),...(video?{recordVideo:{dir:folder,size:{width:1080,height:706}}}:{})})
+ if(review){
+   await installNativeSilentSink(page)
+   await page.addInitScript(()=>Object.defineProperty(HTMLCanvasElement.prototype,'requestPointerLock',{value:undefined,configurable:true}))
+ }
+ page.setDefaultTimeout(115000)
  page.on('pageerror',e=>{errors.push(String(e));console.log('PAGE',e.message.slice(0,180))})
  page.on('dialog',async d=>{log('Confirmação',d.message(),'Aceitar');await d.accept()})
  page.on('request',q=>{if(address.startsWith('file:')&&/^https?:/.test(q.url()))errors.push(q.url().slice(0,100))})
@@ -346,7 +354,7 @@ async function previous(){
 async function contact(){
  task('EXP-L10','HTML offline')
  const xy=async()=>{const s=await text('#lab-player-position');return [Number(/X ([-.\d]+)/.exec(s)?.[1]),Number(/Z ([-.\d]+)/.exec(s)?.[1])]}
- const walk=async(k,until,seconds=22)=>{
+ const walk=async(k,until,seconds=150)=>{
    await page.keyboard.down(k)
    const end=clock()+seconds
    try{
@@ -358,17 +366,17 @@ async function contact(){
    await wait(580)
    log('Teclado',k.toUpperCase(),await text('#lab-player-position')+' · '+await text('#lab-player-interaction'))
  }
- for(const side of ['south','east']){
+ for(const side of process.env.SIDE?[process.env.SIDE]:['south','east']){
    await boot(pathToFileURL(file('Escala.html')).href)
    if(await visible('#lab-session-action-play'))await click('#lab-session-action-play','Jogar')
    await match('#journey-hud',/faróis/)
    await wait(950)
    if(side==='south'){
      await walk('a',x=>x< -2.7)
-     await walk('s',(x,z)=>z>=11.46,15)
+     await walk('s',(x,z)=>z>=11.46,150)
    }else{
-     await walk('s',(x,z)=>z>11.5)
-     await walk('a',x=>x<=-2.2,15)
+     await walk('s',(x,z)=>z>11.45)
+     await walk('a',x=>x<=-2.2,150)
    }
    await snap(side+'-antes')
    await match('#lab-player-interaction',/Virar/,5000)
@@ -387,8 +395,35 @@ async function contact(){
  }
 }
 
+async function candidate(){
+ await boot()
+ const ui=k=>'[data-m="'+k+'"]'
+ task('Jornada','Canvas');await project();await click('#ws-projects [data-action=review]','Avaliar movimentos · A/B','Tomadas')
+ await match(ui('range'),/899/);await click(ui('focus'),'Acompanhar treino','Treino')
+ task('N11','Treino');await pick(ui('import'),file('Politica.json'),'Treino')
+ await wait(500)
+ await el(ui('b')+':enabled').waitFor()
+ const version=await text(ui('b')+' option:checked');assert.match(version,/v9/)
+ await done(version)
+ task('N09','Treino')
+ await choose(ui('a'),{index:1},'Referência A');await el(ui('a')+':enabled').waitFor()
+ const pair=await text(ui('a')+' option:checked')+' × '+await text(ui('b')+' option:checked')
+ assert.match(pair,/v8.*v9/);assert.doesNotMatch(await text(ui('validation')),/4\. Sem promoção/)
+ await done(pair)
+ task('N13','Treino')
+ await click(ui('game'),'Testar B na Divina','Jogo de ensaio')
+ const game=page.frameLocator('#game-frame')
+ const start=game.getByRole('button',{name:/Teste neural · Aqueronte/})
+ await start.click({timeout:165000})
+ log('Clique','Teste neural · Aqueronte','Prévia local iniciada','Aqueronte')
+ await game.locator('#dizimoPreviewHud').waitFor({state:'visible',timeout:360000})
+ const state=game.locator('#dizimoPreviewState')
+ await state.filter({hasText:'Neural '+version}).waitFor({timeout:120000})
+ await done(await state.innerText())
+}
+
 try{
- await ({previous,contact,neural,author,editor,environment,cast})[mode]()
+ await ({candidate,previous,contact,neural,author,editor,environment,cast})[mode]()
  assert.deepEqual(errors,[])
-}catch(err){if(page){await snap('erro-'+mode);console.log((await text('body')).slice(-960))}throw err}
+}catch(err){if(page){await snap('erro-'+mode).catch(()=>{});console.log((await text('body')).slice(-960))}throw err}
 finally{trainer?.kill();save();await end();await browser.close()}

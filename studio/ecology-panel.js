@@ -181,7 +181,11 @@ export function mountEcologyPanel({doc,terrain,extent,prepare,allowed,edit,frame
    edit(d=>{
     if(!d.ecology){
      d.ecology=territory((d.voxelTerrain?.recipe.seed??d.terrainProfile?.seed??d.seed)>>>0)
-     if(!d.voxelTerrain)d.environment={...environmentValues(d),mode:'outdoor',surface:'procedural',ground:0xf4f1e6}
+     if(!d.voxelTerrain){
+      const values=environmentValues(d)
+      d.environment={...values,mode:'outdoor',...(['forest','rocky'].includes(values.surface)
+       ?{}:{surface:'procedural',ground:0xf4f1e6})}
+     }
     }
     fn(d.ecology,d)
    })

@@ -83,3 +83,38 @@ test('T05 · nomes e condições saem do roteiro e dos recursos escolhidos, incl
  rule.kind='script';assert.throws(()=>codec.validate(d))
  assert.throws(()=>composeAdventure(t,landmarkProfile,[],{title:'Sem cenas',rows}))
 })
+
+test('EXP-L05/L06 · pintar e reabrir solos vivos mantém a direção do vento e produz mapas próprios',async()=>{
+ const {Scene}=await import('@travessia/engine/three')
+ const {regionalOrigin,territory}=await import('@travessia/engine/living-environment')
+ const {environmentDefaults,createOutdoorEnvironment,studioClimate}=await import('../studio/environment.js')
+ const maps=new Set()
+ const ecology=territory(42)
+ for(const surface of ['forest','rocky','procedural']){
+   const environment={...environmentDefaults,mode:'outdoor',weather:'rain',windBearing:90,surface}
+   const d=validate(JSON.parse(JSON.stringify({...blank(),environment,ecology})))
+   assert.equal(d.environment.surface,surface)
+   const origin=regionalOrigin(d.ecology),clock=studioClimate(d,studioSpec,origin)
+   const west=studioClimate({...d,environment:{...environment,windBearing:270}},studioSpec,origin)
+   assert.ok(clock.state.windX>0&&west.state.windX<0)
+   const outdoor=createOutdoorEnvironment(new Scene(),studioSpec,d,null,32)
+   try{
+     outdoor.update(0,clock.state,makeWorld(d).ecology)
+     assert.ok(outdoor.procedural.wetness>0)
+     maps.add(outdoor.material.map.image.data.slice(0,24).join(','))
+   }finally{outdoor.dispose()}
+ }
+ assert.equal(maps.size,3)
+})
+
+test('C01 · o arquivo baixado do Studio abre no mesmo codec dos documentos da #508',async()=>{
+ const {readFileSync}=await import('node:fs')
+ const codec=adventureCodec(importScore())
+ for(const name of ['Divina-C01','Divina-Comedia']){
+   const file=readFileSync(new URL('../games/divina-comedia/projects/'+name+'.json',import.meta.url),'utf8')
+   const d=codec.load(file)
+   assert.equal(d.regions.length,8)
+   assert.equal(d.connectionSpecs.length,7)
+   if(name==='Divina-C01')assert.deepEqual(d,JSON.parse(file))
+ }
+})

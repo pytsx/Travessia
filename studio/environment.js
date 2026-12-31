@@ -84,7 +84,7 @@ export function studioClimate(doc,spec,origin,weather){
 let terrainCache
 function livingMaterial(doc,extent,uvMeters){
   const layer=(substrate,color,accent,widthMm,depthMm,porosity)=>({
-    color,accent,relief:.74,morphology:{version:2,substrate,widthMm,depthMm,porosity,
+    preset:substrate,color,accent,relief:.74,morphology:{version:2,substrate,widthMm,depthMm,porosity,
       coat:{kind:'moss',coverage:.96,thicknessMm:11}}})
   const recipe={seed:doc.ecology.seed,frequencies:[.71,.83,.68].map(k=>Math.min(8,k*uvMeters)),layers:{
     soil:layer('soil','#696039','#c6b578',39,16,.74),
