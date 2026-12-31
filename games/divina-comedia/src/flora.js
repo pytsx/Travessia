@@ -157,7 +157,7 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
   const mossOff=typeof __TEST__!=='undefined'&&__TEST__&&new URLSearchParams(globalThis.location?.search).get('treeMoss')==='0'
   const structural=i===0&&new URLSearchParams(globalThis.location?.search).get('matter')==='2'
   const barkResponse=structural&&new URLSearchParams(globalThis.location?.search).get('relations')==='1'?materialInputs():null
-  const environment=game.environment
+  let environment=game.environment
   const mossView=!mossOff&&[0,5].includes(i)&&ultraSelector?campaignTreeHabitat(game,treeSets):null
   const ultraView=ultraSelector?createWoodUltraDetailView(ultraSelector,undefined,mossView?.texture??null):null
   if(mossView)ownSceneLease(scene,[mossView.texture],()=>mossView.dispose())
@@ -385,11 +385,14 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
     }
   }
   if(typeof __TEST__!=='undefined'&&__TEST__&&ultraSelector)animate.ultraDetail=ultraSelector
-  if(visit)animate.rebindForest=next=>{
+  if(visit)animate.rebindForest=(next,nextEnvironment)=>{
+    if(barkResponse&&!Number.isFinite(nextEnvironment?.wet))return false
     if(!activeLease||!borrowedVisit.samePresentation(next)||!!branchView!==!!next.reaction.branchPose||mossView&&!!mossView.uniforms.mossEvolutionField!==!!next.mossEvolution)return false
     const replacement=next.borrow();activeLease.dispose();activeLease=replacement
     if(mossView?.uniforms.mossEvolutionField&&next.mossEvolution)mossView.uniforms.mossEvolutionField.value=next.mossEvolution.field.factors
     borrowedVisit=next;reaction=next.reaction;lastReactionRevision=undefined
+    // Reuse changes the visit owner, never the source scene during a bridge.
+    if(barkResponse)environment=nextEnvironment
     return true
   }
   return animate
