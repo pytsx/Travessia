@@ -1,7 +1,7 @@
 import * as T from '@travessia/engine/three'
 import {surfaceBakeCache} from '@travessia/engine/pbr-surfaces'
 import {proceduralTerrainMaterial} from '@travessia/engine/procedural-terrain'
-import { worldClimate } from '@travessia/engine'
+import { worldClimate,environment } from '@travessia/engine'
 import { atmosphereDome, volume, sceneLighting, terrainBlendMaterial, wetFinish, defineCloudProfile, defineStormAppearance, defineRainFogDensity } from '@travessia/engine/graphics'
 
 // Authored data only; old v1 documents retain the lab grid.
@@ -11,11 +11,12 @@ export const weatherModes=Object.freeze(['auto','clear','rain','storm','fog'])
 export function validateEnvironment(value){
   if(value===undefined)return
   if(!value||typeof value!=='object'||Array.isArray(value)||
-    Object.keys(value).some(k=>!Object.hasOwn(environmentDefaults,k)&&!['cloudProfile','stormAppearance','rainFogDensity'].includes(k))||
+    Object.keys(value).some(k=>!Object.hasOwn(environmentDefaults,k)&&!['cloudProfile','stormAppearance','rainFogDensity','materialResponse'].includes(k))||
     !environmentModes.includes(value.mode)||!weatherModes.includes(value.weather)||
     !Number.isFinite(value.hour)||value.hour<0||value.hour>=24||
     !Number.isInteger(value.ground)||value.ground<0||value.ground>0xffffff||
     typeof value.hdr!=='boolean'||
+    (value.materialResponse!==undefined&&typeof value.materialResponse!=='boolean')||
     (value.surface!==undefined&&!['plain','forest','rocky','procedural'].includes(value.surface))||
     (value.surfaceFinish!==undefined&&!['legacy','mapped'].includes(value.surfaceFinish))||
     (value.surfaceScale!==undefined&&(!Number.isFinite(value.surfaceScale)||value.surfaceScale<1||value.surfaceScale>12))||
@@ -27,6 +28,21 @@ export function validateEnvironment(value){
   }catch{throw Error('Confira cobertura, densidade, escala e luz do perfil de nuvens.')}
 }
 export function environmentValues(doc){return {...environmentDefaults,...doc.environment}}
+// Delegate retention and drying to the same receiver used by gameplay.
+// Preserve the original facade (including spatial queries and checkpoints).
+export function studioSurfaceWeather(clock,enabled){
+  if(!enabled||!clock)return clock
+  const receiver=environment()
+  receiver.update(2.4,clock.state.rain)
+  const view=Object.create(clock)
+  Object.defineProperty(view,'wet',{get:()=>receiver.wet})
+  view.advance=time=>{
+    const prev=clock.state.time,state=clock.advance(time)
+    receiver.update(state.time-prev,state.rain)
+    return state
+  }
+  return view
+}
 const outdoorProfile=Object.freeze({
   quality:1,span:48,range:34,
   fog:{color:0xa1bdce,density:.016,layer:{height:34,variation:.10,frequency:.035,strength:.82}},
@@ -120,6 +136,7 @@ export function createOutdoorEnvironment(scene,spec,doc,textures,extent){
     terrainBlendMaterial({tile:textures?.[values.surface],rock:textures?.moss,trail:textures?.rocky,
       bumpScale:values.surfaceBump,color:values.ground,detail:mapped?{normal:true,roughness:true}:null}))
   const wet=mapped?wetFinish(material):null
+  procedural?.setMaterialResponse?.(values.materialResponse===true)
   return {
     material, sky:sky.uniforms,
     get procedural(){return procedural?{maps:procedural.maps.length,bytes:procedural.bytes,wetness:procedural.wetness}:null},
