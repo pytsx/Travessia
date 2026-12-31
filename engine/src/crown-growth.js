@@ -8,6 +8,11 @@ function reach(r,y,base){
  const q=Math.max(0,r-base)
  return q*q/(q+.12*base)*smooth(unit((y-.5)*2))
 }
+// The older wood rises close to the trunk. The tips can spread again
+// as light opens up. Bound radial compression to keep lateral thickness.
+function pull(p,q,base){
+ return Math.min(.69,.52*p)*(.84+.32*5*base/(q+5*base))
+}
 const envelopes=new WeakMap()
 function envelope(model){
  let samples=envelopes.get(model)
@@ -61,7 +66,7 @@ export function solveCrownGrowth(model,m,field){
    next.fill(0);deficit=0
    for(const s of samples){
      const u=data[s.a+4]*(1-s.t)+data[s.b+4]*s.t
-     const q=s.reach,contraction=1-q*Math.min(.83,u*.73)/Math.max(.00001,s.r)
+     const q=s.reach,contraction=1-q*pull(u,q,data[2])/Math.max(.00001,s.r)
      const px=s.x*contraction+q*data[0],pz=s.z*contraction+q*data[1]
      const X=x+m[0]*px+m[8]*pz,Z=z+m[2]*px+m[10]*pz,Y=y+sy*s.y+sx*q*u
      // Reserve a swept volume for gusts and the complete woody section.
@@ -82,7 +87,7 @@ export function solveCrownGrowth(model,m,field){
  }
  const peak=Math.max(...data.subarray(4)),steer=Math.hypot(data[0],data[1])
  const radius=Math.max(0,model.radial-data[2])*sx
- const padding=radius*Math.hypot(peak,steer+Math.min(.83,.73*peak))
+ const padding=radius*Math.hypot(peak,steer+pull(peak,0,data[2]))
  return {data,wear,padding,passes,deficit}
 }
 
@@ -93,7 +98,7 @@ export function growPoint(data,x,y,z,out){
  if(!q){out[0]=x;out[1]=y;out[2]=z;return out}
  const u=angle(x,z),a=Math.floor(u)&7,t=smooth(u-Math.floor(u))
  const p=data[a+4]*(1-t)+data[4+((a+1)&7)]*t
- const c=1-q*Math.min(.83,p*.73)/r
+ const c=1-q*pull(p,q,data[2])/r
  out[0]=x*c+q*data[0];out[1]=y+q*p*data[3];out[2]=z*c+q*data[1]
  return out
 }

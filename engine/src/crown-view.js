@@ -61,18 +61,20 @@ vec3 growCrown(vec3 v,int row,out mat3 jac){
  int i=int(floor(phi))&7;
  float t=fract(phi),p=crownBud(row,i),diff=crownBud(row,(i+1)&7)-p;
  p+=t*t*(3.-2.*t)*diff;
- float pull=min(.83,.73*p);
+ float spread=5.*a.z,falloff=spread/(q+spread),gain=.84+.32*falloff;
+ float pull=min(.69,.52*p)*gain;
+ float pullQ=-min(.69,.52*p)*.32*falloff/(q+spread);
  vec3 dir=vec3(a.x,p*a.w,a.y)-u*pull;
  vec3 dq=u*f*b*(2.*den-b)/(den*den)+vec3(0.,12.*w*(1.-w)*b*b/den,0.);
  vec3 dp=vec3(-u.z,0.,u.x)*(1.27323954473516*6.*t*(1.-t)*diff/r);
  mat3 du=(mat3(1.,0.,0.,0.,0.,0.,0.,0.,1.)-outerProduct(u,u))/r;
- jac+=outerProduct(dir,dq)+q*(outerProduct(vec3(0.,a.w,0.)-u*(p*.73<.83?.73:0.),dp)-pull*du);
+ jac+=outerProduct(dir-q*u*pullQ,dq)+q*(outerProduct(vec3(0.,a.w,0.)-u*(p*.52<.69?.52*gain:0.),dp)-pull*du);
  return v+q*dir;
 }
 `
 export function applyCrownGrowth(material,view,{depth=false}={}){
  const prior=material.onBeforeCompile,key=material.customProgramCacheKey.call(material)
- material.customProgramCacheKey=()=>key+'-directional-growth-1-'+Number(depth)
+ material.customProgramCacheKey=()=>key+'-directional-growth-2-'+Number(depth)
  material.onBeforeCompile=function(shader,renderer){
    prior.call(this,shader,renderer)
    Object.assign(shader.uniforms,view.uniforms)
