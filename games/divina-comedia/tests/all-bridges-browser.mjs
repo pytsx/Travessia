@@ -97,7 +97,20 @@ async function run(c){
   const browser=await launchNativeAudioBrowser(chromium,{executablePath:process.env.CHROME_BIN||undefined,
     args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage','--disable-audio-output']})
   const page=await newNativeAudioPage(browser,{viewport:{width:860,height:520},offline:true})
-  const errors=[]
+  const errors=[],workerEvents=[],diagnosticStart=performance.now()
+  const diagnosticPath=process.env.BRIDGE_DIAGNOSTIC_JSON
+  const hostWorker=(type,w)=>{const event={type,url:w.url(),ms:performance.now()-diagnosticStart};workerEvents.push(event);console.log('BRIDGE WORKER EVENT',JSON.stringify(event))}
+  page.on('worker',w=>{hostWorker('created',w);w.on('close',()=>hostWorker('closed',w))})
+  page.on('console',m=>{if(m.text().startsWith('BRIDGE NEXT STAGING '))console.log(m.text())})
+  async function diagnostic(status){
+    const trace=await Promise.race([page.evaluate(status=>{
+      const p=window.bridgeProof;if(!p?.sampleStaging)return null
+      p.sampleStaging(status);return p.stagingTrace
+    },status).catch(()=>null),new Promise(resolve=>setTimeout(()=>resolve(null),3000))])
+    const row={id:c.id,status,trace,workerEvents:workerEvents.slice(),errors:errors.slice()}
+    if(diagnosticPath)writeFileSync(diagnosticPath,JSON.stringify(row,null,2)+'\n')
+    console.log('BRIDGE NEXT DIAGNOSTIC',JSON.stringify({status,tail:trace?.slice(-2),workers:workerEvents}))
+  }
   page.on('pageerror',e=>errors.push(e.message))
   page.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(0,450))})
   page.on('request',r=>{if(/^https?:/.test(r.url()))errors.push('Unexpected network request')})
@@ -306,10 +319,38 @@ async function run(c){
     for(const [i,choice] of Object.entries(data.choices))assert.equal(finalSave.choices[i],choice)
     // Arrival presentation is genuine; unfreeze the retained loop so the
     // next link's native staging can finish. No further movement is issued.
-    await page.evaluate(()=>{window.bridgeFixtureFrozen=false})
+    await page.evaluate(()=>{
+      const p=window.bridgeProof
+      p.stagingTrace=[]
+      p.sampleStaging=phase=>{
+        const old=p.bridge,v=lab.view,g=lab.game,current=v.campaignBridge
+        const q=old.lifecycle,worker=v.pbrWorkerFactory?.stats??null
+        const row={phase,wall:performance.now(),gameTime:g.time,viewAge:v.age,
+          chapter:g.i,mode:g.mode,film:!!lab.film,rankQueued:!!lab.rankQueued,
+          hidden:document.hidden,frozen:!!window.bridgeFixtureFrozen,
+          sameOld:current===old,currentLink:current?.link?.id??null,currentActive:current?.active??null,
+          currentCommitted:current?.committed??null,oldPending:q?.pending??null,
+          oldMetrics:q?.metrics??null,oldUpcoming:!!old.upcoming,oldEvicted:old.sourceEvicted,
+          oldTimingLength:old.timing.length,oldTimingTail:old.timing.slice(-5),
+          oldHeightfield:old.heightfieldPreparation,worker,
+          renderMemory:{...v.display.gl.info.memory}}
+        p.stagingTrace.push(row)
+        console.info('BRIDGE NEXT STAGING '+JSON.stringify(row))
+      }
+      // Same frozen frame, prior to releasing the original application's
+      // retained RAF callbacks. Only diagnostic data is captured.
+      p.sampleStaging('before-unfreeze')
+      window.bridgeFixtureFrozen=false
+    })
     if(c.to<7){
       const next=bridgeCases[c.to]
-      await page.waitForFunction(id=>lab.view.campaignBridge?.link?.id===id&&!lab.view.campaignBridge.active,next.id,{polling:100})
+      await page.waitForFunction(id=>{
+        const current=lab.view.campaignBridge,p=window.bridgeProof
+        const done=current?.link?.id===id&&!current.active
+        const prior=p.stagingTrace.at(-1)
+        if(done||performance.now()-prior.wall>=5000)p.sampleStaging(done?'next-link-ready':'waiting')
+        return done
+      },next.id,{polling:100}) // existing default 180s unchanged
     }
     if(await page.evaluate(()=>!!window.bridgeProof.bridge.lifecycle))await page.waitForFunction(()=>window.bridgeProof.bridge.lifecycle.pending.length===0,null,{polling:100})
     if(profile)console.log('STAGING PROFILE',JSON.stringify(await page.evaluate(()=>({old:window.bridgeProof.bridge.lifecycle?.metrics,next:lab.view.campaignBridge?.timing,renderMemory:lab.view.display.gl.info.memory,evicted:window.bridgeProof.bridge.sourceEvicted,upcoming:!!window.bridgeProof.bridge.upcoming}))))
@@ -336,8 +377,10 @@ async function run(c){
       maxStep:last.maxStep,cameraOriginDelta:last.cameraOriginDelta,rebases:last.rebases,jumps:await page.evaluate(()=>window.bridgeProof.jumps),health:last.hp,loading:false,arrivals:1,...(terrain?{terrain}:{})}
     if(out)writeFileSync(join(out,c.id+'.json'),JSON.stringify(proof,null,2))
     console.log('Native campaign link:',proof)
+    await diagnostic('passed')
     return proof
   }catch(error){
+    await diagnostic('failed')
     const startup=await Promise.race([page.evaluate(()=>({chapter:window.lab?.game?.i,mode:window.lab?.game?.mode,
       view:!!window.lab?.view,link:window.lab?.view?.campaignBridge?.link?.id,loading:!document.querySelector('#loading')?.hidden,
       film:window.lab?.film?.lines,panel:document.querySelector('#panel')?.textContent.slice(0,200)})).catch(()=>null),

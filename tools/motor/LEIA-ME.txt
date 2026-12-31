@@ -1,0 +1,22 @@
+TRAVESSIA STUDIO — TREINAMENTO NEURAL R4
+Versão experimental da ferramenta; o controlador de jogo padrão não foi substituído.
+
+ABRIR E COMPARAR SEM PYTHON
+Abra Travessia-Studio.html no Chrome ou Edge com WebGL 2. Clique com o botão direito em um personagem, escolha Treinamento neural · motor, ou mostre os Painéis e procure o recurso homônimo. A referência A é o corpo de pesquisa sem rede. B é a política R4 em avaliação; versões R1–R3 também estão disponíveis. O limite físico permanece em 4 mm.
+
+O Studio sugere episódios de comportamentos menos qualificados. Reproduza a situação inteira, arraste a linha do tempo, compare movimentos e marque Início/Fim no trecho relevante. Pode reforçar B, desestimular B, preferir A/B ou marcar inconclusivo. Escolha um motivo, autorize o uso no treino e registre. A avaliação não altera nem instala pesos imediatamente; preserva contexto, versões e amostras.
+
+O estudo é salvo localmente quando o navegador permite. Use Salvar estudo (JSON) para guardar cópia portátil; Abrir estudo reabre. Política JSON é um artefato diferente, usado para inferência. Nunca confunda política com aprovação física.
+
+TREINO R4 LOCAL
+É preciso Python 3.9 ou superior; nenhuma biblioteca externa é necessária. Extraia o pacote completo e execute Treinar.cmd no Windows. Mantenha a janela aberta. No Linux/macOS, execute:
+    python3 -B trainer.py --port 8765
+
+O treinador abre o MESMO Studio em http://127.0.0.1:8765, restrito ao computador local. A porta estável mantém o armazenamento do navegador entre sessões. Se estiver ocupada, use outra porta explícita (ou --port 0) e abra o estudo JSON portátil. Nenhuma conexão com a internet é exigida.
+
+Escolha o currículo e inicie uma rodada. O Studio simula os episódios em JS/Rapier, envia as amostras e avaliações autorizadas ao treinador local, confere a paridade e testa três opções nas mesmas condições. O treinador conserva recibos em Rodadas. A seleção física pode manter a versão anterior. As alternativas não escolhidas continuam disponíveis para comparação; Reverter B recupera a política parental. A versão selecionada permanece candidata, não homologada.
+
+TESTAR NO JOGO
+Teste B no NPC ou Testar B na Divina. A sessão da Divina é descartável, usa a política escolhida e não altera saves ou o controlador normal. Esc libera o mouse; Voltar ao treinamento conserva o estudo e restaura o contexto de autoria. Baixar teste da Divina gera HTML independente, com pesos embutidos e inferência JS. O treinador pode estar desligado; abra esse arquivo diretamente.
+
+O menu do teste permite explorar Aqueronte ou repetir os encontros secos com Dízimos. R4 tem dois cabeçotes: resposta articular e cadência. Nenhuma aprovação humana ou rodada de treino libera uma política automaticamente. A revisão R4 v8 tem resultados reservados inferiores à referência e não está homologada.

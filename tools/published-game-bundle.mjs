@@ -10,7 +10,7 @@ export async function publishedGameBundle(testing=false){
    metafile:true,loader:{'.gz':'binary','.webp':'dataurl'},plugins:[actorMeshes],target:'es2022'})
  const inputs=Object.entries(Object.values(built.metafile.outputs)[0].inputs).filter(([,v])=>v.bytesInOutput>0)
  const forbidden=inputs.filter(([path])=>
-  /^(studio\/(workspace\/|main\.js$|lab-editor-ports\.js$|history\.js$|authoring\/panels\.js$|vfx\/preview\.js$|.*-panel(-ui)?\.js$)|node_modules\/three\/examples\/jsm\/controls\/(OrbitControls|TransformControls))/.test(path)&&
+  /^(studio\/(workspace\/|motor\/|training\/|main\.js$|lab-editor-ports\.js$|history\.js$|authoring\/panels\.js$|vfx\/preview\.js$|.*-panel(-ui)?\.js$)|engine\/src\/articulation\/research-v1\/|node_modules\/three\/examples\/jsm\/controls\/(OrbitControls|TransformControls))/.test(path)&&
   !path.endsWith('/navigation-panel.js')&&!path.endsWith('/audio-panel.js'))
  if(forbidden.length)throw Error('Autoria empacotada no jogo: '+forbidden.map(([path])=>path).join(', '))
  const style=readFileSync('studio/published-game.css','utf8')+

@@ -25,7 +25,7 @@ export function bindVeredasWoodContact(world,windAtTick){
  if(ports.has(world)||typeof windAtTick!=='function')throw TypeError('Invalid tree contact owner')
  // Build three shared canonical surfaces during game loading, never on first hover.
  ids.forEach((_,variant)=>canonical({variant}))
- let rows=new Map(),exclude=new Set(),revision=-1,tick=-1,snapshot=null,frames=new Map(),lastWitness=null
+ let rows=new Map(),exclude=new Set(),revision=-1,tick=-1,sourceTick=-1,snapshot=null,frames=new Map(),lastWitness=null
  function refresh(requestedTick=world.data.tick){
   if(revision!==world.changed){
    rows=new Map();exclude=new Set();revision=world.changed;frames=new Map()
@@ -37,12 +37,19 @@ export function bindVeredasWoodContact(world,windAtTick){
   }
   const current=requestedTick
   if(!Number.isSafeInteger(current)||current<world.data.tick||current>world.data.tick+108)throw Error('Unbounded wood pose prediction')
-  if(tick!==current){tick=current;snapshot=vegetationPoseSnapshot({tick,time:tick/60,strength:windAtTick()});frames=new Map()}
+  if(tick!==current||sourceTick!==world.data.tick){
+   // A predicted snapshot is never the authoritative live snapshot,
+   // even when the simulation later reaches that exact tick.
+   const strength=windAtTick(current)
+   if(!Number.isFinite(strength)||strength<0||strength>2.54)throw Error('Invalid wood wind forecast')
+   snapshot=vegetationPoseSnapshot({tick:current,time:current/60,strength})
+   tick=current;sourceTick=world.data.tick;frames=new Map()
+  }
   if(!snapshot)throw Error('Missing committed wood pose')
  }
  function frame(row){let f=frames.get(row.q.id);if(!f){f=row.c.surface.prepare({snapshot,instanceMatrix:I,modelMatrix:row.matrix});frames.set(row.q.id,f)}return f}
- function aim(tree,heightOffset=0,probe=null){
-  refresh();const row=rows.get(tree.id),p=world.player
+ function aim(tree,heightOffset=0,probe=null,requestedTick=world.data.tick){
+  refresh(requestedTick);const row=rows.get(tree.id),p=world.player
   if(!row||row.q.x!==tree.x||row.q.y!==tree.y||row.q.z!==tree.z)return null
   const origin=probe??{x:p.x,y:p.y+1.35+heightOffset,z:p.z},hit=frame(row).nearest(origin,4,{faceEnd:row.c.trunk})
   if(!hit)return null
@@ -64,6 +71,20 @@ export function bindVeredasWoodContact(world,windAtTick){
   for(const a of candidates)if(!unique.some(b=>Math.hypot(a.target.x-b.target.x,a.target.y-b.target.y,a.target.z-b.target.z)<.025))unique.push(a)
   return unique.slice(0,9)
  }
- const port=Object.freeze({aim,aims,trace,...(typeof __TEST__!=='undefined'&&__TEST__?{witness:()=>lastWitness}: {})});ports.set(world,port);return port
+ // Search future surface positions only after exhausting the original
+ // current-pose candidates. Five poses are supplied by the axe trajectory;
+ // the live sweep, reach and anatomy still decide the actual hit.
+ const futureAims=(tree,probes,current)=>{
+  if(!Array.isArray(probes)||probes.length>5)throw Error('Unbounded wood aim prediction')
+  const unique=[...current],future=[]
+  for(const {point,tick} of probes){
+   const a=aim(tree,0,point,tick)
+   if(a&&!unique.some(b=>Math.hypot(a.target.x-b.target.x,a.target.y-b.target.y,a.target.z-b.target.z)<.001)){
+    unique.push(a);future.push(a)
+   }
+  }
+  return future
+ }
+ const port=Object.freeze({aim,aims,futureAims,trace,...(typeof __TEST__!=='undefined'&&__TEST__?{witness:()=>lastWitness}: {})});ports.set(world,port);return port
 }
 export const veredasWoodContact=world=>ports.get(world)??null

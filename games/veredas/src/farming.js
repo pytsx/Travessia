@@ -27,6 +27,25 @@ export function weatherGrid(seed,x,z,size=8,climatology=null) {
     update(tick,px=x,pz=z){clock.update(tick*fixedStep,px-originX,pz-originZ);return source}}
 }
 
+// Forecast only the bounded native axe action. A fresh copy of the same
+// aligned weather grid advances monotonically; trial sweeps can then query
+// their future ticks in any order without rewinding the live clock.
+export function woodWindForecast({seed,climatology,originX,originZ,x,z,tick}){
+  check(Number.isSafeInteger(tick)&&tick>=0&&tick<=Number.MAX_SAFE_INTEGER-108&&
+    [originX,originZ,x,z].every(Number.isFinite),'Previsão de vento inválida')
+  const grid=weatherGrid(seed,originX,originZ,16,climatology),samples=new Float64Array(109)
+  for(let i=0;i<samples.length;i++){
+    grid.update(tick+i,x,z)
+    const wind=grid.state.wind
+    check(Number.isFinite(wind)&&wind>=0&&wind<=2.54,'Previsão de vento inválida')
+    samples[i]=wind
+  }
+  return requested=>{
+    check(Number.isSafeInteger(requested)&&requested>=tick&&requested<=tick+108,'Previsão de vento fora do golpe')
+    return samples[requested-tick]
+  }
+}
+
 export function bedAt(seed,x,y,z,material,tick,climatology=null) {
   check(wheat.soil[material]>0,'Rocha não sustenta o cultivo')
   const last=boundary(tick)
@@ -131,7 +150,17 @@ export async function farm(save,options) {
   }
   // The browser host explicitly binds the shared visible-wood authority.
   // Headless callers can construct a world without the render-matched port.
-  if(options?.posedWoodContact===true)bindVeredasWoodContact(world,()=>weather().state.wind)
+  let woodForecast
+  function woodWindAt(requestedTick){
+    if(requestedTick===data.tick)return weather().state.wind
+    if(!woodForecast||woodForecast.tick!==data.tick||woodForecast.x!==player.x||woodForecast.z!==player.z){
+      const sky=weather(),{x,z}=player,tick=data.tick
+      woodForecast={x,z,tick,sample:woodWindForecast({seed:data.seed,climatology,
+        originX:sky.originX,originZ:sky.originZ,x,z,tick})}
+    }
+    return woodForecast.sample(requestedTick)
+  }
+  if(options?.posedWoodContact===true)bindVeredasWoodContact(world,woodWindAt)
   function residentBeds() {
     if(indexed!==data.beds)reindex()
     return [...world.active.keys()].flatMap(k=>byRegion.get(k)??[])

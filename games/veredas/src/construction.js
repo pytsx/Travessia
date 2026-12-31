@@ -142,7 +142,7 @@ export function constructionView(game,scene,cutaway,{adaptiveDetail=false,worker
 export function architect(game,view,action,close,message){
  const canvas=$('world'),{world}=game,{player,data}=world
  const state={kind:'room',level:0,turn:0,flat:false,roofs:true,panX:0,panZ:0}
- let active=false,anchor,signature,hover,pendingDrop,catalogueReady=false,priorKind='room'
+ let active=false,anchor,gestureStart,signature,hover,pendingDrop,catalogueReady=false,priorKind='room'
  const {storey,grid}=game.plan().doc
  function refresh(){
   const {past,future}=game.plan()
@@ -169,7 +169,7 @@ export function architect(game,view,action,close,message){
   $('estimate').textContent=finishing?'Acabamento visual · 0 tábuas':'Módulo de '+grid.toLocaleString('pt-BR')+' m · 1 tábua por peça'
  }
  function clearGhost(){
-  state.shown=state.presented=pendingDrop=anchor=signature=hover=null
+  state.shown=state.presented=pendingDrop=anchor=gestureStart=signature=hover=null
  }
  function showCatalogue(){
   if(catalogueReady)return
@@ -286,25 +286,38 @@ export function architect(game,view,action,close,message){
  $('roofs').onclick=()=>{state.roofs=!state.roofs;refresh()}
  $('rotate').onclick=()=>{state.turn=(state.turn+1)%4;refresh()}
  canvas.addEventListener('pointerdown',e=>{
-  if(!active||e.button!==0||drag.active||state.renderedLevel!==state.level)return
+  if(!active||e.button!==0||drag.active||state.renderedLevel!==state.level||gestureStart&&gestureStart.pointer!==e.pointerId)return
   pendingDrop=null
   const p=view.buildPoint(e.clientX,e.clientY,state)
   if(state.kind==='finish'){finish.select(p?.key?{key:p.key,slot:p.slot,level:state.level}:null);return}
   if(!p)return
   anchor={x:p.x,z:p.z}
   hover=e
-  inspect(e)
+  const presented=state.presented,shown=inspect(e)
+  gestureStart={shown,presented,pointer:e.pointerId,type:e.pointerType}
  })
- canvas.addEventListener('pointermove',e=>{if(state.kind==='finish'||pendingDrop||drag.active)return;hover=e;if(!e.buttons||anchor)inspect(e)})
+ canvas.addEventListener('pointermove',e=>{if(state.kind==='finish'||pendingDrop||drag.active||gestureStart&&gestureStart.pointer!==e.pointerId)return;hover=e;if(!e.buttons||anchor)inspect(e)})
  canvas.addEventListener('pointerleave',()=>{if(state.kind!=='finish'&&!pendingDrop&&!drag.active)clearGhost()})
  canvas.addEventListener('pointercancel',()=>{drag.cancel();clearGhost()})
  addEventListener('blur',()=>{drag.cancel();clearGhost()})
  canvas.addEventListener('pointerup',e=>{
-  if(!active||e.button!==0||!anchor)return
+  if(!active||e.button!==0||!anchor||gestureStart?.pointer!==e.pointerId)return
+  const started=gestureStart,presented=state.presented,shown=inspect(e)
+  anchor=gestureStart=null
+  if(!shown)return
+  if(shown.reason){message(shown.reason);return}
+  // Confirm only the exact proposal already submitted to the render
+  // loop, not an unseen rectangle computed by the release event.
+  if(shown===presented&&shown.prior===game.plan()){apply(shown);return}
+  // A touch has no preceding hover. A stationary fresh tap may wait
+  // for the same ghost to be presented, as the catalogue drop does.
+  // It may not authorize a changed target or replace an older ghost.
+  if(started?.shown===shown&&!started.presented&&started.pointer===e.pointerId&&started.type==='touch'&&shown.prior===game.plan()){
+   pendingDrop=shown;hover=null;return
+  }
+  state.presented=signature=null;hover=e
   inspect(e)
-  const shown=state.shown
-  anchor=null
-  apply(shown)
+  message('A prévia mudou; confirme novamente.')
  })
  function syncDatum(){
   const doc=game.plan().doc
