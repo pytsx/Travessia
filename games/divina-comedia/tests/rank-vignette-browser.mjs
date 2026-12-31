@@ -4,6 +4,7 @@ import {join} from 'node:path'
 import {createRankFrameReceipts} from './rank-frame-receipts.mjs'
 import {installRankFrameBuffer} from './rank-frame-buffer.mjs'
 import {waitForRankRearm} from './rank-rearm-gate.mjs'
+import {createHeldNativeGate} from './rank-held-native-gate.mjs'
 
 /** Invoke from the existing real free-mode browser journey, after the
  * current chapter is ready and before other duel/view tests. The only
@@ -25,10 +26,12 @@ export async function checkRankVignette(page,out='dist/rank-vignette',{id='ice',
     receipts.recordWrite(name)
     hostPng.push({name,receive,written:hostNow(),browser})
   })
+  const heldGate=createHeldNativeGate(),heldBinding=binding+'_held'
+  await page.exposeFunction(heldBinding,row=>heldGate.observe(row))
   await page.evaluate(installRankFrameBuffer,{binding,names,id})
   const stageLog=m=>{const message=m.text();if(receipts.observe(message))console.log(message);else if(message.startsWith('rank-preview-input:'+id+':'))hostInputs.push({name:'trusted-delivery',ms:hostNow(),browser:message})}
   page.on('console',stageLog)
-  const setup=await page.evaluate(({id,binding})=>{
+  const setup=await page.evaluate(({id,binding,heldBinding})=>{
     const g=lab.game,p=g.p
     if(!g.data.free||g.mode!=='play'||!g.book.mastery)throw Error('rank fixture requires default defeat mastery')
     if(globalThis.__rankResidentFixture?.game!==g)globalThis.__rankResidentFixture={game:g,actors:g.alive.filter(x=>!x.boss)}
@@ -63,11 +66,11 @@ export async function checkRankVignette(page,out='dist/rank-vignette',{id='ice',
     p.mana=100;p.wait=0
     if(!g.equip(id))throw Error('cannot equip real '+id+' gift')
     g.loadout.reset();p.charge=0
-    const view=lab.view,send=g.send,draw=view.draw,drawRank=view.drawRankVignette,releaseRank=g.releaseRank,beginRankEntry=g.beginRankEntry,tick=g.tick,aim=g.aim,projectileEvent=g.onProjectileEvent,events=[],captures=[],releases=[],pulses=[],noise=[],trustedTimeline=[],heldTicks=[],releaseTrace={aim:[],ticks:[],terminal:[]};let saves=0,finished=false,clicks=0,captureHeld=false,captureRelease=false,captureReleaseAim=false
+    const view=lab.view,send=g.send,draw=view.draw,drawRank=view.drawRankVignette,releaseRank=g.releaseRank,beginRankEntry=g.beginRankEntry,tick=g.tick,aim=g.aim,projectileEvent=g.onProjectileEvent,events=[],captures=[],releases=[],pulses=[],noise=[],trustedTimeline=[],heldTicks=[],releaseTrace={aim:[],ticks:[],terminal:[]};let saves=0,finished=false,clicks=0,captureHeld=false,captureRelease=false,captureReleaseAim=false,heldStart=null,heldDelivered=null,heldEmitted=false
     const canvas=document.querySelector('#world'), spells=g.data.spells,kills=g.data.kills
     const trustedAt=e=>{if(trustedTimeline.length<64){const event={type:e.type,button:e.button??null,key:e.code??null,wall:performance.now(),eventAt:e.timeStamp,gameTime:g.time,queued:lab.rankQueued,elapsed:lab.rankVignette?.elapsed??null};trustedTimeline.push(event);console.info('rank-preview-input:'+id+':'+JSON.stringify(event))}}
     const trusted=e=>{if(e.isTrusted){trustedAt(e);if(e.button===0)clicks++;if(lab.rankQueued)noise.push({mouse:e.button,time:g.time})}};canvas.addEventListener('mousedown',trusted,true)
-    const trustedKey=e=>{if(e.isTrusted){trustedAt(e);if(lab.rankQueued)noise.push({key:e.code,time:g.time,repeat:e.repeat})}}
+    const trustedKey=e=>{if(e.isTrusted){trustedAt(e);if(captureHeld&&e.code==='KeyW'&&!lab.rankQueued&&heldDelivered===null)heldDelivered=g.time;if(lab.rankQueued)noise.push({key:e.code,time:g.time,repeat:e.repeat})}}
     window.addEventListener('keydown',trustedKey,true)
     g.send=(type,data)=>{if(type==='abilityRankChanged')events.push({...data});if(type==='save')saves++;return send.call(g,type,data)}
     // Observe actual fixed-step input, rather than assuming stationary means
@@ -81,7 +84,17 @@ export async function checkRankVignette(page,out='dist/rank-vignette',{id='ice',
     g.onProjectileEvent=function(event){if(captureRelease&&event.projectile?.rankBonus&&releaseTrace.terminal.length<8)releaseTrace.terminal.push({time:g.time,type:event.type,reason:event.reason,group:event.group,projectileId:event.projectileId,generation:event.generation,targetId:event.target?.id??null,targetKind:event.target?.kind??null,point:event.point,shot:traceShot(event.projectile)});return projectileEvent?.call(this,event)}
     g.tick=function(dt,input={}){
       const before=this.time,result=tick.call(this,dt,input)
-      if(captureHeld&&this.time>before)heldTicks.push({dt,time:this.time,x:input.x??0,z:input.z??0,primary:!!input.primary,secondary:!!input.secondary,vx:p.vx,vz:p.vz,dash:p.dash,chapter:this.i})
+      if(captureHeld&&this.time>before){
+        heldTicks.push({dt,time:this.time,x:input.x??0,z:input.z??0,primary:!!input.primary,secondary:!!input.secondary,vx:p.vx,vz:p.vz,dash:p.dash,chapter:this.i})
+        // Emit from the existing native fixed-step observer, rather than
+        // competing with software WebGL for a renderer timer callback.
+        // Require a real, trusted repeated W and the full original interval
+        // AFTER delivery, not just ticks that happened before keyboard.down.
+        if(!heldEmitted&&heldDelivered!==null&&this.time>heldDelivered+.04){
+          heldEmitted=true
+          void window[heldBinding]({start:heldStart,delivered:heldDelivered,time:this.time,mode:g.mode,queued:!!lab.rankQueued,rank:g.book.rank(id),spells:g.data.spells,tickCount:heldTicks.length}).catch(()=>{})
+        }
+      }
       if(captureRelease&&this.time>before&&releaseTrace.ticks.length<240)releaseTrace.ticks.push(traceState())
       return result
     }
@@ -153,9 +166,9 @@ export async function checkRankVignette(page,out='dist/rank-vignette',{id='ice',
       if(finished&&captures.length===6&&!lab.rankQueued&&g.data.spells===spells+2&&view.cast.hero.pose.castRank===2&&view.cast.hero.pose.cast>0)capture('07-rank2-gameplay')
       return result
     }
-    window.__rankProof={captures,flush:()=>window.__rankFrameBuffer.flush(),timings:()=>window.__rankFrameBuffer.timings(),trustedTimeline,releases,pulses,noise,target,releaseTrace,traceState,beginHeld(){heldTicks.length=0;captureHeld=true},finishHeld(){captureHeld=false;return heldTicks.slice()},restore(){g.tick=tick;g.aim=aim;g.onProjectileEvent=projectileEvent;window.removeEventListener('keydown',trustedKey,true);canvas.removeEventListener('mousedown',trusted,true);g.send=send;g.releaseRank=releaseRank;g.beginRankEntry=beginRankEntry;view.draw=draw;view.drawRankVignette=drawRank;window.__rankFrameBuffer.dispose();delete window.__rankProof}}
+    window.__rankProof={captures,flush:()=>window.__rankFrameBuffer.flush(),timings:()=>window.__rankFrameBuffer.timings(),trustedTimeline,releases,pulses,noise,target,releaseTrace,traceState,beginHeld(){heldTicks.length=0;heldStart=g.time;heldDelivered=null;heldEmitted=false;captureHeld=true},finishHeld(){captureHeld=false;return heldTicks.slice()},restore(){g.tick=tick;g.aim=aim;g.onProjectileEvent=projectileEvent;window.removeEventListener('keydown',trustedKey,true);canvas.removeEventListener('mousedown',trusted,true);g.send=send;g.releaseRank=releaseRank;g.beginRankEntry=beginRankEntry;view.draw=draw;view.drawRankVignette=drawRank;window.__rankFrameBuffer.dispose();delete window.__rankProof}}
     return {rank:g.book.rank(id),practice:g.book.progress(id).earned,targetId:target.id,targetHp:target.hp,third:lab.settings.third,spells,kills,victimId:victim.id,sublevel:g.book.sublevel(id)}
-  },{id,binding})
+  },{id,binding,heldBinding})
   assert.equal(setup.rank,1);assert.equal(setup.sublevel,3);assert.equal(setup.practice,7)
   const frozenKeys=['time','visualAge','hp','mana','x','y','z','shots','warnings','targetHp','victimHp','kills','targetTimers','shotState','cooldown','castRank','spells','dash','energy','charge','rank','events','saves','camera','nativeOverlayCamera','third']
   try{
@@ -251,8 +264,10 @@ export async function checkRankVignette(page,out='dist/rank-vignette',{id='ice',
     assert.ok(noise.every(n=>n.time===lift.time),'all noisy input occurred while simulation frozen')
     const heldBefore=await page.evaluate(()=>{__rankProof.beginHeld();return {time:lab.game.time,x:lab.game.p.x,z:lab.game.p.z}})
     await page.keyboard.down('w') // OS repeat-like event while physically held
-    await page.waitForFunction(t=>lab.game.time>t+.04,heldBefore.time,{polling:100,timeout:15000})
+    const nativeHeld=await heldGate.wait({start:heldBefore.time,spells:setup.spells+1})
+    console.log('Held input native receipt '+JSON.stringify(nativeHeld))
     const heldAfter=await page.evaluate(()=>({time:lab.game.time,x:lab.game.p.x,z:lab.game.p.z,charge:lab.game.p.charge,ticks:__rankProof.finishHeld()}))
+    assert.ok(heldAfter.time>=nativeHeld.time&&heldAfter.ticks.length>=nativeHeld.tickCount,'held trace covers native trusted-W receipt')
     assert.ok(heldAfter.ticks.length>0)
     assert.ok(Math.abs(heldAfter.ticks.reduce((sum,t)=>sum+t.dt,0)-(heldAfter.time-heldBefore.time))<1e-7,'complete fixed-step observation')
     assert.ok(heldAfter.ticks.every(t=>Math.abs(t.x)<1e-8&&Math.abs(t.z)<1e-8&&!t.primary&&!t.secondary&&Math.hypot(t.vx,t.vz)<1e-6&&t.dash<=0),'held repeated W and mouse cannot enter simulation')
