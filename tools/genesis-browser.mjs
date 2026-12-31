@@ -49,6 +49,7 @@ try{
  await v.reload()
  await v.waitForFunction(()=>window.veredas&&document.querySelector('#loading').hidden)
  assert.deepEqual(await check(),before)
+ assert.deepEqual(await v.evaluate(()=>window.stages),[])
  assert(await v.evaluate(()=>veredas.loaded().tick>0))
  await v.close()
  console.log('Veredas reload OK')

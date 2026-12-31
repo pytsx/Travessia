@@ -46,7 +46,7 @@ export async function openWorld(save=generate(),options={}) {
   if(genesis&&presentGenesis){
     const {x,z}=data.player??gameSpec.rules.start
     check([x,z].every(v=>Number.isFinite(v)&&Math.abs(v)<=50000))
-    await presentGenesis(land.history.prepareAt(x,z))
+    await presentGenesis(land.history.prepareAt(x,z,{resume:!!data.player}))
   }
   const pages=createVoxelPages({...land,mesher},data.matter)
   const removed=new Set(data.removed)

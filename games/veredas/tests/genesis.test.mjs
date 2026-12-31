@@ -46,7 +46,11 @@ test('native gathering, tree felling, fence, cargo, eviction, weather debt and s
   assert.equal(g.cover.at('0,0'),undefined)
   world.data.tick=36000
   await g.settle()
-  copy=await farm(JSON.parse(JSON.stringify(world.snapshot())))
+  let slices=0
+  copy=await farm(JSON.parse(JSON.stringify(world.snapshot())),{presentGenesis:async steps=>{
+    for(const value of steps){assert.equal(value,undefined);slices++}
+  }})
+  assert(slices>0)
   await copy.settle()
   for(const game of [g,copy]){
    for(let t=36000;t<=36300;t+=30){

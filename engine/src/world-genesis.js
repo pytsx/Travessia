@@ -260,7 +260,17 @@ export function regionalGenesis(options,{capacity=6}={}){
     if(job?.next().done)job=null
   }
   return {sampleAt:(x,z,out,channels)=>tileAt(x,z).sampleAt(x,z,out,channels),
-    prepareAt:(x,z)=>prepare(address(x),address(z),true),warm,get resident(){return cache.size}}
+    *prepareAt(x,z,{resume=false}={}){
+      const steps=prepare(address(x),address(z),!resume)
+      if(!resume)return yield* steps
+      // Rebuild the bounded regional cache from the slot recipe. Yield
+      // CPU slices, never years, when its persistent present already exists.
+      for(;;){
+        const next=steps.next()
+        if(next.done)return next.value
+        yield
+      }
+    },warm,get resident(){return cache.size}}
 }
 
 // Structured-clone payload for stores that support typed arrays. The
