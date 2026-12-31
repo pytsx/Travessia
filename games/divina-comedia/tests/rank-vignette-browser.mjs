@@ -186,8 +186,10 @@ export async function checkRankVignette(page,out='dist/rank-vignette',{id='ice',
     for(const name of ['02-formation','03-ready','04-land','05-release-world','06-resumed'])await receipts.waitForStage(name)
     const captured=await page.evaluate(()=>__rankProof.captures)
     assert.deepEqual(captured.map(c=>c.name),['01-lift','02-formation','03-ready','04-land','05-release-world','06-resumed'])
-    // These are the original synchronous native framebuffer captures. The
-    // marker precedes each immediate PNG transport; both must be on time.
+    // Keep the original synchronous native framebuffer captures and all
+    // proofs. Bound the host writes before waiting on the browser binding;
+    // otherwise an absent transport ACK could strand the fixture.
+    await receipts.waitForWrites(names.slice(0,6))
     await page.evaluate(()=>__rankProof.flush())
     receipts.assertWritten(names.slice(0,6))
     const [lift,formation,hands,land,reveal,resumed]=captured.map(c=>c.state)
@@ -295,6 +297,7 @@ export async function checkRankVignette(page,out='dist/rank-vignette',{id='ice',
     const gameplay=await page.evaluate(()=>__rankProof.captures[6])
     assert.equal(gameplay.state.clicks,reveal.clicks+1);assert.equal(gameplay.state.castRank,2);assert.equal(gameplay.state.previewRank,2)
     assert.equal(gameplay.state.events.length,1);assert.equal(gameplay.state.spells,setup.spells+2);assert.equal(gameplay.state.rankCamera,false)
+    await receipts.waitForWrites(names)
     await page.evaluate(()=>__rankProof.flush())
     receipts.assertWritten(names)
     const telemetry=await page.evaluate(()=>({captures:__rankProof.timings(),trusted:__rankProof.trustedTimeline}))
