@@ -87,10 +87,12 @@ export class View {
       this.builtField === g.field &&
       this.builtQuality === this.settings.quality &&
       this.builtCloudDetail === (this.settings.cloudDetail??DEFAULT_CLOUD_PREFERENCE) &&
+      (this.builtMossHabitat??null)===(g.mossHabitat??null) &&
       ((this.builtForestVisit??null)===(g.forestVisit??null)||!!(g.forestVisit&&this.animateLevel?.rebindForest?.(g.forestVisit)))
     ) {
       invalidateReflections(this.scene)
       this.builtForestVisit=g.forestVisit??null
+      this.builtMossHabitat=g.mossHabitat??null
       this.cast.pool.rebind(this.cast.hero, g.p)
       this.cast.friends.forEach((slot, i) => this.cast.pool.rebind(slot, g.friends[i]))
       this.magic.reset()
@@ -100,6 +102,7 @@ export class View {
     }
     this.builtField = g.field
     this.builtForestVisit = g.forestVisit??null
+    this.builtMossHabitat = g.mossHabitat??null
     this.builtQuality = this.settings.quality
     this.builtCloudDetail = this.settings.cloudDetail??DEFAULT_CLOUD_PREFERENCE
     this.builtCloudTier = resolveCloudDetail(this.settings.quality,this.builtCloudDetail)

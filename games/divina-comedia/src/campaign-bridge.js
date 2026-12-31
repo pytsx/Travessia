@@ -56,6 +56,9 @@ export function* attachCampaignLinkSteps(view,g,prepared){
   try {
   const staging=new Proxy(next,{get(o,k){
     if(session.committed)return Reflect.get(g,k,g)
+    // Staged material habitat belongs to the destination climate baseline,
+    // while visual weather continues to use the live shared bridge climate.
+    if(k==='habitatClimate')return o.climate
     if(k==='climate')return g.climate
     return Reflect.get(o,k,o)
   }})
@@ -423,7 +426,7 @@ export function* attachCampaignLinkSteps(view,g,prepared){
     // rather than silently discarding the next bridge's veil.
     const arrivalAnimate=(t,dt,camera,motion=true)=>{targetAnimate.atmosphereOrigin=arrivalAnimate.atmosphereOrigin;targetAnimate.connectionFog=Math.max(arrivalAnimate.connectionFog||0,arrivalFog*(1-ease((t-arrivedAt)/5)));targetAnimate(t,dt,camera,motion);proxyChunk.flicker(t)}
     arrivalAnimate.torchSmoke=targetAnimate.torchSmoke;arrivalAnimate.daylight=targetAnimate.daylight;arrivalAnimate.atmosphereOrigin=atmosphereBase+shift;view.animateLevel=arrivalAnimate
-    view.builtField=g.field;view.art=targetArt;view.cast.friends=g.friends.map(a=>view.cast.pool.get(a))
+    view.builtField=g.field;view.builtMossHabitat=g.mossHabitat??null;view.art=targetArt;view.cast.friends=g.friends.map(a=>view.cast.pool.get(a))
     g.connection=null;g.connectionMouth=campaignLinkFor(g.i)?-1:1;delete g.data.connection;stage('checkpoint chegada',()=>g.save())
     // Release source-only actor rigs and their empty instance batches;
     // the protagonist, guide and all reserved destination kinds remain.

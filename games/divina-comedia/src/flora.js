@@ -151,12 +151,11 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
    }})
   }
   const ultraSelector=ultraOwners.length?createSurfaceDetailSelector(ultraOwners):null
-  // Normal Selva has been validated on the same actual owning forest.
-  // Jardim keeps the approved ultra-only path pending its native proof.
-  // The shared array lease avoids a seventeenth fragment sampler.
+  // Selva and Jardim share the regional habitat/ultra array lease; the
+  // Jardim ecology owner is independent of its existing physical vegetation.
   const mossOff=typeof __TEST__!=='undefined'&&__TEST__&&new URLSearchParams(globalThis.location?.search).get('treeMoss')==='0'
   const structural=i===0&&new URLSearchParams(globalThis.location?.search).get('matter')==='2'
-  const mossView=!mossOff&&i===0&&ultraSelector?campaignTreeHabitat(game,treeSets):null
+  const mossView=!mossOff&&[0,5].includes(i)&&ultraSelector?campaignTreeHabitat(game,treeSets):null
   const ultraView=ultraSelector?createWoodUltraDetailView(ultraSelector,undefined,mossView?.texture??null):null
   if(mossView)ownSceneLease(scene,[mossView.texture],()=>mossView.dispose())
   else if(ultraView)ownSceneLease(scene,[ultraView.texture],()=>ultraView.dispose())

@@ -68,9 +68,10 @@ export function* planCampaignLinkSteps(game, from=game.i){
   data.chapter=link.to;delete data.connection
   data.seeds[link.to]??=newSeed()
   const source=yield* layoutSteps(link.from,data.seeds[link.from]),destination=yield* layoutSteps(link.to,data.seeds[link.to])
-  const next=new Game(data,()=>{},{physicalBrasa:game.physicalBrasa,defeatMastery:game.defeatMastery});yield
+  const next=new Game(data,()=>{},{physicalBrasa:game.physicalBrasa,defeatMastery:game.defeatMastery,mossEvolutionEnabled:game.mossEvolutionEnabled});yield
   const connectionLayout=yield* campaignBridgeLayoutSteps(source.field,destination.field,link,{adaptSource:from===game.i?base=>game.prepareHeightfieldVisit(base)?.field:null})
   adaptMouth(next,connectionLayout.destination)
+  next.prepareMossHabitat()
   return {next,layout:connectionLayout,link,sourceSeed:data.seeds[link.from]}
 }
 export function prepareCampaignLink(game,plan=null){return finishSteps(prepareCampaignLinkSteps(game,plan))}
@@ -106,6 +107,8 @@ export function adoptCampaignLink(g,next,link=campaignLinkFor(g.i)){
   g.mobs=next.mobs;g.arrival=g.time;g.entered=0;g.quiet=0;g.mode='play'
   g.heightfieldVisit=null
   g.forestVisit=next.forestVisit??null;next.forestVisit=null
+  g.mossHabitat=next.mossHabitat??null;next.mossHabitat=null
+  g.mossHabitat?.pause(Math.round((g.weatherEpoch+g.time)*60))
   if(previousForest!==g.forestVisit)previousForest?.dispose()
 }
 // Preserve the first-link validation imports as narrow compatibility aliases.

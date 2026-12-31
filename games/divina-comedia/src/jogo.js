@@ -1,3 +1,4 @@
+import {createCampaignMossEvolution,mossCell} from './campaign-moss-evolution.js'
 import {prepareCampaignWoodContact,campaignWoodContactPass} from './campaign-wood-contact.js'
 import {campaignHeightfieldVisit} from './campaign-heightfield-visit.js'
 import {createCampaignForestVisit} from './campaign-forest-visit.js'
@@ -117,14 +118,28 @@ export class Game {
   // Finalize only after the authored map's topology is ready. The same
   // visit survives presentation rebuilds; it is not a native-motion lease.
   disposeForestVisit(){
+    this.mossHabitat=null
     const visit=this.forestVisit
     if(!visit)return
     this.forestVisit=null
     if(this.vegetationResponse===visit.reaction)this.vegetationResponse=null
     visit.dispose()
   }
+  // The Jardim uses the same ecological scheduler but keeps its existing
+  // physical/render vegetation authority. Never create a second forest physics.
+  prepareMossHabitat(){
+    if(this.i!==5||!this.mossEvolutionEnabled||this.data.free||chapterEdit(this.i)||this.voxelMode||!this.materialRegion){this.mossHabitat=null;return null}
+    const trees=this.scenery.filter(source=>source.kind==='tree'||source.kind==='cypress').map(source=>({source}))
+    const roster=[...new Set(trees.map(({source})=>mossCell(source.x,source.z)).filter(k=>k>=0))].sort((a,b)=>a-b).join(',')
+    if(this.mossHabitat?.roster===roster)return this.mossHabitat
+    // A normal outgoing mouth is finalized before publication. An already
+    // published field must not silently switch ownership under its shader.
+    if(this.mossHabitat)throw Error('Cannot reauthor resident Jardim ecology')
+    return this.mossHabitat=createCampaignMossEvolution(this,{trees},{enabled:true})
+  }
   prepareForestVisit(){
     if(this.connection?.active)return this.forestVisit
+    if(this.i===5){this.prepareMossHabitat();return null}
     const eligible=this.forestOwnership&&this.i===0&&!this.data.free&&!chapterEdit(this.i)&&!this.voxelMode&&Number.isInteger(this.seed)&&this.seed>=0&&this.seed<=0xffffffff
     if(!eligible){this.disposeForestVisit();return null}
     const old=this.forestVisit
@@ -169,6 +184,7 @@ export class Game {
     this.motionSolids = this.obstacles
   }
   load(i) {
+    if(this.i===5&&this.mossHabitat)this.saveMossEvolution()
     this.heightfieldVisit=null
     resetStormHazard(this)
     this.#interactions?.dispose()
@@ -554,18 +570,19 @@ export class Game {
     this.storeProps()
   }
   stepMossEvolution(dt){
-    const evolution=this.forestVisit?.mossEvolution
+    const evolution=this.forestVisit?.mossEvolution??this.mossHabitat
     if(dt!==1/60||!evolution)return
     const now=Math.round((this.weatherEpoch+this.time)*60)
     if(this.connection?.active)evolution.pause(now)
     else evolution.step(now)
   }
   saveMossEvolution(){
-    const evolution=this.forestVisit?.mossEvolution
+    const evolution=this.forestVisit?.mossEvolution??this.mossHabitat
     if(!evolution)return
     const now=Math.round((this.weatherEpoch+this.time)*60)
     if(this.connection?.active)evolution.pause(now)
-    this.data.mossEvolution=evolution.checkpoint(now)
+    if(this.i===0)this.data.mossEvolution=evolution.checkpoint(now)
+    else if(this.i===5)this.level.mossEvolution=evolution.checkpoint(now)
   }
   save() {
     if(this.voxelMode||this.dizimoBodyEnabled)return
