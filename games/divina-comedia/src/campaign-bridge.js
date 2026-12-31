@@ -344,6 +344,7 @@ export function* attachCampaignLinkSteps(view,g,prepared){
     checkpoint=(saved?session.readCheckpoint()??saved:null)??{id:link.id,version:1,seeds:[g.data.seeds[link.from],g.data.seeds[link.to]],checkpoint:'entry',defeated:[]}
     if(g.p.swordAction){g.cancelStrike();g.p.swing=0}
     bridgeStart=g.time-g.arrival;g.climate=bridgeClimate
+    next.bindEnvironmentSurface(next.field,g)
     if(g.materialRegion&&next.materialRegion){
       const base=g.materialRegion.originZ
       g.materialState.activate([g.materialRegion,next.materialRegion],[{minX:-30,maxX:30,minZ:base+layout.far,maxZ:base-72}])

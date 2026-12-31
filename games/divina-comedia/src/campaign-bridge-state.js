@@ -68,6 +68,7 @@ function adaptMouth(g,field){
   }
   const changed=g.field!==field
   g.field=field
+  g.bindEnvironmentSurface(field)
   if(changed||!g.riverLoop)g.riverLoop=gameRiverLoop(g)
   g.connectionMouth=campaignLinkFor(g.i)?-1:1
   const sides=[...(g.i>0?[1]:[]),...(campaignLinkFor(g.i)?[-1]:[])]
@@ -135,7 +136,8 @@ export function adoptCampaignLink(g,next,link=campaignLinkFor(g.i)){
   // like the ability book and camera. The height callback reads the current
   // field each tick; importing the prepared world's zero phase would snap
   // first-person gait and footstep cadence at the seamless arrival.
-  for(const key of ['region','seed','items','star','spawns','stranger','scenery','environment','crate','level','mission','trial','waves','mount','arrival','quiet','entered','riverLoop','vegetationResponse'])g[key]=next[key]
+  for(const key of ['region','seed','items','star','spawns','stranger','scenery','crate','level','mission','trial','waves','mount','arrival','quiet','entered','riverLoop','vegetationResponse'])g[key]=next[key]
+  g.adoptEnvironmentFrom(next)
   g.data.chapter=g.i=link.to;g.data.levels[link.to]=g.level
   g.data.seeds[link.to]=next.seed
   g.mission.game=g;g.trial.g=g;g.mission.refresh()

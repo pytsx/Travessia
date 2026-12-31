@@ -90,6 +90,7 @@ function actor(kind, x, z, r = 0.39) {
 export class Game {
   #interactions
   #saveScope
+  #environmentSurface
   constructor(data, dispatch = () => {}, {physicalBrasa=false,defeatMastery=true,stormHazard=true,dizimoPreview=false,dizimoBodyEnabled=false,motorSession=null,forestOwnership=true,posedWoodContact=true,heightfieldImpact=false,heightfieldMutationAllowed=true,mossEvolutionEnabled=!(typeof __TEST__!=='undefined'&&__TEST__&&new URLSearchParams(globalThis.location?.search).get('mossEvolution')==='0')}={}) {
     if(motorSession!==null){if(dizimoBodyEnabled!==true)throw Error('Sessão neural exige corpo experimental');this.motorSession=motorSession}
     this.dizimoPreview=dizimoPreview===true
@@ -185,6 +186,19 @@ export class Game {
     this.character.sync(this.obstacles.map(o=>this.motionSolid(o)))
     this.motionSolids = this.obstacles
   }
+  // The material/mark receiver owns regional-local coordinates even while
+  // the pilgrim's collision field is a streaming bridge proxy. Rebind the
+  // actual authored field and living physical clock without recreating
+  // the environment (objects, marks, moisture port and elapsed time).
+  bindEnvironmentSurface(field=this.field,owner=this){
+    this.#environmentSurface.field=field
+    this.#environmentSurface.owner=owner
+  }
+  adoptEnvironmentFrom(next){
+    this.environment=next.environment
+    this.#environmentSurface=next.#environmentSurface
+    this.bindEnvironmentSurface(next.field)
+  }
   load(i) {
     if(this.i===5&&this.mossHabitat)this.saveMossEvolution()
     this.heightfieldVisit=null
@@ -246,13 +260,14 @@ export class Game {
     } : {})
     this.climate.fieldChapter=i
     if (edit) this.climate.set(edit.terrain.weather)
-    const f = this.field
+    const regionalSurface=this.#environmentSurface={field:this.field,owner:this}
     this.environment = environment({
       saved: level.propSeed === this.seed ? level.props : null,
       surface: ({ x, z }) => {
+        const {field:f,owner}=regionalSurface
         if (f.bridge(x, z)) return 'stone'
         if (i === 3) return 'ice'
-        if (f.submerged({ x, z }, this.time, this.climate.state.swell) > 0.02) return 'water'
+        if (f.submerged({ x, z }, owner.time, owner.climate.state.swell) > 0.02) return 'water'
         return f.surfaceMaterialAt?.(x,z)??([0, 4, 5].includes(i) ? 'soil' : 'stone')
       },
     })
