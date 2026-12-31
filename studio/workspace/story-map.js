@@ -4,7 +4,7 @@ import {icon} from './icons.js'
 // Layout is derived from the ordered engine visit and its legal objectives.
 // Edges do not store a competing copy of the campaign.
 export function events(chapters){
-  const nodes=[],edges=[]
+  const nodes=[],edges=[],references=[]
   let previous
   for(const [index,ch] of chapters.entries()){
     const m=ch.mission,base=index*236
@@ -22,6 +22,12 @@ export function events(chapters){
       cursor=link(cursor,add(col++,0,'speech',ch.speaker,ch.line,'speaker',m.actor))
       if(m.echo){
         const rule=add(col-1,-1.65,'condition','Se tem '+m.echo.item,m.echo.line,'item')
+        rule.sources=ch.rewardSources
+        rule.missing=!rule.sources.length
+        for(const source of rule.sources){
+          const producer=nodes.find(n=>n.ch.id===source.id&&n.kind==='reward'&&n.action===source.choice)
+          if(producer)references.push([producer,rule])
+        }
         link(rule,cursor)
       }
       const first=link(cursor,add(col,-1,'choice','1 · Resposta',m.reply?.first??'Aceitar','branch'))
@@ -50,7 +56,7 @@ export function events(chapters){
     previous=end
     if(ch.cues.length)add(0,1.7,'time','Linha do tempo',ch.cues.map(c=>c.label).join(' · '),'time')
   }
-  return {nodes,edges}
+  return {nodes,edges,references}
 }
 
 function curve(a,b){
@@ -139,6 +145,10 @@ export function storyMap({api,ui,storyMode,inspect,clear}){
     $('map-append').disabled=!current||chapters.length===8
     $('map-details').disabled=!current
     $('map-play').disabled=!current||chapters.some(c=>!c.mission)
+    const missing=chapters.filter(c=>c.mission?.echo&&!c.rewardSources.length)
+    panel.querySelector('em').textContent=missing.length?missing.length+' condição(ões) sem origem':''
+    $('map-play').disabled||=missing.length>0
+    $('map-play').title=missing.length?'Corrija as condições sem origem antes de jogar':''
     track.replaceChildren()
     if(!current){
       track.style.width=track.style.height='100%'
@@ -146,8 +156,9 @@ export function storyMap({api,ui,storyMode,inspect,clear}){
       track.querySelector('button').onclick=()=>section('title')
       return
     }
-    const {nodes,edges}=events(chapters)
-    track.style.width=Math.max(...nodes.map(n=>n.x))+190+'px'
+    const {nodes,edges,references}=events(chapters)
+    const right=Math.max(...nodes.map(n=>n.x))+190
+    track.style.width=right+(references.length?40:0)+'px'
     track.style.height=chapters.length*236+20+'px'
     const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
     svg.innerHTML='<defs><marker id="map-arrow" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0 1L6 4 0 7Z" fill="#8fb5ba" stroke="none"/></marker></defs>'
@@ -156,6 +167,13 @@ export function storyMap({api,ui,storyMode,inspect,clear}){
       const path=document.createElementNS(svg.namespaceURI,'path')
       path.setAttribute('marker-end','url(#map-arrow)')
       path.setAttribute('d',curve(a,b));path.setAttribute('class',a.ch.active?'live':'')
+      svg.append(path)
+    }
+    for(const [i,[a,b]] of references.entries()){
+      const rail=right+6+i%4*8,path=document.createElementNS(svg.namespaceURI,'path')
+      path.setAttribute('class','reward-reference')
+      path.setAttribute('marker-end','url(#map-arrow)')
+      path.setAttribute('d','M'+(a.x+166)+' '+(a.y+32)+' H'+rail+' V'+(b.y+32)+' H'+(b.x+166))
       svg.append(path)
     }
     track.append(svg)
@@ -168,7 +186,10 @@ export function storyMap({api,ui,storyMode,inspect,clear}){
       button.innerHTML='<small></small><span></span>'
       button.firstChild.textContent=n.title
       button.lastChild.textContent=n.text
-      button.title=n.title+' · '+n.text
+      if(n.missing)button.dataset.missing='true'
+      if(n.sources)button.dataset.rewardSources=String(n.sources.length)
+      button.title=n.title+' · '+n.text+(n.sources?(n.missing?' · Sem origem anterior':' · Origem: '+n.sources.map(p=>p.title+' · '+p.label).join(' / ')):'')
+      if(n.sources)button.setAttribute('aria-label',button.title)
       button.onclick=()=>jump(n)
       track.append(button)
     }

@@ -1,7 +1,8 @@
 import {vegetationCatalogue} from '@travessia/engine/vegetation-catalogue'
 import {locationsList} from './authoring/locations.js'
 import {authorChapter} from './authoring/chapters.js'
-import {campaignData,sceneDoc,entrance,checkCampaign} from './campaign.js'
+import {campaignData,sceneDoc,entrance,checkCampaign,campaignRewardChapters} from './campaign.js'
+import {rewardSources,projectRewardReferences} from './reward-links.js'
 
 export function chapterPanel({commit,point,prepare,crossing}){
   const panel=document.createElement('div'),tree=document.createElement('div')
@@ -29,6 +30,7 @@ export function chapterPanel({commit,point,prepare,crossing}){
           <small>Os dois caminhos se encontram na saída. Só a resposta 1 exige o combate escolhido acima.</small>
         </div>
         <label>Se já recebeu<select id="story-item"></select></label>
+        <small id="story-source" role="status" hidden></small>
         <label>Fala alternativa<input id="story-echo" maxlength="180"></label>
       </div>
       <label>Saída X (m)<input type="number" step="any" id="story-x"></label>
@@ -113,7 +115,14 @@ export function chapterPanel({commit,point,prepare,crossing}){
     ...(get('when').value==='talk'&&get('item').value?{echo:{item:get('item').value,line:get('echo').value.trim()}}:{}),
     x:get('x').valueAsNumber,z:get('z').valueAsNumber,radius:get('radius').valueAsNumber,reward:get('reward').value.trim()
   }}))
-  get('item').onchange=()=>{get('echo').parentElement.hidden=!get('item').value}
+  get('item').onchange=()=>{
+    const item=get('item').value,source=get('source')
+    get('echo').parentElement.hidden=!item
+    source.hidden=!item
+    const providers=item&&current?rewardSources(campaignRewardChapters(current),current.active,item):[]
+    source.toggleAttribute('data-missing',!!item&&!providers.length)
+    source.textContent=!item?'':providers.length?'Origem: '+providers.map(p=>p.title+' · '+p.label).join(' / '):'Sem origem nos capítulos anteriores. Escolha outra recompensa.'
+  }
   get('branch').onchange=()=>{get('options').hidden=!get('branch').checked}
   get('when').onchange=()=>{
     get('dialogue').hidden=get('when').value!=='talk'
@@ -141,14 +150,14 @@ export function chapterPanel({commit,point,prepare,crossing}){
   // Expose a detached, lightweight projection on demand, never the collection or its assets.
   function outline(){
     if(!current)return []
-    return current.collection.order.map(id=>{
+    return projectRewardReferences(current.collection.order.map(id=>{
       const {world,title}=sceneDoc(current.document,id),m=world.mission
       const actor=n=>world.entities.find(e=>e.id===n)?.character
       return {id,title,active:id===current.active,mission:m&&structuredClone(m),
         speaker:actor(m?.actor)?.name,line:actor(m?.actor)?.line,enemy:actor(m?.opponent)?.name,
         mode:current.collection.successor(id)?.mode,
         cues:world.sequence?.cues.map(c=>({at:c.at,label:c.label}))??[]}
-    })
+    }))
   }
   return {panel,tree,outline,project(canvas,view){
     if(!view||panel.hidden||!current||!panel.getClientRects().length){
@@ -209,10 +218,7 @@ export function chapterPanel({commit,point,prepare,crossing}){
     get('second').value=m?.reply?.second??'Seguir em paz'
     get('alternative').value=m?.reply?.reward??'Ramo de paz'
     get('branch').onchange()
-    const items=new Set(collection.order.slice(0,collection.order.indexOf(active)).flatMap(id=>{
-      const mission=sceneDoc(raw,id).world.mission
-      return [mission?.reward,mission?.reply?.reward].filter(Boolean)
-    }))
+    const items=new Set(rewardSources(campaignRewardChapters(current),active).map(p=>p.item))
     get('item').replaceChildren(new Option('Usar a fala do personagem',''),...[...items].map(i=>new Option(i,i)))
     if(m?.echo&&!items.has(m.echo.item))get('item').add(new Option(m.echo.item+' · ausente',m.echo.item))
     get('item').value=m?.echo?.item??''

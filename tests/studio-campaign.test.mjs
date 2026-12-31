@@ -119,3 +119,47 @@ test('respostas distintas convergem, a memória do inventário atravessa o check
  d.mission.reply.second=reply.first
  assert.throws(()=>validate(d),/respostas/)
 })
+
+import {rewardSources,rewardRenamePlan} from '../studio/reward-links.js'
+test('renomear recompensa referenciada atualiza a condição em uma edição histórica sem inventar inventário',()=>{
+ const d=blank(),guide=()=>({id:1,kind:'actor',x:2,y:0,z:5,solid:true,scale:1,yaw:0,character:{role:'guide',life:80,strike:0,name:'Guia',line:'Siga o caminho.'}})
+ d.entities.push(guide());edit(d,'start')
+ const mission={title:'Escolha',when:'talk',actor:1,x:0,z:1,radius:1,reward:'Chave'}
+ const reply={first:'O sol',second:'A lua',reward:'Prata'}
+ authorChapter(d,{type:'mission',title:'Viagem',chapter:'Bosque',mission:{...mission,reply}})
+ edit(d,'append','Rio');d.entities.push(guide())
+ authorChapter(d,{type:'mission',title:'Viagem',chapter:'Rio',mission:{...mission,echo:{item:'Prata',line:'Vejo a lua.'}}})
+ const [a,b]=campaignData(d).collection.order
+ authorChapter(d,{type:'open',scene:a})
+ const h=history(d,{load:validate,validate}),initial=structuredClone(h.document)
+ const editReward=reward=>h.edit(world=>authorChapter(world,{type:'mission',title:'Viagem',chapter:'Bosque',mission:{...mission,reply:{...reply,reward}}}))
+ const condition=world=>campaignData(world).document.documents.find(s=>s.id===campaignData(world).document.scenes.find(s=>s.id===b).document).world.mission.echo.item
+ editReward('Folha');const renamed=structuredClone(h.document)
+ assert.equal(condition(renamed),'Folha')
+ h.undo();assert.deepEqual(h.document,initial);h.redo();assert.deepEqual(h.document,renamed)
+ assert.throws(()=>editReward(''),/usada pela condição/);assert.deepEqual(h.document,renamed)
+ const data=campaignData(validate(JSON.parse(JSON.stringify(renamed))))
+ for(const choice of ['1','2']){
+  const run=campaignVisit(data),near={x:0,z:6,yaw:0,grounded:true},exit={...near,z:1}
+  run.step(near);run.choose(choice);run.step(near);assert.equal(run.step(exit),b);run.enter(b);run.step(near)
+  assert.deepEqual(run.items,[choice==='1'?'Chave':'Folha'])
+  assert.match(run.message,choice==='1'?/Siga o caminho/:/Vejo a lua/)
+ }
+ assert.deepEqual(h.document,renamed)
+ const orphan=structuredClone(renamed)
+ const stored=orphan.campaign.collection
+ stored.documents.find(x=>x.id===stored.scenes.find(x=>x.id===b).document).world.mission.echo.item='Antigo'
+ assert.doesNotThrow(()=>validate(orphan))
+ assert.throws(()=>checkCampaign(campaignData(orphan)),/Rio · Condição sem origem anterior: Antigo/)
+})
+test('relações de nome preservam fontes compartilhadas, rejeitam fusão implícita e não reescrevem órfãos antigos',()=>{
+ const mission=(reward,extra={})=>({reward,...extra}),a={id:'a',title:'Bosque',mission:mission('Luz')},b={id:'b',title:'Rio',mission:mission('Folha')},c={id:'c',title:'Jardim',mission:mission('',{echo:{item:'Luz'}})}
+ assert.deepEqual(rewardSources([a,b,c],'c','Luz').map(p=>[p.id,p.choice]),[['a','reward']])
+ assert.deepEqual(rewardRenamePlan([a,b,c],'a',mission('Sol')),[{id:'c',item:'Sol'}])
+ assert.throws(()=>rewardRenamePlan([a,b,c],'a',mission('Folha')),/usada pela condição/)
+ assert.deepEqual(rewardRenamePlan([a,{...b,mission:mission('Luz')},c],'a',mission('Sol')),[])
+ const two={...a,mission:mission('Folha',{reply:{reward:'Luz'}})}
+ assert.throws(()=>rewardRenamePlan([two,c],'a',mission('Folha',{reply:{reward:'Folha'}})),/usada pela condição/)
+ assert.deepEqual(rewardRenamePlan([a,b,{...c,mission:mission('',{echo:{item:'Ausente'}})}],'a',mission('Sol')),[])
+ assert.throws(()=>rewardRenamePlan([a,b,c],'b',mission('Folha',{echo:{item:'Ausente'}})),/Condição sem origem/)
+})

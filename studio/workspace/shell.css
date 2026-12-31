@@ -514,3 +514,8 @@ body.ws-ready:has(#lab-panel:not([hidden])) #studio-bar,
 #ws #lab-story[data-part=link] #story-link{padding:10px 0}
 #ws #ws-map header{flex:none}
 #ws #map-scroll{min-height:0}
+
+/* Causal reward links are derived from the same named inventory as Play. */
+#map-track>svg .reward-reference{stroke:#d6a8ef;stroke-width:1.8;stroke-dasharray:5 4;opacity:.78}
+#ws #map-track [data-node][data-missing]{--node:#ffab99;border-left-color:var(--node);border-style:dashed}
+#ws #ws-map header em,#ws #story-source[data-missing]{color:#ffab99;font-style:normal}
