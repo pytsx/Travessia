@@ -184,6 +184,21 @@ test('Studio near residency preserves per-site uniforms, exact base, warm cache 
    assert.equal(response.material.normalMap,lease.material.normalMap)
    root.visible=true;tick()
    use.dispose()
+   // The cancelled promise must release its lease before a different
+   // recipe uses this same one-recipe GPU budget, even on a hot hit.
+   const other=pool.acquire(recipe('split-oak'),1)
+   const view=responsiveSurface(other,{position:root.position})
+   root.material=view.material
+   const next=detail.register(root,other,view)
+   try{
+     tick()
+     for(let i=0;i<3000&&!detail.receipt.detail.key;i++){
+       await new Promise(resolve=>setTimeout(resolve,4));tick()
+     }
+     assert.equal(view.material.map.image.width,512)
+     assert.equal(detail.receipt.detail.rejected,0)
+   }finally{next.dispose();view.dispose();other.release()}
+   assert.equal(detail.receipt.pending,0)
    assert.equal(detail.receipt.maps.bytes,0)
  }finally{use.dispose();response.dispose();lease.release();pool.dispose();root.geometry.dispose()}
 })

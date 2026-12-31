@@ -6,7 +6,7 @@ import {surfaceBakeCache,surfaceBytes,surfaceDetailResidency,surfacePool} from '
 export function studioSurfaceDetail(){
  const cache=surfaceBakeCache(),pool=surfacePool({budgetBytes:surfaceBytes(2),bakeCache:cache,cooperativeFallback:true})
  const uses=new Set(),vp=new T.Matrix4(),frustum=new T.Frustum(),bounds=new T.Box3(),sphere=new T.Sphere()
- let selector=null,previous=null
+ let selector=null,previous=null,retiring=false
  function setMaps(use,source){
    // All the occurrences have their own clone, including those sharing a
    // recipe. Keep the AO slot free if its coat already uses packed R.
@@ -26,6 +26,9 @@ export function studioSurfaceDetail(){
      setMaps(use,use.base)
      if(!uses.size){
        selector.dispose(bind)
+       // A cache hit can have produced a lease whose promise has not
+       // delivered it yet. A cancelled bake drains on the next task.
+       retiring=pool.preparationStats.pending!==0||pool.stats.materials!==0
        selector=null;previous=null
      }
    }}
@@ -43,11 +46,15 @@ export function studioSurfaceDetail(){
  }
  function update(cam,now){
    if(!selector)return
+   if(retiring){
+     if(pool.preparationStats.pending||pool.stats.materials)return
+     retiring=false
+   }
    // This delta controls optical residency while editing a paused world.
    // Never advances simulation, weather or a biological layer.
    const dt=previous===null?0:Math.max(0,(now-previous)/1000)
    previous=now
    selector.update(dt,()=>collect(cam),bind)
  }
- return {register,update,get receipt(){return {detail:selector?.receipt,cache:cache.stats,maps:pool.stats}}}
+ return {register,update,get receipt(){return {detail:selector?.receipt,cache:cache.stats,maps:pool.stats,pending:pool.preparationStats.pending}}}
 }
