@@ -14,6 +14,12 @@ export function formationAge(i,requested){
   if(!Number.isInteger(requested)||requested<100||requested>200000)throw RangeError('Idade de formação inválida')
   return requested
 }
+export function campaignFormation(root,age){
+  if(!Number.isInteger(root)||root<0||root>0xffffffff)throw RangeError('Semente inválida')
+  if(age!==undefined)formationAge(0,age)
+  const seeds=Object.fromEntries(history.map((_,j)=>[j,(root+Math.imul(j,0x9e3779b9))>>>0]))
+  return {genesis:1,genesisWindSeed:root,seeds,...(age!==undefined?{genesisAge:age}:{})}
+}
 export const formationId=(i,seed,age,windSeed=seed)=>['divina/2',i,seed,formationAge(i,age),windSeed].join('/')
 export function* formChapter(field,i,anchors,landmarks,{age:requested,windSeed=field.seed,solar,checkpoint}){
   const age=formationAge(i,requested)

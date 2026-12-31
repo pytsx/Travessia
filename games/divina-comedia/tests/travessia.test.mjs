@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { Game } from '../src/jogo.js'
 import { steer } from '@travessia/engine'
 import { angle, dist, blocked, regions } from '../src/mundo.js'
+import { campaignFormation } from '../src/campaign-genesis.js'
 import { fresh } from '../src/memoria.js'
 
 // The traveller uses movement, casting, melee and normal interactions.
@@ -13,6 +14,7 @@ for (const origin of ['fire', 'ice', 'pull'])
     const s = fresh('Flora')
     s.origin = origin
     s.seeds = Object.fromEntries(Array.from({ length: 8 }, (_, i) => [i, 234890 + i]))
+    if(process.env.GENESIS_AGE)Object.assign(s,campaignFormation(234890,Number(process.env.GENESIS_AGE)))
     const attacks = new Set()
     const secondWaves = new Set()
     const promotions=[]
@@ -28,7 +30,45 @@ for (const origin of ['fire', 'ice', 'pull'])
     const dt = 1 / 60
     for (let i = 0; i < 8; i++) {
       assert.equal(g.i, i)
+      if(process.env.GENESIS_AGE){
+        assert.equal(g.field.genesis.year,Number(process.env.GENESIS_AGE))
+        console.log(g.region.name,g.seed,g.field.genesis.year)
+      }
       g.mode = 'play'
+      // The obstacle-only driver walks directly up ravines. For the user
+      // seed, follow the authored corridor when a direct leg exceeds a
+      // walkable grade. Only the pilot's movement input changes.
+      let route=[],destination
+      function walkTo(actor,goal){
+        if(!s.genesis||goal.kind!=='item')return goal
+        if(destination!==goal){
+          destination=goal
+          route=[]
+          const length=dist(actor,goal),height=g.field.height
+          let prev=height(actor.x,actor.z)
+          for(let d=1;d<length;d++){
+            const h=height(actor.x+(goal.x-actor.x)*d/length,actor.z+(goal.z-actor.z)*d/length)
+            if(h-prev>1){
+              // Follow the dry side of a meander to the bridge before
+              // turning towards the far waypoint. Never steer into a
+              // current when a bank curves between the player and path.
+              const side=Math.sign(actor.z-g.field.river(actor.x))
+              const legs=Math.ceil(Math.abs(actor.x)/2)
+              for(let j=1;j<=legs;j++){
+                const x=actor.x*(1-j/legs)
+                const bank=g.field.river(x)+side*(g.field.radius(x)+3)
+                route.push({x,z:side*Math.max(side*actor.z,side*bank)})
+              }
+              route.push({x:g.field.path(goal.z),z:goal.z})
+              console.log('Corredor',goal.id,route.length)
+              break
+            }
+            prev=h
+          }
+        }
+        while(route.length&&dist(actor,route[0])<1)route.shift()
+        return route[0]??goal
+      }
       let navigation={}
       let last = '',
         stuck = 0,
@@ -115,7 +155,7 @@ for (const origin of ['fire', 'ice', 'pull'])
         // New beast paths expose a direct-walk torch obstacle in chapter 4.
         // Use the existing bounded route planner solely to choose ordinary
         // player W/strafe input, preserving the combat policy and time limit.
-        const heading=!foe&&d>2.25?steer(navigation,g.time,p,goal,p.r,g.obstructed):p.yaw
+        const heading=!foe&&d>2.25?steer(navigation,g.time,p,walkTo(p,goal),p.r,g.obstructed):p.yaw
         const relative=heading-p.yaw, forward=retreat?-.6:guarding?0:d>(foe?2.25:1.2)?1:0
         g.tick(dt, {
           z: forward*Math.cos(relative),

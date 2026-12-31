@@ -25,7 +25,7 @@ import {voxelMenuEntries,voxelTouchProfile,ordinaryVoxelEntry,ordinaryFarVoxelEn
 import {dizimoPreviewCases,dizimoPreviewData,dizimoOrdinaryData,dizimoVisitProfile,ordinaryDizimoEntry,prepareDizimoPreview} from './dizimo-preview.js'
 import { woundOpacity } from './player-impact.js'
 import {loadFormation,cacheFormation} from './formation-cache.js'
-import {formationId} from './campaign-genesis.js'
+import {formationId,campaignFormation} from './campaign-genesis.js'
 import {presentGenesis} from '@travessia/engine/genesis-view'
 import { layoutSteps, custom, campaign, dist, stars, regions, acts, names, clamp, exit } from './mundo.js'
 import { fresh, clean, key, remember, save, saveSettings, memory, count } from './memoria.js'
@@ -439,9 +439,7 @@ function entry(free) {
             const seed=$('worldSeed'),age=$('worldAge')
             if(!seed.reportValidity()||!age.reportValidity())return
             const root=seed.value===''?newSeed():seed.valueAsNumber
-            s.genesis=1;s.genesisWindSeed=root
-            if(age.value!=='')s.genesisAge=age.valueAsNumber
-            s.seeds=Object.fromEntries(regions.map((_,j)=>[j,(root+Math.imul(j,0x9e3779b9))>>>0]))
+            Object.assign(s,campaignFormation(root,age.value===''?undefined:age.valueAsNumber))
           }
           if (!free) s.origin = $('origin').value
           s.difficulty = Number($('diff').value)
