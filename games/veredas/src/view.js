@@ -3,7 +3,7 @@ import { Display,followCamera,rainfall,createVegetationWindClock } from '@traves
 import { buildArchitecture,architectureCutaway } from '@travessia/engine/architecture'
 import {structuredGround} from './ground-material.js'
 import {spatialMaterialProjection} from '@travessia/engine/spatial-material'
-import { surfacePool } from '@travessia/engine/pbr-surfaces'
+import { surfacePool,surfaceBakeCache } from '@travessia/engine/pbr-surfaces'
 import { materialCatalogue } from '@travessia/engine/material-catalogue'
 import { decodeVegetationPack,createVegetationCatalogue } from '@travessia/engine/vegetation-catalogue'
 import pack from '@travessia/engine/vegetation-pack'
@@ -96,7 +96,8 @@ export async function landscapeView(canvas,game,{structural=false,workerFactory=
   const scene=new T.Scene()
   const impacts=workFeedback(scene,{seed:data.seed})
   const cutaway=architectureCutaway()
-  const construction=constructionView(game,scene,cutaway)
+  const finishBakeCache=surfaceBakeCache({budgetBytes:4*1024*1024})
+  const construction=constructionView(game,scene,cutaway,{bakeCache:finishBakeCache})
   scene.background=new T.Color(0xd2dccc)
   scene.fog=new T.Fog(0xcdd9bc,15,26)
   const fill=new T.HemisphereLight(0xfff8e7,0xffd0ae,1.62)
@@ -386,9 +387,9 @@ export async function landscapeView(canvas,game,{structural=false,workerFactory=
   }
   function woodPresentation(id){const tree=trees.get(id);if(!tree)return null;const mesh=tree.root.children[0].children[0];tree.root.updateMatrixWorld(true);return {lod:tree.lod,positions:Array.from(mesh.geometry.attributes.position.array),indices:Array.from(mesh.geometry.index.array),bend:Array.from(mesh.geometry.attributes.bend.array),matrix:Array.from(mesh.matrixWorld.elements,Math.fround)}}
   function constructionFinishReceipt(key,bytes=false){
-    return {piece:construction.finishReceipt(key,bytes),terrain:[...tiles].map(([key,t])=>[key,t.mesh.geometry.id]),structural:game.structureRevision(),worldRevision:world.changed}
+    return {piece:construction.finishReceipt(key,bytes),bakeCache:finishBakeCache.stats,terrain:[...tiles].map(([key,t])=>[key,t.mesh.geometry.id]),structural:game.structureRevision(),worldRevision:world.changed}
   }
-  return {gl,render,pick,project,buildPoint,direction,shoulder,visibility,stepMaterial,disposeFeedback:()=>{construction.dispose();impacts.dispose();structured?.release();projection?.dispose()},
+  return {gl,finishBakeCache,render,pick,project,buildPoint,direction,shoulder,visibility,stepMaterial,disposeFeedback:()=>{construction.dispose();finishBakeCache.dispose();impacts.dispose();structured?.release();projection?.dispose()},
     get impactStats(){return impacts.stats},...(typeof __TEST__!=='undefined'&&__TEST__?{woodPresentation,vegetationCullingReceipt,constructionFinishReceipt,materialHabitat}:{}),
     get workReceipt(){return hero.workReceipt},get presentedSelection(){return presentedSelection},turn:p=>hero.turn(p,data.tick/60)}
 }

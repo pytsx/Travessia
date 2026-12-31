@@ -137,6 +137,47 @@ export function surfaceBytes(quality) {
   // Three RGBA8 mip chains, including 1x1.
   return (12 * (4 * n * n - 1)) / 3
 }
+// Optional CPU-only bake custody. A session owns this bounded byte LRU;
+// no GPU texture/material survives its final lease. Only this module can
+// access the backing arrays; every acquisition gets independent bytes.
+const bakeStores=new WeakMap()
+export function surfaceBakeCache({budgetBytes=4*1024*1024}={}){
+  if(!Number.isSafeInteger(budgetBytes)||budgetBytes<0)throw RangeError('Invalid material bake cache budget')
+  const entries=new Map()
+  let bytes=0,closed=false,hits=0,misses=0,writes=0,evictions=0
+  const cache=Object.freeze({
+    get stats(){return Object.freeze({entries:entries.size,bytes,budgetBytes,hits,misses,writes,evictions})},
+    dispose(){if(closed)return;closed=true;entries.clear();bytes=0}
+  })
+  function* copy(maps,blocking){
+    const out=[]
+    for(const src of maps){
+      const dst=new Uint8Array(src.length)
+      for(let i=0;i<src.length;i+=262144){dst.set(src.subarray(i,i+262144),i);if(!blocking)yield}
+      out.push(dst)
+    }
+    return out
+  }
+  bakeStores.set(cache,{
+    *read(key,blocking){
+      const item=!closed&&entries.get(key)
+      if(!item){misses++;return null}
+      entries.delete(key);entries.set(key,item)
+      const result=yield* copy(item.maps,blocking)
+      hits++;return result
+    },
+    *write(key,maps,blocking){
+      const cost=maps.reduce((n,m)=>n+m.byteLength,0)
+      if(closed||entries.has(key)||cost>budgetBytes)return
+      // Never publish incomplete work or act on an obsolete disposed cache.
+      const independent=yield* copy(maps,blocking)
+      if(closed||entries.has(key))return
+      while(bytes+cost>budgetBytes){const k=entries.keys().next().value;bytes-=entries.get(k).cost;entries.delete(k);evictions++}
+      entries.set(key,{maps:independent,cost});bytes+=cost;writes++
+    },
+  })
+  return cache
+}
 function tile(data, n, scale) {
   const map = new T.DataTexture(data, n, n)
   map.wrapS = map.wrapT = T.RepeatWrapping
@@ -147,10 +188,12 @@ function tile(data, n, scale) {
   map.needsUpdate = true
   return map
 }
-function* buildSteps(recipe,quality,packNormalRoughness,{workerFactory,blocking=false}={}) {
+function* buildSteps(recipe,quality,packNormalRoughness,{workerFactory,blocking=false,bakeCache=null}={}) {
   const n=sizeFor(quality)
-  let data=null
-  if(workerFactory){
+  const bakeKey=JSON.stringify(['pbr-bake-v1',quality,packNormalRoughness,recipe])
+  let data=bakeCache?(yield* bakeCache.read(bakeKey,blocking)):null
+  const cacheHit=!!data
+  if(!data&&workerFactory){
     let failed=false,handle=null
     try{
       handle=workerFactory({recipe,n,packed:packNormalRoughness,onResult:maps=>{data=maps},onError:()=>{failed=true}})
@@ -163,12 +206,13 @@ function* buildSteps(recipe,quality,packNormalRoughness,{workerFactory,blocking=
       data=yield* paintSteps(recipe,n)
       if(packNormalRoughness)yield* packNormalRoughnessSteps(data,{visibility:true})
     }else if(!data)data=paintPacked(recipe,n,packNormalRoughness)
-  }else if(blocking)data=paintPacked(recipe,n,packNormalRoughness)
-  else{
+  }else if(!data&&blocking)data=paintPacked(recipe,n,packNormalRoughness)
+  else if(!data){
     data=yield* paintSteps(recipe,n)
     if(packNormalRoughness)yield* packNormalRoughnessSteps(data,{visibility:!!recipe.morphology})
     yield
   }
+  if(!cacheHit&&bakeCache)yield* bakeCache.write(bakeKey,data,blocking)
   const maps=[];let mat,completed=false
   try{
     for(const bytes of data)maps.push(tile(bytes,n,recipe.scale/(recipe.detail?.meters??1)))
@@ -190,8 +234,10 @@ function* buildSteps(recipe,quality,packNormalRoughness,{workerFactory,blocking=
 }
 
 // Explicit ownership. A caller borrows a shared immutable material until release.
-export function surfacePool({budgetBytes=16*1024*1024,packNormalRoughness=false,workerFactory=null}={}){
+export function surfacePool({budgetBytes=16*1024*1024,packNormalRoughness=false,workerFactory=null,bakeCache=null}={}){
   if(!Number.isSafeInteger(budgetBytes)||budgetBytes<0)throw RangeError('Orçamento inválido')
+  const store=bakeCache===null?null:bakeStores.get(bakeCache)
+  if(bakeCache!==null&&!store)throw TypeError('Invalid material bake cache')
   const live=new Map(),pending=new Map();let bytes=0,reserved=0,closed=false
   function drop(key,item){if(live.get(key)!==item)return;live.delete(key);bytes-=item.cost;item.dispose()}
   function retirePending(key,task){
@@ -221,7 +267,7 @@ export function surfacePool({budgetBytes=16*1024*1024,packNormalRoughness=false,
     if(blocking&&task?.worker)throw Error('Material em preparação assíncrona')
     if(!task){
       if(bytes+reserved+cost>budgetBytes)throw RangeError('Orçamento de mapas excedido')
-      task={cost,worker:!blocking&&!!workerFactory,iterator:buildSteps(recipe,quality,packNormalRoughness,{workerFactory:blocking?null:workerFactory,blocking}),waiters:0,item:null,error:null}
+      task={cost,worker:!blocking&&!!workerFactory,iterator:buildSteps(recipe,quality,packNormalRoughness,{workerFactory:blocking?null:workerFactory,blocking,bakeCache:store}),waiters:0,item:null,error:null}
       pending.set(key,task);reserved+=cost
     }
     task.waiters++

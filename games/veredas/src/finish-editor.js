@@ -24,9 +24,9 @@ export function finishPreviews(limit=12,render=catalogueMaterialPreview){
  }
 }
 
-export function finishEditor(game,{preview,commit,isPresented,invalidate,close,message}){
+export function finishEditor(game,{preview,commit,isPresented,invalidate,close,message,bakeCache=null}){
  const panel=$('finishPanel'),slotInput=$('finishSlot'),catalogue=$('finishCatalogue'),img=$('finishImage'),apply=$('finishApply')
- const thumbnail=finishPreviews()
+ const thumbnail=finishPreviews(12,(recipe,options)=>catalogueMaterialPreview(recipe,{...options,bakeCache}))
  let active=false,target=null,base=null,proposal=null,ready=false,imageEpoch=0
  const piece=()=>game.pieces().find(p=>p.key===target?.key&&p.level===target.level)
  function cancel(text='Gere uma prévia para aplicar.'){

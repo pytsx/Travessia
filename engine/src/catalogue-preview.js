@@ -65,9 +65,9 @@ export function catalogueModelPreview(root,{size=96,azimuth=.7,elevation=.52,pad
 
 // An actual engine albedo swatch. Caller owns its bounded URI cache; the
 // material lease and all maps are released before returning. No WebGL.
-export function catalogueMaterialPreview(recipe,{quality=0}={}){
+export function catalogueMaterialPreview(recipe,{quality=0,bakeCache=null}={}){
  if(typeof document==='undefined')return null
- const pool=surfacePool({budgetBytes:surfaceBytes(quality)})
+ const pool=surfacePool({budgetBytes:surfaceBytes(quality),bakeCache})
  let lease
  try{
   lease=pool.acquire(recipe,quality)
