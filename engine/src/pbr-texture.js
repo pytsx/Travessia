@@ -1,5 +1,7 @@
 // Periodic value noise. No state, canvas, external textures or render loop.
 import { tau, fract, clamp, ramp, mix, hash, noise } from './pbr-fields.js'
+import {substrateSampler} from './pbr-substrates.js'
+import {structuralMaps} from './pbr-structure.js'
 import { detailPixel } from './pbr-detail.js'
 import {encodeHeightNormalsSteps} from './normal-map.js'
 import {finishSteps} from './preparation.js'
@@ -111,6 +113,7 @@ function byte(x) {
 export function paint(r,n){return finishSteps(paintSteps(r,n,{rows:n,normalRows:n}))}
 export function* paintSteps(r,n,{rows=Math.max(1,Math.floor(512/n)),normalRows=Math.max(1,Math.floor(4096/n))}={}) {
   if(!Number.isSafeInteger(rows)||rows<1||!Number.isSafeInteger(normalRows)||normalRows<1)throw RangeError('Invalid PBR row budget')
+  if(r.morphology)return yield* structuralMaps(r,n,substrateSampler(r),rows,normalRows)
   const count = n * n
   const color = new Uint8Array(4 * count),
     normal = new Uint8Array(4 * count),
@@ -172,15 +175,16 @@ export function* paintSteps(r,n,{rows=Math.max(1,Math.floor(512/n)),normalRows=M
 
 // Shared byte producer for blocking/local and embedded worker paths. Packing
 // copies the ORM green channel to normal alpha, exactly as terrain sampling.
-export function* packNormalRoughnessSteps(data,{block=4096}={}){
+export function* packNormalRoughnessSteps(data,{block=4096,visibility=false}={}){
   const dst=data[1],src=data[2]
   for(let i=3;i<dst.length;i+=4){
     if(i>3&&(i-3)%(block*4)===0)yield
     dst[i]=src[i-2]
+    if(visibility)data[0][i]=src[i-3]
   }
   return data
 }
 export function paintPacked(recipe,n,packed){
   const data=paint(recipe,n)
-  return packed?finishSteps(packNormalRoughnessSteps(data,{block:n*n})):data
+  return packed?finishSteps(packNormalRoughnessSteps(data,{block:n*n,visibility:!!recipe.morphology})):data
 }

@@ -1,6 +1,7 @@
 // One near-camera material refinement owner, shared canonical distance
 // oracle, no new geometry, collision, draw pass or vertex attribute.
 import * as T from 'three'
+import {fibreRelief} from './pbr-substrates.js'
 import {barkMorphology} from './bark-morphology.js'
 const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x)),smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t)}
 export function createSurfaceDetailSelector(owners,{near=2,far=4,margin=.35,interval=.12,fade=.18}={}){
@@ -43,7 +44,7 @@ export function woodMicroRelief(seed=0x34b612,size=512){
   // The sharpened detail has actual narrow grain-aligned fissures and
   // raised rims from the same morphology. Long fibers warp with the
   // underlying cells and fade inside cracks, rather than speckled grit.
-  const fibre=Math.sin(2*Math.PI*(u*58+.28*Math.sin(v*Math.PI*6+m.large*.85)))*(.048+.025*m.rim)*(1-.72*m.crack)
+  const fibre=fibreRelief(u+.043*m.large+.009*m.mid,v,seed+87)*(.31+.18*m.rim)*(1-.72*m.crack)
   height[y*size+x]=clamp(.54+.14*m.large+.11*m.mid+.17*m.grain-.46*m.crack+.11*m.rim+fibre)
  }
  const at=(x,y)=>height[((y+size)%size)*size+(x+size)%size],encode=n=>Math.round(clamp(n)*255)

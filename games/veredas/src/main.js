@@ -1,3 +1,5 @@
+import {createBrowserPbrWorkerFactory} from '@travessia/engine/pbr-worker'
+import pbrWorkerSource from 'pbr-worker-local'
 import { fixedStep } from '@travessia/engine'
 import { gameSpec } from '../game.js'
 import { farm } from './farming.js'
@@ -36,7 +38,9 @@ async function boot() {
   const game=await farm(dataIn,{mesher:query.get('mesher')??'dual',posedWoodContact:true,environmentalSchedule:__TEST__&&query.get('environmentalSchedule')==='1',authorizePickup:pickup.authorize,authorizeToolFor:(tool,selection)=>tool==='axe'||selection&&work.supports(tool,selection)?work.authorizeTool:undefined})
   const {world}=game,{data,player}=world
   if(data.seed!==seed)throw Error('O save pertence a outra seed')
-  const viewPromise=landscapeView(document.getElementById('world'),game)
+  const structural=query.get('matter')==='2'
+  const viewPromise=landscapeView(document.getElementById('world'),game,{structural,
+    workerFactory:structural?createBrowserPbrWorkerFactory(pbrWorkerSource):null})
   await game.settle()
   const view=await viewPromise
   function save(){
