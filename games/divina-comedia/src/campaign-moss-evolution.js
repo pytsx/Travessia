@@ -23,8 +23,9 @@ export function createCampaignMossEvolution(game,manifest,{enabled=false}={}){
  for(const {source} of manifest.trees){
   const k=mossCell(source.x,source.z);if(k<0||rows.has(k))continue
   const {x,z}=mossCellCenter(k),h=habitat(x,z),soil=habitualSubstrateMoisture(h.humidity,h.precipitation,Math.max(0,1-Math.max(0,game.field.bank(x,z))/12))
-  const base=surfaceColonizationWetness(h.humidity,h.precipitation,soil)
-  const initial=game.field.genesis ? .75+.58*game.field.genesis.sampleAt(x,z).moss : 1
+  const site=game.field.genesis?.sampleAt(x,z)
+  const base=surfaceColonizationWetness(h.humidity,h.precipitation,site?.moisture??soil)
+  const initial=site ? .75+.58*site.moss : 1
   factors[k]=initial
   rows.set(k,{k,x,z,base,last:start,value:initial,display:initial,dormantUntil:0})
  }

@@ -1,3 +1,4 @@
+import {terrainSurfaceDepositSteps} from './terrain-surface-deposit.js'
 import {checkpointChecksum} from './checkpoint-storage.js'
 // Deterministic, bounded regional preparation. Positions are metres. The
 // normalized soil, flux and population indices are not SI measurements.
@@ -298,5 +299,10 @@ export function* formTerrainSteps(field,{protectedAt=()=>false,checkpoint,identi
     if(j%16===15)yield
   }
   field.genesis=history
+  const profile=field.spec?.valley?.surfaceDeposit
+  if(profile&&field.terrainDeposit){
+    const {seed,bounds,bank,path,surface}=field
+    yield* terrainSurfaceDepositSteps(field,{profile,seed,bounds,bank,path,surface})
+  }
   return field
 }

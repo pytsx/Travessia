@@ -44,7 +44,7 @@ function atlasSample(bytes,size,x,z,channel){
 }
 import {createMossLeafTile} from './moss-substrate.js'
 export {createMossLeafTile,habitualSubstrateMoisture} from './moss-substrate.js'
-export function surfaceColonizationAtlas({bounds,size=48,humidity,moisture,canopies=[],solar}){
+export function surfaceColonizationAtlas({bounds,size=48,humidity,moisture,canopies=[],solar,formation}){
  if(!Array.isArray(bounds)||bounds.length!==4||!bounds.every(Number.isFinite)||bounds[2]<=bounds[0]||bounds[3]<=bounds[1]||!Number.isInteger(size)||size<16||size>64||typeof humidity!=='function'||typeof moisture!=='function'||!Array.isArray(canopies)||canopies.length>4096||!solar?.directions||solar.directions.length!==3)throw TypeError('Invalid colonization habitat')
  const dx=(bounds[2]-bounds[0])/size,dz=(bounds[3]-bounds[1])/size,grid=new Float32Array(size*size),bytes=new Uint8Array(size*size*4)
  // Actual canopy owners, bounded region raster. Only a local footprint of
@@ -64,7 +64,10 @@ export function surfaceColonizationAtlas({bounds,size=48,humidity,moisture,canop
   // Directional shelter approximation: test the raster at three
   // projected canopy distances along the real daytime solar directions.
   let canopy=0;for(let n=0;n<3;n++){const d=solar.directions[n],px=d[0]/Math.max(.25,d[1]),pz=d[2]/Math.max(.25,d[1]);let blocked=0;for(const height of [typicalHeight*.24,typicalHeight*.52,typicalHeight*.82])blocked=Math.max(blocked,cover(i+px*height/dx,j+pz*height/dz));canopy+=solar.weights[n]*blocked}
-  bytes[k]=encode(h);bytes[k+1]=encode(m);bytes[k+2]=encode(Math.max(dense*.78,near*.68,canopy*.88));bytes[k+3]=encode(near)
+  const site=formation?.sampleAt(x,z,{},['moisture','shelter','exposure'])
+  const shelter=Math.max(dense*.78,near*.68,canopy*.88,site?.shelter??0)
+  bytes[k]=encode(h);bytes[k+1]=encode(site?.moisture??m)
+  bytes[k+2]=encode(shelter);bytes[k+3]=encode(near)
  }
  return Object.freeze({size,bounds:Object.freeze(bounds.slice()),bytes,sample(x,z){const u=(x-bounds[0])/dx-.5,v=(z-bounds[1])/dz-.5;return {humidity:atlasSample(bytes,size,u,v,0),moisture:atlasSample(bytes,size,u,v,1),shelter:atlasSample(bytes,size,u,v,2),density:atlasSample(bytes,size,u,v,3)}}})
 }
