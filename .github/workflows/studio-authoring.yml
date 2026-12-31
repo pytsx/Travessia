@@ -7,6 +7,7 @@ on:
       - 'tests/studio-authoring.test.mjs'
       - 'tests/studio-bridge-course.test.mjs'
       - 'tests/studio-campaign.test.mjs'
+      - 'tests/studio-story-beats.test.mjs'
       - 'tests/studio-encounter.test.mjs'
       - 'tests/studio-editor-tabs.test.mjs'
       - 'tests/studio-behavior-authoring.test.mjs'
@@ -99,7 +100,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        task: [campaign, encounter, usability, return, crossing]
+        task: [campaign, encounter, usability, return, crossing, direction]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -145,6 +146,13 @@ jobs:
           {
             case "$TASK" in
               campaign) node studio/workspace/campaign-browser.mjs ;;
+              direction)
+                node --import ./tools/test-physics.mjs --test tests/studio-story-beats.test.mjs
+                export RIVER_RATIO=0.6
+                for phase in author debt weave rehearse editor; do
+                  node studio/workspace/river-direction-browser.mjs "$phase"
+                done
+                ;;
               encounter) node studio/workspace/encounter-browser.mjs ;;
               usability) node studio/workspace/usability-browser.mjs base-studio/dist/studio.html ;;
               return) node studio/workspace/return-browser.mjs ;;
@@ -179,6 +187,7 @@ jobs:
           path: |
             dist/*.log
             dist/campaign-proof/
+            dist/river-story/
             dist/studio-encounter/
             dist/usability/
             dist/return-proof/

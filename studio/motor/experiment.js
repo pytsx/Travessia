@@ -71,6 +71,32 @@ export function suggestedEpisode(experiment){
 export function newExperiment(policy){
   return {schema:'travessia.studio.motor/1',policies:[readMotorPolicy(policy)],reviews:[],rounds:[],saved:[],validations:[],running:null,selected:0}
 }
+// The saved study owns the selected candidate; the applied NPC is a
+// distinct authoring state. A frozen round owns B until explicitly discarded
+// or completed. Never silently restart or retarget it to an older NPC.
+const frozenPolicy=study=>study.running?.version===2?study.running.policy:study.running?.options?.[0]
+export function requireMotorSelection(study,policy){
+  const frozen=frozenPolicy(study)
+  if(frozen&&fingerprint(policy)!==fingerprint(frozen))
+    throw Error('Rodada em pausa. Conclua ou descarte antes de trocar B.')
+}
+export function resumeMotorStudy(study,applied=null,continuing=false){
+  const frozen=frozenPolicy(study)
+  const current=study.policies[study.selected]
+  if(frozen&&!study.policies.some(p=>fingerprint(p)===fingerprint(frozen)))
+    throw Error('Política da rodada ausente do estudo')
+  const policy=frozen??(continuing||study.display||study.rounds.length||study.reviews.length?current:applied??current)
+  const register=p=>{
+    if(!p)return -1
+    const valid=readMotorPolicy(p),known=study.policies.findIndex(x=>fingerprint(x)===fingerprint(valid))
+    return known<0?study.policies.push(valid)-1:known
+  }
+  // The project policy remains available for explicit comparison without
+  // changing the study's candidate or promoting anything into the NPC.
+  if(applied)register(applied)
+  study.selected=register(policy)
+  return study.policies[study.selected]
+}
 export function restoreExperiment(x){
   if(x.schema!=='travessia.studio.motor/1'||!['policies','reviews','rounds','saved','validations'].every(k=>Array.isArray(x[k]))||
     !Number.isInteger(x.selected)||!x.policies[x.selected])throw Error('Experimento inválido')
@@ -146,6 +172,10 @@ export function restoreExperiment(x){
     // Recompute incomplete rollouts from immutable inputs after disk import.
     x.running.results=options.map(()=>[])
   }
+  // Recover studies written by earlier editors that accidentally selected
+  // an applied NPC policy while a different immutable round was paused.
+  // Missing parent/history is incompatible, not a reason to invent one.
+  if(x.running)resumeMotorStudy(x,null,true)
   if(x.exchanges!==undefined){
     if(!Array.isArray(x.exchanges))throw Error('Registros de treinador inválidos')
     const requests=new Set()

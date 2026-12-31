@@ -135,6 +135,7 @@ export async function laboratory(published) {
     }
     journeyHud.hidden=false
     journeyHud.dataset.chapter=trip.id
+    journeyHud.dataset.objective=trip.stage??'complete'
     journeyHud.dataset.region=trip.region
     journeyHud.dataset.complete=String(trip.done)
     const energy=actions?.inspect().resource
@@ -231,9 +232,9 @@ export async function laboratory(published) {
   const story=editor?authorPorts.chapterPanel({
     crossing:()=>field.crossing,
     prepare:()=>collectionOperation(()=>Promise.all([view.prepareTerrain(),view.prepareVegetation()])),
-    commit(fn){
+    commit(fn,keepSelection){
       if(!editAllowed())throw Error('Conclua a edição atual.')
-      change(fn,null)
+      change(fn,keepSelection?selected:null)
       if(doc.riverCrossing)view.overlook(field.crossing)
     },
     point(fn){
@@ -459,7 +460,7 @@ export async function laboratory(published) {
   }
   const editControls = $('controls').textContent
   $('exit-player').onclick = leavePlayer
-  const enterPlayer=async () => {
+  const enterPlayer=async (rehearsal) => {
     if (busy||(editor&&posePreview.blocked)) return
     if(doc?.voxelTerrain&&!voxelPlayReady){status('Ponto inicial volumétrico sem apoio nativo; revise a posição.',true);return}
     if(!crossing)playSession={selection:selected,campaign:!!doc.campaign}
@@ -473,7 +474,7 @@ export async function laboratory(published) {
         let storage
         if(!editor)try{storage=localStorage}catch{}
         const models=[...new Set(journey.document.documents.flatMap(d=>d.world.entities.filter(e=>e.kind==='glb').map(e=>e.asset)))].sort()
-        trip=campaignVisit(journey,{storage,restore:!editor,models:models.map(k=>[k,checkpointChecksum(assets.get(k).bytes)])})
+        trip=campaignVisit(journey,{storage,restore:!editor,preview:editor?rehearsal:undefined,models:models.map(k=>[k,checkpointChecksum(assets.get(k).bytes)])})
         if(trip.id!==journey.active||trip.resume){
           await prepareScene(trip.world)
           if(!current())return
@@ -554,7 +555,7 @@ export async function laboratory(published) {
       setBusy(false)
     }
   }
-  if(editor)$('play').onclick=enterPlayer
+  if(editor)$('play').onclick=()=>enterPlayer()
   let transition
   let fired = 0,
     fps = 0, frameTime=0, frameCount=0
@@ -1532,6 +1533,8 @@ export async function laboratory(published) {
         $('status').closest('.studio-bottom').inert=false
         try{
           // Rebuild the published document and read only the matching visit.
+          // A first start may already have activated a checkpoint's detached
+          // scene before failing. Retry from the complete published project.
           if(publishedStarted||doc!==publishedDocument)refresh()
           await enterPlayer()
           if(!player.body||!running)throw Error($('status').value||$('status').textContent||'Falha ao iniciar o mundo.')
@@ -1614,7 +1617,7 @@ export async function laboratory(published) {
       revision,selected:selected==null?'':String(selected),
       objects:doc.entities.map(e=>({id:String(e.id),type:e.kind==='vegetation'?e.asset:e.kind,
         name:e.kind==='vegetation'?vegetationCatalogue[e.asset].label:e.character?.name??kinds[e.kind],
-        character:!!e.character,asset:e.asset??null,kind:e.kind,x:e.x,y:e.y,z:e.z,yaw:e.yaw,scale:e.scale,solid:e.solid,dynamic:e.dynamic===true})),
+        character:!!e.character,role:e.character?.role,line:e.character?.line,asset:e.asset??null,kind:e.kind,x:e.x,y:e.y,z:e.z,yaw:e.yaw,scale:e.scale,solid:e.solid,dynamic:e.dynamic===true})),
       catalogue,documents:(doc.studioRecipes?.items??[]).map(({kind,key})=>({kind,key})),playing:!!player.body||crossing,running,posing:posePreview.blocked,busy,active,behaviorIds:[...(agents?.actorIds()??[]),...(patrols?.actorIds()??[])],
       elapsed:time,canEdit:available()&&!running&&!pending,
       canUndo:edits.canUndo,canRedo:edits.canRedo,
@@ -1623,6 +1626,28 @@ export async function laboratory(published) {
       fps:fps<10?Number(fps.toFixed(1)):Math.round(fps),message
     }),{
       outline:()=>story.outline(),dragOver,
+      approaches:()=>authorPorts.approaches(story.outline(),doc.campaign?.active),
+      locateBeat:guard(id=>{
+        if(!editAllowed())return
+        const beat=doc.mission?.beats?.find(b=>b.id===id)
+        if(!beat)return
+        select(beat.actor)
+        view.focus(beat.actor,beat.kind==='visit'?beat:null)
+        canvas.focus()
+      }),
+      reviseBeat:guard((stamp,scene,operation,beat)=>{
+        if(!editAllowed()||stamp!==revision||scene!==doc.campaign?.active)throw Error('A cena mudou. Abra o acontecimento novamente.')
+        change(d=>authorPorts.editBeat(d.mission,operation,beat))
+        return true
+      }),
+      rehearse:guard((stamp,key)=>{
+        if(!editAllowed()||stamp!==revision||!doc.campaign)throw Error('Atualize o mapa da campanha.')
+        const chapters=story.outline(),scene=doc.campaign.active
+        if(key==='start')return enterPlayer({scene:chapters[0].id,items:[]})
+        const route=authorPorts.approaches(chapters,scene).find(r=>r.key===key)
+        if(!route)throw Error('Este caminho não chega à cena ativa.')
+        return enterPlayer({scene,items:route.items})
+      }),
       preview,
       hover:guard((clientX,clientY)=>{
         if(!editAllowed())return
@@ -1634,7 +1659,7 @@ export async function laboratory(published) {
         const at=groundPoint(event),m=doc.mission
         const exit=at&&m&&Math.hypot(at.x-m.x,at.z-m.z)<=m.radius
         return {id:id?String(id):'',at,handle:view.overHandle(),exit:exit?m.title:null,
-          campaign:!!doc.campaign,canMark:!!doc.campaign&&doc.bridgeCourse?.from!==doc.campaign.active}
+          campaign:!!doc.campaign,mission:!!doc.mission,canMark:!!doc.campaign&&doc.bridgeCourse?.from!==doc.campaign.active}
       }),
       insertAt:guard((type,p)=>{
         if(!editAllowed()||doc.voxelTerrain)return
@@ -1679,6 +1704,9 @@ export async function laboratory(published) {
       restore:guard(resetSimulation),
       inspectBehavior:id=>player.body&&!running&&!busy?(agents?.inspect(id)??patrols?.inspectActor(id)??null):null
     },{
+      locateBeat:[id=>typeof id==='string'&&id.length<=48],
+      rehearse:[Number.isSafeInteger,k=>typeof k==='string'&&k.length<=1024],
+      reviseBeat:[Number.isSafeInteger,id=>typeof id==='string',op=>['save','remove','up','down'].includes(op),b=>b&&typeof b.id==='string'&&b.id.length<=48],
       inspectBehavior:[id=>Number.isSafeInteger(id)&&id>0],
       dragOver:[t=>t===''||placeable(t),Number.isFinite,Number.isFinite],
       preview:[placeable],hover:[Number.isFinite,Number.isFinite],hit:[Number.isFinite,Number.isFinite],insertAt:[placeable,point],

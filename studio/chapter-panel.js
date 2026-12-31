@@ -39,6 +39,7 @@ export function chapterPanel({commit,point,prepare,crossing}){
       <label>Raio (m)<input type="number" min=".5" max="10" step=".25" id="story-radius"></label>
       <button id="story-pick">Marcar no mapa</button>
       <label>Recompensa<input id="story-reward" maxlength="50" placeholder="Objeto recebido"></label>
+      <label id="story-ending-label">Epílogo do final<input id="story-ending" maxlength="200" placeholder="Texto ao concluir o jogo"></label>
       <button id="story-save">Aplicar missão</button>
       <b>Continuidade</b>
       <small id="story-link"></small>
@@ -47,7 +48,9 @@ export function chapterPanel({commit,point,prepare,crossing}){
         <b>Dois destinos</b>
         <small id="story-fork-hint"></small>
         <label id="story-first-destination">Destino da resposta 1<input id="story-first-scene" maxlength="80" value="Primeiro caminho"></label>
+        <label>Ambiente do primeiro caminho<select id="story-first-location"></select></label>
         <label>Destino da resposta 2<input id="story-second-scene" maxlength="80" value="Segundo caminho"></label>
+        <label>Ambiente do segundo caminho<select id="story-second-location"></select></label>
         <button id="story-fork">Criar e ligar os caminhos</button>
       </div>
       <div id="story-connect-controls" class="studio-compose" hidden>
@@ -91,9 +94,13 @@ export function chapterPanel({commit,point,prepare,crossing}){
   const get=id=>panel.querySelector('#story-'+id)
   let current,stamp
   const run=fn=>()=>{try{get('error').value='';fn()}catch(e){get('error').value=e.message}}
-  const edit=cmd=>commit(d=>authorChapter(d,{title:get('title').value.trim(),chapter:get('chapter').value.trim(),...cmd}))
+  const edit=cmd=>commit(d=>authorChapter(d,{title:get('title').value.trim(),chapter:get('chapter').value.trim(),...cmd}),!['open','append'].includes(cmd.type))
   get('start').onclick=run(()=>edit({type:'start',id:crypto.randomUUID()}))
   for(const {key,label} of locationsList)get('location').add(new Option(label,key))
+  for(const field of ['first-location','second-location']){
+    get(field).add(new Option('Cena vazia',''))
+    for(const {key,label} of locationsList)get(field).add(new Option(label,key))
+  }
   const val=id=>get(id).valueAsNumber
   const options=()=>({sign:Number(get('sign').value),x:val('ax'),targetX:val('bx'),start:val('az'),end:val('bz'),
     ahead:val('ahead'),behind:val('behind'),pinned:Array.from(get('pinned').selectedOptions,o=>Number(o.value))})
@@ -119,9 +126,17 @@ export function chapterPanel({commit,point,prepare,crossing}){
       edit({type:'append',chapter,location,course:options()})
     }catch(e){get(location==='bridge'?'bridge-error':'error').value=e.message}
   }
-  get('fork').onclick=run(()=>edit({type:'fork',first:get('first-scene').value.trim(),second:get('second-scene').value.trim()}))
+  get('fork').onclick=async()=>{
+    const firstLocation=get('first-location').value,secondLocation=get('second-location').value
+    try{
+      get('error').value=''
+      if(firstLocation||secondLocation)await prepare()
+      edit({type:'fork',first:get('first-scene').value.trim(),second:get('second-scene').value.trim(),firstLocation,secondLocation})
+    }catch(e){get('error').value=e.message}
+  }
   get('connect').onclick=run(()=>edit({type:'connect',scene:get('connect-scene').value}))
   get('save').onclick=run(()=>edit({type:'mission',mission:{
+    ...(get('ending').value.trim()?{ending:get('ending').value.trim()}:{}),
     title:get('quest').value.trim(),when:get('when').value,actor:Number(get('actor').value),
     ...(get('when').value==='talk'&&Number(get('opponent').value)?{opponent:Number(get('opponent').value)}:{}),
     ...(get('when').value==='talk'&&get('branch').checked?{reply:{
@@ -161,7 +176,7 @@ export function chapterPanel({commit,point,prepare,crossing}){
     pin.textContent=label;pin.hidden=true
     return pin
   })
-  let spawn
+  let spawn,markers=[]
   // Expose a detached, lightweight projection on demand, never the collection or its assets.
   function outline(){
     if(!current)return []
@@ -169,6 +184,7 @@ export function chapterPanel({commit,point,prepare,crossing}){
       const {world,title}=sceneDoc(current.document,id),m=world.mission
       const actor=n=>world.entities.find(e=>e.id===n)?.character
       return {id,title,active:id===current.active,mission:m&&structuredClone(m),
+        performers:Object.fromEntries((m?.beats??[]).filter(b=>b.actor).map(b=>[b.actor,actor(b.actor)?.name])),
         speaker:actor(m?.actor)?.name,line:actor(m?.actor)?.line,enemy:actor(m?.opponent)?.name,
         mode:current.collection.successor(id)?.mode,
         ...(isGraph(current)?{links:current.collection.outgoing(id).map(l=>({id:l.id,to:l.to.scene,mode:l.mode}))}:{}),
@@ -176,6 +192,12 @@ export function chapterPanel({commit,point,prepare,crossing}){
     }))
   }
   return {panel,tree,outline,project(canvas,view){
+    for(const {pin,point} of markers){
+      if(!pin.isConnected)canvas.parentNode.append(pin)
+      const pos=view&&!canvas.inert&&view.mapPosition(point.x,point.z)
+      if(pin.hidden===!!pos)pin.hidden=!pos
+      if(pos){pin.style.left=pos.x.toFixed(2)+'%';pin.style.top=pos.y.toFixed(2)+'%'}
+    }
     if(!view||panel.hidden||!current||!panel.getClientRects().length){
       for(const pin of pins)if(!pin.hidden)pin.hidden=true
       return
@@ -196,6 +218,22 @@ export function chapterPanel({commit,point,prepare,crossing}){
     if(stamp===revision)return
     stamp=revision
     current=campaignData(world)
+    for(const marker of markers)marker.pin.remove()
+    markers=[]
+    const offsets=new Map()
+    for(const [i,b] of (world.mission?.beats??[]).entries()){
+      const point=b.kind==='visit'?b:world.entities.find(e=>e.id===b.actor)
+      if(!point)continue
+      const pin=document.createElement('button')
+      pin.type='button';pin.dataset.beatPin=b.id;pin.hidden=true
+      pin.textContent=(i+1)+' · '+b.title
+      pin.title=b.line??b.title
+      const key=point.x+','+point.z
+      const offset=offsets.get(key)??0
+      pin.style.marginTop=(-34-28*offset)+'px'
+      offsets.set(key,offset+1)
+      markers.push({pin,point})
+    }
     tree.replaceChildren()
     get('error').value=get('report').value=''
     get('start').hidden=!!current;get('edit').hidden=!current
@@ -284,6 +322,10 @@ export function chapterPanel({commit,point,prepare,crossing}){
     const canFork=!!m?.reply&&!m.routes&&links.length<=1&&order.length+(links.length?1:2)<=8&&!continuousExit
     get('fork-controls').hidden=!canFork
     get('first-destination').hidden=links.length===1
+    get('first-location').parentElement.hidden=links.length===1
+    get('first-location').value=get('second-location').value=''
+    get('ending').value=m?.ending??''
+    get('ending-label').hidden=!!links.length
     get('fork-hint').textContent=links.length?'A resposta 1 preserva '+sceneDoc(raw,links[0].to.scene).title+'.':'As respostas vão abrir duas cenas novas.'
     get('connect-controls').hidden=!graph||!!links.length||!m||order.length<=1
     get('connect-scene').replaceChildren(...order.filter(id=>id!==active).map(id=>new Option(sceneDoc(raw,id).title,id)))

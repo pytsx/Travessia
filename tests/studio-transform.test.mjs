@@ -51,7 +51,7 @@ test('all asynchronous Studio asset operations share the gizmo interlock',()=>{
     ['catalogue drop','async function drop(type,clientX,clientY)','await view.prepareActor()','async function armPlacement'],
     ['context brush','landscapeAt:guard(async','await view.prepareVegetation()','select:guard(id=>'],
     ['collectionOperation','async function collectionOperation(operation)','return await operation()','const collections='],
-    ['enterPlayer','const enterPlayer=async () =>','await Promise.all([view.prepareActor(), player.prepare()])',"$('play').onclick=enterPlayer"],
+    ['enterPlayer','const enterPlayer=async (rehearsal) =>','await Promise.all([view.prepareActor(), player.prepare()])',"$('play').onclick=()=>enterPlayer()"],
     ['placement','async function armPlacement(kind, asset, at)','await view.prepareActor()','function fire()'],
     ['environment terrain pack',"if(['forest','rocky'].includes(environment.surface))",'await view.prepareTerrain()',"if(doc!==before)"],
     ['GLB import',"$('glb').onchange = async () =>",'await batch.admit(bytes)','function serializeWorld(publish=false)'],
