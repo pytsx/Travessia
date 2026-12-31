@@ -87,6 +87,7 @@ export class View {
     if (
       this.game === g &&
       this.builtField === g.field &&
+      this.builtOutcrops === g.outcrops &&
       this.builtQuality === this.settings.quality &&
       this.builtCloudDetail === (this.settings.cloudDetail??DEFAULT_CLOUD_PREFERENCE) &&
       (this.builtMossHabitat??null)===(g.mossHabitat??null) &&
@@ -103,6 +104,7 @@ export class View {
       return
     }
     this.builtField = g.field
+    this.builtOutcrops = g.outcrops
     this.builtForestVisit = g.forestVisit??null
     this.builtMossHabitat = g.mossHabitat??null
     this.builtQuality = this.settings.quality

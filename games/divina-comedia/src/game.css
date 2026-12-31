@@ -378,6 +378,20 @@ label {
   margin: 0;
   border-bottom: 1px solid #ffffff10;
 }
+.row.rock-input input[type='number'],
+.row.rock-input input[type='file'] {
+  width: 50%;
+  min-width: 0;
+  color: inherit;
+  font: inherit;
+}
+.row.rock-input input[type='number'],
+.row.rock-input input[type='file']::file-selector-button {
+  padding: .4em .6em;
+  background: #ffffff0b;
+  color: var(--gold);
+  border: 1px solid var(--line);
+}
 .row input[type='range'],
 .row select {
   width: 50%;

@@ -749,7 +749,7 @@ function rockMenu(){
   modal('Rochas','Expedição experimental sem salvamento',home)
   paragraph('Compare as mesmas rochas na Selva ao meio-dia. A visita preserva sua campanha.')
   const row=document.createElement('label'),seed=document.createElement('input')
-  row.className='row'
+  row.className='row rock-input'
   row.textContent='Semente'
   seed.type='number'
   seed.min='0'
@@ -758,24 +758,38 @@ function rockMenu(){
   seed.value='234890'
   row.append(seed)
   panel.append(row)
-  const rain=document.createElement('input'),weather=document.createElement('label')
-  rain.type='checkbox'
-  weather.className='row'
-  weather.textContent='Chuva'
-  weather.append(rain)
-  panel.append(weather)
+  function toggle(name,on){
+    const input=document.createElement('input'),line=document.createElement('label')
+    input.type='checkbox'
+    input.checked=on
+    line.className='row'
+    line.textContent=name
+    line.append(input)
+    panel.append(line)
+    return input
+  }
+  const rain=toggle('Chuva',false)
+  const moss=toggle('Colônias de musgo',true)
+  const erosion=toggle('Erosão estrutural do histórico',true)
   const file=document.createElement('input'),source=document.createElement('label')
-  source.textContent='Histórico geológico opcional'
+  source.textContent='Histórico geológico'
+  source.className='row rock-input'
   file.type='file'
   file.accept='.json'
   source.append(file)
   panel.append(source)
   let history
-  const status=paragraph('Sem arquivo, usa os campos disponíveis neste mundo.','muted')
+  const fallback='Sem arquivo, usa os campos disponíveis neste mundo.'
+  const status=paragraph(fallback,'muted')
+  status.setAttribute('role','status')
+  const choices=[]
   file.onchange=async()=>{
     history=null
     const input=file.files[0]
-    if(!input){seed.disabled=false;return}
+    if(!input){seed.disabled=false;status.textContent=fallback;return}
+    file.disabled=true
+    for(const b of choices)b.disabled=true
+    status.textContent='Conferindo amostras…'
     try{
       if(input.size>64000)throw Error('Arquivo grande demais')
       const doc=JSON.parse(await input.text())
@@ -793,18 +807,21 @@ function rockMenu(){
       seed.disabled=false
       file.value=''
       status.textContent='Histórico inválido. Escolha um projeto de rochas da Selva.'
+    }finally{
+      file.disabled=false
+      for(const b of choices)b.disabled=false
     }
   }
   for(const [type,name] of [['mixed','Formações variadas'],['shale','Folhelho · estratos'],['tuff','Tufo · cavidades'],['reference','Referência · original']]){
-    button(name,()=>{
+    choices.push(button(name,()=>{
       if(!seed.reportValidity())return
       const data=fresh('Expedição')
       data.seeds={0:seed.valueAsNumber}
-      data.rockStudy={type,chapter:0,history,weather:rain.checked?'rain':'clear'}
+      data.rockStudy={type,chapter:0,history,moss:moss.checked,erosion:erosion.checked,weather:rain.checked?'rain':'clear'}
       begin(data)
-    })
+    },type==='mixed'))
   }
-  button('Voltar',home,true)
+  button('Voltar',home)
 }
 function credits() {
   modal('Divina Comédia', 'O nome que voltou', home)
