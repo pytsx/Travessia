@@ -60,12 +60,17 @@ export function controls(g,view,save,work=null,pickup=null,options={}) {
   function action(fn,confirm=true) {
     if(!work?.committing)work?.cancel()
     if(!pickup?.committing)pickup?.cancel()
+    // The durable world transaction may fail after the action selected a new tool.
+    // Keep the HUD selection paired with the committed inventory.
+    const previousTool=tool
+    let committed=false
     try {
       const note=world.atomic(fn,save)
+      committed=true
       if(confirm)pointer.reportResult('accepted')
       if(note)message(note)
       refresh();return true
-    } catch(e){denied(e.message);refresh();return false}
+    } catch(e){if(!committed)tool=previousTool;denied(e.message);refresh();return false}
   }
   const builder=architect(g,view,action,close,denied)
   function panel(id) {
