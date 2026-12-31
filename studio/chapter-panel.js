@@ -42,6 +42,7 @@ export function chapterPanel({commit,point,prepare,crossing}){
       <button id="story-save">Aplicar missão</button>
       <b>Continuidade</b>
       <small id="story-link"></small>
+      <small id="story-topology-note" role="status" hidden></small>
       <div id="story-fork-controls" class="studio-compose" hidden>
         <b>Dois destinos</b>
         <small id="story-fork-hint"></small>
@@ -247,7 +248,8 @@ export function chapterPanel({commit,point,prepare,crossing}){
     get('radius').value=m?.radius??1.5
     get('reward').value=m?.reward??''
     const c=world.bridgeCourse
-    const eligible=!graph&&!!world.riverCrossing&&!c&&order.at(-1)===active&&order.length<8
+    const links=collection.outgoing(active)
+    const eligible=!!world.riverCrossing&&!c&&order.length<8&&(graph?!links.length&&!!m:order.at(-1)===active)
     get('location').querySelector('[value=bridge]').disabled=!eligible
     get('location').value=''
     get('location').onchange()
@@ -270,13 +272,16 @@ export function chapterPanel({commit,point,prepare,crossing}){
     const target=collection.successor(active)?.to.scene
     const dest=target&&sceneDoc(raw,target)
     get('link').textContent='Entrada ('+p.x+', '+p.z+') → '+(dest?dest.title+' ('+entrance(dest.world).x+', '+entrance(dest.world).z+')':'fim da campanha')
-    const links=collection.outgoing(active)
     if(c)get('link').textContent=sceneDoc(raw,c.from).title+' ⇄ '+sceneDoc(raw,c.to).title+' · ponte contínua'
-    if(graph&&links.length)get('link').textContent=m?.routes?
+    if(graph&&links.length&&!c)get('link').textContent=m?.routes?
       links.map(l=>(l.id===m.routes.first?'1 · ':'2 · ')+sceneDoc(raw,l.to.scene).title).join(' / '):
       'Destino · '+sceneDoc(raw,links[0].to.scene).title
     get('route-description').textContent=m?.routes?'Cada resposta define seu destino; a chegada à saída confirma a passagem.':'Os dois caminhos se encontram na saída. Só a resposta 1 exige o combate escolhido acima.'
-    const canFork=!!m?.reply&&!m.routes&&links.length<=1&&order.length+(links.length?1:2)<=8&&!raw.transitions.some(l=>l.mode==='continuous')
+    const continuousExit=links.some(l=>l.mode==='continuous')
+    const topologyNote=get('topology-note')
+    topologyNote.hidden=!graph&&!continuousExit
+    topologyNote.textContent=continuousExit?'A ponte tem uma única saída física. As respostas podem convergir nesta passagem; crie destinos distintos em outra cena.':graph?'Escolhas com destinos diferentes usam passagens discretas. Em uma cena final com rio, uma única ponte contínua pode ligar a outra margem.':''
+    const canFork=!!m?.reply&&!m.routes&&links.length<=1&&order.length+(links.length?1:2)<=8&&!continuousExit
     get('fork-controls').hidden=!canFork
     get('first-destination').hidden=links.length===1
     get('fork-hint').textContent=links.length?'A resposta 1 preserva '+sceneDoc(raw,links[0].to.scene).title+'.':'As respostas vão abrir duas cenas novas.'

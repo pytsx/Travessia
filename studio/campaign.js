@@ -61,7 +61,6 @@ export function campaignData(world){
   requireValue(current.world===null,'cena ativa duplicada')
   const {campaign,models,...scene}=world
   current.world=scene
-  if(raw.topology==='graph')requireValue(raw.transitions.every(l=>l.mode==='discrete'),'caminhos ramificados não convertem pontes contínuas')
   expandCourse(raw,c.active,sceneDoc)
   for(const d of raw.documents){
     requireValue(d.world&&d.world.voxelTerrain===undefined,'use cenas de superfície para ligar capítulos')
