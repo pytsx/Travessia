@@ -115,7 +115,7 @@ async function secondBank(){
 }
 async function project(){
  await open('dist/studio.html')
- await visible('#ws:not([inert])')
+ await visible('#ws:not([inert])');await click('#ws-panels')
  if(extended)assert.ok(process.env.BRIDGE_DOCUMENT,'A extensão começa no projeto salvo do par de margens')
  if(process.env.BRIDGE_DOCUMENT){
    mark('Projeto reaberto')

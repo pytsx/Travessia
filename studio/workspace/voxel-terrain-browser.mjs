@@ -48,7 +48,7 @@ async function move(page){
 }
 try{
  const p=await open(process.env.STUDIO_VOXEL_HTML??'dist/studio.html','voxel-studio')
- await p.waitForSelector('#ws:not([inert])')
+ await p.waitForSelector('#ws:not([inert])');await p.click('#ws-panels')
  const baseline={...blank(),environment:{...environmentDefaults,mode:'outdoor',surface:'plain',hdr:true}}
  await load(p,baseline)
  await p.click('#ws-world');await p.click('#lab-voxel-terrain summary')

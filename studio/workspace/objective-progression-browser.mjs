@@ -70,7 +70,7 @@ async function play(p,{interrupt=false}={}){
 }
 try{
   const p=await open(process.env.STUDIO_OBJECTIVE_HTML??'dist/studio.html','objective-authoring')
-  await p.waitForSelector('#ws:not([inert])')
+  await p.waitForSelector('#ws:not([inert])');await p.click('#ws-panels')
   await load(p,{version:1,world:'travessia-studio',relief:'flat',seed:42,amplitude:3,entities:[
     {id:1,kind:'block',x:0,y:0,z:5.4,yaw:0,scale:1,solid:true,dynamic:false}]})
   stage='authoring'

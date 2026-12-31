@@ -26,7 +26,7 @@ async function drag(kind){
 }
 try{
   await p.goto(pathToFileURL('dist/studio.html').href)
-  await p.waitForSelector('#ws:not([inert])')
+  await p.waitForSelector('#ws:not([inert])');await p.click('#ws-panels')
   await drag('player')
   await p.waitForFunction(()=>document.querySelector('#lab-status').textContent.includes('Entrada do jogador definida'))
   const spawn=await save('player')

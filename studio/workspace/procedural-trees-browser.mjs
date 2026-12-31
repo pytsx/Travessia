@@ -14,7 +14,7 @@ const download=async(p,id)=>(await Promise.all([p.waitForEvent('download'),p.cli
 async function load(p,data){await p.setInputFiles('#lab-file',{name:'sylva.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});await p.waitForFunction(()=>document.querySelector('#lab-status').textContent==='Mundo carregado.'||document.querySelector('#lab-status').hasAttribute('data-error'));assert.equal(await p.locator('#lab-status').getAttribute('data-error'),null)}
 const ids=Object.keys(proceduralTreeVariants)
 try{
- const page=await open('dist/studio.html');await page.waitForSelector('#ws:not([inert])')
+ const page=await open('dist/studio.html');await page.waitForSelector('#ws:not([inert])');await page.click('#ws-panels')
  const entities=['tree_small_02',...ids.slice(0,3)].map((asset,i)=>({id:i+1,kind:'vegetation',asset,x:(i%2)*7-3.5,z:Math.floor(i/2)*7-5,y:0,yaw:i*31,scale:1,solid:false}))
  await load(page,{...blank(),entities,environment:{...environmentDefaults,mode:'outdoor',surface:'forest',hour:15,weather:'clear',hdr:true}})
  await page.click('#ws-content');await page.selectOption('#ws-filter','Natureza');await page.fill('#ws-find','Carvalho');assert.equal(await page.locator('[data-insert^="forest_oak_"]').count(),4);assert.deepEqual(await page.locator('[data-insert^="forest_oak_"] span').allTextContents(),Object.values(proceduralTreeVariants).map(v=>v.label))

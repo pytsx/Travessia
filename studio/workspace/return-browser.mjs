@@ -26,7 +26,7 @@ const snapshot=()=>p.evaluate(()=>({
 }))
 try{
  await p.goto(pathToFileURL(process.env.RETURN_BUILD??'dist/studio.html').href)
- await p.waitForSelector('#ws:not([inert])')
+ await p.waitForSelector('#ws:not([inert])');await p.click('#ws-panels')
  await click('ws-file');await click('ws-new');await p.waitForSelector('#ws:not([inert])')
  await click('ws-content');await p.click('[data-insert=guide]')
  await p.waitForFunction(()=>document.querySelector('#lab-status').textContent.includes('Clique no terreno'))

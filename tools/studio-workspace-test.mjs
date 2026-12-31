@@ -4,7 +4,7 @@ import {pathToFileURL} from 'node:url'
 import assert from 'node:assert/strict'
 export async function openStudioWorkspace(page,query=''){
   await page.goto(pathToFileURL('dist/test-workspace.html').href+query,{waitUntil:'domcontentloaded'})
-  await page.waitForSelector('#ws:not([inert])')
+  await page.waitForSelector('#ws:not([inert])');await page.click('#ws-panels')
   assert.equal(await page.locator('#ws').count(),1)
   assert.equal(await page.locator('#studio-bar').isVisible(),false)
 }

@@ -17,13 +17,19 @@ async function audit(name,file){
   await p.goto(pathToFileURL(file).href);await p.waitForSelector('#ws:not([inert])')
   const layout=await p.evaluate(()=>{
     const c=document.querySelector('#lab-canvas').getBoundingClientRect()
-    return {width:c.width,height:c.height,pct:c.width*c.height*100/innerWidth/innerHeight,
+    const visible=selector=>[...document.querySelectorAll(selector)].filter(el=>{
+      const r=el.getBoundingClientRect()
+      if(!r.width||!r.height||r.top<0||r.left<0||r.bottom>innerHeight||r.right>innerWidth)return false
+      return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))
+    }).length
+    return {visibleControls:visible('#ws :is(button,summary,input,select,textarea)'),visibleFields:visible('#ws :is(input,select,textarea)'),width:c.width,height:c.height,pct:c.width*c.height*100/innerWidth/innerHeight,
       visibleTabs:document.querySelectorAll('#ws-documents [role=tab]:not([hidden])').length&&Number(!!document.querySelector('#ws-documents').offsetHeight)}
   })
   const snapshot=label=>p.screenshot({path:out+'/'+name+'-'+label+'.png'})
   await snapshot('empty')
   const modern=await p.locator('#ws-context').count()>0
   async function task(key,steps,to){
+    const start=performance.now()
     const receipt=tasks[key]={clicks:0,panelChanges:0,openedGroups:0,steps:[]}
     const pane=()=>p.locator('#ws-right-tabs [aria-pressed=true]').getAttribute('id')
     const visible=async()=>p.locator(to).evaluate(el=>{
@@ -40,10 +46,11 @@ async function audit(name,file){
       receipt.clicks++;receipt.steps.push(action)
       if(before!==await pane())receipt.panelChanges++
     }
-    if(key==='actor')await p.waitForSelector('[data-entity][aria-current]')
+    if(key==='actor')await p.waitForSelector('[data-entity][aria-current]',{state:'attached'})
     receipt.inView=await visible()
     if(!receipt.inView)await p.locator(to).scrollIntoViewIfNeeded()
     assert.ok(await visible(),key)
+    receipt.durationMs=Math.round(performance.now()-start)
   }
   await task('ambient',modern?['#ws-context button:has-text("Clima")']:['#ws-world','environment'],'#lab-env-mode')
   await p.click('#ws-inspector')
@@ -52,7 +59,7 @@ async function audit(name,file){
   await task('architecture',modern?['#ws-context button:has-text("Construir")']:['#recipe-structure > summary'],'#recipe-kind')
   await p.click('#ws-inspector')
   await task('actor',['#ws-content','[data-insert=actor]','#lab-canvas'],'#lab-actor-model')
-  await p.waitForSelector('[data-entity][aria-current]')
+  await p.waitForSelector('[data-entity][aria-current]',{state:'attached'})
   await snapshot('actor')
   await task('patrol',modern?['#ws-context button:has-text("Patrulha")']:['#lab-npc-patrol > summary'],'#lab-npc-patrol-enable')
   await p.click('#ws-inspector')

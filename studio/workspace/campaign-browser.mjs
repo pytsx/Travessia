@@ -157,6 +157,7 @@ async function author(){
   const resume=process.env.CAMPAIGN_RESUME
   await page.goto(pathToFileURL('dist/studio.html').href)
   await visible('#ws:not([inert])')
+  await click('#ws-panels')
   await start()
   if(!resume){
     mark('Novo projeto')

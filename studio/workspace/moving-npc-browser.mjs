@@ -116,7 +116,7 @@ async function exercise(p,label,editor){
  return info
 }
 try{
- const p=await open(process.env.STUDIO_HTML??'dist/studio.html','editor');await p.waitForSelector('#ws:not([inert])')
+ const p=await open(process.env.STUDIO_HTML??'dist/studio.html','editor');await p.waitForSelector('#ws:not([inert])');await p.click('#ws-panels')
  stage='author-import';const typed=process.argv.includes('--typed-authoring');if(!typed)await load(p,initial);const authored=typed?await authorTyped(p):await save(p);assert.deepEqual(authored.npcPatrols,initial.npcPatrols)
  stage='invalid-import';const bad=structuredClone(authored);bad.npcPatrols.actors[0].actorId=2
  await injectDoc(p,bad);await p.waitForFunction(()=>document.querySelector('#lab-status').textContent.includes('Patrulha inválida'));assert.deepEqual(await save(p),authored)

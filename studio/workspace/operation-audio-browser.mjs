@@ -74,7 +74,7 @@ async function heard(p){
 }
 try{
   const p=await open(process.env.STUDIO_OPERATION_AUDIO_HTML??'dist/studio.html','cue-authoring')
-  await p.waitForSelector('#ws:not([inert])');await load(p,base)
+  await p.waitForSelector('#ws:not([inert])');await p.click('#ws-panels');await load(p,base)
   stage='author operation';console.log(stage)
   await p.locator('#ops-panel summary').click()
   const ops=id=>p.locator('#ops-'+id)

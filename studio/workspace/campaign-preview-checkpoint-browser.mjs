@@ -68,7 +68,7 @@ async function walk(p,{goal,chapter}){
 }
 const nearSpawn=(row,chapter)=>{assert.ok(row&&Math.hypot(row.x,row.z-7)<.7,JSON.stringify(row));if(chapter){assert.equal(row.chapter,chapter);assert.equal((row.hud.match(/Inventário/g)||[]).length,chapter===a?0:1)}}
 try{
- stage='standalone-open';const p=await open(process.env.STUDIO_HTML??'dist/studio.html');await p.waitForSelector('#ws:not([inert])');await load(p,single)
+ stage='standalone-open';const p=await open(process.env.STUDIO_HTML??'dist/studio.html');await p.waitForSelector('#ws:not([inert])');await p.click('#ws-panels');await load(p,single)
  stage='standalone-enable';let control=await checkpointControl(p);assert.equal(await control.isDisabled(),false);await control.check()
  receipt.standaloneStart=await start(p);nearSpawn(receipt.standaloneStart)
  receipt.standaloneWalk=await walk(p,{goal:-5});assert.ok(receipt.standaloneWalk.z<-4.9)

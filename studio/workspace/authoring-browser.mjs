@@ -55,7 +55,7 @@ try{
     await page.waitForFunction(()=>document.querySelector('#lab-status').textContent==='Mundo carregado.'||
       document.querySelector('#lab-status').hasAttribute('data-error'))
   }
-  await page.waitForSelector('#ws:not([inert])')
+  await page.waitForSelector('#ws:not([inert])');await page.click('#ws-panels')
   const base={id:1,kind:'actor',solid:true,x:0,y:0,z:3,yaw:180,scale:1}
   await load({...blank(),entities:[base,{...base,id:2,kind:'block',x:2},{...base,id:3,kind:'ball',x:1.3,z:6.6}]})
   await click('ws-world')

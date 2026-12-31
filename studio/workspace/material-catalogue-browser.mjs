@@ -13,7 +13,7 @@ async function open(file){const page=await browser.newPage({offline:true,acceptD
 const download=async(page,id)=>(await Promise.all([page.waitForEvent('download'),page.click('#'+id)]))[0]
 const save=async page=>JSON.parse(await readFile(await(await download(page,'lab-save')).path(),'utf8'))
 async function load(page,doc){await page.setInputFiles('#lab-file',{name:'mundo.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(doc))});await page.waitForFunction(()=>document.querySelector('#lab-status').textContent==='Mundo carregado.'||document.querySelector('#lab-status').hasAttribute('data-error'));assert.equal(await page.locator('#lab-status').getAttribute('data-error'),null)}
-try{const page=await open('dist/studio.html');await page.waitForSelector('#ws:not([inert])');assert.equal(await page.locator('#ws').count(),1)
+try{const page=await open('dist/studio.html');await page.waitForSelector('#ws:not([inert])');await page.click('#ws-panels');assert.equal(await page.locator('#ws').count(),1)
  const all=Object.values(materialCatalogue),entries=all.filter(e=>!e.recipe.morphology),structural=all.filter(e=>e.recipe.morphology)
  assert.equal(structural.length,7)
  const entities=entries.map((e,i)=>({id:i+1,kind:'ball',solid:true,x:(i%5-2)*2.3,y:0,z:Math.floor(i/5)*2.6-1.5,yaw:0,scale:1.45}));const actorId=entries.length+1;entities.push({id:actorId,kind:'actor',solid:true,x:6.5,y:0,z:2,yaw:180,scale:1})
