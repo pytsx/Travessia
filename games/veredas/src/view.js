@@ -82,7 +82,8 @@ function riverSurface(scene,land) {
     plane.computeVertexNormals()
   }
 }
-export async function landscapeView(canvas,game,{structural=false,workerFactory=null,adaptiveDetail=false}={}) {
+export async function landscapeView(canvas,game,options={}) {
+  const {structural=false,workerFactory=null,adaptiveDetail=false}=options
   const {world}=game,{data,player}=world
   const display=Display.forGame(canvas,gameSpec)
   const {gl,cam:orbit}=display
@@ -100,6 +101,7 @@ export async function landscapeView(canvas,game,{structural=false,workerFactory=
   const construction=constructionView(game,scene,cutaway,{adaptiveDetail,workerFactory,bakeCache:finishBakeCache})
   scene.background=new T.Color(0xd2dccc)
   scene.fog=new T.Fog(0xcdd9bc,15,26)
+  const basin=(__TEST__||(typeof __WATER_PREVIEW__!=='undefined'&&__WATER_PREVIEW__))&&options.basinPilot?(await import('./conserved-basin-presentation.js')).basinPresentation(scene,options.basinPilot):null
   const fill=new T.HemisphereLight(0xfff8e7,0xffd0ae,1.62)
   const sun=new T.DirectionalLight(0xffedc5,2.35)
   gl.shadowMap.enabled=true
@@ -246,15 +248,18 @@ export async function landscapeView(canvas,game,{structural=false,workerFactory=
     lastBuild=data.buildings.length
   }
   function crops() {
-    const seen=new Set(game.residentBeds())
-    for(const [b,o] of beds)if(!seen.has(b)||o.userData.state!==b.growth+':'+b.moisture+':'+b.planted) {
+    const seen=new Set(game.residentBeds()),moisture=b=>game.bedMoisture?.(b)??b.moisture
+    // For the opt-in physical basin use the actual art color threshold,
+    // not each microscopic change in liquid volume to regenerate meshes.
+    const signature=b=>b.growth+':'+(game.bedMoisture?Number(moisture(b)>.48):b.moisture)+':'+b.planted
+    for(const [b,o] of beds)if(!seen.has(b)||o.userData.state!==signature(b)) {
       o.removeFromParent()
       o.traverse(m=>{if(m.isInstancedMesh)m.dispose()})
       beds.delete(b)
     }
     for(const b of seen)if(!beds.has(b)) {
-      const obj=plot(b)
-      obj.userData.state=b.growth+':'+b.moisture+':'+b.planted
+      const obj=plot(game.bedMoisture?{...b,moisture:moisture(b)}:b)
+      obj.userData.state=signature(b)
       scene.add(obj)
       beds.set(b,obj)
     }
@@ -343,6 +348,7 @@ export async function landscapeView(canvas,game,{structural=false,workerFactory=
     fill.color.setHex(w.day<.3?0xa6bdec:0xfff8e7)
     scene.fog.near=15-6*w.fog
     scene.fog.far=25-7*w.fog
+    if(__TEST__||(typeof __WATER_PREVIEW__!=='undefined'&&__WATER_PREVIEW__))basin?.update(t,w)
     river(player,t,w.swell)
     rain(w,w.flash)
     const drawing=editor?null:target?.selection??null
@@ -390,7 +396,7 @@ export async function landscapeView(canvas,game,{structural=false,workerFactory=
   function constructionFinishReceipt(key,bytes=false){
     return {piece:construction.finishReceipt(key,bytes),bakeCache:finishBakeCache.stats,terrain:[...tiles].map(([key,t])=>[key,t.mesh.geometry.id]),structural:game.structureRevision(),worldRevision:world.changed}
   }
-  return {gl,finishBakeCache,render,pick,project,buildPoint,direction,shoulder,visibility,stepMaterial,disposeFeedback:()=>{construction.dispose();finishBakeCache.dispose();impacts.dispose();structured?.release();projection?.dispose()},
+  return {gl,finishBakeCache,render,pick,project,buildPoint,direction,shoulder,visibility,stepMaterial,...(__TEST__?{basinReceipt:()=>basin?.receipt()??null}:{}),disposeFeedback:()=>{if(__TEST__||(typeof __WATER_PREVIEW__!=='undefined'&&__WATER_PREVIEW__))basin?.dispose();construction.dispose();finishBakeCache.dispose();impacts.dispose();structured?.release();projection?.dispose()},
     get impactStats(){return impacts.stats},...(typeof __TEST__!=='undefined'&&__TEST__?{woodPresentation,vegetationCullingReceipt,constructionFinishReceipt,materialHabitat}:{}),
     get workReceipt(){return hero.workReceipt},get presentedSelection(){return presentedSelection},turn:p=>hero.turn(p,data.tick/60)}
 }

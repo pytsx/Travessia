@@ -21,13 +21,13 @@ const building=k=>k==='shed'||k==='fence'
 const can=(bag,id)=>Object.entries(recipes[id].cost).every(([k,n])=>bag[k]>=n)
 const fieldNames={...labels,tree:'Carvalho'}
 const massLabel=n=>n.toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})+' kg'
-export function controls(g,view,save,work=null,pickup=null) {
+export function controls(g,view,save,work=null,pickup=null,options={}) {
   const {world}=g,{data,player}=world
   const keys=new Set(),pins=new Map()
   const treePins=createTreePinTargets(world),previews=inventoryPreviews()
   const pointer=mountGameCursor({root:document.body,surface:$('world'),dragButtons:[2],
     theme:{fill:'#f8ecd4',outline:'#26362d',action:'#e5b86d',build:'#b3d39e',invalid:'#e88f78',drag:'#ccd8c9',size:28,pressScale:.88,pulseMs:190,clickEffect:'ring-burst'}})
-  let tool='hand',ticket=null,mouse,aim,timeout,previous='',lastMap=-1,lastMini=-1
+  let tool='hand',ticket=null,mouse,aim,timeout,previous='',lastMap=-1,lastMini=-1,vesselUI=null
   const drawMini=miniValleyMap($('miniChart'))
   let brush='cell',turn=0
   const sculpting=()=>['hoe','pick','place'].includes(tool)
@@ -45,6 +45,7 @@ export function controls(g,view,save,work=null,pickup=null) {
   }
   const denied=text=>{pointer.reportResult('denied');return message(text)}
   const close=()=>{
+    if(typeof __WATER_PREVIEW__!=='undefined'&&__WATER_PREVIEW__)vesselUI?.cancel()
     work?.cancel();pickup?.cancel()
     const restore=!$('pack').hidden&&$('pack').contains(document.activeElement)
     $('pack').hidden=$('packBackdrop').hidden=$('map').hidden=true;$('helpMenu').open=false
@@ -76,6 +77,7 @@ export function controls(g,view,save,work=null,pickup=null) {
     refresh()
   }
   function refresh() {
+    if(typeof __WATER_PREVIEW__!=='undefined'&&__WATER_PREVIEW__)vesselUI?.refresh()
     $('brush').hidden=!sculpting()||!$('pack').hidden||!$('map').hidden
     $('inventory').setAttribute('aria-expanded',String(!$('pack').hidden))
     $('mapBtn').setAttribute('aria-expanded',String(!$('map').hidden))
@@ -288,22 +290,23 @@ export function controls(g,view,save,work=null,pickup=null) {
       }
     for(const b of g.residentBeds())if(distance(b,player)<4.4)
       pin('bed'+data.beds.indexOf(b),b,b.growth===1?'Colher trigo':
-        stage(b)+(b.planted?' '+percent(b.growth)+' · água '+percent(b.moisture):' · semear'),
-        .42+b.growth*.65,()=>tend(b))
+        stage(b)+(b.planted?' '+percent(b.growth)+' · água '+percent(g.bedMoisture?.(b)??b.moisture):' · semear'),
+        .42+b.growth*.65,()=>typeof __WATER_PREVIEW__!=='undefined'&&__WATER_PREVIEW__&&vesselUI?.handlesBed?vesselUI.irrigateBed(b):tend(b))
     treePins.prune(seen)
     for(const [id,b] of pins)if(!seen.has(id)){b.remove();pins.delete(id)}
     const shownAim=aim // Already consumed by view.render this frame.
+    if(typeof __WATER_PREVIEW__!=='undefined'&&__WATER_PREVIEW__)vesselUI?.present(shownAim)
     aim=mouse&&inspect(view.pick(mouse.x,mouse.y))
     const item=aim&&tool!=='hand'&&world.editable(aim.x,aim.z)?world.top(aim.x,aim.z):null
     const s=view.presentedSelection
     $('context').classList.toggle('beside',!!s&&mouse?.y>innerHeight-235&&Math.abs(mouse.x-innerWidth/2)<155)
-    const context=s?(s.allowed?(s.operation==='dig'?'Escavar':'Depositar')+' · '+names[s.cells[0].material]+
+    const context=(typeof __WATER_PREVIEW__!=='undefined'&&__WATER_PREVIEW__?vesselUI?.context:null)??(s?(s.allowed?(s.operation==='dig'?'Escavar':'Depositar')+' · '+names[s.cells[0].material]+
       ' · '+s.cells.length+(s.cells.length===1?' célula':' células')+' · '+massLabel(s.cells.reduce((n,c)=>n+c.massKg,0)):reasons[s.reason]??s.reason):
       aim&&distance(aim,player)>gameSpec.rules.reach?'Fora de alcance':
       aim&&riverWetAt(world.land,aim.x,aim.z,aim.y,g.weather().state)?'Rio · R para encher o cantil':
       aim&&bedAt(aim)?'Clique no canteiro para cuidar do trigo':
       tool==='hand'?'Mãos livres · E para recolher':tool==='place'?'Clique para depositar a célula':
-      (item?names[item.material]+' · ':'')+(recipes[tool]?.label??tools.find(([k])=>k===tool)[1])
+      (item?names[item.material]+' · ':'')+(recipes[tool]?.label??tools.find(([k])=>k===tool)[1]))
     $('context').dataset.state=s?(s.allowed?'valid':'invalid'):''
     // Presentation only: the same published selection and context used by
     // the game. No extra raycast or second permission to commit a tool.
@@ -354,6 +357,7 @@ export function controls(g,view,save,work=null,pickup=null) {
   $('world').onclick=e=>{
     if(builder.current)return
     const p=inspect(view.pick(e.clientX,e.clientY))
+    if(typeof __WATER_PREVIEW__!=='undefined'&&__WATER_PREVIEW__&&vesselUI?.active){if(work?.active||pickup?.active)return denied('Ação em andamento');return vesselUI.use(p)}
     const shown=view.presentedSelection
     if(sculpting()||shown){
       if(!sameVoxelSelection(shown,p?.selection)){
@@ -403,6 +407,7 @@ export function controls(g,view,save,work=null,pickup=null) {
     if(e.code==='KeyI'||e.code==='KeyC')panel('pack')
     if(e.code==='KeyM')panel('map')
   })
+  if(typeof __WATER_PREVIEW__!=='undefined'&&__WATER_PREVIEW__&&options.mountVesselUI)vesselUI=options.mountVesselUI({pilot:options.vessel,world,selectHand:()=>choose('hand'),action,denied,turn:p=>view.turn(p)})
   refresh()
   // Prepare the first compact raster while the game's loading cover exists.
   drawMini({land:world.land,sky:g.weather(),player,markers:mapMarkers()})

@@ -18,7 +18,7 @@ export function editorTabs(){
   }
 }
 
-export function mountEditorTabs(root,api,routes,layout){
+export function mountEditorTabs(root,api,routes,layout,contextChanged=()=>{}){
   const doc=editorTabs(),by=id=>document.getElementById(id),slot=(id,parent)=>{const el=document.createElement('div');el.id=id;by(parent).append(el);return el}
   const bar=slot('ws-documents','ws-center');bar.setAttribute('role','tablist');by('ws-center').prepend(bar)
   const tree=slot('ws-project-tree','ws-left');by('ws-list').before(tree)
@@ -59,6 +59,7 @@ export function mountEditorTabs(root,api,routes,layout){
     if(type==='scene')root.removeAttribute('data-document')
     else {root.dataset.document=type;layout.open('timeline')}
     layout.sync()
+    contextChanged()
     for(const s of slots){s.hidden=type==='scene';for(const child of s.children)child.hidden=child.dataset.editorType!==type}
     for(const dialog of root.querySelectorAll('dialog[data-editor-type]'))if(dialog.open&&dialog.dataset.editorType!==type)dialog.close()
     render()

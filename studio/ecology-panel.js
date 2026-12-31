@@ -75,15 +75,22 @@ function cartography(c,field,doc,extent,layer){
 }
 
 export function mountEcologyPanel({doc,terrain,extent,prepare,allowed,edit,frame,stats}){
- let root,panel,chart,canvas,ctx,bed,brush='forest',erase=false,mark=false,open=false,plan=true,pending=null,writing=false
+ let root,panel,chart,canvas,ctx,bed,brush='forest',erase=false,mark=false,open=false,plan=true,pending=null,writing=false,visible=false,contextVersion=0
  const el=k=>document.getElementById('eco-'+k),tool=()=>document.getElementById('ws-ecology')
  const active=()=>open&&root&&!root.hasAttribute('data-play')&&!root.hasAttribute('data-document')
  const sizeM=()=>extent(doc())
  const label=text=>{el('message').textContent=text}
+ function cancelPending(){
+  const stroke=pending;pending=null
+  if(stroke&&canvas.hasPointerCapture(stroke.id))canvas.releasePointerCapture(stroke.id)
+ }
  function show(){
+  const next=!!active()
+  if(visible!==next){visible=next;contextVersion++}
   root.toggleAttribute('data-ecology',open)
   tool().setAttribute('aria-pressed',open)
-  panel.hidden=!open;chart.hidden=!open||!plan
+  panel.hidden=!visible;chart.hidden=!visible||!plan
+  if(chart.hidden)cancelPending()
   // The scene owns the only canvas outside map editing. Release both 2D
   // backing stores when returning to the scene, keeping the input bindings.
   if(!chart.hidden&&!ctx){
@@ -91,13 +98,18 @@ export function mountEcologyPanel({doc,terrain,extent,prepare,allowed,edit,frame
    ctx=canvas.getContext('2d')
    chart.insertBefore(canvas,el('ramp'))
   }else if(chart.hidden&&ctx){
-   pending=ctx=null
+   ctx=null
    canvas.remove()
-   canvas.width=bed.width=0
+   canvas.width=canvas.height=bed.width=bed.height=0
   }
   el('plan').setAttribute('aria-pressed',plan);el('view').setAttribute('aria-pressed',!plan)
   el('bank').hidden=plan;el('overview').hidden=plan
-  if(open)sync()
+  if(visible)sync()
+ }
+ // Scene-document and Play transitions notify this owner directly. No DOM
+ // observer or frame polling, and no change to the requested brush/view.
+ function contextChanged(){
+  if(root&&visible!==!!active())show()
  }
  function mode(kind){
   brush=kind;mark=false
@@ -156,12 +168,12 @@ export function mountEcologyPanel({doc,terrain,extent,prepare,allowed,edit,frame
    (env&&layer!=='intent'?'   ·   '+Math.round(100*env.sample(layer,x,z))+'%':'')
  }
  async function commit(fn,message){
-  if(writing||!allowed())return label('Pause a simulação e conclua a operação atual para pintar.')
-  const saved=terrain()
+  if(writing||!allowed()||!active())return label('Pause a simulação e conclua a operação atual para pintar.')
+  const saved=terrain(),version=contextVersion
   writing=true;panel.setAttribute('aria-busy','true')
   try{
    await prepare()
-   if(!allowed()||saved!==terrain()||!active())throw Error('O mundo mudou. Repita a operação.')
+   if(!allowed()||saved!==terrain()||!active()||version!==contextVersion)throw Error('O mundo mudou. Repita a operação.')
    edit(d=>{
     if(!d.ecology){
      d.ecology=territory((d.voxelTerrain?.recipe.seed??d.terrainProfile?.seed??d.seed)>>>0)
@@ -196,8 +208,9 @@ export function mountEcologyPanel({doc,terrain,extent,prepare,allowed,edit,frame
   chart.innerHTML='<header><b id="eco-title"></b><span id="eco-distance"></span><span>↑ N</span></header><div id="eco-ramp">0% <i id="eco-gradient"></i> 100%</div><footer><span id="eco-xy">Arraste para pintar</span><span>▲ Início　<span style="color:#ffb05c">●</span> Protegido</span></footer>'
   root.querySelector('.ws-main').append(panel);root.querySelector('#ws-view').append(chart)
   canvas=document.createElement('canvas');bed=document.createElement('canvas')
+  canvas.width=canvas.height=bed.width=bed.height=0
   canvas.id='eco-map';canvas.setAttribute('aria-label','Pintar território em metros')
-  const toggle=()=>{open=!open;pending=null;if(open){ui.open('');plan=true}show()}
+  const toggle=()=>{open=!open;cancelPending();if(open){ui.open('');plan=true}show()}
   tool().onclick=el('close').onclick=toggle
   el('plan').onclick=()=>{plan=true;show()}
   el('view').onclick=()=>{plan=false;show();frame('overview')}
@@ -233,11 +246,12 @@ export function mountEcologyPanel({doc,terrain,extent,prepare,allowed,edit,frame
    return [[e.clientX,b.left,b.width],[e.clientY,b.top,b.height]].map(([x,a,w])=>Math.round((clamp((x-a)/w)*2-1)*sizeM()*100)/100)
   }
   canvas.onpointerdown=e=>{
-   if(writing||pending||e.button!==0||!allowed())return
+   if(writing||pending||e.button!==0||!allowed()||!active()||!plan||!ctx)return
    e.preventDefault();canvas.setPointerCapture(e.pointerId)
    pending={id:e.pointerId,points:[pos(e)]};pointer(pos(e))
   }
   canvas.onpointermove=e=>{
+   if(!active()||!plan||!ctx)return
    const p=pos(e)
    if(pending?.id===e.pointerId&&!mark){
     const [a,b]=pending.points.at(-1)
@@ -250,6 +264,7 @@ export function mountEcologyPanel({doc,terrain,extent,prepare,allowed,edit,frame
   canvas.onlostpointercapture=()=>{if(pending){pending=null;pointer()}}
   canvas.onpointerup=e=>{
    if(pending?.id!==e.pointerId)return
+   if(!active()||!plan||!ctx){cancelPending();return}
    const points=pending.points,[x,z]=pos(e);pending=null
    if(mark){
     mark=false;el('mark').setAttribute('aria-pressed',false)
@@ -264,5 +279,5 @@ export function mountEcologyPanel({doc,terrain,extent,prepare,allowed,edit,frame
   }
   mode('forest');show()
  }
- return {connect,sync,metrics(){if(active()&&el('cost').open)el('cost').ontoggle()},get coversWorld(){return active()&&plan}}
+ return {connect,sync,contextChanged,metrics(){if(active()&&el('cost').open)el('cost').ontoggle()},get coversWorld(){return active()&&plan}}
 }
