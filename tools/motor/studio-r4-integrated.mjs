@@ -19,7 +19,7 @@ const lines=createInterface({input:trainer.stdout})
 let url
 try{[url]=await Promise.race([once(lines,'line'),once(trainer,'exit').then(([code])=>{throw Error('Treinador encerrou '+code)})]);assert.match(url,/^http:\/\/127\.0\.0\.1:\d+$/)}catch(error){trainer.kill();throw error}
 const b=await openMotorBrowser()
-const p=await newNativeAudioPage(b,{viewport:{width:1500,height:930},acceptDownloads:true,deviceScaleFactor:process.env.BODY_GPU==='software' ? .65 : 1})
+const p=await newNativeAudioPage(b,{viewport:{width:1500,height:930},acceptDownloads:true,hasTouch:process.env.BODY_GPU==='software'})
 const errors=[],requests=[],outside=[]
 p.on('pageerror',err=>{console.error(err);errors.push(err.message)})
 p.on('request',r=>{if(/^https?:/.test(r.url())){requests.push(new URL(r.url()).pathname);if(new URL(r.url()).origin!==url)outside.push(r.url())}})

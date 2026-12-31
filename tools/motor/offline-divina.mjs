@@ -25,43 +25,61 @@ export async function verifyOffline(b,file,out,expected){
  if(expected)assert.deepEqual(session,expected)
  const version='R'+session.policy.contract.schema.split('/').at(-1)
  const offlineRequests=[],errors=[]
- const offline=await newNativeAudioPage(b,{offline:true,viewport:{width:800,height:520},deviceScaleFactor:software ? .65 : 1})
+ const offline=await newNativeAudioPage(b,{offline:true,isMobile:software,hasTouch:software,viewport:{width:960,height:600},deviceScaleFactor:1})
  offline.on('pageerror',error=>errors.push(error.message))
  offline.once('crash',()=>{errors.push('O processo de renderização encerrou durante a visita');void offline.close().catch(()=>{})})
  offline.on('request',r=>{if(/^https?:/.test(r.url()))offlineRequests.push(r.url())})
  offline.setDefaultTimeout(420000)
- // Only the public display and speech preferences change on a CPU renderer.
+ // Avoid pointer-lock event queues on software-only, headless Chromium.
+ // Use the regular touch UI and the game’s own presentation preferences.
  if(software)await offline.addInitScript(()=>localStorage.setItem('comedia.settings',
    JSON.stringify({quality:0,cloudDetail:0,postprocessing:false,voices:false})))
  await offline.goto(pathToFileURL(file).href,{waitUntil:'load'})
+ const input=software?await offline.context().newCDPSession(offline):null
  let firstImpactFrame=null
  await offline.exposeBinding('nativeDizimoShot',async(_source,observed)=>{
    if(firstImpactFrame)return
    firstImpactFrame=observed
-   await offline.mouse.down();await offline.mouse.up()
+   if(input){
+     const {x,y}=observed.ctrl
+     await input.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y,id:1,radiusX:2,radiusY:2,force:1}]})
+     await offline.waitForTimeout(400)
+     await input.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
+   }else{
+     await offline.mouse.down();await offline.mouse.up()
+   }
  })
- await offline.evaluate(()=>{
+ await offline.evaluate(touch=>{
    const n=document.querySelector('#dizimoPreviewHud'),frames=[];let armed=false
    const obs=new MutationObserver(()=>{
      if(n.hidden||!n.dataset.rows)return
      const raw=n.dataset,r={...raw,tick:+raw.tick,rows:JSON.parse(raw.rows),stats:JSON.parse(raw.stats)}
      if(frames.length<4096&&r.tick!==frames.at(-1)?.tick)frames.push(r)
-     if(!armed&&document.getElementById('loading').hidden&&!document.getElementById('hud').hidden&&!document.getElementById('enemy').hidden&&document.querySelector('#enemy span')?.textContent.includes('guarda')&&r.owner==='kcc'&&r.tick>=16&&+r.guardHp===90&&r.stats.resident===r.stats.eligible&&r.stats.eligible>=1){armed=true;window.nativeDizimoShot(r)}
-   });obs.observe(n,{attributes:true,attributeFilter:['data-tick','data-rows','data-stats']});window.dizimoRenderedProof={frames,dispose(){obs.disconnect()}}
- })
- await offline.getByRole('button',{name:/Ensaio seco · Dízimos/}).click({noWaitAfter:true})
+     if(armed||document.getElementById('loading').hidden===false||document.getElementById('hud').hidden||
+        document.getElementById('enemy').hidden||!document.querySelector('#enemy span')?.textContent.includes('guarda')||
+        r.owner!=='kcc'||r.tick<(touch?5:16)||+r.guardHp!==90||r.stats.resident!==r.stats.eligible||r.stats.eligible<1)return
+     const bounds=touch&&document.querySelector('.travessia-touch button[data-pad="7"]')?.getBoundingClientRect()
+     if(touch&&(!bounds?.width||!bounds.height))return
+     armed=true
+     window.nativeDizimoShot({...r,ctrl:touch?{x:bounds.x+bounds.width/2,y:bounds.y+bounds.height/2}:null})
+   })
+   obs.observe(n,{attributes:true,attributeFilter:['data-tick','data-rows','data-stats']})
+   window.dizimoRenderedProof={frames,dispose(){obs.disconnect()}}
+ },software)
+ const start=offline.getByRole('button',{name:/Ensaio seco · Dízimos/})
+ if(software)await start.tap()
+ else await start.click({noWaitAfter:true})
  await offline.waitForFunction(()=>{const n=document.querySelector('#dizimoPreviewHud');return n&&!n.hidden&&!!n.dataset.rows})
  await offline.locator('#dizimoPreviewState').filter({hasText:session.fingerprint+' · '+version}).waitFor()
  console.log('Aqueronte ·',version,session.fingerprint)
- // Aim is the authored dry encounter's real initial view. Click the actual
- // canvas with Brasa equipped, never inject a game command or force.
+ // The encounter supplies its own aim. No game command or force is injected.
  await offline.waitForFunction(()=>window.dizimoRenderedProof.frames.some(f=>f.rows.some(r=>r.body?.impacts>0)),null,{timeout:300000})
  assert.ok(firstImpactFrame&&firstImpactFrame.tick<=36,'trusted shot from first eligible frame')
  const hit=await offline.evaluate(()=>window.dizimoRenderedProof.frames.find(f=>f.rows.some(r=>r.body?.impacts>0)))
  const actual=hit.rows
- assert.ok(actual.some(r=>r.body?.policy===session.fingerprint&&r.body?.impacts>0&&r.body.owner==='rapier'&&r.body.joints>0))
+ assert.ok(actual.some(r=>r.id===0&&r.hp===54&&r.body?.policy===session.fingerprint&&r.body.impacts===1&&r.body.owner==='rapier'&&r.body.joints>0))
  const result={source:'automated-test-only',gameSHA256:createHash('sha256').update(bytes).digest('hex'),
-   software,version,selected:session.fingerprint,firstImpactFrame,hitTick:hit.tick,offlineImpact:actual,offlineRequests,errors}
+   software,input:software?'touch':'mouse',version,selected:session.fingerprint,firstImpactFrame,hitTick:hit.tick,offlineImpact:actual,offlineRequests,errors}
  assert.deepEqual(offlineRequests,[]);assert.deepEqual(errors,[])
  mkdirSync(out,{recursive:true})
  writeFileSync(out+'/offline-proof.json',JSON.stringify(result,null,2))
