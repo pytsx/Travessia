@@ -22,6 +22,8 @@
     "./graphics": "./src/graphics.js",
     "./surface-ultra-detail": "./src/surface-ultra-detail.js",
     "./surface-colonization": "./src/surface-colonization.js",
+    "./surface-basin": "./src/surface-basin.js",
+    "./surface-basin-view": "./src/surface-basin-view.js",
     "./spatial-material": "./src/spatial-material.js",
     "./spatial-sky": "./src/spatial-sky.js",
     "./vfx": "./src/vfx.js",

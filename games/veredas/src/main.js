@@ -16,9 +16,14 @@ const loading=document.getElementById('loading')
 async function boot() {
   const query=new URLSearchParams(location.search)
   const seed=Number(query.get('seed')??edition?.terrain.seed??gameSpec.world.seed)
-  const {slot,raw,climatologyKey,accessible,importLegacy}=selectWorldSlot({seed,edition,
+  const waterCultivation=typeof __WATER_CULTIVATION__!=='undefined'&&__WATER_CULTIVATION__
+  const basinMode=__TEST__&&(typeof __WATER_PREVIEW__==='undefined'||!__WATER_PREVIEW__)&&query.get('surfaceBasin')==='1'
+  if(((typeof __WATER_PREVIEW__!=='undefined'&&__WATER_PREVIEW__)||__TEST__&&basinMode)&&(edition||seed!==4172||query.has('import')||query.has('climatology')))throw Error('Bacia de pesquisa exige mapa normal seed 4172')
+  const {slot:worldSlot,raw,climatologyKey,accessible,importLegacy}=selectWorldSlot({seed,edition,
     requestedClimatology:query.get('climatology'),importMode:query.get('import'),allowDiagnostics:__TEST__,
-    readSlot:key=>localStorage.getItem(key)})
+    readSlot:key=>localStorage.getItem(typeof __WATER_PREVIEW__!=='undefined'&&__WATER_PREVIEW__?(typeof __WATER_CULTIVATION__!=='undefined'&&__WATER_CULTIVATION__?'research:water-cultivation:v1:':'research:water-vessel:v1:')+key:__TEST__&&basinMode?'research:water-basin:v1:'+key:key)})
+  const slot=typeof __WATER_PREVIEW__!=='undefined'&&__WATER_PREVIEW__?(typeof __WATER_CULTIVATION__!=='undefined'&&__WATER_CULTIVATION__?'research:water-cultivation:v1:':'research:water-vessel:v1:')+worldSlot:__TEST__&&basinMode?'research:water-basin:v1:'+worldSlot:worldSlot
+  if(typeof __WATER_PREVIEW__!=='undefined'&&__WATER_PREVIEW__){if(!accessible)throw Error('A prévia de água exige armazenamento local');document.title=waterCultivation?'Veredas · Água e cultivo · Prévia':'Veredas · Prévia de água'}
   if(edition)document.title=edition.title
   let dataIn=raw===null?generate(seed,{climatologyKey}):JSON.parse(raw)
   // Only a known original seed + authored slot can opt into v1 import.
@@ -34,21 +39,33 @@ async function boot() {
     }finally{empty.world.dispose()}
   }
   if((dataIn.climatologyKey??null)!==climatologyKey)throw Error('Climatologia do slot incompatível')
+  let basinPilot,mountVesselUI
   const work=groundToolAuthority(),pickup=pickupAuthority()
-  const game=await farm(dataIn,{mesher:query.get('mesher')??'dual',posedWoodContact:true,environmentalSchedule:__TEST__&&query.get('environmentalSchedule')==='1',authorizePickup:pickup.authorize,authorizeToolFor:(tool,selection)=>tool==='axe'||selection&&work.supports(tool,selection)?work.authorizeTool:undefined})
+  const game=await farm(dataIn,{mesher:query.get('mesher')??'dual',...((typeof __WATER_PREVIEW__!=='undefined'&&__WATER_PREVIEW__)||__TEST__&&basinMode?{afterTerrainEdit:tx=>basinPilot?.edited(tx)}:{}),...(waterCultivation?{soilHydrationAt:(b,tick,mode)=>basinPilot?.hydrationAt(b,tick,mode)??0}:{}),posedWoodContact:true,environmentalSchedule:__TEST__&&query.get('environmentalSchedule')==='1',authorizePickup:pickup.authorize,authorizeToolFor:(tool,selection)=>tool==='axe'||selection&&work.supports(tool,selection)?work.authorizeTool:undefined})
   const {world}=game,{data,player}=world
   if(data.seed!==seed)throw Error('O save pertence a outra seed')
   const structural=query.get('matter')==='2',adaptiveDetail=query.get('finishDetail')==='1'
-  const viewPromise=landscapeView(document.getElementById('world'),game,{structural,adaptiveDetail,
+  if(typeof __WATER_PREVIEW__!=='undefined'&&__WATER_PREVIEW__){
+    const {createVesselPilot}=await import('./conserved-basin-vessel.js')
+    const {mountVesselUI:mount}=await import('./conserved-basin-vessel-ui.js')
+    mountVesselUI=mount
+    basinPilot=createVesselPilot(game,data.surfaceBasinPilot??null,{cultivation:typeof __WATER_CULTIVATION__!=='undefined'&&__WATER_CULTIVATION__})
+  }else if(__TEST__&&(typeof __WATER_PREVIEW__==='undefined'||!__WATER_PREVIEW__)&&basinMode){
+    const {createBasinPilot}=await import('./conserved-basin-pilot.js')
+    basinPilot=createBasinPilot(world,data.surfaceBasinPilot??null)
+  }
+  if((typeof __WATER_PREVIEW__!=='undefined'&&__WATER_PREVIEW__)||__TEST__&&basinMode){const nativeSnapshot=world.snapshot;world.snapshot=()=>({...nativeSnapshot(),surfaceBasinPilot:basinPilot.snapshot()})}
+  const viewPromise=landscapeView(document.getElementById('world'),game,{structural,adaptiveDetail,...((typeof __WATER_PREVIEW__!=='undefined'&&__WATER_PREVIEW__)||__TEST__&&basinMode?{basinPilot}:{}),
     workerFactory:structural||adaptiveDetail?createBrowserPbrWorkerFactory(pbrWorkerSource):null})
   await game.settle()
+  if(__TEST__||(typeof __WATER_PREVIEW__!=='undefined'&&__WATER_PREVIEW__))basinPilot?.tick()
   const view=await viewPromise
   function save(){
     if(!accessible)throw Error('Armazenamento local indisponível')
     try {localStorage.setItem(slot,JSON.stringify(world.snapshot()))}
     catch {throw Error('Gravação falhou. Ação cancelada.')}
   }
-  const ui=controls(game,view,accessible?save:()=>{},work,pickup)
+  const ui=controls(game,view,accessible?save:()=>{},work,pickup,typeof __WATER_PREVIEW__!=='undefined'&&__WATER_PREVIEW__?{vessel:basinPilot,mountVesselUI}:{})
   const persist=()=>{if(accessible)try{save()}catch(e){ui.message(e.message)}}
   addEventListener('pagehide',e=>{work?.cancel();pickup.cancel();persist();if(!e.persisted){view.disposeFeedback();ui.disposeCursor()}})
   document.addEventListener('visibilitychange',()=>{if(document.hidden){work?.cancel();pickup.cancel();persist()}})
@@ -82,6 +99,8 @@ async function boot() {
       }
       const reason=work?.advance(ui.tool,moving)??pickup.advance(ui.tool,moving)
       if(reason&&reason!=='complete')ui.message(reason)
+      if(__TEST__||(typeof __WATER_PREVIEW__!=='undefined'&&__WATER_PREVIEW__))basinPilot?.tick()
+      if(waterCultivation&&data.tick%60===0)game.stepWaterCultivation(basinPilot.cultivatedBeds())
       environmentalReport(game.stepEnvironment?.()) // only opt-in slow work, after native actions
       view.stepMaterial() // bounded optical read-only field, after simulation
       pending-=fixedStep
@@ -96,12 +115,15 @@ async function boot() {
   if(!accessible)ui.message('Prévia sem armazenamento local')
   const bootSnapshot=__TEST__?world.snapshot():null
   if(__TEST__)globalThis.veredas={
+    ...((typeof __WATER_PREVIEW__!=='undefined'&&__WATER_PREVIEW__)||basinMode?{basin:()=>({...basinPilot.receipt(),presentation:view.basinReceipt()})}:{}),
+    ...((typeof __WATER_PREVIEW__==='undefined'||!__WATER_PREVIEW__)&&basinMode?{chargeBasin:()=>basinPilot.charge(save)}:{}),
     loaded:()=>structuredClone(bootSnapshot),
     visibility:view.visibility,
     constructionFinishReceipt:view.constructionFinishReceipt,
     estimate:()=>ui.editor?.shown?.cost,
     environmentSchedule:()=>game.environmentReceipt?.()??null,
     materialHabitat:(x,z)=>view.materialHabitat(x,z),
+    ...(waterCultivation?{cultivationWater:()=>data.beds.map(b=>({x:b.x,z:b.z,material:b.material,planted:b.planted,baseline:b.moisture,effective:game.bedMoisture(b),growth:b.growth,age:b.age}))}:{}),
     selection:()=>ui.aim?.selection,
     presentedSelection:()=>view.presentedSelection,
     workRecord:()=>work?.record,
