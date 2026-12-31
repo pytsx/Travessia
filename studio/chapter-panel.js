@@ -3,6 +3,7 @@ import {locationsList} from './authoring/locations.js'
 import {authorChapter} from './authoring/chapters.js'
 import {campaignData,sceneDoc,entrance,checkCampaign,campaignRewardChapters} from './campaign.js'
 import {rewardSources,projectRewardReferences} from './reward-links.js'
+import {campaignOrder,isGraph} from './campaign-graph.js'
 
 export function chapterPanel({commit,point,prepare,crossing}){
   const panel=document.createElement('div'),tree=document.createElement('div')
@@ -27,7 +28,7 @@ export function chapterPanel({commit,point,prepare,crossing}){
           <label>1 · Resposta<input id="story-first" maxlength="42"></label>
           <label>2 · Resposta sem combate<input id="story-second" maxlength="42"></label>
           <label>Recompensa da resposta 2<input id="story-alternative" maxlength="50"></label>
-          <small>Os dois caminhos se encontram na saída. Só a resposta 1 exige o combate escolhido acima.</small>
+          <small id="story-route-description">Os dois caminhos se encontram na saída. Só a resposta 1 exige o combate escolhido acima.</small>
         </div>
         <label>Se já recebeu<select id="story-item"></select></label>
         <small id="story-source" role="status" hidden></small>
@@ -41,6 +42,17 @@ export function chapterPanel({commit,point,prepare,crossing}){
       <button id="story-save">Aplicar missão</button>
       <b>Continuidade</b>
       <small id="story-link"></small>
+      <div id="story-fork-controls" class="studio-compose" hidden>
+        <b>Dois destinos</b>
+        <small id="story-fork-hint"></small>
+        <label id="story-first-destination">Destino da resposta 1<input id="story-first-scene" maxlength="80" value="Primeiro caminho"></label>
+        <label>Destino da resposta 2<input id="story-second-scene" maxlength="80" value="Segundo caminho"></label>
+        <button id="story-fork">Criar e ligar os caminhos</button>
+      </div>
+      <div id="story-connect-controls" class="studio-compose" hidden>
+        <label>Ligar a uma cena existente<select id="story-connect-scene"></select></label>
+        <button id="story-connect">Ligar destino</button>
+      </div>
       <label>Próximo capítulo<input id="story-next" maxlength="80"></label>
       <label>Ambiente inicial<select id="story-location"><option value="">Cena vazia</option><option value="bridge">Outra margem · ponte contínua</option></select></label>
       <div class="studio-compose" id="story-course" hidden>
@@ -106,6 +118,8 @@ export function chapterPanel({commit,point,prepare,crossing}){
       edit({type:'append',chapter,location,course:options()})
     }catch(e){get(location==='bridge'?'bridge-error':'error').value=e.message}
   }
+  get('fork').onclick=run(()=>edit({type:'fork',first:get('first-scene').value.trim(),second:get('second-scene').value.trim()}))
+  get('connect').onclick=run(()=>edit({type:'connect',scene:get('connect-scene').value}))
   get('save').onclick=run(()=>edit({type:'mission',mission:{
     title:get('quest').value.trim(),when:get('when').value,actor:Number(get('actor').value),
     ...(get('when').value==='talk'&&Number(get('opponent').value)?{opponent:Number(get('opponent').value)}:{}),
@@ -138,7 +152,7 @@ export function chapterPanel({commit,point,prepare,crossing}){
     const docs=current.document.documents
     const bridges=current.document.transitions.filter(l=>l.mode==='continuous')
     const unique=docs.filter(d=>!bridges.some(l=>sceneDoc(current.document,l.to.scene)===d))
-    get('report').value=docs.length+' capítulos · '+unique.reduce((n,d)=>n+d.world.entities.length,0)+' objetos · '+Math.ceil(new Blob([JSON.stringify(current.document)]).size/1024)+' KiB de cenas. Entradas e saídas com apoio. '+bridges.length+' ponte(s) contínua(s) e '+(docs.length-1-bridges.length)+' corte(s).'
+    get('report').value=docs.length+' capítulos · '+unique.reduce((n,d)=>n+d.world.entities.length,0)+' objetos · '+Math.ceil(new Blob([JSON.stringify(current.document)]).size/1024)+' KiB de cenas. Entradas e saídas com apoio. '+bridges.length+' ponte(s) contínua(s) e '+(current.document.transitions.length-bridges.length)+' corte(s).'
   })
   const pins=['Entrada','Saída'].map(label=>{
     const pin=document.createElement('span')
@@ -150,12 +164,13 @@ export function chapterPanel({commit,point,prepare,crossing}){
   // Expose a detached, lightweight projection on demand, never the collection or its assets.
   function outline(){
     if(!current)return []
-    return projectRewardReferences(current.collection.order.map(id=>{
+    return projectRewardReferences(campaignOrder(current).map(id=>{
       const {world,title}=sceneDoc(current.document,id),m=world.mission
       const actor=n=>world.entities.find(e=>e.id===n)?.character
       return {id,title,active:id===current.active,mission:m&&structuredClone(m),
         speaker:actor(m?.actor)?.name,line:actor(m?.actor)?.line,enemy:actor(m?.opponent)?.name,
         mode:current.collection.successor(id)?.mode,
+        ...(isGraph(current)?{links:current.collection.outgoing(id).map(l=>({id:l.id,to:l.to.scene,mode:l.mode}))}:{}),
         cues:world.sequence?.cues.map(c=>({at:c.at,label:c.label}))??[]}
     }))
   }
@@ -185,7 +200,8 @@ export function chapterPanel({commit,point,prepare,crossing}){
     get('start').hidden=!!current;get('edit').hidden=!current
     if(!current){get('title').value='Minha jornada';get('chapter').value='Capítulo 1';return}
     const {collection,document:raw,active}=current,item=sceneDoc(raw,active)
-    for(const [i,id] of collection.order.entries()){
+    const order=campaignOrder(current),graph=isGraph(current)
+    for(const [i,id] of order.entries()){
       const row=document.createElement('button'),chapter=sceneDoc(raw,id)
       row.dataset.chapter=id
       row.textContent=(i+1)+'  '+chapter.title
@@ -231,7 +247,7 @@ export function chapterPanel({commit,point,prepare,crossing}){
     get('radius').value=m?.radius??1.5
     get('reward').value=m?.reward??''
     const c=world.bridgeCourse
-    const eligible=!!world.riverCrossing&&!c&&collection.order.at(-1)===active&&collection.order.length<8
+    const eligible=!graph&&!!world.riverCrossing&&!c&&order.at(-1)===active&&order.length<8
     get('location').querySelector('[value=bridge]').disabled=!eligible
     get('location').value=''
     get('location').onchange()
@@ -250,11 +266,22 @@ export function chapterPanel({commit,point,prepare,crossing}){
       get('pinned').hidden=!decor.length
       if(c&&active===c.to&&!m)get('z').value=b.z+sign*10
     }
-    get('next').value='Capítulo '+(collection.order.length+1)
+    get('next').value='Capítulo '+(order.length+1)
     const target=collection.successor(active)?.to.scene
     const dest=target&&sceneDoc(raw,target)
     get('link').textContent='Entrada ('+p.x+', '+p.z+') → '+(dest?dest.title+' ('+entrance(dest.world).x+', '+entrance(dest.world).z+')':'fim da campanha')
+    const links=collection.outgoing(active)
     if(c)get('link').textContent=sceneDoc(raw,c.from).title+' ⇄ '+sceneDoc(raw,c.to).title+' · ponte contínua'
+    if(graph&&links.length)get('link').textContent=m?.routes?
+      links.map(l=>(l.id===m.routes.first?'1 · ':'2 · ')+sceneDoc(raw,l.to.scene).title).join(' / '):
+      'Destino · '+sceneDoc(raw,links[0].to.scene).title
+    get('route-description').textContent=m?.routes?'Cada resposta define seu destino; a chegada à saída confirma a passagem.':'Os dois caminhos se encontram na saída. Só a resposta 1 exige o combate escolhido acima.'
+    const canFork=!!m?.reply&&!m.routes&&links.length<=1&&order.length+(links.length?1:2)<=8&&!raw.transitions.some(l=>l.mode==='continuous')
+    get('fork-controls').hidden=!canFork
+    get('first-destination').hidden=links.length===1
+    get('fork-hint').textContent=links.length?'A resposta 1 preserva '+sceneDoc(raw,links[0].to.scene).title+'.':'As respostas vão abrir duas cenas novas.'
+    get('connect-controls').hidden=!graph||!!links.length||!m||order.length<=1
+    get('connect-scene').replaceChildren(...order.filter(id=>id!==active).map(id=>new Option(sceneDoc(raw,id).title,id)))
     const flow=get('flow')
     flow.replaceChildren()
     const jump=(label,id)=>{
@@ -276,10 +303,10 @@ export function chapterPanel({commit,point,prepare,crossing}){
       jump(c&&c.from===active?'Cruzar até '+dest.title:'Chegar à saída',c&&c.from===active?'sign':'x')
       if(m.reward)jump('Receber '+m.reward,'reward')
     }
-    const last=!target,atLimit=collection.order.length>=8
+    const last=!links.length,atLimit=order.length>=8
     get('next').parentElement.hidden=get('location').parentElement.hidden=get('append').hidden=!last||atLimit
     if(last&&atLimit)get('link').textContent+=' · 8 de 8 capítulos'
     get('append').disabled=!m||!last||atLimit
-    get('append').title=target?'Abra o último capítulo para continuar':!m?'Aplique a missão deste capítulo primeiro':'Adicionar cena vazia'
+    get('append').title=!last?'Abra uma cena final para continuar':!m?'Aplique a missão deste capítulo primeiro':'Adicionar cena vazia'
   }}
 }

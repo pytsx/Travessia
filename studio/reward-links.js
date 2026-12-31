@@ -3,10 +3,19 @@
 export function rewardSources(chapters,target,item){
  const end=chapters.findIndex(c=>c.id===target)
  if(end<0)return []
- return chapters.slice(0,end).flatMap(({id,title,mission:m})=>[
+ const graph=chapters.some(c=>c.links!==undefined),byId=new Map(chapters.map(c=>[c.id,c]))
+ function reaches(start){
+  const seen=new Set(),queue=[start]
+  for(let i=0;i<queue.length;i++){const id=queue[i];if(id===target)return true;if(seen.has(id))continue;seen.add(id)
+   for(const link of byId.get(id)?.links??[])queue.push(link.to)
+  }
+  return false
+ }
+ return (graph?chapters:chapters.slice(0,end)).flatMap(({id,title,mission:m,links})=>[
   {id,title,choice:'reward',item:m?.reward,label:m?.reply?.first??'Conclusão'},
   {id,title,choice:'alternative',item:m?.reply?.reward,label:m?.reply?.second}
- ].filter(p=>p.item&&(item===undefined||p.item===item)))
+ ].filter(p=>p.item&&(item===undefined||p.item===item)&&(!graph||id!==target&&links.some(l=>
+  (!m.routes||l.id===m.routes[p.choice==='reward'?'first':'second'])&&reaches(l.to)))))
 }
 // The host decorates its detached outline; the shell consumes these references,
 // never imports the author/runtime authority or recomputes inventory provenance.

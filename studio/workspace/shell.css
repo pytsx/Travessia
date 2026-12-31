@@ -519,3 +519,8 @@ body.ws-ready:has(#lab-panel:not([hidden])) #studio-bar,
 #map-track>svg .reward-reference{stroke:#d6a8ef;stroke-width:1.8;stroke-dasharray:5 4;opacity:.78}
 #ws #map-track [data-node][data-missing]{--node:#ffab99;border-left-color:var(--node);border-style:dashed}
 #ws #ws-map header em,#ws #story-source[data-missing]{color:#ffab99;font-style:normal}
+
+/* Authored destinations are solid, explicit edges. Dotted references remain
+   inventory provenance, not movement. */
+#map-track svg path.route-edge{stroke:#77bd9f;stroke-width:2.3;stroke-dasharray:none}
+#map-track svg path.route-edge.live{stroke:#b5ebbb}
