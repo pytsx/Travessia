@@ -159,6 +159,20 @@ function wallEnds(p,floors,pieces){
  return [end(0),end(1)]
 }
 
+// The exterior stair is derived metric geometry, not a separately
+// authored or charged floor. Its support/side/height may change while
+// the doorway's persistent edge identity and endpoints stay identical.
+function exteriorDoorTreads(p,floors){
+ const {kind:k,level:l,turn:q,x,z}=p
+ if(k!=='door'||l)return null
+ const floor=edgeFloor(p,floors),y=floor.deck
+ if(y-floor.base<=.40)return null
+ const positive=floors.has(tile(x,z,l)),negative=floors.has(tile(x-q,z-(1-q),l))
+ if(positive===negative)return null
+ const rise=y-floor.base-.08,steps=Math.ceil(rise/.26)
+ return steps>1?{positive,y,base:floor.base,rise,steps}:null
+}
+
 function compile(doc,p,floors,pieces,group){
  const {grid:g,storey:h,seed}=doc,{kind:k,level:l,turn:q,x,z}=p
  const floor=edgeFloor(p,floors)
@@ -182,15 +196,13 @@ function compile(doc,p,floors,pieces,group){
   add(k,[g+low+high,h-.1,thickness],0,{at:[q?0:shift,0,q?shift:0],...(k==='door'?{open:true}:{})})
   // A level platform on uneven ground can exceed the ordinary walking
   // step at the entrance. Give an exterior door real catalogue treads.
-  if(k==='door'&&!l&&y-floor.base>.40){
-   const positive=floors.has(tile(x,z,l)),negative=floors.has(tile(x-q,z-(1-q),l))
-   if(positive!==negative){
-    const rise=y-floor.base-.08,steps=Math.ceil(rise/.26)
-    for(let i=1;i<steps;i++){
-     const depth=.5,offset=(positive?-1:1)*(i-.5)*depth
-     add('floor',[g-.26,y-floor.base-rise*i/steps,depth],-y+floor.base,
-       {at:[q?offset:0,floor.base-y,q?0:offset],bind:{stone:'wood'}})
-    }
+  const treads=exteriorDoorTreads(p,floors)
+  if(treads){
+   const {positive,base,rise,steps}=treads
+   for(let i=1;i<steps;i++){
+    const depth=.5,offset=(positive?-1:1)*(i-.5)*depth
+    add('floor',[g-.26,y-base-rise*i/steps,depth],-y+base,
+      {at:[q?offset:0,base-y,q?0:offset],bind:{stone:'wood'}})
    }
   }
  }else if(k==='stairs'){
@@ -418,9 +430,22 @@ export function editFloorPlan(session,command,env){
   const old=before.pieces.get(key)
   if(!edge(p.kind)||partSignature(old)!==partSignature(p))continue
   const previous=wallEnds(old,before.floors,before.pieces),current=wallEnds(p,after.floors,after.pieces)
-  if(previous.every((v,i)=>v===current[i]))continue
+  const oldTreads=exteriorDoorTreads(old,before.floors),newTreads=exteriorDoorTreads(p,after.floors)
+  const treadsChanged=JSON.stringify(oldTreads)!==JSON.stringify(newTreads)
+  if(previous.every((v,i)=>v===current[i])&&!treadsChanged)continue
   const part=compile(next,p,after.floors,after.pieces)
   if(current.some((v,i)=>v>previous[i]))env.permit?.(part,false)
+  else if(treadsChanged&&newTreads){
+   // A moved or new tread may occupy space even with unchanged wall
+   // endpoints. Submit only newly occupied boxes: the existing frame
+   // is not itself a new placement, nor is a removed/shrunk tread.
+   const oldBoxes=compile(doc,old,before.floors,before.pieces).colliders
+   const eps=1e-8
+   const encloses=(a,b)=>a.x-a.halfX<=b.x-b.halfX+eps&&a.x+a.halfX>=b.x+b.halfX-eps&&
+    a.z-a.halfZ<=b.z-b.halfZ+eps&&a.z+a.halfZ>=b.z+b.halfZ-eps&&a.bottom<=b.bottom+eps&&a.top>=b.top-eps
+   const newBoxes=part.colliders.filter(c=>!oldBoxes.some(old=>encloses(old,c)))
+   if(newBoxes.length)env.permit?.({...part,colliders:newBoxes},false)
+  }
   updated.push(part)
  }
  const repainted=[]

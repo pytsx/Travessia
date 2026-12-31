@@ -131,3 +131,52 @@ test('changing a junction updates existing geometry without charging additional 
  const restored=compileFloorPlan(back.session.doc).filter(p=>p.kind==='wall')
  assert.deepEqual(restored.map(p=>p.colliders),compileFloorPlan(base.doc).filter(p=>p.kind==='wall').map(p=>p.colliders))
 })
+
+test('exposing an elevated interior doorway revalidates newly generated exterior treads and replays history safely',()=>{
+ const g=1.5,deck=2.2,base=.92
+ const floor=(z)=>({kind:'floor',x:0,z,level:0,turn:0,deck,base})
+ const door={kind:'door',x:0,z:0,level:0,turn:0}
+ const initial=floorSession(readFloorPlan({...createFloorPlan({grid:g}),parts:[floor(0),floor(-1),door]}))
+ const height=(x,z)=>1+1.1*Math.abs(Math.sin(Math.PI*z/g))
+ const outside={x:.75,z:-1.9,y:1.03,r:.16,height:1.6}
+ const before=compileFloorPlan(initial.doc)
+ const oldDoor=before.find(p=>p.kind==='door'),removedFloor=before.find(p=>p.kind==='floor'&&p.z<0)
+ assert.equal(oldDoor.colliders.length,3)
+ const intersects=(c,p)=>Math.abs(c.x-p.x)<c.halfX+p.r&&Math.abs(c.z-p.z)<c.halfZ+p.r&&p.y<=c.top+.06&&p.y+p.height>c.bottom
+ assert(!removedFloor.colliders.some(c=>intersects(c,outside)),'occupant is outside the removed tile')
+ assert(!oldDoor.colliders.some(c=>intersects(c,outside)),'occupant is outside the original door')
+ const erase={kind:'erase',from:{x:.75,z:-.75},key:removedFloor.key}
+ const exposed=editFloorPlan(initial,erase,{height})
+ const newDoor=compileFloorPlan(exposed.session.doc).find(p=>p.key===oldDoor.key)
+ assert(newDoor.colliders.length>oldDoor.colliders.length)
+ assert(newDoor.colliders.some(c=>intersects(c,outside)),'new treads extend into previously free external space')
+ assert(exposed.updated.some(p=>p.key===oldDoor.key),'existing doorway geometry must be reported as updated')
+ assert.equal(exposed.added.length,0);assert.equal(exposed.removed.length,1,'no extra boards for derived treads')
+ const witnesses=[]
+ const occupied={height,permit(part,removing){
+  witnesses.push({key:part.key,removing})
+  if(!removing&&part.colliders.some(c=>intersects(c,outside)))throw Error('Espaço ocupado')
+ }}
+ const unchanged=JSON.stringify(initial)
+ assert.throws(()=>editFloorPlan(initial,erase,occupied),/Espaço ocupado/)
+ assert.equal(JSON.stringify(initial),unchanged)
+ assert(witnesses.some(w=>w.key===oldDoor.key&&!w.removing),'permit sees the actual new doorway colliders')
+ const back=editFloorPlan(exposed.session,{kind:'undo'},{height})
+ assert.deepEqual(back.session.doc,initial.doc)
+ assert(back.updated.some(p=>p.key===oldDoor.key),'closing exterior treads is also a metric delta')
+ const undone=JSON.stringify(back.session)
+ assert.throws(()=>editFloorPlan(back.session,{kind:'redo'},occupied),/Espaço ocupado/)
+ assert.equal(JSON.stringify(back.session),undone)
+ const redone=editFloorPlan(back.session,{kind:'redo'},{height})
+ assert.deepEqual(redone.session.doc,exposed.session.doc)
+ const reopened=readFloorPlan(JSON.parse(JSON.stringify(redone.session.doc)))
+ assert.deepEqual(compileFloorPlan(reopened).map(p=>p.colliders),compileFloorPlan(exposed.session.doc).map(p=>p.colliders))
+ // The same authority is needed if exposing the door is an undo of
+ // adding the adjacent floor, rather than a new erasure or redo.
+ const outsideSession=floorSession(exposed.session.doc)
+ const closed=editFloorPlan(outsideSession,{kind:'floor',from:{x:.75,z:-.75}},{height})
+ assert.deepEqual(compileFloorPlan(closed.session.doc).map(p=>[p.key,p.colliders]).sort(([a],[b])=>a.localeCompare(b)),before.map(p=>[p.key,p.colliders]).sort(([a],[b])=>a.localeCompare(b)))
+ const closedSnapshot=JSON.stringify(closed.session)
+ assert.throws(()=>editFloorPlan(closed.session,{kind:'undo'},occupied),/Espaço ocupado/)
+ assert.equal(JSON.stringify(closed.session),closedSnapshot)
+})
