@@ -41,6 +41,8 @@
     "./heightfield-impact": "./src/heightfield-impact.js",
     "./terrain-revision-queue": "./src/terrain-revision-queue.js",
     "./environment-scheduler": "./src/environment-scheduler.js",
+    "./world-genesis": "./src/world-genesis.js",
+    "./genesis-view": "./src/genesis-view.js",
     "./living-environment": "./src/living-environment.js",
     "./regional-material-state": "./src/regional-material-state.js",
     "./thermal-material-state": "./src/thermal-material-state.js",

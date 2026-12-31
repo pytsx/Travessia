@@ -24,7 +24,8 @@ import pbrWorkerSource from 'pbr-worker-local'
 import {voxelMenuEntries,voxelTouchProfile,ordinaryVoxelEntry,ordinaryFarVoxelEntry,voxelVisitMode} from './voxel-suite.js'
 import {dizimoPreviewCases,dizimoPreviewData,dizimoOrdinaryData,dizimoVisitProfile,ordinaryDizimoEntry,prepareDizimoPreview} from './dizimo-preview.js'
 import { woundOpacity } from './player-impact.js'
-import { custom, campaign, dist, stars, regions, acts, names, clamp, exit } from './mundo.js'
+import {presentGenesis} from '@travessia/engine/genesis-view'
+import { layoutSteps, custom, campaign, dist, stars, regions, acts, names, clamp, exit } from './mundo.js'
 import { fresh, clean, key, remember, save, saveSettings, memory, count } from './memoria.js'
 import { recordings } from './falas.js'
 import { AudioDirector } from './audio.js'
@@ -392,6 +393,8 @@ function entry(free) {
           .join('') +
         '</select>',
     )
+  if(!custom&&!campaign)$('choices').insertAdjacentHTML('beforebegin',
+    '<label for="worldHistory">Formação do novo mundo</label><select id="worldHistory"><option value="1">Gênese de mundos vivos</option><option value="0">Paisagem clássica</option></select>')
   const field = $('name')
   field.value = profiles[0] || 'Dante'
   for (const name of profiles) $('profiles').append(new Option(name, name))
@@ -418,6 +421,7 @@ function entry(free) {
         free ? 'Escolher destino' : slot ? 'Recomeçar a campanha' : 'Iniciar campanha',
         () => {
           const s = fresh(name, free)
+          if($('worldHistory')?.value==='1')s.genesis=1
           if (!free) s.origin = $('origin').value
           s.difficulty = Number($('diff').value)
           if (slot && !slot.done) {
@@ -1162,6 +1166,12 @@ async function begin(data,voxelEntry='surface',dizimoEntry=null) {
     // top-level recipe construction and worker payload) in the release.
     const researchRuntime=motorTrainingPreview&&motorVisit?motorRuntime:(__TEST__||(typeof __RESEARCH_PREVIEW__!=='undefined'&&__RESEARCH_PREVIEW__))&&(voxelMode||dizimoBodyRequested)?await import('./research-runtime.js'):null
     if((voxelMode||dizimoBodyRequested)&&!researchRuntime)throw Error('Visita experimental requer o HTML de pesquisa.')
+    if(data.genesis===1){
+      const i=data.chapter
+      data.seeds??={}
+      const seed=data.seeds[i]??=newSeed()
+      await presentGenesis(layoutSteps(i,seed,1),$('loading'),regions[i].name,seed)
+    }
     monitor.reset('divina-comedia')
     game = new Game(data, dispatch, { heightfieldImpact:!voxelMode&&!bridgeMode&&!studioTest&&research.requested('heightfield-impact'), heightfieldMutationAllowed:research.enabled, physicalBrasa:research.requested('brasa-impact'),dizimoPreview:dizimoPreviewMode,dizimoBodyEnabled:dizimoBodyRequested&&!voxelMode,motorSession:motorTrainingPreview&&motorVisit?motorVisit:null,posedWoodContact:!(__TEST__&&new URLSearchParams(location.search).get('posed-wood')==='0'),forestOwnership:!voxelMode&&!bridgeMode&&!studioTest&&!dizimoPreviewMode&&!dizimoBodyRequested&&!(__TEST__&&(new URLSearchParams(location.search).has('proceduralTree')||new URLSearchParams(location.search).has('proceduralWood'))) })
     game.researchRuntime=researchRuntime
@@ -1173,7 +1183,9 @@ async function begin(data,voxelEntry='surface',dizimoEntry=null) {
     loadError(e)
   }
 }
+function clearHistory(){ $('loading').querySelector('[data-genesis]')?.remove() }
 function loadError(e) {
+  clearHistory()
   console.error(e)
   building = false
   show('loading', false)
@@ -1217,6 +1229,7 @@ async function buildLevel() {
   requestAnimationFrame(() => lifecycle.dispatch('start'))
 }
 function admitPresent() {
+  clearHistory()
   show('loading', false)
   levelStart = performance.now()
   if (!film) show('hud')

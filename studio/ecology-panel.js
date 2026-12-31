@@ -1,8 +1,10 @@
 import {territory,paintTerritory} from '@travessia/engine/living-environment'
+import {openGenesis} from './genesis-panel.js'
 import {environmentValues} from './environment.js'
 
 const palette={
  forest:['Floresta','#54b885'],meadow:['Campo','#cedb74'],marsh:['Brejo','#59c6c6'],
+ raise:['Elevar','#cc9868'],lower:['Rebaixar','#968067'],
  stone:['Rocha','#b8af9e'],river:['Rio','#54b1fa'],reserve:['Reserva','#f3ac70'],
 }
 const layers={intent:['Intenções'],moisture:['Umidade','#ba7d44','#61d7fa'],exposure:['Insolação','#37425f','#ffd577'],
@@ -74,7 +76,7 @@ function cartography(c,field,doc,extent,layer){
  return raster
 }
 
-export function mountEcologyPanel({doc,terrain,extent,prepare,allowed,edit,frame,stats}){
+export function mountEcologyPanel({doc,assets,terrain,extent,prepare,allowed,edit,frame,stats}){
  let root,panel,chart,canvas,ctx,bed,brush='forest',erase=false,mark=false,open=false,plan=true,pending=null,writing=false,visible=false,contextVersion=0
  const el=k=>document.getElementById('eco-'+k),tool=()=>document.getElementById('ws-ecology')
  const active=()=>open&&root&&!root.hasAttribute('data-play')&&!root.hasAttribute('data-document')
@@ -131,7 +133,10 @@ export function mountEcologyPanel({doc,terrain,extent,prepare,allowed,edit,frame
   if(!active()||!terrain()||!doc())return
   const env=terrain().ecology,d=doc().ecology,layer=el('layer').value
   el('mark').disabled=el('river').disabled=!!doc().voxelTerrain
-  if(doc().voxelTerrain&&(brush==='river'||mark))mode('forest')
+  el('genesis').disabled=!!doc().voxelTerrain
+  el('genesis').textContent=d?.genesis?'Gênese · '+d.genesis.age.toLocaleString('pt-BR')+' anos':'Gênese de mundos vivos'
+  el('raise').disabled=el('lower').disabled=!!(doc().voxelTerrain||doc().water||doc().terrainProfile?.valley)
+  if(el(brush).disabled||doc().voxelTerrain&&mark)mode('forest')
   el('biome').value=d?.biome??'temperate';el('density').value=d?.density??1
   el('seed').textContent='Semente '+(d?.seed??doc().voxelTerrain?.recipe.seed??doc().terrainProfile?.seed??doc().seed)
   el('clear').disabled=!d;el('reset').disabled=!d?.history.length
@@ -167,6 +172,13 @@ export function mountEcologyPanel({doc,terrain,extent,prepare,allowed,edit,frame
   el('xy').textContent='X '+x.toFixed(1)+'    Z '+z.toFixed(1)+'   ·   '+(terrain().voxelDatum&&env?env.sample('height',x,z):terrain().height(x,z)).toFixed(1)+' m'+
    (env&&layer!=='intent'?'   ·   '+Math.round(100*env.sample(layer,x,z))+'%':'')
  }
+ function ensureTerritory(d){
+  if(!d.ecology){
+   d.ecology=territory((d.voxelTerrain?.recipe.seed??d.terrainProfile?.seed??d.seed)>>>0)
+   if(!d.voxelTerrain)d.environment={...environmentValues(d),mode:'outdoor',surface:'procedural',ground:0xf4f1e6}
+  }
+  return d.ecology
+ }
  async function commit(fn,message){
   if(writing||!allowed()||!active())return label('Pause a simulação e conclua a operação atual para pintar.')
   const saved=terrain(),version=contextVersion
@@ -174,14 +186,9 @@ export function mountEcologyPanel({doc,terrain,extent,prepare,allowed,edit,frame
   try{
    await prepare()
    if(!allowed()||saved!==terrain()||!active()||version!==contextVersion)throw Error('O mundo mudou. Repita a operação.')
-   edit(d=>{
-    if(!d.ecology){
-     d.ecology=territory((d.voxelTerrain?.recipe.seed??d.terrainProfile?.seed??d.seed)>>>0)
-     if(!d.voxelTerrain)d.environment={...environmentValues(d),mode:'outdoor',surface:'procedural',ground:0xf4f1e6}
-    }
-    fn(d.ecology,d)
-   })
+   edit(d=>fn(ensureTerritory(d),d))
    label(message);sync()
+   return true
   }catch(e){label(e.message);pointer()}
   finally{writing=false;panel.removeAttribute('aria-busy')}
  }
@@ -192,6 +199,7 @@ export function mountEcologyPanel({doc,terrain,extent,prepare,allowed,edit,frame
    <header><strong>Ambiente</strong><button id="eco-close" aria-label="Fechar ambiente">Fechar ×</button></header>
    <div class="eco-line"><button id="eco-plan">Mapa</button><button id="eco-view">Paisagem 3D</button></div>
    <div class="eco-line"><button id="eco-bank">Margem</button><button id="eco-overview">Vista alta</button></div>
+   <button id="eco-genesis">Gênese de mundos vivos</button>
    <p id="eco-summary"></p><small id="eco-balance"></small>
    <h4>Território</h4><div id="eco-palette">${Object.entries(palette).map(([k,[name,color]])=>'<button id="eco-'+k+'"><i style="background:'+color+'"></i>'+name+'</button>').join('')}</div>
    <div class="eco-line"><button id="eco-erase">Apagador</button><button id="eco-mark">Árvore narrativa</button></div>
@@ -212,6 +220,18 @@ export function mountEcologyPanel({doc,terrain,extent,prepare,allowed,edit,frame
   canvas.id='eco-map';canvas.setAttribute('aria-label','Pintar território em metros')
   const toggle=()=>{open=!open;cancelPending();if(open){ui.open('');plan=true}show()}
   tool().onclick=el('close').onclick=toggle
+  el('genesis').onclick=()=>{
+   if(writing||!allowed())return label('Pause a simulação para rever a gênese.')
+   const original=terrain(),version=contextVersion,draft=structuredClone(doc())
+   ensureTerritory(draft)
+   plan=true;show()
+   openGenesis({doc:draft,assets:assets?.(),apply:async recipe=>{
+    if(version!==contextVersion||original!==terrain())throw Error('O mundo mudou. Reabra a gênese.')
+    const success=await commit(d=>{if(recipe)d.genesis=recipe;else delete d.genesis},
+     recipe?'Presente aplicado ao território. Confira a paisagem 3D.':'Gênese retirada. Pintura e objetos preservados.')
+    if(!success)throw Error(el('message').textContent)
+   }})
+  }
   el('plan').onclick=()=>{plan=true;show()}
   el('view').onclick=()=>{plan=false;show();frame('overview')}
   el('bank').onclick=()=>frame('bank');el('overview').onclick=()=>frame('overview')

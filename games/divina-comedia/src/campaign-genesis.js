@@ -1,0 +1,23 @@
+import {formTerrainSteps,genesisRecipe} from '@travessia/engine/world-genesis'
+import {createRegionalClimatology} from '@travessia/engine'
+
+// Authored climate normals, ages and colonization ceilings. The chapter's
+// terrain and sky are still authoritative for the route and the biome.
+const history=[
+  [630,.76,.67,.54,1], [2100,.55,.47,.59,0], [3800,.33,.26,.45,0],
+  [16000,.39,.32,.08,0], [1300,.54,.48,.48,0], [420,.81,.78,.57,1],
+  [700,.46,.39,.54,0], [8200,.31,.27,.45,0],
+]
+export function* formChapter(field,i,anchors,landmarks){
+  const [age,rain,humidity,temperature,woodland]=history[i]
+  const climate=createRegionalClimatology({version:1,seed:field.seed,scaleM:84,originZ:-260*i,
+    humidity:[humidity,.17],precipitation:[rain,.17],temperature:[temperature,.07],exposure:[.5,.35]}).local
+  field.climatology=climate
+  const fixed=[...anchors,...landmarks]
+  const protectedAt=(x,z)=>Math.abs(x)<6||Math.abs(x-field.path(z))<4||
+    Math.max(Math.abs(x),Math.abs(z))>51||fixed.some(p=>Math.hypot(x-p.x,z-p.z)<4+(p.r??0))
+  // Preserve native water, stairs and crossing. Geological changes only
+  // apply to the unoccupied uplands. Ground cover may still use the banks.
+  yield* formTerrainSteps(field,{recipe:genesisRecipe({...genesisRecipe(),age,erosion:field.frozen?0:.7}),
+    woodland,climate,protectedAt:(x,z)=>protectedAt(x,z)||field.bank(x,z)<1.9})
+}

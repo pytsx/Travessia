@@ -1,3 +1,4 @@
+import {edition} from './edition.js'
 import { architect } from './construction.js'
 import { mountGameCursor } from '@travessia/engine/game-cursor'
 import { sameVoxelSelection } from '@travessia/engine/voxel-world'
@@ -342,11 +343,18 @@ export function controls(g,view,save,work=null,pickup=null,options={}) {
   // Construction finish editor owns its own close button.
   document.querySelectorAll('#pack .close,#map .close').forEach(q=>q.onclick=close)
   $('packBackdrop').onclick=close
+  $('genesisChoice').hidden=!!edition
+  $('genesisMode').checked=!!world.land.history
   document.querySelector('form').onsubmit=e=>{
     e.preventDefault()
     save()
     const url=new URL(location.href)
     url.searchParams.set('seed',$('newSeed').value)
+    if($('genesisMode').checked){
+      url.searchParams.set('genesis','1')
+      url.searchParams.delete('climatology')
+      url.searchParams.delete('import')
+    }else url.searchParams.delete('genesis')
     location.assign(url)
   }
   $('world').onpointermove=e=>{mouse={x:e.clientX,y:e.clientY}}

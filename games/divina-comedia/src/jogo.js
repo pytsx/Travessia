@@ -240,7 +240,7 @@ export class Game {
         }
       : regions[i]
     const level = (this.level = s.levels[i] ??= { taken: [], dead: [], heard: false })
-    const map = layout(i, s.seeds[i])
+    const map = layout(i, s.seeds[i],s.genesis)
     Object.assign(this, map)
     this.riverLoop=gameRiverLoop(this)
     this.canSee = (a, b) => !blocked(this.obstacles, a, b)
@@ -254,7 +254,9 @@ export class Game {
     }
     // Campaign maps share one deterministic meteorological continuum. The
     // normal map uses 32×32 samples over an 806m continuum, aligned on the bridge's 260m stride.
-    this.climate = worldClimate(this.field.spec, !edit&&!s.free ? {
+    const regional=!edit&&!s.free&&this.field.genesis
+    const weatherSpec=regional?{...this.field.spec,climatology:this.field.climatology.recipe}:this.field.spec
+    this.climate = worldClimate(weatherSpec, !edit&&!s.free ? {
       spatial:{seed:s.seeds[0]??s.seeds[i],originZ:-260*i,cell:26,frontProfile:"air-mass-v2",sky:true,phaseTime:this.weatherEpoch+this.time,x:0,z:start,
         checkpoint:!this.climate&&s.weatherFieldCheckpoint?.chapter===i&&s.weatherFieldCheckpoint?.seed===s.seeds[0]?s.weatherFieldCheckpoint.value:null},
     } : {})

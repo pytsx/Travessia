@@ -155,7 +155,7 @@ export function* planCampaignLinkSteps(game, from=game.i){
   if(destinationWeather?.linkId===link.id)
     data.weatherFieldCheckpoint={chapter:link.to,seed:destinationWeather.weatherSeed,value:destinationWeather.value}
   data.seeds[link.to]??=newSeed()
-  const source=yield* layoutSteps(link.from,data.seeds[link.from]),destination=yield* layoutSteps(link.to,data.seeds[link.to])
+  const source=yield* layoutSteps(link.from,data.seeds[link.from],data.genesis),destination=yield* layoutSteps(link.to,data.seeds[link.to],data.genesis)
   const next=new Game(data,()=>{},{physicalBrasa:game.physicalBrasa,defeatMastery:game.defeatMastery,mossEvolutionEnabled:game.mossEvolutionEnabled});yield
   const connectionLayout=yield* campaignBridgeLayoutSteps(source.field,destination.field,link,{adaptSource:from===game.i?base=>game.prepareHeightfieldVisit(base)?.field:null})
   adaptMouth(next,connectionLayout.destination)
@@ -166,7 +166,7 @@ export function prepareCampaignLink(game,plan=null){return finishSteps(prepareCa
 export function* prepareCampaignLinkSteps(game,plan=null){
   const link=campaignLinkFor(game.i)
   if(!link||game.data.free||custom||campaign)return null
-  if(!plan||plan.link!==link||plan.sourceSeed!==game.seed||(game.data.seeds[link.to]!=null&&game.data.seeds[link.to]!==plan.next.seed))plan=yield* planCampaignLinkSteps(game)
+  if(!plan||plan.link!==link||plan.sourceSeed!==game.seed||plan.next.data.genesis!==game.data.genesis||(game.data.seeds[link.to]!=null&&game.data.seeds[link.to]!==plan.next.seed))plan=yield* planCampaignLinkSteps(game)
   game.data.seeds[link.to]=plan.next.seed
   adaptMouth(game,plan.layout.source)
   return plan
@@ -174,7 +174,7 @@ export function* prepareCampaignLinkSteps(game,plan=null){
 // Atomic gameplay adoption of the prepared actual next chapter. Preserve the
 // living pilgrim, camera, and private ability token registry across all links.
 export function adoptCampaignLink(g,next,link=campaignLinkFor(g.i)){
-  if(!link||g.i!==link.from||next.i!==link.to||!g.mission.finished||g.data.free||g.mount?.rider||g.p.deck||campaignFarewellPending(g,link))throw new Error('Unfinished campaign link')
+  if(!link||g.i!==link.from||next.i!==link.to||next.data.genesis!==g.data.genesis||!g.mission.finished||g.data.free||g.mount?.rider||g.p.deck||campaignFarewellPending(g,link))throw new Error('Unfinished campaign link')
   g.saveMossEvolution?.()
   const previousForest=g.forestVisit
   const p=g.p,oldGuide=g.guide,book=g.book,loadout=g.loadout,viewState=g.view

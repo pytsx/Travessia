@@ -181,10 +181,10 @@ export function validate(doc,assets) {
   if(doc.audio!==undefined)validateStudioAudioBindings(doc.audio,studioAudioBindings(doc))
   if(doc.ecology!==undefined){
     validateTerritory(doc.ecology,worldExtent(doc))
-    if(voxel&&doc.ecology.strokes.some(s=>s.kind==='river'))throw Error('O volume exige escavação nativa. Abra um terreno de superfície para esculpir um rio.')
+    if(voxel&&(doc.ecology.genesis||doc.ecology.strokes.some(s=>['raise','lower','river'].includes(s.kind))))throw Error('O volume exige escavação nativa. Use um terreno de superfície para a gênese, a altitude e os rios.')
     if(!voxel&&(environmentValues(doc).mode!=='outdoor'||environmentValues(doc).surface!=='procedural'))throw Error('A região pintada precisa do exterior com superfície procedural. Retire a região antes de trocar o modo.')
   }
-  if(doc.water!==undefined||doc.ecology?.strokes.some(s=>s.kind==='river'))makeWorld(doc,null,null,{assets}) // reject actual deep/breached terrain before history commit
+  if(doc.water!==undefined||doc.ecology?.strokes.some(s=>['raise','lower','river'].includes(s.kind)))makeWorld(doc,null,null,{assets}) // reject actual deep/breached terrain before history commit
   if(voxel)doc.voxelTerrain=voxel
   return doc
 }
@@ -195,7 +195,7 @@ export function validate(doc,assets) {
 const entityAssetCollider=(entity,assets)=>entity.kind==='glb'?assets?.get(entity.asset)?.model.userData.collider:null
 const colliderRadius=collider=>collider?.shape==='box'?Math.hypot(collider.halfX,collider.halfZ):collider?.radius
 const ecologyProtectionRadius=(entity,assets)=>Math.max(.9,entity.scale*(entity.kind==='platform'?1.6:1),entity.scale*(colliderRadius(entityAssetCollider(entity,assets))??0))
-export function makeWorld(doc,ecologySnapshot=null,weather=null,{assets,collection}={}) {
+export function makeWorld(doc,ecologySnapshot=null,weather=null,{assets,collection,genesisFrame}={}) {
   const voxel=validateStudioVoxelDocument(doc)
   const origin=doc.ecology?regionalOrigin(doc.ecology):null
   const climate=studioClimate(doc,studioSpec,origin,weather)
@@ -247,7 +247,7 @@ export function makeWorld(doc,ecologySnapshot=null,weather=null,{assets,collecti
     const crossing=river?crossingGeometryPlan(field):null
     const corridor=crossing?{shape:'box',x:0,z:(crossing.span[0]+crossing.span[1])/2,
       halfX:Math.max(crossing.halfWidth,...crossing.strips.map(s=>s.width/2)),halfZ:(crossing.span[1]-crossing.span[0])/2}:null
-    const create=(entries,snapshot=ecologySnapshot,reserve=true)=>livingEnvironment({field,extent,recipe:doc.ecology,climatology:origin,
+    const create=(entries,snapshot=ecologySnapshot,reserve=true)=>livingEnvironment({field,extent,genesisFrame,recipe:doc.ecology,climatology:origin,
       protectedSites:[...entries,...protections,...(reserve&&corridor?[corridor]:[])],
       paths:field.spec.paths??[],readOnlyBed:!!water||!!native?.spec.valley,snapshot})
     try{field.ecology=create(sites)}catch(error){
