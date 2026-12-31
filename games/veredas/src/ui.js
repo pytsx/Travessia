@@ -171,8 +171,9 @@ export function controls(g,view,save,work=null,pickup=null) {
   function tend(b) {
     view.turn(b)
     action(()=>{
-      const op=b.growth===1?'harvest':!b.planted?'sow':'water'
-      const n=g.tend(b,op)
+      // Leave the ordinary campaign's interaction choice unchanged.
+      const defaultOp=b.growth===1?'harvest':!b.planted?'sow':'water'
+      const {action:op,yield:n}=g.stepEnvironment?g.tend(b):{action:defaultOp,yield:g.tend(b,defaultOp)}
       return op==='harvest'?'Colheita · +'+n+' trigo · +2 sementes':op==='sow'?'Trigo semeado':'Terra irrigada'
     })
   }
