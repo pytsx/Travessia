@@ -76,8 +76,16 @@ export function continuousScenes(zones, { ahead=28, behind=18, prepare, activate
     if(!entry)return
     entries.delete(id)
     entry.controller.abort()
-    if(entry.state==='active')release(entry.zone,entry.value)
-    revision++
+    try {if(entry.state==='active')release(entry.zone,entry.value)}
+    finally {revision++}
+  }
+  // A faulty host port cannot strand unrelated scene assets. Preserve the
+  // actual error (or all errors) after attempting every obsolete lease.
+  function dropMany(ids) {
+    const errors=[]
+    for(const id of ids)try{drop(id)}catch(error){errors.push(error)}
+    if(errors.length===1)throw errors[0]
+    if(errors.length)throw new AggregateError(errors,'Continuous scene release failed')
   }
   function load(zone) {
     const controller=new AbortController()
@@ -102,7 +110,7 @@ export function continuousScenes(zones, { ahead=28, behind=18, prepare, activate
     const wanted=zones.filter(z=>(z.end>=position-behind&&z.start<=position+ahead)||retain(z,position))
     for(const z of wanted)if(!entries.has(z.id))load(z)
     if(entries.get(zoneAt(position)?.id)?.state==='active')
-      for(const id of entries.keys())if(!wanted.some(z=>z.id===id))drop(id)
+      dropMany([...entries.keys()].filter(id=>!wanted.some(z=>z.id===id)))
   }
   return {
     update,
@@ -115,7 +123,7 @@ export function continuousScenes(zones, { ahead=28, behind=18, prepare, activate
     get active(){return [...entries.values()].filter(e=>e.state==='active').map(e=>e.zone.id)},
     get loading(){return [...entries.values()].filter(e=>e.state==='loading').map(e=>e.zone.id)},
     get failed(){return [...entries.values()].filter(e=>e.state==='failed').map(e=>e.zone.id)},
-    dispose(){if(!disposed){disposed=true;for(const id of [...entries.keys()])drop(id)}},
+    dispose(){if(!disposed){disposed=true;dropMany([...entries.keys()])}},
   }
 }
 
