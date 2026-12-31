@@ -39,7 +39,10 @@ function create(g){
   const pending=checkpoint?.pending
   const warning=pending?Object.freeze({phase:'warning',event:pending.serial,point:Object.freeze({...pending.point}),
     tick:pending.warnedAt,impactTick:pending.impactTick,radius:recipe.radius}):null
-  return {scheduler,owner:g.level,warning,impact:null,suspended:false}
+  // Reuse the authoritative weather field, sampled only for a scheduled
+  // strike. A non-spatial visit keeps the existing scalar climate path.
+  const localStorm=({x,z})=>g.climate.sampleAt(x,z).storm
+  return {scheduler,owner:g.level,warning,impact:null,suspended:false,localStorm}
 }
 export function resetStormHazard(g){
   g.stormRuntime?.scheduler.dispose();g.stormRuntime=null;g.stormPresentation=null
@@ -67,7 +70,8 @@ export function updateStormHazard(g,dt){
   if(g.mode!=='play')return
   r.suspended=false
   if(Math.abs(dt-fixedStep)>1e-10)throw Error('Storm hazard requires the existing fixed simulation step')
-  const events=s.advance(s.tick+1,g.climate.state.storm)
+  const intensity=g.climate.state.spatial&&typeof g.climate.sampleAt==='function'?r.localStorm:g.climate.state.storm
+  const events=s.advance(s.tick+1,intensity)
   for(const event of events){
     if(event.phase==='warning')r.warning=event
     else {
