@@ -45,10 +45,11 @@ export function* spatialMossAtlasSteps(input,size=512){
  return Object.freeze({texture,layers,bytes:4*(4*size*size-1)/3*recipes.length,
   dispose(){if(!closed){closed=true;texture.dispose()}}})
 }
-export async function spatialMossAtlas(input,size=512){
+export async function spatialMossAtlas(input,size=512,{signal}={}){
  const it=spatialMossAtlasSteps(input,size)
  try{
   for(;;){
+   signal?.throwIfAborted()
    const stop=performance.now()+5
    do{const r=it.next();if(r.done)return r.value}while(performance.now()<stop)
    await pause()

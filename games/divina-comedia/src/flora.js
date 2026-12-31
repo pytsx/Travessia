@@ -1,5 +1,6 @@
 import {solveCrownGrowth} from '@travessia/engine/crown-growth'
 import {crownView,applyCrownGrowth} from '@travessia/engine/crown-view'
+import {materialInputs} from '@travessia/engine/material-relations'
 import {branchResponseMax,structuralBranchResponseMax} from '@travessia/engine/vegetation-branch-response'
 import {rockVegetationPose} from '@travessia/engine/vegetation-contact'
 import { worldStream } from '@travessia/engine'
@@ -160,6 +161,8 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
   // Jardim ecology owner is independent of its existing physical vegetation.
   const mossOff=typeof __TEST__!=='undefined'&&__TEST__&&new URLSearchParams(globalThis.location?.search).get('treeMoss')==='0'
   const structural=i===0&&new URLSearchParams(globalThis.location?.search).get('matter')==='2'
+  const barkResponse=structural&&new URLSearchParams(globalThis.location?.search).get('relations')==='1'?materialInputs():null
+  let environment=game.environment
   const mossView=!mossOff&&[0,5].includes(i)&&ultraSelector?campaignTreeHabitat(game,treeSets):null
   const ultraView=ultraSelector?createWoodUltraDetailView(ultraSelector,undefined,mossView?.texture??null):null
   if(mossView)ownSceneLease(scene,[mossView.texture],()=>mossView.dispose())
@@ -217,7 +220,7 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
     // tree variants and all LODs. Original atlas geometry is untouched.
     const windProfile=campaignTreeWindProfile(articulated?(branchView?(reaction?.branchPose?.responseMax>branchResponseMax?structuralWinds[kind]:impactWinds[kind]):articulatedWinds[kind]):winds[kind],model),bark=wood&&!!id&&!barkOriginal,materialKey=(bark?'procedural-wood:'+JSON.stringify(barkProfile??{}):kind)+(articulated?(branchView?':articulated-impact':':articulated'):'')+(windProfile?.coherentTree?':coherent:'+id:'')
     if(!materials.has(materialKey)){
-      const source=bark?campaignBarkMaterial(scene,windClock,windProfile,barkProfile??{},woodStyle==='weathered',!!model?.wood[0][2]?.graftBlendEntries,ultraView,mossView,structural||i===0&&campaignApprovedBarkMaterial(model)):vegetationPartMaterial(kind,asset.tex,windClock,{tint,space:'batch',windProfile})
+      const source=bark?campaignBarkMaterial(scene,windClock,windProfile,barkProfile??{},woodStyle==='weathered',!!model?.wood[0][2]?.graftBlendEntries,ultraView,mossView,structural||(i===0&&campaignApprovedBarkMaterial(model)),barkResponse):vegetationPartMaterial(kind,asset.tex,windClock,{tint,space:'batch',windProfile})
       if(id&&crowns)applyCrownGrowth(source,crowns)
       materials.set(materialKey,sectors?attachCanopyMaterial(source,leafRanges):source)
     }
@@ -340,6 +343,9 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
   let lastFog, lastRevision,lastResidentRevision,lastReactionRevision
   const animate=(camera, changed,dt=0) => {
     const climate=game.climate
+    // The host integrates absorption/drying. A scene keeps its own receiver
+    // even while the active player crosses into another region.
+    if(barkResponse)barkResponse.water.value.x=environment.wet
     windClock.update(climate.state.windTravel,climate.state.windScale??climate.state.wind)
     windClock.updateField(climate.fieldFor?.(i)??(climate.fieldChapter===i?climate.field:null));branchView?.update(reaction?.branchPose)
     camera.updateMatrixWorld()
@@ -388,11 +394,14 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
     }
   }
   if(typeof __TEST__!=='undefined'&&__TEST__&&ultraSelector)animate.ultraDetail=ultraSelector
-  if(visit)animate.rebindForest=next=>{
+  if(visit)animate.rebindForest=(next,nextEnvironment)=>{
+    if(barkResponse&&!Number.isFinite(nextEnvironment?.wet))return false
     if(!activeLease||!borrowedVisit.samePresentation(next)||!!branchView!==!!next.reaction.branchPose||mossView&&!!mossView.uniforms.mossEvolutionField!==!!next.mossEvolution)return false
     const replacement=next.borrow();activeLease.dispose();activeLease=replacement
     if(mossView?.uniforms.mossEvolutionField&&next.mossEvolution)mossView.uniforms.mossEvolutionField.value=next.mossEvolution.field.factors
     borrowedVisit=next;reaction=next.reaction;lastReactionRevision=undefined
+    // Reuse changes the visit owner, never the source scene during a bridge.
+    if(barkResponse)environment=nextEnvironment
     return true
   }
   return animate
