@@ -65,3 +65,15 @@
 #ws #ws-project-files .ws-intent:last-of-type~button{grid-column:1/-1}
 #ws[data-adventure] #ws-projects #ws-games{order:1}
 #ws #adv-example{background:#3a3026;color:#ffc488}
+#ws #adv-compose{width:min(880px,94vw);height:min(780px,90vh);color:#e0e6ed;background:#17222d;padding:0 20px;border:1px solid #45505a;border-radius:16px}
+#adv-compose::backdrop{background:#03091094}
+#ws #adv-compose :is(header,footer){position:sticky;display:flex;align-items:center;justify-content:space-between;padding:13px 0;background:#17222d;z-index:1}
+#ws #adv-compose header{top:0}
+#ws #adv-compose footer{bottom:0}
+#ws #adv-compose button{padding:10px 14px;background:#efbd7c;color:#201811}
+#ws #adv-compose section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:9px}
+#ws #adv-compose article{margin:20px 0;border-top:1px solid #ffffff18;padding-top:18px}
+#ws #adv-compose label{display:grid;gap:5px;min-width:0;font-size:12px}
+#ws #adv-compose :is(input,select){width:100%;min-width:0}
+#ws #adv-compose small{display:block;color:#a4bacc;margin:7px 0 15px}
+#ws #adv-compose output{color:#ffbf8d}

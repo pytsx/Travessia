@@ -33,6 +33,7 @@ function mount(port,routes){
   panels(root,snapSteps)
   document.body.classList.remove('ws-boot')
   document.body.classList.add('ws-ready')
+  $('ws-entrance')?.remove()
   const ecologyContextChanged=()=>panel.ecologyPanel?.contextChanged()
   const ui=layout(root);mountEditorTabs(root,api,routes,ui,ecologyContextChanged)
   panel.ecologyPanel?.connect(root,ui)

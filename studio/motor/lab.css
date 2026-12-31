@@ -78,3 +78,7 @@
 #ws[data-review] .ml-review [data-vote=reject]{color:#ffad98}
 #ws[data-review] #ws-animation-tools .ml-bar{overflow:auto}
 #ws[data-review] .ml-top .line{justify-content:center}
+.ml-span{touch-action:none;user-select:none;text-align:center;cursor:crosshair;border-radius:5px;line-height:26px;min-width:136px;font-size:11px;background:linear-gradient(to right,#111923 var(--begin),#225349 var(--begin),#225349 var(--end),#111923 var(--end));box-shadow:inset 0 0 0 1px #72c9b970}
+#ws[data-review] .ml-review [data-m=teach]{background:#84d9c0;color:#101b22;font-weight:600}
+#ws[data-review] .ml-review [data-m=teach]:disabled{opacity:.55}
+#ws[data-review] .ml-review [data-m=span]{min-width:min(100%,480px);flex:1 0 95%}

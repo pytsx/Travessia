@@ -1,3 +1,4 @@
+import {conditions} from './adventure-composition.js'
 import {icon} from './icons.js'
 export const safe=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 export const button=(key,name,symbol='target')=>'<button type="button" data-act="'+key+'">'+icon(symbol)+safe(name)+'</button>'
@@ -56,7 +57,12 @@ export function cues(d,i,tab,key,rank){
        ((c.talk==null||c.stranger)?field('Aparência e voz',reg+'guide',d.names.slice(0,6)):'')+field('Ao conversar',reg+'greeting','paragraph')+hint('Deixe em branco para usar a memória da jornada.'):'')+
        (choices()?b('talk','Editar decisão','path'):'')+b('movie','Dirigir a chegada','clock')+b('story','Acontecimentos','flag')]
    }
-   return [role==='star'?'Estrela':c.action+' · '+(Number(id)+1),closeup+hint(i===1&&role==='item'?'Arraste ao longo do rio.':'Arraste o marcador para mudar o lugar.')+b('trigger','Quando coletar','path')+b('story','Objetivo da cena','flag')+b('release','Voltar à geração procedural','reset')]
+   const p=reg+'requirements/'+id+'/'
+   const rule=role==='item'&&c.requirements?.[id]
+   const controls=rule?field('Condição',p+'kind',conditions.filter(([k])=>k!=='ride'||i===1))+
+      field('Dom ou alternativa',p+'gift',[['','Nenhum'],['origin','Dom inicial'],...entries.map(([k,a])=>[k,a.name])])+
+      num('Custo da oferta',p+'cost',0,100,1)+num('Duração (s)',p+'seconds',.1,60,.05)+num('Alcance (m)',p+'radius',.5,24,.1):''
+   return [role==='star'?'Estrela':c.action+' · '+(Number(id)+1),closeup+controls+hint(i===1&&role==='item'?'Arraste ao longo do rio.':'Arraste o marcador para mudar o lugar.')+b('trigger','Quando coletar','path')+b('story','Objetivo da cena','flag')+b('release','Voltar à geração procedural','reset')]
  }
  case 'climate':return ['Território',b('paint','Pintar nesta cena','grass')+field('Tempo',reg+'weather',[['auto','Ciclo natural'],['clear','Aberto'],['rain','Chuva'],['storm','Tempestade'],['fog','Névoa']])+num('Hora inicial',bio+'hour',0,23.99,.25)+num('Densidade',bio+'density',0,950)+
    details('Geologia e tempo',num('Semente',reg+'seed',0,4294967295)+num('Altitude',bio+'valley/amplitude',1,25,.1)+num('Raio do rio',bio+'valley/radius',2,6,.05)+num('Duração do dia · s','spec/world/daySeconds',60,7200))+

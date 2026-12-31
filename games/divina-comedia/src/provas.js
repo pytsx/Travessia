@@ -1,8 +1,9 @@
-import { Channel } from '@travessia/engine'
+import {landmarkProfile} from './landmark-profile.js'
+import { Channel,landmarkCondition } from '@travessia/engine'
 import { dist, marks } from './mundo.js'
 import { gifts, aligned } from './dons.js'
 
-const sphereKeys = ['fire', 'ice', 'pull', 'ward']
+
 const rites = [
   'Pare e defenda com 1 + direito por 2 s',
   'Ofereça 25 de mana com E',
@@ -82,10 +83,21 @@ export class Trial {
   get point() {
     return this.g.mission.remaining[0]?.point
   }
+  rule(o) {
+    return this.g.region?.requirements?.[o.id] ?? landmarkProfile[this.g.i][o.id]
+  }
   get objective() {
     const g = this.g,
       o = this.point
     if (!o || o.kind !== 'item') return ''
+    const rule=this.rule(o)
+    if (g.region?.requirements && JSON.stringify(rule)!==JSON.stringify(landmarkProfile[g.i][o.id])) {
+      if(rule.kind==='gift')return 'Use '+gifts[rule.gift==='origin'?g.data.origin:rule.gift].name+(rule.escort?' junto à lembrança':'')
+      if(rule.kind==='mana'||rule.kind==='energy')return 'Ofereça '+rule.cost+(rule.kind==='mana'?' de mana':' de energia')+' · E'
+      return {use:g.region.action+' · E',defend:'Pare e defenda',aim:'Mire sem atacar',ward:'Defenda ou use Véu',
+        jump:'Salte sobre a marca',dash:'Esquive através da marca',focus:'Mantenha a mira · Z',ride:'Embarque e aproxime-se',
+        'freeze-use':'Congele e use E','freeze-strike':'Congele e golpeie com a espada'}[rule.kind]
+    }
     switch (g.i) {
       case 0:
         return !g.mission.completed
@@ -114,7 +126,7 @@ export class Trial {
             ? 'Volte à luz para que ela o siga'
             : 'Caminhe com T até o Eunoé e use 5 + clique'
       case 6: {
-        const gift = gifts[sphereKeys[o.id]]
+        const gift = gifts[rule.gift]
         return 'Sintonize com ' + gift.name + ' · ' + gift.key + ' + clique'
       }
       case 7:
@@ -125,8 +137,8 @@ export class Trial {
     const g = this.g,
       o = this.point
     if (o?.kind !== 'item') return null
-    if (g.i === 3 && o.brittle > g.time) return 'Espada · ' + Math.ceil(o.brittle - g.time) + ' s'
-    if (g.i === 2 && o.frozen > g.time) return 'Recolher página · E'
+    if (this.rule(o).kind === 'freeze-strike' && o.brittle > g.time) return 'Espada · ' + Math.ceil(o.brittle - g.time) + ' s'
+    if (this.rule(o).kind === 'freeze-use' && o.frozen > g.time) return 'Recolher página · E'
     return this.objective
   }
   complete(o) {
@@ -155,18 +167,10 @@ export class Trial {
       g.send('toast', g.goal)
       return
     }
-    if (
-      (g.i === 0 && !g.mission.completed) ||
-      (g.i === 2 && o.frozen > g.time) ||
-      (g.i === 5 && !o.id)
-    )
+    const result=landmarkCondition(this.rule(o),'use',g.p,{frozen:o.frozen>g.time})
+    if(result.accepted){
+      if(result.debit)g.p[result.debit]-=result.amount
       return this.complete(o)
-    if (g.i === 4 && (o.id === 1 || o.id === 4)) {
-      const [resource, cost] = o.id === 1 ? ['mana', 25] : ['energy', 40]
-      if (g.p[resource] >= cost) {
-        g.p[resource] -= cost
-        return this.complete(o)
-      }
     }
     g.send('toast', this.prompt)
   }
@@ -180,19 +184,16 @@ export class Trial {
         ? dist(g.p, o) <= range && g.canSee(g.p, o)
         : aligned(g, o, range)
     if (!aimed) return false
-    const ready =
-      (g.i === 0 && id === g.data.origin) ||
-      (g.i === 2 && id === 'pull') ||
-      (g.i === 6 && id === sphereKeys[o.id]) ||
-      (g.i === 5 && o.id === 1 && id === 'heal' && this.memory && dist(this.memory, o) < 5)
-    if (ready) {
+    const rule=this.rule(o)
+    const result=landmarkCondition(rule,'spell',g.p,{gift:id,origin:g.data.origin,
+      escortDistance:rule.escort&&this.memory?dist(this.memory,o):Infinity})
+    if (result.accepted) {
       g.tether(o, id === 'heal' ? 'holy' : id,null,presentation)
       this.complete(o)
       return true
     }
-    if (id === 'ice' && [2, 3].includes(g.i)) {
-      if (g.i === 2) o.frozen = g.time + 6
-      else o.brittle = g.time + 6
+    if(result.effect){
+      o[result.effect]=g.time+result.duration
       g.sparks(o, 'ice', 35,undefined,presentation)
       // The nova still affects nearby enemies.
     }
@@ -201,7 +202,8 @@ export class Trial {
   strike() {
     const g = this.g,
       o = this.point
-    if (g.i === 3 && o?.brittle > g.time && aligned(g, o, 3, 0.9)) this.complete(o)
+    if (o?.kind==='item' && o.brittle > g.time && landmarkCondition(this.rule(o),'strike',g.p,
+      {brittle:true,aligned:aligned(g,o,this.rule(o).radius,.9)}).accepted) this.complete(o)
   }
   tick(dt) {
     const g = this.g,
@@ -209,22 +211,14 @@ export class Trial {
       o = this.point
     if (o?.kind !== 'item') return
     const d = dist(p, o)
-    if (g.i === 1 && g.mount.rider && d < 2.3) this.complete(o)
+    const rule=this.rule(o)
+    const result=landmarkCondition(rule,'tick',p,{time:g.time,distance:d,mounted:g.mount?.rider,
+      aligned:rule.kind==='focus'&&p.aim&&aligned(g,o,rule.radius,.12)})
+    if (result.hold||this.fraction) this.fraction=this.channel.update(result.hold?o:null,dt,result.duration)
+    if(result.accepted||this.fraction>=1)this.complete(o)
     if (g.i === 2 && !(o.frozen > g.time)) {
       o.x = o.baseX + Math.sin(g.time * 1.34) * 1.55
       o.z = o.baseZ + Math.cos(g.time * 1.6) * 0.75
-    }
-    if (g.i === 4) {
-      const test =
-        (o.id === 0 && p.shield && p.moving < 0.45) ||
-        (o.id === 2 && p.aim && p.swing <= 0 && p.cast <= 0 && !p.shield) ||
-        (o.id === 6 && (p.shield || p.wardUntil > g.time))
-      this.fraction = this.channel.update(d < 3 && test ? o : null, dt, 2)
-      if (
-        this.fraction >= 1 ||
-        (d < 2.8 && ((o.id === 3 && p.dash > 0) || (o.id === 5 && p.y > 0.35)))
-      )
-        this.complete(o)
     }
     if (g.i === 5 && this.memory) {
       const m = this.memory,
@@ -234,10 +228,6 @@ export class Trial {
         m.x += (p.x - m.x) * fraction
         m.z += (p.z - m.z) * fraction
       }
-    }
-    if (g.i === 7) {
-      this.fraction = this.channel.update(p.aim && aligned(g, o, 14, 0.12) ? o : null, dt, 1.65)
-      if (this.fraction >= 1) this.complete(o)
     }
   }
 }

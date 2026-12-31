@@ -1,3 +1,4 @@
+import {sceneStrip} from './scene-strip.js'
 import {beatEditor} from './story-beats.js'
 import {$,lab} from './adapter.js'
 import {icon} from './icons.js'
@@ -51,6 +52,7 @@ export function direction({root,api,ui,browse,storyMode,requestRemoval,routes}){
   $('ws-property').addEventListener('focus',clear)
   const editBeat=beatEditor(root,api)
   const graph=storyMap({api,ui,storyMode,inspect,clear,editBeat})
+  const strip=sceneStrip({root,api,button,view,graph})
   const catalogue=(category='',at)=>{
     clear();ui.open('content');browse(category,at)
   }
@@ -97,6 +99,7 @@ export function direction({root,api,ui,browse,storyMode,requestRemoval,routes}){
     task('Avaliar A/B','marks',()=>motion(true),'review')
     const reply=document.createElement('small');reply.setAttribute('role','status')
     card.replaceChildren(head,personFields,reply,actions);card.hidden=false
+    strip.choices(card,closeCard)
     card.style.left=Math.max(8,Math.min(innerWidth-card.offsetWidth-8,x-130))+'px'
     card.style.top=Math.max(54,Math.min(innerHeight-card.offsetHeight-16,y-100))+'px'
     $('cast-name').focus({preventScroll:true})
@@ -147,6 +150,13 @@ export function direction({root,api,ui,browse,storyMode,requestRemoval,routes}){
           add('editExit','Editar acontecimento','flag',graph.open)
           line()
         }
+        if(at){
+          const row=document.createElement('div');row.className='ws-quick';menu.append(row)
+          for(const [kind,name,glyph] of [['target','Alvo','target'],['block','Bloco','cube'],['guide','Guia','actor'],['enemy','Inimigo','actor']]){
+            button(row,name,glyph,()=>{dismiss(true);api.command('placeAt',kind,at)?.catch(e=>{$('ws-sequence').querySelector('output').textContent=e.message})},kind)
+          }
+          add('event','Criar acontecimento aqui','flag',()=>strip.operation(at))
+        }
         add('insert',at?'Adicionar aqui':'Adicionar à cena','plus',()=>catalogue('',at),'A')
         add('actor','Colocar personagem','actor',()=>catalogue('Personagens',at))
         add('trees','Plantar vegetação','tree',()=>catalogue('Natureza',at))
@@ -173,6 +183,7 @@ export function direction({root,api,ui,browse,storyMode,requestRemoval,routes}){
         add('story','Dirigir a história','flag',graph.open,'G')
       }else add('voxel','Editar volume','cube',()=>ui.select('world'))
     }else{
+      if(['target','block'].includes(entity.kind))add('switch','Criar interação','flag',()=>strip.operation())
       add('frame','Enquadrar','focus',api.focus,'F')
       add('move','Posicionar no solo','move',()=>lab('move').click())
       add('transform','Ajustar medidas','scale',()=>inspect('lab-x','Transformação'))
@@ -213,6 +224,7 @@ export function direction({root,api,ui,browse,storyMode,requestRemoval,routes}){
 
   function refresh(){
     const {placing,group,canEdit,voxelWorld}=api.state,entity=selected()
+    strip.refresh()
     dock.replaceChildren()
     dock.hidden=(!canEdit&&!placing)||voxelWorld
     if(dock.hidden)return
@@ -237,7 +249,8 @@ export function direction({root,api,ui,browse,storyMode,requestRemoval,routes}){
         const r=e.currentTarget.getBoundingClientRect();character(r.left,r.top)
       })
       else if(entity.kind==='vegetation')item('species','Espécie','tree',()=>inspect('land-species','Vegetação'))
-      else if(entity.kind!=='glb')item('materials','Material','blocks',()=>catalogue('Materiais'))
+      else if(entity.kind!=='glb')item('materials','Material','blocks',()=>strip.material(()=>catalogue('Materiais')))
+      if(!group.length)strip.tools(dock,entity)
       item('actions','Ações','more',e=>{const r=e.currentTarget.getBoundingClientRect();popup(r.left,r.top-330,entity)})
       item('clear','Limpar','x',()=>api.choose(''))
     }else{

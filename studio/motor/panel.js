@@ -24,7 +24,7 @@ const download=(file,data)=>{
   setTimeout(()=>URL.revokeObjectURL(link.href),10000)
 }
 const number=(k,label,min,max,value,step=1)=>`<label>${label}<input data-m="${k}" type="number" min="${min}" max="${max}" value="${value}" step="${step}"></label>`
-const labelFor=p=>p?'v'+p.generation+' · '+fingerprint(p).slice(0,5)+' · R'+p.contract.schema.split('/').at(-1):'Físico de pesquisa · sem rede'
+const labelFor=p=>p?'v'+p.generation+' · '+fingerprint(p)+' · R'+p.contract.schema.split('/').at(-1):'Físico de pesquisa · sem rede'
 const path=(values,max)=>values.map((n,i)=>(i?'L':'M')+(i*600/Math.max(1,values.length-1)).toFixed(1)+' '+(60-Math.min(1,n/max)*54).toFixed(1)).join(' ')
 const tag=(title,body)=>`<div class="section">${title}</div>${body}`
 
@@ -51,7 +51,7 @@ export function mountMotor(root,{pause,host,commit,library,read,refresh,playGame
   }
   slot('.hs-bar','bar',`<div class="line"><strong>Movimento · experimental</strong><button data-m="focus">Avaliar tomada</button>
     <button data-m="exit">Voltar ao NPC</button><button data-m="save">Salvar estudo</button><button data-m="load">Abrir estudo</button>
-    <button data-m="export">Exportar política</button><button data-m="import">Importar política</button>
+    <button data-m="export">Política JS · JSON</button><button data-m="import">Importar política</button>
     <button data-m="revert">Reverter B</button>
     <input type="file" accept=".json" data-m="file" hidden><button class="prime" data-m="apply">Testar B no NPC</button><button class="prime" data-m="game">Testar B na Divina</button><button data-m="gameDownload">Baixar teste da Divina</button></div>`)
   slot('.hs-shelf','left',`
@@ -93,11 +93,11 @@ export function mountMotor(root,{pause,host,commit,library,read,refresh,playGame
     <button class="wide" data-m="peak">Inspecionar maior pico de B</button>
     <div class="block"><h3>Trecho em avaliação</h3>
       <div class="cols"><button data-m="from">Início</button><button data-m="to">Fim</button></div>
-      <small data-m="range"></small>
+      <small data-m="range"></small><div class="ml-span" data-m="span" title="Arraste para marcar os dois limites. Início e Fim fazem o ajuste fino.">Arraste o trecho</div>
       <div class="segment" data-m="votes"></div>
       <label>Motivo<select data-m="reason"></select></label>
       <label><input type="checkbox" data-m="consent"> Usar avaliação no próximo treino</label>
-      <button class="prime wide" data-m="submit">Registrar avaliação</button>
+      <button class="wide" data-m="submit">Registrar avaliação</button><button class="prime wide" data-m="teach">Registrar e autorizar treino</button>
       <p data-m="reviewState">Uma avaliação entra no histórico antes de qualquer ajuste dos pesos.</p>
       <div data-m="reviewLog"></div><small data-m="storage">Estudo local: carregando…</small>
     </div>
@@ -113,7 +113,7 @@ export function mountMotor(root,{pause,host,commit,library,read,refresh,playGame
   slot('#body-screen','hud',`<section><b class="a" data-m="nameA"></b><span data-m="liveA"></span></section><section><b class="b" data-m="nameB"></b><span data-m="liveB"></span></section>`,false)
   slot('.hs-center','info',`<div class="note line spread"><span data-m="info" role="status"></span><span data-m="detail"></span></div>`,false)
   slot('.hs-bottom','bottom',`
-    <div><div class="line"><button data-m="play">Reproduzir</button><button data-m="prev" title="Quadro anterior">−1</button><button data-m="next" title="Próximo quadro">+1</button>
+    <div><div class="line"><button data-m="restart" title="Reproduzir desde o quadro zero">↺ Do início</button><button data-m="play">Reproduzir</button><button data-m="prev" title="Quadro anterior">−1</button><button data-m="next" title="Próximo quadro">+1</button>
     <input aria-label="Quadro do replay" data-m="tick" type="range" min="0" max="899" value="0"><b data-m="time"></b>
     <select data-m="rate" aria-label="Velocidade" style="width:70px"><option value="1">1×</option><option value=".5">½×</option><option value=".25">¼×</option></select></div>
     <div class="line spread"><small>Penetração por quadro · mm</small><small class="warn">Limite de 4 mm</small></div>
@@ -144,8 +144,8 @@ export function mountMotor(root,{pause,host,commit,library,read,refresh,playGame
         moved.push([el,marker]);el.before(marker);target.append(el)
       }
     }
-    receive(ui.cut,ui.play,ui.prev,ui.next,ui.tick,ui.time,ui.rate,ui.from,ui.to,ui.range)
-    receive(ui.judgment,ui.votes,ui.reason.closest('label'),ui.submit)
+    receive(ui.cut,ui.restart,ui.play,ui.prev,ui.next,ui.tick,ui.time,ui.rate,ui.from,ui.to,ui.range,ui.span)
+    receive(ui.judgment,ui.votes,ui.reason.closest('label'),ui.submit,ui.teach)
     receive(ui.after,ui.consent.closest('label'),ui.reviewState,ui.suggest)
     if(!ui.receipt.textContent)ui.receipt.textContent='Arraste para girar · use a roda para aproximar · marque Início e Fim para avaliar um trecho.'
   }
@@ -271,6 +271,10 @@ export function mountMotor(root,{pause,host,commit,library,read,refresh,playGame
   function mark(){
     ui.range.textContent='Quadros '+from+' a '+to+'  ·  '+fmt((to-from+1)/60,2)+' s'
     ui.submit.disabled=!vote||busy||from>to
+    ui.teach.disabled=ui.submit.disabled||pair?.scenario.split!=='train'||vote==='unsure'
+    const end=Number(ui.tick.max)||1
+    ui.span.style.setProperty('--begin',100*from/end+'%')
+    ui.span.style.setProperty('--end',100*to/end+'%')
   }
   for(const [key,name] of Object.entries(votes)){
     const btn=document.createElement('button');btn.textContent=name;btn.dataset.vote=key
@@ -302,7 +306,7 @@ export function mountMotor(root,{pause,host,commit,library,read,refresh,playGame
     ui.apply.disabled=busy||!training||fingerprint(model('b'))!==fingerprint(pair?.B?.doc?.npc?.motorPolicy??null)
     ui.consent.disabled=!training
     if(!training)ui.consent.checked=false
-    ui.submit.disabled=busy||!pair||!vote
+    ui.submit.disabled=busy||!pair||!vote;ui.teach.disabled=ui.submit.disabled||!training||vote==='unsure';ui.restart.disabled=busy||!pair
     for(const k of ['play','peak','next','prev','from','to','tick'])ui[k].disabled=!pair
     mark()
   }
@@ -337,8 +341,12 @@ export function mountMotor(root,{pause,host,commit,library,read,refresh,playGame
   function display(t=0){
     view?.dispose();view=replayPair(host(),library(),pair)
     stop();const a=pair.A.summary,b=pair.B.summary
-    from=0;to=a.ticks-1;ui.tick.max=to;vote='';ui.consent.checked=pair.scenario.split==='train'
+    from=0;to=a.ticks-1;ui.tick.max=to;vote='';ui.consent.checked=false
     for(const btn of ui.votes.children)btn.classList.remove('ml-on')
+    const validation=pair.scenario.split==='validation'&&exp.validations.findLast(v=>
+      fingerprint(v.a??null)===fingerprint(pair.A.doc.npc.motorPolicy??null)&&
+      fingerprint(v.b)===fingerprint(pair.B.doc.npc.motorPolicy)&&v.rows.some(r=>fingerprint(r.c)===fingerprint(pair.scenario)))
+    showValidation(validation)
     ui.nameA.textContent='A   ·   '+labelFor(pair.A.doc.npc.motorPolicy)
     ui.nameB.textContent='B   ·   '+labelFor(pair.B.doc.npc.motorPolicy)
     ui.metrics.replaceChildren()
@@ -547,14 +555,14 @@ export function mountMotor(root,{pause,host,commit,library,read,refresh,playGame
     await simulate(rows.find(r=>!r.metrics[1].pass)?.c??rows[0].c,a,b)
   }
   function showValidation(last){
-    if(!last){ui.validation.textContent='Avaliação independente reservada.';return}
+    if(!last){ui.validation.textContent='Sem validação para esta tomada e este par. As rodadas anteriores ficam no estudo.';return}
     const {a,b,rows}=last
     const counts=[0,1].map(k=>rows.filter(r=>r.metrics[k].pass).length)
-    ui.validation.textContent='Validação · A '+counts[0]+'/4 · B '+counts[1]+'/4. Sem promoção.'
+    ui.validation.textContent='Validação · A '+labelFor(a)+' · '+counts[0]+'/4 · B '+labelFor(b)+' · '+counts[1]+'/4. Sem promoção.'
     for(const r of rows){
       const line=document.createElement('button')
       line.className='wide'
-      line.textContent=names[r.c.kind]+' · '+r.metrics.map(m=>m.pass?'✓':'×').join(' / ')
+      line.textContent=names[r.c.kind]+' · '+r.c.seed+' · '+r.metrics.map(m=>m.pass?'✓':'×').join(' / ')
       line.title=labelFor(a)+' × '+labelFor(b)
       line.onclick=()=>job(()=>simulate(r.c,a,b))
       ui.validation.append(line)
@@ -584,7 +592,7 @@ export function mountMotor(root,{pause,host,commit,library,read,refresh,playGame
   ui.validate.onclick=()=>job(validate)
   ui.pause.onclick=()=>{pauseRequested=true;ui.status.textContent='Pausa após o episódio atual…';ui.pause.disabled=true}
   ui.a.onchange=ui.b.onchange=()=>{
-    exp.selected=Number(ui.b.value);void saveLocal()
+    showValidation(null);exp.selected=Number(ui.b.value);void saveLocal()
     if(pair)job(()=>simulate(pair.scenario,model('a'),model('b'),position))
   }
   ui.pin.onclick=()=>{
@@ -594,11 +602,13 @@ export function mountMotor(root,{pause,host,commit,library,read,refresh,playGame
   }
   ui.from.onclick=()=>{from=position;to=Math.max(from,to);mark()}
   ui.to.onclick=()=>{to=position;from=Math.min(from,to);mark()}
-  ui.submit.onclick=async()=>{
+  ui.teach.onclick=()=>{if(!ui.teach.disabled)record(true)}
+  ui.submit.onclick=()=>record(ui.consent.checked)
+  async function record(consent){
     if(busy||!pair||!vote)return
-    const r=qualify(pair,{from,to,vote,reason:ui.reason.value,authorized:ui.consent.checked},exp.reviews.length+1)
+    const r=qualify(pair,{from,to,vote,reason:ui.reason.value,authorized:consent&&pair.scenario.split==='train'},exp.reviews.length+1)
     exp.reviews.push(r)
-    reviewLog();vote='';ui.consent.checked=pair.scenario.split==='train'
+    reviewLog();vote='';ui.consent.checked=false
     for(const b of ui.votes.children)b.classList.remove('ml-on')
     mark()
     ui.reviewState.textContent='Registro '+r.id+' · '+(r.examples?.length??0)+' comandos · '+(r.authorized&&r.vote!=='unsure'?'aguardando treino':'somente histórico')+'. Use a próxima rodada para aprender com esta avaliação.'
@@ -664,6 +674,25 @@ export function mountMotor(root,{pause,host,commit,library,read,refresh,playGame
     close();commit(doc)
   }
   ui.tick.oninput=()=>{stop();draw(ui.tick.valueAsNumber)}
+  ui.restart.onclick=()=>{if(pair&&!busy){stop();draw(0);play()}}
+  let rangeDrag
+  function spanAt(e){
+    const r=ui.span.getBoundingClientRect()
+    return Math.round(Math.max(0,Math.min(1,(e.clientX-r.left)/r.width))*Number(ui.tick.max))
+  }
+  ui.span.onpointerdown=e=>{
+    if(busy||!pair||e.button!==0)return
+    stop();ui.span.setPointerCapture(e.pointerId)
+    rangeDrag={start:spanAt(e),id:e.pointerId,pair,from,to}
+    ui.span.onpointermove(e)
+  }
+  ui.span.onpointermove=e=>{
+    if(rangeDrag?.id!==e.pointerId||rangeDrag.pair!==pair)return
+    const t=spanAt(e);from=Math.min(t,rangeDrag.start);to=Math.max(t,rangeDrag.start)
+    draw(t);mark()
+  }
+  ui.span.onpointerup=e=>{ui.span.onpointermove(e);rangeDrag=null}
+  ui.span.onpointercancel=()=>{if(rangeDrag?.pair===pair){from=rangeDrag.from;to=rangeDrag.to;mark()}rangeDrag=null}
   ui.play.onclick=play
   ui.prev.onclick=()=>{stop();draw(position-1)}
   ui.next.onclick=()=>{stop();draw(position+1)}

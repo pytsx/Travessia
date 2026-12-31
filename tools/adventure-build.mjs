@@ -3,6 +3,7 @@ import {readFileSync,writeFileSync} from 'node:fs'
 import {gzipSync} from 'node:zlib'
 import {actorMeshes} from './optimize-actors.mjs'
 import {configure,assertResearchReleaseFence} from '../games/divina-comedia/build.mjs'
+import {landmarkProfile} from '../games/divina-comedia/src/landmark-profile.js'
 import {importScore} from './adventure-profile.mjs'
 import * as source from '../games/divina-comedia/src/adventure-content.js'
 const root='games/divina-comedia'
@@ -43,6 +44,7 @@ export async function adventureAssets({test=false,reference=false}={}){
    .replace('<h1>Divina<br>Comédia</h1>','<h1></h1>').replace('O nome que voltou','')
  const encoded=(id,x)=>'<script type="application/octet-stream" id="'+id+'">'+gzipSync(x,{level:3}).toString('base64')+'</script>'
  return encoded('adv-code',library)+encoded('adv-resources',JSON.stringify({css,markup,head,notes}))+
+   '<script type="application/json" id="adv-actions">'+JSON.stringify(landmarkProfile)+'</script>'+
    '<script type="application/json" id="adv-template">'+JSON.stringify(template).replaceAll('<','\\u003c')+'</script>'
 }
 if(process.argv[1]?.endsWith('/adventure-build.mjs')){

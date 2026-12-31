@@ -1,5 +1,6 @@
 // Declarative, versioned content only. The loader is shared by Open, undo,
 // Play and publication. No import URLs, scripts, DOM or eval from projects.
+import {conditions} from './adventure-composition.js'
 export function adventureCodec(template){
  const require=(yes,why)=>{if(!yes)throw Error(why)}
  const number=(v,a,b)=>Number.isFinite(v)&&v>=a&&v<=b
@@ -14,7 +15,8 @@ export function adventureCodec(template){
    if(typeof ref==='string')return require(text(value,1500)||(value===''&&ref===''),'Texto inválido em '+name)
    if(!ref||typeof ref!=='object')return require(typeof ref==='boolean'?typeof value==='boolean':value===ref,'Formato inválido em '+name)
    require(Array.isArray(ref)?array(value,ref.length):record(value),'Estrutura inválida em '+name)
-   require(Object.keys(value).length===Object.keys(ref).length,'Campos inesperados em '+name)
+   const extra=/^projeto\.regions\.\d+$/.test(name)&&Object.hasOwn(value,'requirements')?1:0
+   require(Object.keys(value).length===Object.keys(ref).length+extra,'Campos inesperados em '+name)
    for(const [key,sample] of Object.entries(ref)){
      require(Object.hasOwn(value,key),'Campo ausente · '+key)
      if(name==='projeto'&&key==='spoken'||name.startsWith('projeto.regions.')&&['brushes','props','spawns','cues','anchored'].includes(key))continue
@@ -71,6 +73,15 @@ export function adventureCodec(template){
    const triggers=['star','victory',...c.landmarks.map((_,j)=>'item:'+j),...(d.decisions[i]?['choice:1','choice:2']:[])]
    const gates=['',...Object.keys(d.decisions).filter(k=>Number(k)<=i).flatMap(k=>[k+':1',k+':2'])]
    ok(array(c.cues,24)&&c.cues.every(e=>record(e)&&Object.keys(e).length===4&&triggers.includes(e.when)&&gates.includes(e.after)&&int(e.reward,0,8)&&text(e.line,360)),'Ligação inválida')
+   if(Object.hasOwn(c,'requirements')){
+     ok(array(c.requirements,16)&&c.requirements.length===c.landmarks.length,'Falta uma condição')
+     for(const r of c.requirements){
+       ok(record(r)&&Object.keys(r).length===6&&conditions.some(([kind])=>kind===r.kind)&&
+         number(r.seconds,.1,60)&&number(r.radius,.5,24)&&number(r.cost,0,100)&&typeof r.escort==='boolean'&&
+         (r.gift===''||r.gift==='origin'||Object.hasOwn(d.spec.abilities,r.gift))&&
+         (r.kind!=='gift'||!!r.gift)&&(!r.escort||i===5)&&(r.kind!=='ride'||i===1),'Ação ou custo incompatível')
+     }
+   }
    const points=[...c.landmarks,c.star]
    for(const [j,p] of points.entries())ok(at(p)&&points.every((q,k)=>k===j||Math.hypot(q.x-p.x,q.z-p.z)>1.4),'Separe os alvos e mantenha-os na área da cena')
    for(const prop of c.props)ok([...points,c.guideAt,{x:0,z:43},{x:0,z:-43}].every(p=>Math.hypot(p.x-prop.x,p.z-prop.z)>prop.size+1.2),'Libere personagens, entrada, objetivos e saída')

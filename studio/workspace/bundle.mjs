@@ -23,5 +23,6 @@ export async function workspaceHtml(host,examples=[]){
     if(path!=='<define:__CATALOG__>'&&path!=='studio/history.js'&&!path.startsWith(root))throw Error('O shell deve consumir apenas o host pronto. '+path)
   const shell='<style id="ws-style">'+readFileSync(root+'shell.css','utf8')+readFileSync(root+'adventure.css','utf8')+
     '</style><script id="ws-runtime">'+outputFiles[0].text.replace(/<\/script/gi,'<\\/script')+'</script>'
-  return host.slice(0,-14)+data+shell+'</body></html>'
+  const boot='<style id="ws-entrance">body:not(.ws-ready)>:not(script){visibility:hidden}body:not(.ws-ready)::before{content:"Travessia  ·  Preparando o mundo…";position:fixed;inset:0;display:grid;place-items:center;background:#121a22;color:#f6c682;font:500 15px system-ui}</style>'
+  return host.slice(0,-14).replace('</head>',boot+'</head>')+data+shell+'</body></html>'
 }

@@ -1,3 +1,4 @@
+import {livingAsset} from './living-landscape.js'
 import {territory,paintTerritory} from '@travessia/engine/living-environment'
 import {environmentValues} from './environment.js'
 
@@ -112,7 +113,7 @@ export function mountEcologyPanel({doc,terrain,extent,prepare,allowed,edit,frame
   if(root&&visible!==!!active())show()
  }
  function mode(kind){
-  brush=kind;mark=false
+  brush=kind;mark=false;el('protect').setAttribute('aria-pressed','false')
   for(const id of Object.keys(palette))el(id).setAttribute('aria-pressed',kind===id)
   el('mark').setAttribute('aria-pressed','false')
   const river=kind==='river',r=el('radius')
@@ -130,6 +131,9 @@ export function mountEcologyPanel({doc,terrain,extent,prepare,allowed,edit,frame
  function sync(){
   if(!active()||!terrain()||!doc())return
   const env=terrain().ecology,d=doc().ecology,layer=el('layer').value
+  el('wind').value=doc().environment?.windBearing!==undefined?String(doc().environment.windBearing):''
+  el('weather-now').value=doc().environment?.weather??'clear'
+  el('protect').disabled=!env||!!doc().voxelTerrain
   el('mark').disabled=el('river').disabled=!!doc().voxelTerrain
   if(doc().voxelTerrain&&(brush==='river'||mark))mode('forest')
   el('biome').value=d?.biome??'temperate';el('density').value=d?.density??1
@@ -198,7 +202,10 @@ export function mountEcologyPanel({doc,terrain,extent,prepare,allowed,edit,frame
    ${[['radius','Raio',9,.25],['strength','Intensidade',100,1],['soft','Borda suave',45,1]].map(([k,name,v,step])=>'<label><span id="eco-'+k+'Label">'+name+'</span><output id="eco-'+k+'Value"></output><input type="range" id="eco-'+k+'" min="'+(k==='soft'?0:1)+'" max="100" step="'+step+'" value="'+v+'"></label>').join('')}
    <output role="status" id="eco-message"></output>
    <h4>Observação</h4><select aria-label="Camada visível" id="eco-layer">${options(layers)}</select>
-   <h4>Tempo e clima</h4><div class="eco-line"><select id="eco-weather" aria-label="Cenário climático">${options({rain:['Chuva'],dry:['Seca'],spring:['Primavera'],summer:['Verão'],autumn:['Outono'],winter:['Inverno']})}</select>
+   <button id="eco-protect" aria-pressed="false">Proteger árvore existente</button>
+   <h4>Tempo e clima</h4>
+   <label>Agora<select id="eco-weather-now" aria-label="Clima da região">${options({auto:['Natural'],clear:['Aberto'],rain:['Chuva'],storm:['Tempestade'],fog:['Névoa']})}</select></label>
+   <label>Vento para<select id="eco-wind" aria-label="Direção predominante do vento"><option value="">Natural</option>${['Norte','Nordeste','Leste','Sudeste','Sul','Sudoeste','Oeste','Noroeste'].map((v,i)=>'<option value="'+i*45+'">'+v+'</option>').join('')}</select></label><div class="eco-line"><select id="eco-weather" aria-label="Cenário climático">${options({rain:['Chuva'],dry:['Seca'],spring:['Primavera'],summer:['Verão'],autumn:['Outono'],winter:['Inverno']})}</select>
    <select id="eco-days" aria-label="Intervalo"><option value="1">1 dia</option><option selected value="15">15 dias</option><option value="45">45 dias</option><option value="90">90 dias</option></select></div>
    <div class="eco-line"><button id="eco-advance">Avançar</button><button id="eco-reset">Dia inicial</button></div>
    <details><summary>Bioma e distribuição</summary><select id="eco-biome" aria-label="Bioma">${options({temperate:['Temperado'],humid:['Úmido'],arid:['Árido']})}</select>
@@ -222,7 +229,24 @@ export function mountEcologyPanel({doc,terrain,extent,prepare,allowed,edit,frame
    label(erase?(brush==='river'?'Toque no corredor para retirar o curso inteiro.':'Apague apenas a camada escolhida.'):'Arraste para pintar.')
    plan=true;show()
   }
+  el('wind').onchange=()=>{
+   const value=el('wind').value
+   commit((d,w)=>{if(value==='')delete w.environment.windBearing;else w.environment.windBearing=Number(value)},'Corrente predominante alterada. Rajadas continuam locais.')
+  }
+  el('weather-now').onchange=()=>{
+   const value=el('weather-now').value
+   commit((d,w)=>{w.environment.weather=value},'Clima da região atualizado.')
+  }
+  el('protect').onclick=()=>{
+    mark=mark==='existing'?false:'existing';erase=false
+    el('protect').setAttribute('aria-pressed',!!mark)
+    el('mark').setAttribute('aria-pressed',false);el('erase').setAttribute('aria-pressed',false)
+    el('layer').value='intent';plan=true;show()
+    label(mark?'Clique na copa verde que deve permanecer na cena.':'Arraste para pintar.')
+  }
   el('mark').onclick=()=>{
+   if(mark==='existing')mark=false
+   el('protect').setAttribute('aria-pressed',false)
    mark=!mark;erase=false;el('erase').setAttribute('aria-pressed',false);el('mark').setAttribute('aria-pressed',mark)
    label(mark?'Clique no mapa para inserir um carvalho protegido, editável na cena.':'Arraste para pintar.');plan=true;show()
   }
@@ -266,6 +290,19 @@ export function mountEcologyPanel({doc,terrain,extent,prepare,allowed,edit,frame
    if(pending?.id!==e.pointerId)return
    if(!active()||!plan||!ctx){cancelPending();return}
    const points=pending.points,[x,z]=pos(e);pending=null
+   if(mark==='existing'){
+    let tree,best=Math.max(.55,9*sizeM()*2/canvas.getBoundingClientRect().width)
+    terrain().ecology?.visit(x,z,best,o=>{
+     const dist=Math.hypot(o.x-x,o.z-z)
+     if(o.layer===0&&dist<=best){tree={...o};best=dist}
+    })
+    if(!tree)return label('Nenhuma árvore aqui. Clique em uma copa verde.')
+    mark=false;el('protect').setAttribute('aria-pressed',false)
+    return commit((_,w)=>{
+      const id=Math.max(0,...w.entities.map(o=>o.id))+1
+      w.entities.push({kind:'vegetation',asset:livingAsset(tree.kind),id,x:tree.x,z:tree.z,y:0,scale:tree.scale,yaw:tree.yaw*180/Math.PI,solid:true,trunk:.23})
+    },'Árvore protegida no lugar. A regeneração respeita sua posição.')
+   }
    if(mark){
     mark=false;el('mark').setAttribute('aria-pressed',false)
     return commit((_,w)=>{

@@ -1,3 +1,4 @@
+import {composition} from './adventure-composition.js'
 import {$,lab} from './adapter.js'
 import {icon} from './icons.js'
 import {history} from '../history.js'
@@ -72,17 +73,18 @@ export function mountAdventure(root,panel,api,refresh){
  launch.id='adv-example';launch.innerHTML=icon('path')+'<span>'+safe(template.title)+' · projeto editável</span>'
  lab('open').after(launch)
  launch.onclick=()=>open(template)
+ if($('adv-actions'))composition(root,api,template,JSON.parse($('adv-actions').textContent),codec,open)
  panel.openAdventure=async file=>{
    let d
    if(file.size<2000000){try{d=JSON.parse(await file.text())}catch{}}
    if(d?.type!=='travessia.adventure')return !close()
    await open(d);return true
  }
- async function open(data){
+ async function open(data,created=false){
    try{
      const next=history(data,codec)
      if(api.playing||!close())return
-     session=next;baseline=serialize(next.document);idx=0;key='';pose=initial()
+     session=next;baseline=created?'':serialize(next.document);idx=0;key='';pose=initial()
      panel.setAttribute('data-adventure','');root.setAttribute('data-adventure','')
      host.hidden=false;sync()
      await render()

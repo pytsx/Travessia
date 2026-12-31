@@ -718,7 +718,7 @@ export function viewport(canvas, assets, onTransform = {}) {
       worldField = field
       disposeSectors();activeDoc=doc;activeExtent=worldExtent(doc);const renderExtent=physicalTerrainExtent(doc);terrain.visible=!authoredVoxel&&!isSectorWorld(doc);orbit.maxDistance=doc.terrainProfile===undefined?(activeExtent===128?120:60):Math.max(60,renderExtent*.94)
       climate=clock;basin=authoredWater;disposeWater()
-      const values=environmentValues(doc), key=JSON.stringify(values.surface==='procedural'?{...values,weather:undefined,hour:undefined,ecology:doc.ecology?[doc.ecology.seed,activeExtent]:undefined,proceduralSeed:doc.terrainProfile?.seed??doc.seed}:values)
+      const values=environmentValues(doc), key=JSON.stringify((doc.ecology||values.surface==='procedural')?{...values,weather:undefined,hour:undefined,ecology:doc.ecology?[doc.ecology.seed,activeExtent]:undefined,proceduralSeed:doc.terrainProfile?.seed??doc.seed}:values)
       if(key!==environmentKey){
         outdoor?.dispose();outdoor=undefined
         scene.remove(sun,hemi)
