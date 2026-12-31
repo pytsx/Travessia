@@ -1,3 +1,4 @@
+import {withFogSkyRadiance} from './fog-sky-radiance.js'
 import * as T from 'three'
 import {layerFogUniforms} from './layered-fog.js'
 import { withCutoutAOTarget } from './cutout-ao.js'
@@ -343,7 +344,8 @@ function drawView(renderer, scene, camera, dx, dy, overlay, overlayCam, gpu, inv
       p[8] -= dx
       p[9] -= dy
       eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert()
-      renderer.render(root, eye)
+      if(root===scene)withFogSkyRadiance(root,renderer,eye,()=>renderer.render(root,eye))
+      else renderer.render(root, eye)
     } finally {
       p[8] = x
       p[9] = y

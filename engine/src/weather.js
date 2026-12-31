@@ -328,7 +328,7 @@ export function weather(
       .lerp(amber, fogWarmth * 0.56)
     grey.copy(haze).multiplyScalar(0.18 + 0.64 * day)
     scene.fog.color.lerp(grey, fogCloud).multiplyScalar(stormOptics.fogLight*nightScale.fog*precipitationScale.fog*fogSolarRadiance(activeFog,day,s.altitude)).add(lightning.multiplyScalar(0.46))
-    updateSceneAtmosphere(scene,{density:density*(1+fog*2.25+s.rain*.42)*stormOptics.fogDensity*sampleRainFogDensity(sky.rainFogDensity,s)*precipitationScale.fogDensity,time:s.windTravel})
+    updateSceneAtmosphere(scene,{density:density*(1+fog*2.25+s.rain*.42)*stormOptics.fogDensity*sampleRainFogDensity(sky.rainFogDensity,s)*precipitationScale.fogDensity,time:s.windTravel,fogAmount:fog})
     u.horizon.value.lerp(scene.fog.color, Math.min(1, fog + 0.68 * s.rain))
     u.pole.value.lerp(scene.fog.color, 0.67 * fog)
     u.cloudLight.value.lerp(scene.fog.color, 0.75 * fog)

@@ -140,9 +140,9 @@ test('streamed atmospheric veil uses the identical fog color and suppresses extr
       ...(spatial?{spatialWeather:{version:1,layers:[{height:34,speed:1},{height:64,speed:.55}],edgeCells:2}}:{})})
     const material=scene.children[0].material
     assert.equal(sky.uniforms.transitionMist.value,0)
-    // The added world origin feeds the directional cloud projection only; the
-    // same outer mix must still replace all sky radiance at an opaque veil.
-    assert.match(material.fragmentShader,/mix\(heavens\(normalize\(ray\),cameraPosition\),transitionTint,transitionMist\)/)
+    // The angular source may first attenuate visible sky radiance. The final
+    // outer veil still replaces the entire result, including angular fog.
+    assert.match(material.fragmentShader,/vec3 d=normalize\(ray\),visible=heavens\(d,cameraPosition\);[\s\S]*?if\(fogSkyEnabled>\.5\)visible=mix\(visible,fogSkySample\(\),infiniteFogFactor\(cameraPosition,d\)\);[\s\S]*?gl_FragColor=vec4\(mix\(visible,transitionTint,transitionMist\),1\.\);/)
     assert.equal(material.defines?.SPATIAL_SKY,spatial?1:undefined)
     const rig=daylight(scene,{quality:0,sky:sky.uniforms,color:0xffffff,fill:0x888888,ground:0x333333})
     try{

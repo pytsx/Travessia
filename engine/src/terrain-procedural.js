@@ -4,6 +4,7 @@ import {materialCatalogue} from './material-catalogue.js'
 import {terrainMoistureProjection} from './terrain-moisture-projection.js'
 import {spatialMossAtlasSteps,spatialTerrainArrays,uncoatSpatialMossRecipe,spatialMossShader,spatialMossNormalHook} from './spatial-material.js'
 import {finishSteps} from './preparation.js'
+import {packNormalRoughnessSteps} from './pbr-texture.js'
 export {terrainMoistureProjection} from './terrain-moisture-projection.js'
 
 // One deterministic material recipe for three visual layers. The host still
@@ -45,6 +46,45 @@ export function proceduralTerrainRecipe(input={}){
 function layerMaps(lease){
   const m=lease.material
   return {color:m.map,normal:m.normalMap,roughness:m.roughnessMap}
+}
+// When native atmospheric exact rays require sampler headroom, derive a
+// packed view of a borrowed RGBA8 mineral map. Never alter a shared lease,
+// its Source, mip policy or its owner. Non-compatible custom external maps
+// keep the preexisting terrain path (explicit unsupported exact capability).
+function borrowedPackedNormal(normal,orm){
+ const a=normal.image,b=orm.image
+ if(!normal.isDataTexture||!orm.isDataTexture||normal.type!==T.UnsignedByteType||orm.type!==T.UnsignedByteType||
+    normal.format!==T.RGBAFormat||orm.format!==T.RGBAFormat||normal.colorSpace!==T.NoColorSpace||orm.colorSpace!==T.NoColorSpace||
+    normal.premultiplyAlpha||orm.premultiplyAlpha||normal.mipmaps.length||orm.mipmaps.length||
+    a.width!==b.width||a.height!==b.height||a.data.length!==b.data.length||
+    ![a.data,b.data].every(v=>v instanceof Uint8Array||v instanceof Uint8ClampedArray))throw Error('Incompatible borrowed mineral map')
+ for(const k of ['wrapS','wrapT','magFilter','minFilter','flipY','anisotropy','generateMipmaps','unpackAlignment'])if(normal[k]!==orm[k])throw Error('Incompatible borrowed mineral sampling')
+ const bytes=new Uint8Array(a.data)
+ finishSteps(packNormalRoughnessSteps([null,bytes,b.data]))
+ const t=new T.DataTexture(bytes,a.width,a.height,normal.format,normal.type)
+ for(const k of ['wrapS','wrapT','magFilter','minFilter','flipY','anisotropy','generateMipmaps','unpackAlignment','colorSpace','channel','matrixAutoUpdate','rotation','mapping'])t[k]=normal[k]
+ for(const k of ['offset','repeat','center','matrix'])t[k].copy(normal[k])
+ t.needsUpdate=true
+ return t
+}
+// V2 AO samples the same authored R as the borrowed ORM map. If the
+// exact fog receiver requires packed roughness, pack this visibility into
+// borrowed colour alpha as the existing owned-pool contract does. The
+// terrain explicitly ignores map alpha as a cutout, so RGB stays exact.
+function borrowedPackedVisibility(color,orm){
+ const a=color.image,b=orm.image
+ if(!color.isDataTexture||!orm.isDataTexture||color.type!==T.UnsignedByteType||orm.type!==T.UnsignedByteType||
+    color.format!==T.RGBAFormat||orm.format!==T.RGBAFormat||color.colorSpace!==T.SRGBColorSpace||orm.colorSpace!==T.NoColorSpace||
+    color.premultiplyAlpha||orm.premultiplyAlpha||color.mipmaps.length||orm.mipmaps.length||
+    a.width!==b.width||a.height!==b.height||a.data.length!==b.data.length||
+    ![a.data,b.data].every(v=>v instanceof Uint8Array||v instanceof Uint8ClampedArray))throw Error('Incompatible borrowed visibility map')
+ for(const k of ['wrapS','wrapT','magFilter','minFilter','flipY','anisotropy','generateMipmaps','unpackAlignment'])if(color[k]!==orm[k])throw Error('Incompatible borrowed visibility sampling')
+ const bytes=new Uint8Array(a.data)
+ for(let i=3;i<bytes.length;i+=4)bytes[i]=b.data[i-3]
+ const t=new T.DataTexture(bytes,a.width,a.height,color.format,color.type)
+ for(const k of ['wrapS','wrapT','magFilter','minFilter','flipY','anisotropy','generateMipmaps','unpackAlignment','colorSpace','channel','matrixAutoUpdate','rotation','mapping'])t[k]=color[k]
+ for(const k of ['offset','repeat','center','matrix'])t[k].copy(color[k])
+ t.needsUpdate=true;return t
 }
 // Use the existing PBR surface pool and standard Three lighting pipeline.
 // Wetness only changes diffuse/roughness uniforms; all maps stay immutable.
@@ -132,6 +172,7 @@ export function* proceduralTerrainMaterialSteps({recipe,quality=1,color=0xffffff
   if(spatial&&(!ownedPool||![0,1,2].includes(quality)||keys.some(key=>r.layers[key].morphology?.coat?.kind!=='moss')))throw RangeError('Spatial terrain requires its three owned packed moss layers')
   const cache=pool??surfacePool({budgetBytes:surfaceBytes(quality)*count,packNormalRoughness:true,workerFactory,bakeCache}),leases=[]
   let material,regional,spatialArrays,profiles,closed=false,delivered=false
+  const derivedNormals=[],derivedColors=[]
   try{
     // Each resumed CPU block belongs to its original layer. No time between
     // yields enters the existing bridge diagnostic. The same leases and
@@ -140,6 +181,8 @@ export function* proceduralTerrainMaterialSteps({recipe,quality=1,color=0xffffff
     for(const key of keys)leases.push(yield* acquireTerrainLayer(cache,spatial?uncoatSpatialMossRecipe(r.layers[key]):r.layers[key],quality,'pbr-'+key,preparationMark,cooperative))
     if(authoredDeposit)leases.push(yield* acquireTerrainLayer(cache,surfaceRecipe({...authoredDeposit,scale:1,detail:{...authoredDeposit.detail,meters:1,direction:0}}),quality,'pbr-deposit',preparationMark,cooperative))
     const [soil,trail,rock,deposit]=leases.map(layerMaps)
+    const rawLayers=[soil,trail,rock,...(deposit?[deposit]:[])]
+    let packed=ownedPool
     if(spatial){
       const signal=yield* spatialMossAtlasSteps(keys.map(key=>r.layers[key]),[128,256,512][quality])
       try{
@@ -158,10 +201,25 @@ export function* proceduralTerrainMaterialSteps({recipe,quality=1,color=0xffffff
       roughnessMap:soil.roughness,roughness:1,metalness:0})
     material.name='Procedural terrain · mineral layers'
     if(spatialArrays)material.userData.spatialTerrain={textureBytes:spatialArrays.bytes,copyBytes:spatialArrays.cpuBytes,layers:[3,6]}
+    // Native screen-space radiance needs one fragment sampler. The
+    // engine-owned normal/roughness packing leaves headroom; borrowed
+    // deposit surfaces derive packed immutable views on fog binding.
+    // Unpacked borrowed terrain without deposits uses at most 13 material
+    // fragment samplers; only the extra deposit can exhaust this budget.
+    if(!ownedPool&&deposit)material.userData.prepareAtmosphereExact=()=>{
+      if(packed)return true
+      const pending=[],visibility=[]
+      try{for(const layer of rawLayers)pending.push(borrowedPackedNormal(layer.normal,layer.roughness))
+       if(structured)for(const layer of rawLayers.slice(0,3))visibility.push(borrowedPackedVisibility(layer.color,layer.roughness))
+      }catch(error){for(const texture of [...pending,...visibility])texture.dispose();material.userData.atmosphereExactUnsupported=String(error?.message??error);return false}
+      derivedNormals.push(...pending);derivedColors.push(...visibility);packed=true
+      material.normalMap=derivedNormals[0];if(derivedColors.length)material.map=derivedColors[0]
+      material.needsUpdate=true;return true
+    }
     material.normalScale.setScalar(bumpScale*5)
     const structured=keys.some(key=>r.layers[key].morphology)
     const wetExpression=regional?'terrainSurfaceWetness':'terrainWetness'
-    material.customProgramCacheKey=()=> 'procedural-terrain-mineral-v1'+(structured?':structural-ao':'')+(ownedPool?':packed-linear':'')+(regional?':regional-moisture-v1':'')+(deposit?':surface-deposit-v1':'')+(spatialArrays?':spatial-coating-array-v1':'')+(regionalWetness?.living?':vegetated-v1':'')
+    material.customProgramCacheKey=()=> 'procedural-terrain-mineral-v1'+(structured?':structural-ao':'')+(packed?':packed-linear':'')+(regional?':regional-moisture-v1':'')+(deposit?':surface-deposit-v1':'')+(spatialArrays?':spatial-coating-array-v1':'')+(regionalWetness?.living?':vegetated-v1':'')
     material.onBeforeCompile=(shader,renderer)=>{
       // 3 base PBR maps + 6 layered maps + Three dfgLUT + 2 solar maps
       // + optional regional grid + 3 deposit maps = 15 / 16. On a
@@ -176,12 +234,12 @@ export function* proceduralTerrainMaterialSteps({recipe,quality=1,color=0xffffff
         }
       }
       if(activeDeposit){
-        Object.assign(shader.uniforms,{terrainDepositColor:{value:deposit.color},terrainDepositNormal:{value:deposit.normal},terrainDepositRoughness:{value:deposit.roughness},terrainDepositFrequency:{value:5/authoredDeposit.detail.meters},terrainDepositNormalScale:{value:authoredDeposit.normal}})
+        Object.assign(shader.uniforms,{terrainDepositColor:{value:deposit.color},terrainDepositNormal:{value:derivedNormals[3]??deposit.normal},terrainDepositRoughness:{value:deposit.roughness},terrainDepositFrequency:{value:5/authoredDeposit.detail.meters},terrainDepositNormalScale:{value:authoredDeposit.normal}})
         shader.vertexShader='attribute float terrainDepositWeight; varying float vTerrainDepositWeight;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvTerrainDepositWeight=terrainDepositWeight;')
         shader.fragmentShader='uniform sampler2D terrainDepositColor,terrainDepositNormal,terrainDepositRoughness; uniform float terrainDepositFrequency,terrainDepositNormalScale; varying float vTerrainDepositWeight;\n'+shader.fragmentShader
       }
-      Object.assign(shader.uniforms,{terrainTrailColor:{value:trail.color},terrainRockColor:{value:rock.color},
-        terrainTrailNormal:{value:trail.normal},terrainRockNormal:{value:rock.normal},
+      Object.assign(shader.uniforms,{terrainTrailColor:{value:derivedColors[1]??trail.color},terrainRockColor:{value:derivedColors[2]??rock.color},
+        terrainTrailNormal:{value:derivedNormals[1]??trail.normal},terrainRockNormal:{value:derivedNormals[2]??rock.normal},
         terrainTrailRoughness:{value:trail.roughness},terrainRockRoughness:{value:rock.roughness},
         terrainWetness:wetness,terrainFrequencies:frequencies})
       if(regional)Object.assign(shader.uniforms,{terrainMoistureGrid:{value:regional.texture},terrainMoistureTransform:regional.transform,terrainMoistureEnabled:regional.enabled,terrainMoistureFallback:regional.fallback})
@@ -210,13 +268,13 @@ export function* proceduralTerrainMaterialSteps({recipe,quality=1,color=0xffffff
         diffuseColor.rgb*=vColor.b*mix(vec3(.33,.46,.45),vec3(1.),vColor.g);
       `).replace('#include <roughnessmap_fragment>',`
         vec4 soilN=texture2D(normalMap,tsUV),trailN=texture2D(terrainTrailNormal,ttUV),rockN=texture2D(terrainRockNormal,trUV);
-        ${ownedPool?'float dryRoughness=soilN.a*terrainBlend.x+trailN.a*terrainBlend.y+rockN.a*terrainBlend.z;':`
+        ${packed?'float dryRoughness=soilN.a*terrainBlend.x+trailN.a*terrainBlend.y+rockN.a*terrainBlend.z;':`
         float dryRoughness=texture2D(roughnessMap,tsUV).g*terrainBlend.x+
           texture2D(terrainTrailRoughness,ttUV).g*terrainBlend.y+texture2D(terrainRockRoughness,trUV).g*terrainBlend.z;`}
         ${activeDeposit?`vec4 depositSample=vec4(0.);
         if(terrainDepositBlend>0.){
           depositSample=textureGrad(terrainDepositNormal,terrainDepositUV,terrainDepositDx,terrainDepositDy);
-          dryRoughness=mix(dryRoughness,${ownedPool?'depositSample.a':'textureGrad(terrainDepositRoughness,terrainDepositUV,terrainDepositDx,terrainDepositDy).g'},terrainDepositBlend);
+          dryRoughness=mix(dryRoughness,${packed?'depositSample.a':'textureGrad(terrainDepositRoughness,terrainDepositUV,terrainDepositDx,terrainDepositDy).g'},terrainDepositBlend);
         }`:''}
         float roughnessFactor=roughness*mix(dryRoughness,max(.58,dryRoughness*.79),${wetExpression});
       `).replace('#include <normal_fragment_maps>',T.ShaderChunk.normal_fragment_maps.replace(
@@ -225,7 +283,7 @@ export function* proceduralTerrainMaterialSteps({recipe,quality=1,color=0xffffff
       if(structured){
         // Owned pools carry AO in colour alpha. A borrowed, unpacked
         // pool already samples the ORM textures for G, reuse their R.
-        const ao=ownedPool?'vec3(tsBase.a,ttBase.a,trBase.a)':
+        const ao=packed?'vec3(tsBase.a,ttBase.a,trBase.a)':
           'vec3(texture2D(roughnessMap,tsUV).r,texture2D(terrainTrailRoughness,ttUV).r,texture2D(terrainRockRoughness,trUV).r)'
         shader.fragmentShader=shader.fragmentShader.replace('#include <aomap_fragment>',`#include <aomap_fragment>
           float visibility=dot(${ao},terrainBlend);
@@ -236,11 +294,11 @@ export function* proceduralTerrainMaterialSteps({recipe,quality=1,color=0xffffff
       if(spatialArrays)attachSpatialTerrain(shader,spatialArrays,profiles,activeDeposit,regionalWetness.living)
     }
     const maps=Object.freeze([...[soil,trail,rock,...(deposit?[deposit]:[])].flatMap(m=>Object.values(m)),...(regional?[regional.texture]:[]),...(spatialArrays?[spatialArrays.color,spatialArrays.linear]:[])])
-    const release=()=>{if(closed)return;closed=true;material.dispose();regional?.dispose();spatialArrays?.dispose();for(const lease of leases)lease.release();if(ownedPool)cache.dispose()}
+    const release=()=>{if(closed)return;closed=true;material.dispose();for(const t of [...derivedNormals,...derivedColors])t.dispose();regional?.dispose();spatialArrays?.dispose();for(const lease of leases)lease.release();if(ownedPool)cache.dispose()}
     delivered=true
-    return {recipe:r,material,maps,bytes:surfaceBytes(quality)*count+(regional?.bytes??0)+(spatialArrays?.bytes??0),
+    return {recipe:r,material,maps,get ownedResources(){return [material,...maps,...derivedNormals,...derivedColors]},get bytes(){return surfaceBytes(quality)*count+(regional?.bytes??0)+(spatialArrays?.bytes??0)+[...derivedNormals,...derivedColors].reduce((s,t)=>s+Math.ceil(t.image.data.byteLength*4/3),0)},
       ...(regional?{setRegionalMoisture:source=>regional.update(source),regionalMoisture:regional}:{}),
       setWetness(value){if(closed)throw Error('Terrain surface released');if(!Number.isFinite(value)||value<0||value>1)throw RangeError('Invalid wetness');wetness.value=value},
       get wetness(){return wetness.value},release}
-  }finally{if(!delivered){material?.dispose();regional?.dispose();spatialArrays?.dispose();for(const lease of leases)lease.release();if(ownedPool)cache.dispose()}}
+  }finally{if(!delivered){material?.dispose();for(const t of [...derivedNormals,...derivedColors])t.dispose();regional?.dispose();spatialArrays?.dispose();for(const lease of leases)lease.release();if(ownedPool)cache.dispose()}}
 }

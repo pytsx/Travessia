@@ -1,3 +1,4 @@
+import {withFogSkyRadiance} from './fog-sky-radiance.js'
 import {renderSceneAtmosphere} from './atmosphere-runtime.js'
 import {layerFogUniforms} from './layered-fog.js'
 import { createIndirectLighting } from './indirect.js'
@@ -197,7 +198,7 @@ export class Display {
           gl.setScissor(0, 0, 64, 36)
           gl.setScissorTest(true)
           gl.clear()
-          gl.render(scene, camera)
+          withFogSkyRadiance(scene,gl,camera,()=>gl.render(scene,camera))
         } finally {
           gl.clear()
           gl.setScissorTest(enabled)

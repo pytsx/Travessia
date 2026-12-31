@@ -52,7 +52,7 @@ export const gameSpec = defineGame({
     shadowOrbitTolerance: .4,
     opticalProfile:{enabled:true,farFocus:24,farStrength:1.2,aperture:.30,maxBlur:2.5,shutter:.18,maxMotion:5,blend:.35},
     atmosphereHDRComposition:'display',
-    atmosphereWeather:{height:36,variation:.11,frequency:.065,strength:.70,clear:.35},
+    atmosphereWeather:{height:36,dryHeight:12,optics:'column-v1',variation:.11,frequency:.065,strength:.70,clear:.35},
     atmosphereProfiles:{rank:{distance:4.5,transmittance:.005,color:0x989693,horizon:1,layer:{near:.35,height:2.8,variation:.33,frequency:.62,far:9.5}},bridge:{distance:12,transmittance:.08,color:0x858784,horizon:1,layer:{near:1.1,height:4.8,variation:.24,frequency:.30}}} },
   assets: { pilgrim: { kind: 'outfit', robe: '#a12227', face: 2 } },
   budgets: { voices: 16, particles: 4096 },

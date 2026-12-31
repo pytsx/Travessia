@@ -102,21 +102,34 @@ export function instance(root) {
 // A scene-private borrowed material can own multiple maps via a pool. Generic
 // disposal must not free any of those maps separately from the lease.
 const sceneLeases = new WeakMap()
+function leaseResources(resources){
+ const owned=new Set(typeof resources==='function'?resources():resources)
+ if(!owned.size||[...owned].some(r=>typeof r?.dispose!=='function'))throw TypeError('Invalid scene resources')
+ return owned
+}
+function refreshSceneLeaseResources(leases){
+ const all=new Set()
+ for(const lease of leases){
+  // The supplier enumerates scene-private resources added after the
+  // initial lease (e.g. capability-specific derived texture views).
+  if(lease.supplier)for(const r of leaseResources(lease.supplier))lease.owned.add(r)
+  for(const r of lease.owned){if(all.has(r))throw Error('Duplicate scene resource lease');all.add(r)}
+ }
+ return all
+}
 export function ownSceneLease(root, resources, release) {
   if (!root?.isScene || typeof release !== 'function') throw TypeError('Invalid scene lease')
-  const owned = new Set(resources)
-  if (!owned.size || [...owned].some(r => typeof r?.dispose !== 'function'))
-    throw TypeError('Invalid scene resources')
+  const owned=leaseResources(resources)
   let leases = sceneLeases.get(root)
   if (!leases) sceneLeases.set(root, leases = [])
-  if (leases.some(lease => [...owned].some(r => lease.owned.has(r))))
-    throw Error('Duplicate scene resource lease')
-  leases.push({ owned, release, closed:false })
+  const existing=refreshSceneLeaseResources(leases)
+  if([...owned].some(r=>existing.has(r)))throw Error('Duplicate scene resource lease')
+  leases.push({owned,supplier:typeof resources==='function'?resources:null,release,closed:false})
 }
 export function* disposeSteps(root, shared = new Set(), batch=32, released=new Set()) {
   if(!Number.isInteger(batch)||batch<1)throw new RangeError('Invalid disposal batch')
   const leases = sceneLeases.get(root) ?? []
-  const owned = new Set(leases.flatMap(lease => [...lease.owned]))
+  const owned=refreshSceneLeaseResources(leases)
   // A lease is explicitly exclusive to this scene; moving its material to a
   // surviving scene requires a different ownership contract.
   for (const resource of owned)
