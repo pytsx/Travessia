@@ -1,6 +1,8 @@
 import { readFileSync, writeFileSync, rmSync } from 'node:fs'
 import { humanCredits } from '@travessia/engine/credits'
-import { gzipSync } from 'node:zlib'
+import { gzipSync, gunzipSync } from 'node:zlib'
+import {execFileSync} from 'node:child_process'
+import {createHash} from 'node:crypto'
 import { build } from 'esbuild'
 import { gameSpec } from '../games/divina-comedia/game.js'
 import { layout, regions } from '../games/divina-comedia/src/mundo.js'
@@ -11,6 +13,7 @@ import { workspaceHtml } from '../studio/workspace/bundle.mjs'
 import {publishedGameBundle} from './published-game-bundle.mjs'
 const testing = process.argv.includes('--test')
 const prefix = 'dist/' + (testing ? 'test-' : '')
+execFileSync(process.execPath,['tools/build.mjs','--motor-training-preview',...(testing?['--test']:[]),'divina-comedia'],{stdio:'inherit'})
 const { outputFiles, metafile } = await build({
   entryPoints: ['studio/entry.js'],
   bundle: true,
@@ -53,6 +56,22 @@ const payload = (game, path) =>
   '">' +
   gzipSync(readFileSync(prefix + path + '.html')).toString('base64') +
   '</script>'
+// The two Divina HTMLs share the huge embedded voice model and other assets.
+// Store only the differing interval; reconstruct the exact dedicated artifact.
+const releaseHtml=readFileSync(prefix+'index.html','utf8'),motorHtml=readFileSync(prefix+'motor-training.html','utf8')
+let commonPrefix=0,commonSuffix=0
+while(commonPrefix<Math.min(releaseHtml.length,motorHtml.length)&&releaseHtml.charCodeAt(commonPrefix)===motorHtml.charCodeAt(commonPrefix))commonPrefix++
+while(commonSuffix+commonPrefix<Math.min(releaseHtml.length,motorHtml.length)&&releaseHtml.charCodeAt(releaseHtml.length-1-commonSuffix)===motorHtml.charCodeAt(motorHtml.length-1-commonSuffix))commonSuffix++
+const delta=motorHtml.slice(commonPrefix,motorHtml.length-commonSuffix)
+const tail=commonSuffix?releaseHtml.slice(-commonSuffix):''
+if(releaseHtml.slice(0,commonPrefix)+delta+tail!==motorHtml)throw Error('Delta experimental não reproduz HTML')
+const motorDeltaMeta={prefix:commonPrefix,suffix:commonSuffix,baseLength:releaseHtml.length,deltaLength:delta.length,resultLength:motorHtml.length,
+  sha256:createHash('sha256').update(motorHtml).digest('hex')}
+const motorDeltaBytes=gzipSync(delta)
+if(gunzipSync(motorDeltaBytes).toString('utf8')!==delta)throw Error('Delta UTF-8 não reproduz a fonte')
+const motorGameAsset='<script type="application/json" id="motor-training-game-meta">'+JSON.stringify(motorDeltaMeta)+'</script>'+
+  '<script type="application/octet-stream" id="motor-training-game">'+motorDeltaBytes.toString('base64')+'</script>'
+console.log('Motor preview delta',Math.round(motorDeltaBytes.length/1024),'KiB; prefix',commonPrefix,'suffix',commonSuffix)
 const chapters = regions.map((region, index) => {
   const seed = gameSpec.world.seed + index
   const { items, star } = layout(index, seed)
@@ -79,6 +98,13 @@ const licenses = [
 const licenseNotice = '<script type="text/plain" id="studio-dependency-licenses">' +
   (licenses + '\n\n' + humanCredits).replace(/<\/script/gi, '<\\/script') + '</script>'
 const speech = JSON.stringify(previewSpeech(readFileSync(prefix+'index.html','utf8'))).replaceAll('<','\\u003c')
+const worker=await build({entryPoints:['studio/motor/worker.js'],bundle:true,minify:true,write:false,target:'es2022',
+  define:{__TEST__:'false'},plugins:[actorMeshes],loader:{'.gz':'binary','.webp':'empty'}})
+const policies=['responsive','seed','candidate','late','plateau'].map(name=>JSON.parse(readFileSync('docs/articulated/neural/'+name+'.json')))
+const motorAssets='<style>'+readFileSync('studio/motor/lab.css','utf8')+'</style>'+
+  '<script type="application/octet-stream" id="studio-motor-references">'+readFileSync('engine/assets/mocap.gz').toString('base64')+'</script>'+
+  '<script type="application/json" id="studio-motor-models">'+JSON.stringify(policies).replaceAll('<','\\u003c')+'</script>'
+const motorSource='<script type="application/octet-stream" id="studio-motor-worker">'+gzipSync(worker.outputFiles[0].contents).toString('base64')+'</script>'
 const html =
   readFileSync('studio/index.html', 'utf8')
     .split('</body>')[0]
@@ -89,9 +115,10 @@ const html =
   chapterData +
   '</script>' +
   payload('divina-comedia', 'index') +
+  motorGameAsset +
   payload('titanic', 'titanic') +
   payload('veredas', 'veredas') +
-  licenseNotice +
+  motorAssets + motorSource + licenseNotice +
   '<script type="application/json" id="studio-game-package">'+gamePackage+'</script>' +
   '<script id="studio-runtime">' +
   outputFiles[0].text.replace(/<\/script/gi, '<\\/script') +

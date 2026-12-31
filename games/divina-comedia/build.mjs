@@ -17,7 +17,7 @@ export function assertResearchReleaseFence(metafile){
     .filter(([,value])=>value.bytesInOutput>0).map(([path])=>path)))
   const forbidden=[...retained].filter(path=>
     /^games\/divina-comedia\/src\/(research-runtime|dizimo-pilot|voxel-preview|voxel-streamed-preview|selva-voxel-[^/]+|material-playground)\.js$/.test(path)||
-    /^engine\/src\/voxel-[^/]+\.js$/.test(path)||path==='voxel-far-embedded:worker')
+    /^engine\/src\/voxel-[^/]+\.js$/.test(path)||path==='voxel-far-embedded:worker'||path==='games/divina-comedia/src/motor-training-runtime.js'||path.startsWith('engine/src/articulation/research-v1/'))
   if(forbidden.length)throw Error('Pesquisa empacotada na Divina normal: '+forbidden.join(', '))
   return retained
 }

@@ -138,6 +138,7 @@ export function direction({root,api,ui,browse,storyMode,requestRemoval,routes}){
         const behavior=api.state.documents.find(d=>d.kind==='behavior'&&d.key==='response-'+entity.id)
         add('behavior','Editar comportamento','group',()=>behavior?api.command('openDocument',behavior.key):inspect('recipe-behavior','Comportamento'))
         add('gesture','Criar gesto','fx',()=>routes.hands())
+        add('motor-learning','Treinamento neural · motor','marks',()=>routes.body({title:'Treinamento neural · motor',trial:true,learn:true}))
         if(api.state.documents.some(d=>d.kind==='hands'))add('bind','Vincular gesto','marks',()=>inspect('recipe-library','Gestos e vínculos'))
         add('link','Ligar fala à história','flag',storyActor)
       }else if(entity.kind==='vegetation'){

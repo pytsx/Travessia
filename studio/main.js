@@ -20,6 +20,10 @@ let schema,
   loadedRevision,
   opening = false
 const frame = $('game-frame')
+let motorReturn=null
+const motorReturnButton=document.createElement('button');motorReturnButton.id='motor-return';motorReturnButton.textContent='Voltar ao treinamento (Esc libera o mouse)';motorReturnButton.hidden=true
+$('scene-stage').querySelector('.scene-view-controls').append(motorReturnButton)
+motorReturnButton.onclick=()=>{if(motorReturn)tab(false,false,{learn:true},motorReturn.tab,'body')}
 const gameTabs=new Map(),gameBaselines=new Map()
 let gameTabId,gameDocked=false,channelWanted
 if (location.protocol !== 'file:') frame.allow = 'autoplay; fullscreen'
@@ -281,15 +285,40 @@ function builtGame(id) {
   if (!payloads.has(id)) {
     const bytes = Uint8Array.from(atob($(id).textContent), (c) => c.charCodeAt(0))
     const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))
-    payloads.set(
-      id,
-      new Response(stream).text().catch((error) => {
-        payloads.delete(id)
-        throw error
-      }),
-    )
+    const decoded=new Response(stream).text()
+    const pending=id==='motor-training-game'?Promise.all([builtGame('divina-comedia'),decoded]).then(async ([base,delta])=>{
+      const meta=JSON.parse($('motor-training-game-meta').textContent)
+      if(!['prefix','suffix','baseLength','deltaLength','resultLength'].every(key=>Number.isSafeInteger(meta[key])&&meta[key]>=0)||
+        base.length!==meta.baseLength||delta.length!==meta.deltaLength||meta.prefix+meta.suffix>base.length)throw Error('Pacote experimental incompatível')
+      const result=base.slice(0,meta.prefix)+delta+(meta.suffix?base.slice(-meta.suffix):'')
+      if(result.length!==meta.resultLength)throw Error('Pacote experimental incompleto')
+      if(globalThis.crypto?.subtle){
+        const bytes=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(result)))
+        const digest=Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('')
+        if(digest!==meta.sha256)throw Error('Pacote experimental divergente')
+      }
+      return result
+    }):decoded
+    payloads.set(id,pending.catch(error=>{payloads.delete(id);throw error}))
   }
   return payloads.get(id)
+}
+async function playMotorSession(session,downloadOnly=false){
+  const activeTab=()=>document.querySelector('#ws-documents [aria-selected="true"]')?.closest('.ws-doc-tab')?.dataset.document
+  const prior={tab:activeTab(),chapter,game:schema.game,selected}
+  const {domains}=await import('./training/domains.js')
+  const valid=domains.get('motor').readPreview(session)
+  const source=await builtGame('motor-training-game')
+  const asset='<script type="application/json" id="travessia-motor-session">'+JSON.stringify(valid).replaceAll('<','\\u003c')+'</script>'
+  const html=source.replace('<head>','<head>'+asset)
+  if(downloadOnly){download(new Blob([html],{type:'text/html;charset=utf-8'}),'Divina-teste-neural-v'+valid.policy.generation+'-'+valid.fingerprint+'.html');return}
+  if(prior.tab!==activeTab())throw Error('Teste cancelado: volte à aba de treinamento.')
+  tab(false,false,{game:forest.game,chapter:1,key:'motor-training-game',title:'Divina · teste neural',experimental:true},undefined,'game')
+  motorReturn={...prior,gameTab:gameTabId};motorReturnButton.hidden=false
+  $('ws').setAttribute('data-motor-training-visit','')
+  frame.srcdoc=html
+  previewLoaded=true;loadedRevision=null;$('scene-game').disabled=false;showGame()
+  status('Teste neural v'+valid.policy.generation+' · '+valid.fingerprint+' · sessão descartável; nenhum save será alterado. Esc libera o mouse para voltar.')
 }
 function revision() {
   return JSON.stringify([schema.game, chapter, schema === forest ? project(true) : edits.document])
@@ -328,6 +357,12 @@ function retirePreview(){
   loadedRevision=null
   $('scene-game').disabled=true
   showMap()
+  const previous=motorReturn;motorReturn=null;motorReturnButton.hidden=true
+  $('ws')?.removeAttribute('data-motor-training-visit')
+  if(previous){
+    if(channelWanted!=='game'){chapter=previous.chapter;open(previous.game);if(edits.document.entities.some(e=>e.id===previous.selected)){selected=previous.selected;render()}}
+    $('hand-panel').animationDock?.dismissExperimental(previous.gameTab)
+  }
 }
 function showGame() {
   frame.hidden = false
@@ -379,7 +414,7 @@ function tab(lab, hands = false, item, tabId, kind=hands?'hands':null) {
   channelWanted=kind
   if(dock&&kind==='vfx')$('lab-panel').animationProject.vfx.tab(tabId,item,dock)
   if(dock&&kind==='game'){
-    if(!gameDocked){dock.mountGame($('scene-editor'));gameDocked=true;dock.closed('game',id=>{const target=gameTabs.get(id),baseline=gameBaselines.get(id);if(target&&baseline){const next=schemas.find(s=>s.game===target.game),states=next===forest?chapters:sessions,slot=next===forest?target.chapter:next;states.set(slot,history(JSON.parse(baseline),scene(next)))}gameTabs.delete(id);gameBaselines.delete(id)})}
+    if(!gameDocked){dock.mountGame($('scene-editor'));gameDocked=true;dock.closed('game',id=>{const target=gameTabs.get(id),baseline=gameBaselines.get(id);if(target&&baseline&&!target.experimental){const next=schemas.find(s=>s.game===target.game),states=next===forest?chapters:sessions,slot=next===forest?target.chapter:next;states.set(slot,history(JSON.parse(baseline),scene(next)))}gameTabs.delete(id);gameBaselines.delete(id)})}
     if(gameTabId&&gameTabs.has(gameTabId))gameTabs.get(gameTabId).selected=selected
     if(gameTabId!==tabId&&previewLoaded)retirePreview()
     const target=item??gameTabs.get(tabId)??{game:forest.game,chapter:0};gameTabs.set(tabId,target);gameTabId=tabId
@@ -391,7 +426,7 @@ function tab(lab, hands = false, item, tabId, kind=hands?'hands':null) {
   if(dock&&['body','face','behavior'].includes(kind)){
     const show=editor=>{if(channelWanted===kind)editor.show(item,tabId).catch(console.error)}
     if(channelEditors.has(kind))show(channelEditors.get(kind))
-    else (kind==='behavior'?import('./authoring/behavior-editor.js').then(({behaviorEditor})=>()=>behaviorEditor(dock,$('lab-panel').animationProject)):import('./animation-editor.js').then(({animationEditor})=>()=>animationEditor(kind,dock,$('lab-panel').animationProject,builtGame))).then(create=>{
+    else (kind==='behavior'?import('./authoring/behavior-editor.js').then(({behaviorEditor})=>()=>behaviorEditor(dock,$('lab-panel').animationProject)):import('./animation-editor.js').then(({animationEditor})=>()=>animationEditor(kind,dock,$('lab-panel').animationProject,builtGame,playMotorSession))).then(create=>{
       if(!channelEditors.has(kind)){const editor=create();channelEditors.set(kind,editor);dock.closed(kind,id=>editor.close(id))}
       show(channelEditors.get(kind))
     }).catch(console.error)
