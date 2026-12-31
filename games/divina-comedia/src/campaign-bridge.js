@@ -18,7 +18,7 @@ import {pieces} from './bridge-prototype.js'
 import {bridgeTerrainMesh,bridgeDestinationTerrainGuard,campaignLinkFor,campaignRoutePlan} from './campaign-bridge-layout.js'
 import {extent} from './relevo.js'
 
-import {readCampaignLink as readSavedCampaignLink,planCampaignLinkSteps,adoptCampaignLink,campaignEntryAllowed,campaignFarewellApproach,campaignFarewellPending,campaignEntranceSolids} from './campaign-bridge-state.js'
+import {readCampaignLink as readSavedCampaignLink,planCampaignLinkSteps,adoptCampaignLink,campaignEntryAllowed,campaignFarewellApproach,campaignFarewellPending,campaignEntranceSolids,captureCampaignPlayer,restoreCampaignPlayer,recordCampaignDestinationWeather} from './campaign-bridge-state.js'
 import {regions} from './mundo.js'
 export {prepareCampaignLink,prepareCampaignLinkSteps,readCampaignLink,completeCampaignFarewell,prepareFirstLink,readFirstLink} from './campaign-bridge-state.js'
 const ease=t=>T.MathUtils.smoothstep(t,0,1)
@@ -344,6 +344,7 @@ export function* attachCampaignLinkSteps(view,g,prepared){
     checkpoint=(saved?session.readCheckpoint()??saved:null)??{id:link.id,version:1,seeds:[g.data.seeds[link.from],g.data.seeds[link.to]],checkpoint:'entry',defeated:[]}
     if(g.p.swordAction){g.cancelStrike();g.p.swing=0}
     bridgeStart=g.time-g.arrival;g.climate=bridgeClimate
+    next.bindEnvironmentSurface(next.field,g)
     if(g.materialRegion&&next.materialRegion){
       const base=g.materialRegion.originZ
       g.materialState.activate([g.materialRegion,next.materialRegion],[{minX:-30,maxX:30,minZ:base+layout.far,maxZ:base-72}])
@@ -384,7 +385,7 @@ export function* attachCampaignLinkSteps(view,g,prepared){
       const v=saved.player
       // Ordinary reload retains resources; death retains canonical restart
       // health/energy policy. Pending input gestures are never replayed.
-      if(v&&v.hp>0){Object.assign(g.p,{hp:Math.min(g.p.max,v.hp),mana:v.mana,energy:v.energy,yaw:v.yaw,pitch:v.pitch});g.equip(v.equipped);for(const [id,left] of v.cooldowns)if(g.book.rank(id))g.book.cooldowns.set(id,g.time+left)}
+      restoreCampaignPlayer(g,v)
     }
     stage('sync entrada e checkpoint',()=>{sync();update();saveCheckpoint()})
     })
@@ -502,8 +503,8 @@ export function* attachCampaignLinkSteps(view,g,prepared){
     recordCheckpoint(){
     if(!session.active||!checkpoint)return
     if(g.materialRegion&&next.materialRegion)storeMaterialRegion(next.materialRegion)
-    const p=g.p
-    checkpoint.player={hp:p.hp,mana:p.mana,energy:p.energy,yaw:p.yaw,pitch:p.pitch,equipped:p.equipped,cooldowns:[...g.book.cooldowns].map(([id,at])=>[id,Math.max(0,at-g.time)]).filter(([,left])=>left>0)}
+    checkpoint.player=captureCampaignPlayer(g)
+    recordCampaignDestinationWeather(g,next,checkpoint,link)
     session.writeCheckpoint(checkpoint)
   },onDefeat(m){if(!session.active||!IDS.includes(m.id)||checkpoint.defeated.includes(m.id))return;checkpoint.defeated.push(m.id);session.writeCheckpoint(checkpoint)},get active(){return session.active},get committed(){return session.committed},get progress(){return progress},get origin(){return session.origin.z},
     get target(){if(progress>=route.length)return {x:0,z:link.arrival};const s=route.stationAt(Math.min(route.length,Math.max(0,progress+8))).point;return {x:s.x,z:s.z-origin}},

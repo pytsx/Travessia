@@ -209,7 +209,7 @@ export async function farm(save,options) {
     // to sow, water or harvest; its display's passive schedule cannot deny
     // or produce a different paid action at this same native tick.
     advance(b,data.tick)
-    const auto=!!scheduler&&action===undefined
+    const auto=action===undefined
     if(auto)action=b.growth===1?'harvest':!b.planted?'sow':'water'
     if(action==='sow') {
       check(!b.planted && data.bag.seed,'Colete sementes ou escolha um canteiro vazio')
@@ -274,7 +274,15 @@ export async function farm(save,options) {
   const preview=(hit,tool,ticket,brush,turn)=>g.select(hit,tool,ticket,brush,turn,moistureAt)
   const sculpt=(shown,current)=>g.sculpt(shown,current,moistureAt)
   return {...g,preview,sculpt,update,weather,till,tend,refill,dig,residentBeds,groundMoistureAt,
-    ...(soilHydrationAt?{bedMoisture:physicalMoisture,stepWaterCultivation(beds){
+    ...(soilHydrationAt?{bedMoisture:physicalMoisture,prepareIrrigation(b){
+      // The explicit metered-water action owns the selected bed's current
+      // climatic pore room, not its last passive scheduler visit. Admission
+      // must be in the same world.atomic transaction as the water exchange.
+      check(data.beds.includes(b),'Canteiro desconhecido')
+      const before={...b}
+      world.onRollback(()=>Object.assign(b,before))
+      advance(b,data.tick)
+    },stepWaterCultivation(beds){
       // Coupled fixed-clock boundary for physically wetted beds. The
       // generic environmental scheduler may still advance other beds.
       if(data.tick%60===0)for(const b of beds)if(data.beds.includes(b)&&world.editable(b.x,b.z))advance(b,data.tick)

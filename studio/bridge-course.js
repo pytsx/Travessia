@@ -68,6 +68,23 @@ export function bindCourse(a,b,source,destination,options={}){
   checkCourse(a)
 }
 
+// The two entry poses belong to a single physical world. Resolve them from
+// the authoring cursor's packed collection or the host's expanded collection,
+// always in link order, and never add derived data to the saved project.
+export function courseEcologySpawns(world,collection=world.campaign?.collection){
+  const c=world.bridgeCourse
+  if(!c)return null
+  check(collection,'a ecologia da ponte requer as duas margens da campanha')
+  const at=id=>{
+    if(world.campaign?.active===id)return world.playerSpawn
+    const key=collection.scenes.find(s=>s.id===id)?.document
+    return collection.documents.find(d=>d.id===key)?.world?.playerSpawn
+  }
+  const spawns=[at(c.from),at(c.to)]
+  check(spawns.every(p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.z)),'pontos iniciais das margens ausentes')
+  return spawns
+}
+
 // Native route coordinates increase towards the destination independently
 // of the valley's orientation. The KCC always stays in native world space.
 export function coursePlan(doc){

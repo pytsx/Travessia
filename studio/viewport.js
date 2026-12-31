@@ -1,3 +1,4 @@
+import {mountLivingLandscape} from './living-landscape.js'
 import {bindingTime,sequenceFrame} from './sequence.js'
 import {createStudioPlayerViewBinding} from './player-scene-binding.js'
 import {bodyClips,createBodyActions} from '@travessia/engine/body-actions'
@@ -135,7 +136,7 @@ export function viewport(canvas, assets, onTransform = {}) {
   const labMaterial=terrain.material
   let sectorPhysics, residentTerrain, terrainPorts, voxelPreview, voxelEditView, activeExtent=extent,activeDoc
   function disposeSectors(){voxelPreview?.dispose();voxelPreview=undefined;residentTerrain?.dispose();terrainPorts?.dispose();sectorPhysics?.dispose();residentTerrain=sectorPhysics=terrainPorts=undefined}
-  let outdoor, environmentKey, climateState, terrainTextures, terrainTexturePending, climate, basin, water, ripples, river, riverPhysics
+  let living, outdoor, environmentKey, climateState, terrainTextures, terrainTexturePending, climate, basin, water, ripples, river, riverPhysics
   function disposeRiver(){if(!river)return;river.dispose();river=riverPhysics=undefined;ripples?.dispose();ripples=undefined}
   function disposeWater(){disposeRiver();water?.dispose();water=undefined;ripples?.dispose();ripples=undefined}
   scene.add(terrain)
@@ -559,7 +560,7 @@ export function viewport(canvas, assets, onTransform = {}) {
     get riverPhysics(){return riverPhysics},
     get riverActive(){return river?.active===true},
     riverDiagnostics(){const u=river?.water.mesh.material.uniforms;return river?.active?{active:true,crossing:worldField.crossing,depthVertices:river.water.mesh.geometry.getAttribute('depth').count,reflection:u.mirrorActive.value,clock:u.clock.value,current:u.current.value.toArray(),pulses:u.count.value}:null},
-    releaseTerrain(){exits.clear();clearBoundaryPreview();disposeSectors();disposeRiver()},
+    releaseTerrain(){living?.dispose();living=undefined;exits.clear();clearBoundaryPreview();disposeSectors();disposeRiver()},
     get voxelPreview(){return voxelPreview},
     prepareSectors(sim,body){if(residentTerrain)sim.prepareSectorBodies(body??orbit.target,residentTerrain)},
     resetEnvironment(terrain) {
@@ -689,10 +690,23 @@ export function viewport(canvas, assets, onTransform = {}) {
       updateGizmo()
       orbit.update()
     },
+    ecologicalView(mode){
+      if(player)return
+      const near=mode==='bank',x=near?0:7,z=near?Math.min(7,activeExtent*.82):22
+      const y=(x,z)=>worldField.voxelDatum&&worldField.ecology?worldField.ecology.sample('height',x,z):worldField.height(x,z)
+      orbit.target.set(0,y(0,-6)+.6,-6)
+      cam.position.set(x,y(x,z)+(near?2.4:18),z)
+      orbit.update()
+    },
+    environmentalStats(){
+      return {resident:living?.count??0,draws:gl.info.render.calls,triangles:gl.info.render.triangles,
+        textures:gl.info.memory.textures,programs:gl.info.programs.length,material:outdoor?.procedural}
+    },
     turnCamera() {
       if (player&&!voxelPreview) player.third = !player.third
     },
     rebuild(doc, { field, foundations, water:authoredWater, river:authoredRiver, voxel:authoredVoxel, climate:clock },sim) {
+      living?.dispose();living=undefined
       markerLayer.clear();clearBoundaryPreview()
       if(!authoredVoxel&&voxelEditView){cam.position.copy(voxelEditView.position);orbit.target.copy(voxelEditView.target);orbit.update();voxelEditView=undefined}
       localLights.detach() // retain native slots, detach before visual roots retire
@@ -704,13 +718,13 @@ export function viewport(canvas, assets, onTransform = {}) {
       worldField = field
       disposeSectors();activeDoc=doc;activeExtent=worldExtent(doc);const renderExtent=physicalTerrainExtent(doc);terrain.visible=!authoredVoxel&&!isSectorWorld(doc);orbit.maxDistance=doc.terrainProfile===undefined?(activeExtent===128?120:60):Math.max(60,renderExtent*.94)
       climate=clock;basin=authoredWater;disposeWater()
-      const values=environmentValues(doc), key=JSON.stringify(values.surface==='procedural'?{...values,proceduralSeed:doc.terrainProfile?.seed??doc.seed}:values)
+      const values=environmentValues(doc), key=JSON.stringify(values.surface==='procedural'?{...values,weather:undefined,hour:undefined,ecology:doc.ecology?[doc.ecology.seed,activeExtent]:undefined,proceduralSeed:doc.terrainProfile?.seed??doc.seed}:values)
       if(key!==environmentKey){
         outdoor?.dispose();outdoor=undefined
         scene.remove(sun,hemi)
         display.setPostprocessing(values.mode==='outdoor'&&values.hdr)
         if(values.mode==='outdoor'){
-          outdoor=createOutdoorEnvironment(scene,studioSpec,doc,terrainTextures)
+          outdoor=createOutdoorEnvironment(scene,studioSpec,doc,terrainTextures,activeExtent)
           terrain.material=outdoor.material
           scene.background=new T.Color(0xa1bdce)
         }else{
@@ -725,17 +739,22 @@ export function viewport(canvas, assets, onTransform = {}) {
       let geo
       if(authoredVoxel){
         voxelPreview=mountStudioVoxelPreview({scene,document:authoredVoxel,spec:studioSpec,field,rigidPort:sim.voxelPort,quality:studioSpec.visuals.quality});geo=new T.BufferGeometry();if(!voxelEditView){voxelEditView={position:cam.position.clone(),target:orbit.target.clone()};const bounds=new T.Box3().setFromObject(voxelPreview.root),center=bounds.getCenter(new T.Vector3()),span=bounds.getSize(new T.Vector3()).length();orbit.target.copy(center);cam.position.set(center.x+span*.65,bounds.max.y+span*.48,center.z+span*.7);orbit.update()}
+        if(field.bindHabitat){
+          let spawn
+          try{spawn=voxelPreview.resolveSpawn(doc.playerSpawn)}catch{/* keep the existing no-spawn diagnostic */}
+          field.bindHabitat(voxelPreview.navigationInput(),spawn)
+        }
       }else if(isSectorWorld(doc)){
         sectorPhysics=characterController(studioSpec,field,{extent:activeExtent,streamedTerrain:true,splitSupport:false})
         terrainPorts=sim?.sectorPort?createTerrainPortGroup([sectorPhysics,sim.sectorPort]):undefined
         residentTerrain=createTerrainResidency({field,scene,material:terrain.material,physics:terrainPorts??sectorPhysics,uvScale:values.surfaceScale,
-          maskAt:(x,z,normalY,sample)=>{sample[0]=clamp((.977-normalY)*3.5,0,1);sample[1]=1;sample[2]=.96+.04*Math.cos(z*.41+x*.38)}})
+          maskAt:field.ecology?.maskAt??function(x,z,normalY,sample){sample[0]=clamp((.977-normalY)*3.5,0,1);sample[1]=1;sample[2]=.96+.04*Math.cos(z*.41+x*.38)}})
         geo=new T.BufferGeometry()
       }else if(authoredRiver||outdoor&&values.surface!=='plain'){
         geo=finishSteps(terrainSurfaceSteps({field,extent:renderExtent,uvScale:values.surfaceScale,
           // Neutral slope blend. Game path, river bank and biome policy stay
           // outside the engine; this Lab uses just the authored field.
-          maskAt:(x,z,normalY,sample)=>{
+          maskAt:field.ecology?.maskAt??function(x,z,normalY,sample){
             sample[0]=clamp((.977-normalY)*3.5,0,1)
             sample[1]=1
             sample[2]=.96+.04*Math.cos(z*.41+x*.38)
@@ -749,6 +768,7 @@ export function viewport(canvas, assets, onTransform = {}) {
         geo.computeVertexNormals()
       }
       terrain.receiveShadow=!!outdoor
+      if(field.ecology)living=mountLivingLandscape(scene,field,catalogue,catalogueWindClock,materials)
       terrain.geometry = geo
       groundView = groundIndex = undefined
       delete terrain.userData.mirrorSectors
@@ -964,9 +984,10 @@ export function viewport(canvas, assets, onTransform = {}) {
       if(residentTerrain){const focus=player&&body?body:orbit.target;residentTerrain.update(focus,sim.prepareSectorBodies(focus,residentTerrain))}
       performanceView?.draw(sim,time,onTransform.actionFrame,posePreview?.id)
       vfx?.draw(sim, time, !!player)
-      if(outdoor)climateState=outdoor.update(time,climate.state)
+      living?.update(player&&body?body:cam.position,time,cam)
+      if(outdoor)climateState=outdoor.update(time,climate.state,worldField?.ecology)
       else {climateState=undefined;updateSceneAtmosphere(scene,{time,heightOrigin:0})}
-      if(windObjects){
+      if(windObjects||living){
         windClock.update(time,1)
         if(catalogue)catalogueWindClock.update(climateState?.windTravel??time,climateState?.wind??1)
         cam.updateMatrixWorld()

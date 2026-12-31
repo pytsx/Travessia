@@ -141,7 +141,7 @@ export function vegetationWorldSphere(geometry,matrix,padding,out=new T.Sphere()
 }
 export function createVegetationCatalogue(assets,clock,{conservativeCulling=false}={}){
   if(typeof conservativeCulling!=='boolean')throw TypeError('Invalid vegetation culling policy')
-  const templates=new Map(),procedural=new Map(),cullSphere=conservativeCulling?new T.Sphere():null
+  const templates=new Map(),procedural=new Map(),templateBounds=new Map(),cullSphere=conservativeCulling?new T.Sphere():null
   let disposed=false
   function template(kind){
     if(disposed)throw Error('Vegetation catalogue disposed')
@@ -166,6 +166,32 @@ export function createVegetationCatalogue(assets,clock,{conservativeCulling=fals
     }
     procedural.set(id,parts);return parts
   }
+  // LOD geometry belongs to the catalogue, not to each instance. Reuse
+  // the computed definition bounds until a marked position edit, a changed
+  // attribute, a replaced/modified boundingBox or morph data requires refresh.
+  // Each returned sphere is independent of the catalogue's private snapshot.
+  function boundsFor(id,definition,parts){
+    const previous=templateBounds.get(id)
+    let at=0,valid=!!previous
+    if(valid)for(const part of parts)for(const g of part.geometry){
+      const row=previous.rows[at++],p=g.attributes.position
+      if(!row||row.g!==g||row.p!==p||row.array!==p.array||row.version!==p.version||row.count!==p.count||
+        !g.boundingBox?.equals(row.box)||g.morphAttributes.position?.length)valid=false
+    }
+    if(valid&&at===previous.rows.length)return previous.base.clone()
+    const bounds=new T.Box3(),matrix=new T.Matrix4().makeScale(...definition.scale),rows=[]
+    let cacheable=true
+    for(const part of parts)for(const g of part.geometry){
+      g.computeBoundingBox()
+      const p=g.attributes.position,box=g.boundingBox.clone()
+      bounds.union(box.clone().applyMatrix4(matrix))
+      if(g.morphAttributes.position?.length)cacheable=false
+      rows.push({g,p,array:p.array,version:p.version,count:p.count,box})
+    }
+    const base=bounds.getBoundingSphere(new T.Sphere())
+    if(cacheable)templateBounds.set(id,{base,rows});else templateBounds.delete(id)
+    return base.clone()
+  }
   return Object.freeze({
     instantiate(id){
       if(!Object.hasOwn(vegetationCatalogue,id))throw TypeError('Unknown vegetation asset')
@@ -188,12 +214,7 @@ export function createVegetationCatalogue(assets,clock,{conservativeCulling=fals
         container.add(mesh)
         return {...t,mesh}
       })
-      const bounds=new T.Box3()
-      for(const p of parts)for(const g of p.geometry){
-        g.computeBoundingBox()
-        bounds.union(g.boundingBox.clone().applyMatrix4(new T.Matrix4().makeScale(...definition.scale)))
-      }
-      const base=bounds.getBoundingSphere(new T.Sphere()),padding=Math.max(...parts.map(p=>p.padding))
+      const base=boundsFor(id,definition,parts),padding=Math.max(...parts.map(p=>p.padding))
       let selected=0
       return Object.freeze({root,base,padding,definition,get lod(){return selected},levels:Math.max(...parts.map(p=>p.geometry.length)),weighted:parts.filter(p=>p.padding>0).length,
         select(lod){
@@ -205,7 +226,7 @@ export function createVegetationCatalogue(assets,clock,{conservativeCulling=fals
     dispose(){
       if(disposed)return;disposed=true
       for(const parts of procedural.values())for(const t of Object.values(parts))t.geometry.forEach(g=>g.dispose())
-      procedural.clear()
+      procedural.clear();templateBounds.clear()
       for(const t of templates.values()){
         t.geometry.forEach(g=>g.dispose());t.material.dispose();t.depth?.dispose()
       }
