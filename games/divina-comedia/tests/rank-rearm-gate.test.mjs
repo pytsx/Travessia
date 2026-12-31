@@ -1,70 +1,152 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {readRankGate,waitForRankRearm} from './rank-rearm-gate.mjs'
+import {armRankRearmProbe,createRankRearmGate} from './rank-rearm-gate.mjs'
 
 const step=1/60
-// Simulate only the observed fixed-clock receipts, not the actual game.
-// Real browser journey still proves the actual paid cast and seventh PNG.
-function fakePage({id='ice',start=1.8,end=5.2,mana=75,wait=-1,slow=420,stalled=false,breakCooldown=false,extraCast=false,wrongMode=false,freezeWait=false,debit=false,regress=false}={}){
- let time=start,wall=0,writes=0,calls=0
+// Two independent monotonic clocks and the exact browser observer. No real
+// timers or manually stepped product physics: feed deterministic simulated
+// tick receipts into test-only observer, as in prior gate unit tests.
+function fixture({id='ice',start=1.8,end=5.2,mana=75,wait=-1}={}){
+ let source=0,host=0,gameTime=start,observer=null,timerId=0
+ const timers=new Map(),pending=[],rows=[]
  const reference={time:start,cooldown:Math.max(0,end-start),mana}
- const page={async waitForFunction(fn,arg,opts){
-  assert.equal(opts.timeout,20000);assert.equal(opts.polling,100)
-  const previousWall=wall;let row
-  do{
-   globalThis.lab={rankQueued:false,game:{time,p:{wait,mana},mode:wrongMode&&calls>0?'talk':'play',book:{remaining:()=>breakCooldown?end-start:Math.max(0,end-time),rank:()=>2},data:{spells:extraCast&&calls>0?7:6}}}
-   try{row=fn(arg)}finally{delete globalThis.lab}
-   if(row)break
-   if(stalled)throw Error('timeout: no game tick')
-   time+=step;if(!freezeWait)wait-=step;mana=Math.min(100,mana+step*6.7);wall+=slow
-   if(wall-previousWall>opts.timeout)throw Error('timeout per progress window')
-  }while(true)
-  if(calls===1&&regress)row={...row,time:start-step}
-  if(calls===1&&debit)row={...row,mana:row.mana-4}
-  calls++
-  return {jsonValue:async()=>structuredClone(row),dispose:async()=>{writes++}}
- }}
- return {page,reference,wall:()=>wall,writes:()=>writes,calls:()=>calls}
+ const clock={now:()=>host,setTimeout(fn,delta){const id=++timerId;timers.set(id,{fn,at:host+delta});return id},clearTimeout(id){timers.delete(id)}}
+ const gate=createRankRearmGate(id,6,reference,{clock})
+ const game={time:start,p:{wait,mana},mode:'play',book:{remaining:()=>Math.max(0,end-gameTime),rank:()=>2},data:{spells:6}}
+ const originals={performance:globalThis.performance,lab:globalThis.lab,proof:globalThis.__rankProof,binding:globalThis.__testRearm}
+ function inBrowser(fn){
+  globalThis.performance={now:()=>source};globalThis.lab={rankQueued:false,game}
+  globalThis.__rankProof={setRearmObserver(next){observer=next}}
+  globalThis.__testRearm=r=>{pending.push(structuredClone(r));rows.push(structuredClone(r));return Promise.resolve(true)}
+  try{return fn()}finally{globalThis.performance=originals.performance
+   for(const [k,v] of [['lab',originals.lab],['__rankProof',originals.proof],['__testRearm',originals.binding]]){if(v===undefined)delete globalThis[k];else globalThis[k]=v}}
+ }
+ function advanceHost(at){
+  assert(at>=host)
+  // Process expired host watchdogs at their scheduled time, not when the
+  // harness next happens to deliver a receipt.
+  while(true){
+   const due=[...timers].sort((a,b)=>a[1].at-b[1].at)[0]
+   if(!due||due[1].at>at)break
+   host=due[1].at;timers.delete(due[0]);due[1].fn()
+  }
+  host=at
+ }
+ function deliver(at){advanceHost(at);return gate.observe(pending.shift())}
+ function tick(delta=step,wall=420){
+  source+=wall;gameTime+=delta;game.time=gameTime;game.p.wait-=delta
+  game.p.mana=Math.min(100,game.p.mana+delta*6.7)
+  inBrowser(()=>observer())
+ }
+ function run(wall=420,delay=0){
+  for(let j=0;j<1000&&gate.active();j++){
+   tick(step,wall)
+   while(pending.length)deliver(Math.max(host,source+delay))
+  }
+ }
+ inBrowser(()=>armRankRearmProbe({id,expectedSpells:6,binding:'__testRearm'}));deliver(0)
+ return {gate,game,tick,run,deliver,advanceHost,pending,rows,reference,source:()=>source,host:()=>host}
 }
-test('whole old 90s wall gate can expire before real paid cooldown, bounded progress reaches original predicate',async()=>{
- const f=fakePage({slow:450})
- const result=await waitForRankRearm(f.page,'ice',6,f.reference)
- assert(f.wall()>90000);assert(f.wall()<160000)
- assert.equal(result.observed.at(-1).cooldown,0);assert(result.observed.at(-1).time>=5.2)
- assert(result.observed.every(r=>r.rank===2&&r.spells===6));assert.equal(f.writes(),f.calls())
-})
-test('stalled native simulation fails the first progress window',async()=>{
- const f=fakePage({stalled:true})
- await assert.rejects(waitForRankRearm(f.page,'ice',6,f.reference),/Native rank rearm gate failed/)
- assert.equal(f.calls(),1)
-})
-test('cooldown inconsistent with elapsed native time fails even when game clock progresses',async()=>{
- const f=fakePage({breakCooldown:true})
- await assert.rejects(waitForRankRearm(f.page,'ice',6,f.reference),/paid cooldown changed independently/)
-})
-test('extra paid cast is not hidden by later cooldown readiness',async()=>{
- const f=fakePage({extraCast:true})
- await assert.rejects(waitForRankRearm(f.page,'ice',6,f.reference),/Native rank rearm gate failed/)
-})
-test('fire still requires native wait and 26 mana, even when book cooldown already zero',async()=>{
- const f=fakePage({id:'fire',start:2,end:2,mana:25,wait:.2,slow:50})
- const r=await waitForRankRearm(f.page,'fire',6,f.reference),last=r.observed.at(-1)
- assert(last.wait<=0&&last.mana>=26);assert(last.time>=2.2)
-})
+const fails=(f,pattern)=>assert.rejects(f.gate.wait(),e=>pattern.test(e.cause?.message??e.message))
 
-test('unexpected native mode cannot be accepted as cooldown progress',async()=>{
- const f=fakePage({wrongMode:true})
- await assert.rejects(waitForRankRearm(f.page,'ice',6,f.reference),/Native rank rearm gate failed/)
+test('real 20s milestone met; delayed host delivery (old 20s poll would fail) accepts only actual proof',async()=>{
+ const f=fixture({start:1.8,end:3.35})
+ // 31 ticks may be needed at a floating boundary; 640ms fits 19.84s.
+ while(!f.pending.length)f.tick(step,640)
+ assert(f.source()<=20000&&f.source()>19000)
+ f.deliver(f.source()+1000)
+ assert(f.host()>20000)
+ f.run(640,1000)
+ const r=await f.gate.wait()
+ assert(r.observed.at(-1).time>=3.35&&r.observed.at(-1).cooldown===0)
+ assert(r.transport.every((p,i)=>i===0||p.sourceMs-r.transport[i-1].sourceMs<=20000))
 })
-test('native deadline expires if fire wait never becomes ready despite advancing clock',async()=>{
- const f=fakePage({id:'fire',start:2,end:2,mana:75,wait:.2,freezeWait:true,slow:50})
- await assert.rejects(waitForRankRearm(f.page,'fire',6,f.reference),/native rearm deadline elapsed without readiness/)
+test('late native milestone fails even with immediate host delivery',async()=>{
+ const f=fixture()
+ while(!f.pending.length)f.tick(step,710)
+ assert(f.source()>20000&&f.source()<25000)
+ f.deliver(f.source())
+ await fails(f,/cadence exceeded/)
 })
-test('unexpected mana debit is rejected without requiring another spell count',async()=>{
- const f=fakePage({debit:true})
- await assert.rejects(waitForRankRearm(f.page,'ice',6,f.reference),/unexpected mana debit\/grant/)
+test('no progress or transport never releases paid click; finite watchdog',async()=>{
+ const f=fixture()
+ f.advanceHost(25001)
+ await fails(f,/watchdog/)
+ assert.equal(f.gate.active(),false)
+ // A late diagnostic is not a receipt and cannot resurrect the gate.
+ assert.equal(f.gate.observe({sequence:1,sourceMs:100,row:{time:3.5667}}),false)
 })
-test('native time regression is rejected even when a later receipt is returned',async()=>{
- const f=fakePage({regress:true})
- await assert.rejects(waitForRankRearm(f.page,'ice',6,f.reference),/native time regressed/)
+test('partial native progress does not renew deadline',async()=>{
+ const f=fixture()
+ for(let i=0;i<24;i++)f.tick(step,800)
+ assert.equal(f.pending.length,0)
+ f.tick(0,901)
+ f.deliver(f.source())
+ await fails(f,/cadence exceeded/)
+})
+test('late transport fails even with source milestone within 20s',async()=>{
+ const f=fixture()
+ while(!f.pending.length)f.tick(step,400)
+ f.deliver(f.source()+5001)
+ await fails(f,/transport delay exceeded/)
+})
+test('duplicate or out-of-order milestone cannot renew deadline',async()=>{
+ const f=fixture()
+ const initial=f.rows[0]
+ f.gate.observe(initial)
+ await fails(f,/nonsequential/)
+})
+test('old 90s overall watchdog can expire while bounded real milestone clocks still pass',async()=>{
+ const f=fixture()
+ f.run(450)
+ const r=await f.gate.wait()
+ assert(f.host()>90000&&f.host()<160000)
+ assert(r.observed.at(-1).time>=5.2&&r.observed.at(-1).cooldown===0)
+})
+test('cooldown inconsistent with elapsed game time is rejected',async()=>{
+ const f=fixture()
+ f.game.book.remaining=()=>f.reference.cooldown
+ f.run(50)
+ await fails(f,/paid cooldown changed independently/)
+})
+test('mana debit is rejected with no extra cast',async()=>{
+ const f=fixture()
+ f.game.p.mana-=4
+ f.run(50)
+ await fails(f,/unexpected mana debit/)
+})
+test('unexpected cast, mode or rank is rejected immediately',async()=>{
+ for(const change of [g=>g.data.spells++,g=>g.mode='talk',g=>g.book.rank=()=>1]){
+  const f=fixture();change(f.game);f.tick();f.deliver(f.source())
+  await fails(f,/unexpected world\/cast/)
+ }
+})
+test('fire still requires wait <= 0 and 26 mana',async()=>{
+ const f=fixture({id:'fire',start:2,end:2,mana:25,wait:.2})
+ f.run(50)
+ const r=await f.gate.wait(),last=r.observed.at(-1)
+ assert(last.wait<=0&&last.mana>=26&&last.time>=2.2)
+})
+test('native deadline expires if fire wait remains frozen while clock advances',async()=>{
+ const f=fixture({id:'fire',start:2,end:2,mana:75,wait:.2})
+ while(!f.pending.length){f.tick(step,50);f.game.p.wait=.2}
+ f.deliver(f.source())
+ await fails(f,/native rearm deadline elapsed/)
+})
+test('native time regression is rejected even with apparently valid source transport',async()=>{
+ const f=fixture()
+ f.gate.observe({sequence:1,sourceMs:100,target:f.reference.time+.5,row:{
+  time:f.reference.time-step,cooldown:f.reference.cooldown+step,wait:-1,mana:f.reference.mana-step*6.7,
+  mode:'play',rankQueued:false,rank:2,spells:6
+ }})
+ await fails(f,/native time regressed/)
+})
+test('nonfinite, out-of-range, queued rank and false partial readiness all fail',async()=>{
+ for(const change of [r=>r.cooldown=NaN,r=>r.mana=101,r=>r.rankQueued=true,r=>r.time+=step]){
+  const f=fixture()
+  const r={...f.rows[0].row}
+  change(r)
+  f.gate.observe({sequence:1,sourceMs:100,target:f.reference.time+.5,row:r})
+  await fails(f,/invalid native|unexpected world|unexpected mana|native time regressed|paid cooldown changed independently|partial rearm/)
+ }
 })
