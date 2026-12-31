@@ -246,7 +246,7 @@ export function campaignVisit(data,{storage,restore=false,models=[],preview}={})
           event=!!dialogue&&choice==='1'
           choice=''
         }
-      }else prompt=(m.when==='reach'?m.title:'Alcance a saída')+' · '+direction(body,m)+' '+distance.toFixed(1)+' m'
+      }else prompt=(m.when==='reach'&&!m.beats?m.title:'Alcance a saída')+' · '+direction(body,m)+' '+distance.toFixed(1)+' m'
       const arrived=!c||id!==c.from||deck&&transition?.region===c.to
       if(!arrived&&c&&id===c.from&&c.sign*(body.z-c.center)>=8&&!deck)prompt='Cruze pelo centro da ponte'
       const receipt=run.step({event,inside:arrived&&body.grounded&&distance<=m.radius})

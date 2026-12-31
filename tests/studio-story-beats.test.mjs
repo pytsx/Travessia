@@ -114,3 +114,12 @@ test('encontro opcional permanece inativo antes da ordem e quando poupado',()=>{
  const snapshot=chapterRun(scene.mission,'a',true).snapshot()
  assert.throws(()=>chapterRun(scene.mission,'a',true,{...snapshot,current:'beat-3'}))
 })
+test('uma etapa de localização concluída conserva a orientação para a saída nos passos seguintes',()=>{
+ const {d,a}=setup()
+ edit(d,'open',{scene:a})
+ edit(d,'mission',{mission:{...finish,beats:[point]},chapter:'A'})
+ const v=campaignVisit(campaignData(validate(d)))
+ v.step(near);assert.match(v.message,/Pedra/)
+ v.step({...near,z:3});assert.equal(v.stage,'exit')
+ v.step(near);assert.match(v.message,/Alcance a saída/)
+})
