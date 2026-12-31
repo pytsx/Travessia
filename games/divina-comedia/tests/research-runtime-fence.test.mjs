@@ -11,7 +11,7 @@ test('compiled ordinary entry excludes research factories and both research/test
   let workerBuilds=0
   const far=await voxelFarEmbedding(async()=>{workerBuilds++;return 'self.onmessage=()=>{}'},embedsVoxelFarWorker(flags))
   const {metafile}=await build({entryPoints:[entry],bundle:true,write:false,metafile:true,minify:true,target:'es2021',
-   define:{__TEST__:String(testing),__RESEARCH_PREVIEW__:String(preview)},loader:{'.gz':'empty','.webp':'empty','.mp3':'empty','.woff2':'empty'},
+   define:{__TEST__:String(testing),__RESEARCH_PREVIEW__:String(preview),__MOTOR_TRAINING_PREVIEW__:'false'},loader:{'.gz':'empty','.webp':'empty','.mp3':'empty','.woff2':'empty'},
    external:['three','three/*','@dimforge/*','@recast-navigation/*','voz-local','pbr-worker-local'],plugins:[far]})
   const retained=new Set(Object.values(metafile.outputs).flatMap(output=>Object.entries(output.inputs)
     .filter(([,value])=>value.bytesInOutput>0).map(([path])=>path)))
@@ -27,4 +27,17 @@ test('compiled ordinary entry excludes research factories and both research/test
    assert.equal(workerBuilds,1)
   }
  }
+})
+
+test('dedicated Studio motor game compiles only the admitted motor runtime, not voxel research',async()=>{
+ const far=await voxelFarEmbedding(async()=>{throw Error('Unexpected voxel worker')},false)
+ const {metafile}=await build({entryPoints:['games/divina-comedia/src/main.js'],bundle:true,write:false,metafile:true,minify:true,target:'es2021',
+  define:{__TEST__:'false',__RESEARCH_PREVIEW__:'false',__MOTOR_TRAINING_PREVIEW__:'true'},
+  loader:{'.gz':'empty','.webp':'empty','.mp3':'empty','.woff2':'empty'},external:['three','three/*','@dimforge/*','@recast-navigation/*','voz-local','pbr-worker-local'],plugins:[far]})
+ const retained=new Set(Object.values(metafile.outputs).flatMap(output=>Object.entries(output.inputs).filter(([,value])=>value.bytesInOutput>0).map(([path])=>path)))
+ assert(retained.has('games/divina-comedia/src/motor-training-runtime.js'))
+ assert(retained.has('engine/src/articulation/research-v1/dynamics.js'))
+ assert(!retained.has('games/divina-comedia/src/research-runtime.js'))
+ assert(!retained.has('games/divina-comedia/src/voxel-preview.js'))
+ assert.throws(()=>assertResearchReleaseFence(metafile),/Pesquisa empacotada/)
 })

@@ -125,7 +125,7 @@ for (const id of ['titanic', 'divina-comedia']) {
       metafile: true,
       write: false,
       minify:true,
-      define:{__TEST__:'false',__RESEARCH_PREVIEW__:'false'},
+      define:{__TEST__:'false',__RESEARCH_PREVIEW__:'false',__MOTOR_TRAINING_PREVIEW__:'false'},
       loader: { '.gz': 'binary', '.mp3': 'dataurl', '.webp': 'dataurl' },
       external: ['voz-local'],
       plugins: [

@@ -1,0 +1,3101 @@
+{
+  "matrix": {
+    "base": {
+      "controlled": 30,
+      "pass": 11,
+      "full": 0,
+      "active": 0,
+      "gained": [],
+      "lost": [],
+      "stage": {
+        "extend": 6,
+        "settle-up": 27,
+        "transfer": 39,
+        "brace": 1,
+        "press": 1
+      },
+      "splits": {
+        "reference": {
+          "n": 24,
+          "controlled": 16,
+          "pass": 5
+        },
+        "validation": {
+          "n": 32,
+          "controlled": 9,
+          "pass": 4
+        },
+        "replication": {
+          "n": 48,
+          "controlled": 5,
+          "pass": 2
+        }
+      }
+    },
+    "v8": {
+      "controlled": 31,
+      "pass": 7,
+      "full": 0,
+      "active": 104,
+      "gained": [
+        "reference/22",
+        "replication/37"
+      ],
+      "lost": [
+        "reference/4",
+        "reference/5",
+        "reference/8",
+        "validation/24",
+        "validation/25",
+        "replication/6"
+      ],
+      "stage": {
+        "transfer": 36,
+        "settle-up": 32,
+        "extend": 4,
+        "brace": 1
+      },
+      "splits": {
+        "reference": {
+          "n": 24,
+          "controlled": 14,
+          "pass": 3
+        },
+        "validation": {
+          "n": 32,
+          "controlled": 10,
+          "pass": 2
+        },
+        "replication": {
+          "n": 48,
+          "controlled": 7,
+          "pass": 2
+        }
+      }
+    },
+    "v16": {
+      "controlled": 28,
+      "pass": 7,
+      "full": 0,
+      "active": 98,
+      "gained": [],
+      "lost": [
+        "reference/4",
+        "reference/5",
+        "validation/24",
+        "replication/6"
+      ],
+      "stage": {
+        "settle-up": 28,
+        "transfer": 39,
+        "extend": 5,
+        "brace": 4
+      },
+      "splits": {
+        "reference": {
+          "n": 24,
+          "controlled": 16,
+          "pass": 3
+        },
+        "validation": {
+          "n": 32,
+          "controlled": 8,
+          "pass": 3
+        },
+        "replication": {
+          "n": 48,
+          "controlled": 4,
+          "pass": 1
+        }
+      }
+    },
+    "v22": {
+      "controlled": 30,
+      "pass": 11,
+      "full": 0,
+      "active": 55,
+      "gained": [],
+      "lost": [],
+      "stage": {
+        "extend": 5,
+        "settle-up": 29,
+        "transfer": 40
+      },
+      "splits": {
+        "reference": {
+          "n": 24,
+          "controlled": 16,
+          "pass": 5
+        },
+        "validation": {
+          "n": 32,
+          "controlled": 9,
+          "pass": 4
+        },
+        "replication": {
+          "n": 48,
+          "controlled": 5,
+          "pass": 2
+        }
+      }
+    },
+    "v8Internal": {
+      "controlled": 0,
+      "pass": 0,
+      "full": 0,
+      "active": 102,
+      "gained": [],
+      "lost": [
+        "reference/0",
+        "reference/4",
+        "reference/5",
+        "reference/7",
+        "reference/8",
+        "validation/4",
+        "validation/5",
+        "validation/24",
+        "validation/25",
+        "replication/2",
+        "replication/6"
+      ],
+      "stage": {
+        "gather": 81,
+        "press": 5,
+        "transfer": 17,
+        "brace": 1
+      },
+      "splits": {
+        "reference": {
+          "n": 24,
+          "controlled": 0,
+          "pass": 0
+        },
+        "validation": {
+          "n": 32,
+          "controlled": 0,
+          "pass": 0
+        },
+        "replication": {
+          "n": 48,
+          "controlled": 0,
+          "pass": 0
+        }
+      }
+    },
+    "baseInternal": {
+      "controlled": 0,
+      "pass": 0,
+      "full": 0,
+      "active": 0,
+      "gained": [],
+      "lost": [
+        "reference/0",
+        "reference/4",
+        "reference/5",
+        "reference/7",
+        "reference/8",
+        "validation/4",
+        "validation/5",
+        "validation/24",
+        "validation/25",
+        "replication/2",
+        "replication/6"
+      ],
+      "stage": {
+        "gather": 92,
+        "press": 4,
+        "transfer": 8
+      },
+      "splits": {
+        "reference": {
+          "n": 24,
+          "controlled": 0,
+          "pass": 0
+        },
+        "validation": {
+          "n": 32,
+          "controlled": 0,
+          "pass": 0
+        },
+        "replication": {
+          "n": 48,
+          "controlled": 0,
+          "pass": 0
+        }
+      }
+    },
+    "masked": {
+      "controlled": 21,
+      "pass": 5,
+      "full": 0,
+      "active": 104,
+      "gained": [
+        "reference/1",
+        "validation/3"
+      ],
+      "lost": [
+        "reference/0",
+        "reference/5",
+        "reference/7",
+        "reference/8",
+        "validation/4",
+        "validation/24",
+        "validation/25",
+        "replication/6"
+      ],
+      "stage": {
+        "transfer": 38,
+        "settle-up": 40,
+        "extend": 2,
+        "gather": 2,
+        "press": 1
+      },
+      "splits": {
+        "reference": {
+          "n": 24,
+          "controlled": 6,
+          "pass": 2
+        },
+        "validation": {
+          "n": 32,
+          "controlled": 10,
+          "pass": 2
+        },
+        "replication": {
+          "n": 48,
+          "controlled": 5,
+          "pass": 1
+        }
+      }
+    },
+    "zero": {
+      "controlled": 30,
+      "pass": 11,
+      "full": 0,
+      "active": 104,
+      "gained": [],
+      "lost": [],
+      "stage": {
+        "extend": 6,
+        "settle-up": 27,
+        "transfer": 39,
+        "brace": 1,
+        "press": 1
+      },
+      "splits": {
+        "reference": {
+          "n": 24,
+          "controlled": 16,
+          "pass": 5
+        },
+        "validation": {
+          "n": 32,
+          "controlled": 9,
+          "pass": 4
+        },
+        "replication": {
+          "n": 48,
+          "controlled": 5,
+          "pass": 2
+        }
+      }
+    }
+  },
+  "training": {
+    "v8": {
+      "episodes": 240,
+      "examples": 48,
+      "men": 23,
+      "history": [
+        [
+          7231,
+          1,
+          2,
+          5.973841165753672,
+          5.74694179266664,
+          6.01607448367518,
+          5.992465889836012,
+          5.973960805625456
+        ],
+        [
+          7232,
+          1,
+          0,
+          2.2399864847480386,
+          2.0907979810333712,
+          2.217008660374357,
+          2.1622080763788016,
+          1.8996361144313283
+        ],
+        [
+          7233,
+          1,
+          0,
+          6.740505932728578,
+          6.694552249219849,
+          6.723405651862837,
+          6.665807231518438,
+          6.663610510492565
+        ],
+        [
+          7234,
+          1,
+          0,
+          4.263736253761897,
+          4.088247431191183,
+          3.664777859581496,
+          3.872969507431835,
+          3.8828699677552696
+        ],
+        [
+          7235,
+          2,
+          4,
+          0.017694042966970525,
+          0.10706683128834316,
+          -0.19122619072930935,
+          0.09940451253152927,
+          0.18694522034615924
+        ],
+        [
+          7236,
+          3,
+          3,
+          4.601307664256704,
+          4.8910955191597285,
+          4.355957496394203,
+          4.901087402710594,
+          2.002912442481233
+        ],
+        [
+          7237,
+          4,
+          4,
+          -5.623828160916658,
+          -5.544237041992566,
+          -6.781008723782073,
+          -5.877110486609421,
+          -3.3354142191851954
+        ],
+        [
+          7238,
+          5,
+          3,
+          -1.4536830410696504,
+          0.8973922782036214,
+          -1.6103163806544727,
+          1.9000078938526541,
+          -1.962048662992312
+        ],
+        [
+          7239,
+          6,
+          1,
+          0.7695960848060504,
+          2.8049848051335156,
+          2.4889083496165876,
+          2.571247827877044,
+          2.4144566961354874
+        ],
+        [
+          7240,
+          6,
+          0,
+          -2.129096318975682,
+          -4.0163712416258806,
+          -2.780068550954991,
+          -5.498327668508769,
+          -3.0583373489655843
+        ],
+        [
+          7241,
+          7,
+          3,
+          -7.169027500491213,
+          -6.223054688173364,
+          -6.555429381816962,
+          -5.259437688440185,
+          -6.5452889965733965
+        ],
+        [
+          7242,
+          8,
+          3,
+          2.1525431912517043,
+          2.318803255450267,
+          2.039370704145897,
+          4.2601383707724905,
+          2.2140723612738524
+        ]
+      ]
+    },
+    "v16": {
+      "episodes": 160,
+      "examples": 32,
+      "men": 0,
+      "history": [
+        [
+          9583,
+          10,
+          4,
+          -3.284820685445921,
+          -3.0456289679525765,
+          -3.0020355641439185,
+          -3.547411669643357,
+          -2.64869002323117
+        ],
+        [
+          9584,
+          11,
+          3,
+          -7.181798849960079,
+          -7.3996919998878905,
+          -7.240345878407277,
+          -7.120299174971917,
+          -7.417657200587449
+        ],
+        [
+          9585,
+          12,
+          3,
+          -0.19754388842970005,
+          0.37313710543646006,
+          -0.09244236684765639,
+          1.5695225746926427,
+          -0.10934454649277581
+        ],
+        [
+          9586,
+          13,
+          3,
+          -5.232356973073627,
+          -5.226533005823388,
+          -5.247959548430528,
+          -5.0898242488096415,
+          -5.358251042497811
+        ],
+        [
+          9587,
+          14,
+          4,
+          -5.345700106936418,
+          -4.527424063535728,
+          -4.6470669200491574,
+          -5.464163005602233,
+          -4.485286961991125
+        ],
+        [
+          9588,
+          14,
+          0,
+          3.442720735826845,
+          3.442720735826845,
+          3.442720735826845,
+          3.442720735826845,
+          3.442720735826845
+        ],
+        [
+          9589,
+          15,
+          3,
+          -3.431551666323034,
+          -3.536520475844874,
+          -3.4433475047633966,
+          -1.5402899006891637,
+          -3.146688897841954
+        ],
+        [
+          9590,
+          16,
+          4,
+          -5.157396889386067,
+          -5.172733808715401,
+          -5.147498239226023,
+          -5.070908461792801,
+          -4.9832597993459915
+        ]
+      ]
+    },
+    "v22": {
+      "episodes": 120,
+      "examples": 24,
+      "men": 0,
+      "history": [
+        [
+          12043,
+          18,
+          3,
+          -4.691144907989226,
+          -4.5681516100083055,
+          -4.713081756822987,
+          -4.479566117137716,
+          -4.711565648019743
+        ],
+        [
+          12044,
+          19,
+          4,
+          -6.533579010963273,
+          -6.49019251503738,
+          -6.4732169189130575,
+          -6.548777213488792,
+          -6.447365940485565
+        ],
+        [
+          12045,
+          20,
+          2,
+          -0.8469818032185883,
+          -1.3541770510792792,
+          -0.6938913793610759,
+          -1.2346829498949041,
+          -0.7647899410187127
+        ],
+        [
+          12046,
+          21,
+          3,
+          -3.3866602372999117,
+          -3.5782786550242602,
+          -3.390861149479749,
+          -3.354973416040018,
+          -3.445335931848787
+        ],
+        [
+          12047,
+          22,
+          1,
+          -2.3564218406269215,
+          -2.3550414226681697,
+          -2.358206660101019,
+          -2.3589787400891358,
+          -2.3572409110716244
+        ],
+        [
+          12048,
+          22,
+          0,
+          3.416704792845245,
+          3.416704792845245,
+          3.416704792845245,
+          3.416704792845245,
+          3.416704792845245
+        ]
+      ]
+    }
+  },
+  "validation": {
+    "validation-v8": {
+      "base": {
+        "n": 24,
+        "men": 24,
+        "pass": 8,
+        "strict": 2,
+        "recoveries": 6,
+        "active": 0,
+        "passed": [
+          200002,
+          200003,
+          200008,
+          200014,
+          200015,
+          200020,
+          200021,
+          200022
+        ]
+      },
+      "v8": {
+        "n": 24,
+        "men": 24,
+        "pass": 9,
+        "strict": 2,
+        "recoveries": 7,
+        "active": 18,
+        "passed": [
+          200002,
+          200008,
+          200010,
+          200014,
+          200015,
+          200016,
+          200020,
+          200021,
+          200022
+        ]
+      }
+    },
+    "blind-v8": {
+      "base": {
+        "n": 24,
+        "men": 24,
+        "pass": 10,
+        "strict": 2,
+        "recoveries": 8,
+        "active": 0,
+        "passed": [
+          300002,
+          300004,
+          300008,
+          300010,
+          300011,
+          300014,
+          300015,
+          300016,
+          300020,
+          300022
+        ]
+      },
+      "v8": {
+        "n": 24,
+        "men": 24,
+        "pass": 8,
+        "strict": 2,
+        "recoveries": 6,
+        "active": 18,
+        "passed": [
+          300002,
+          300004,
+          300008,
+          300010,
+          300011,
+          300020,
+          300021,
+          300022
+        ]
+      }
+    },
+    "validation-v16": {
+      "base": {
+        "n": 24,
+        "men": 24,
+        "pass": 10,
+        "strict": 3,
+        "recoveries": 8,
+        "active": 0,
+        "passed": [
+          200048,
+          200049,
+          200050,
+          200052,
+          200056,
+          200062,
+          200063,
+          200064,
+          200068,
+          200070
+        ]
+      },
+      "v16": {
+        "n": 24,
+        "men": 24,
+        "pass": 10,
+        "strict": 3,
+        "recoveries": 8,
+        "active": 3,
+        "passed": [
+          200048,
+          200049,
+          200050,
+          200052,
+          200056,
+          200062,
+          200063,
+          200064,
+          200068,
+          200070
+        ]
+      }
+    },
+    "blind-v16": {
+      "base": {
+        "n": 24,
+        "men": 24,
+        "pass": 10,
+        "strict": 2,
+        "recoveries": 8,
+        "active": 0,
+        "passed": [
+          300050,
+          300056,
+          300057,
+          300061,
+          300062,
+          300064,
+          300068,
+          300069,
+          300070,
+          300071
+        ]
+      },
+      "v16": {
+        "n": 24,
+        "men": 24,
+        "pass": 10,
+        "strict": 2,
+        "recoveries": 8,
+        "active": 2,
+        "passed": [
+          300050,
+          300056,
+          300057,
+          300061,
+          300062,
+          300064,
+          300068,
+          300069,
+          300070,
+          300071
+        ]
+      }
+    },
+    "validation-v22": {
+      "base": {
+        "n": 24,
+        "men": 24,
+        "pass": 12,
+        "strict": 3,
+        "recoveries": 10,
+        "active": 0,
+        "passed": [
+          200098,
+          200104,
+          200105,
+          200106,
+          200108,
+          200109,
+          200110,
+          200111,
+          200112,
+          200116,
+          200117,
+          200119
+        ]
+      },
+      "v22": {
+        "n": 24,
+        "men": 24,
+        "pass": 12,
+        "strict": 3,
+        "recoveries": 10,
+        "active": 0,
+        "passed": [
+          200098,
+          200104,
+          200105,
+          200106,
+          200108,
+          200109,
+          200110,
+          200111,
+          200112,
+          200116,
+          200117,
+          200119
+        ]
+      }
+    },
+    "blind-v22": {
+      "base": {
+        "n": 24,
+        "men": 24,
+        "pass": 10,
+        "strict": 2,
+        "recoveries": 8,
+        "active": 0,
+        "passed": [
+          300098,
+          300099,
+          300100,
+          300104,
+          300105,
+          300106,
+          300110,
+          300112,
+          300116,
+          300118
+        ]
+      },
+      "v22": {
+        "n": 24,
+        "men": 24,
+        "pass": 10,
+        "strict": 2,
+        "recoveries": 8,
+        "active": 0,
+        "passed": [
+          300098,
+          300099,
+          300100,
+          300104,
+          300105,
+          300106,
+          300110,
+          300112,
+          300116,
+          300118
+        ]
+      }
+    },
+    "confirm": {
+      "base": {
+        "n": 24,
+        "men": 12,
+        "pass": 8,
+        "strict": 2,
+        "recoveries": 6,
+        "active": 0,
+        "passed": [
+          305000,
+          305001,
+          305004,
+          305012,
+          305014,
+          305018,
+          305019,
+          305020
+        ]
+      },
+      "v8": {
+        "n": 24,
+        "men": 12,
+        "pass": 7,
+        "strict": 2,
+        "recoveries": 5,
+        "active": 18,
+        "passed": [
+          305000,
+          305001,
+          305004,
+          305012,
+          305014,
+          305016,
+          305019
+        ]
+      },
+      "v16": {
+        "n": 24,
+        "men": 12,
+        "pass": 8,
+        "strict": 2,
+        "recoveries": 6,
+        "active": 8,
+        "passed": [
+          305000,
+          305001,
+          305004,
+          305012,
+          305014,
+          305018,
+          305019,
+          305020
+        ]
+      },
+      "v22": {
+        "n": 24,
+        "men": 12,
+        "pass": 8,
+        "strict": 2,
+        "recoveries": 6,
+        "active": 0,
+        "passed": [
+          305000,
+          305001,
+          305004,
+          305012,
+          305014,
+          305018,
+          305019,
+          305020
+        ]
+      }
+    }
+  },
+  "direct": {
+    "base": [
+      {
+        "name": "frente",
+        "shots": [
+          12
+        ],
+        "damage": [
+          {
+            "j": 10,
+            "kind": "magia",
+            "amount": 36,
+            "before": 90,
+            "after": 54
+          },
+          {
+            "j": 59,
+            "kind": "guia",
+            "amount": 14,
+            "before": 54,
+            "after": 40
+          }
+        ],
+        "hit": 18,
+        "rise": 153,
+        "peak": 255,
+        "mm": 1.1130758794024587,
+        "pair": {
+          "a": "foot_r",
+          "b": null,
+          "own": false,
+          "signed": -0.0011130758794024587
+        },
+        "last": "settle-up",
+        "back": 412,
+        "patrol": 588,
+        "accepted": true,
+        "maxUnilateral": 0,
+        "streak": 588,
+        "full": 7.925978861749172,
+        "strict": false,
+        "reopened": 1
+      },
+      {
+        "name": "lateral",
+        "shots": [
+          12
+        ],
+        "damage": [
+          {
+            "j": 6,
+            "kind": "magia",
+            "amount": 36,
+            "before": 90,
+            "after": 54
+          },
+          {
+            "j": 73,
+            "kind": "guia",
+            "amount": 14,
+            "before": 54,
+            "after": 40
+          }
+        ],
+        "hit": 7,
+        "rise": 210,
+        "peak": 403,
+        "mm": 3.875694004818797,
+        "pair": {
+          "a": "foot_l",
+          "b": null,
+          "own": false,
+          "signed": -0.003875694004818797
+        },
+        "last": "settle-up",
+        "back": 502,
+        "patrol": 277,
+        "accepted": true,
+        "maxUnilateral": 0.35000001825392246,
+        "streak": 277,
+        "full": 3.875694004818797,
+        "strict": true,
+        "reopened": 1
+      },
+      {
+        "name": "degrau",
+        "shots": [
+          12
+        ],
+        "damage": [
+          {
+            "j": 8,
+            "kind": "magia",
+            "amount": 36,
+            "before": 90,
+            "after": 54
+          },
+          {
+            "j": 59,
+            "kind": "guia",
+            "amount": 14,
+            "before": 54,
+            "after": 40
+          },
+          {
+            "j": 285,
+            "kind": "guia",
+            "amount": 14,
+            "before": 40,
+            "after": 26
+          },
+          {
+            "j": 489,
+            "kind": "guia",
+            "amount": 14,
+            "before": 26,
+            "after": 12
+          },
+          {
+            "j": 680,
+            "kind": "guia",
+            "amount": 14,
+            "before": 12,
+            "after": 0
+          }
+        ],
+        "hit": 9,
+        "rise": 154,
+        "peak": 410,
+        "mm": 1.1904642451554537,
+        "pair": {
+          "a": "foot_r",
+          "b": null,
+          "own": false,
+          "signed": -0.0011904642451554537
+        },
+        "last": "settle-up",
+        "back": 464,
+        "death": 680,
+        "patrol": 0,
+        "accepted": false,
+        "maxUnilateral": 0.35000001825392246,
+        "streak": 0,
+        "full": 12.13875226676464,
+        "strict": false,
+        "reopened": 1
+      },
+      {
+        "name": "segundo",
+        "shots": [
+          12,
+          12
+        ],
+        "damage": [
+          {
+            "j": 10,
+            "kind": "magia",
+            "amount": 36,
+            "before": 90,
+            "after": 54
+          },
+          {
+            "j": 50,
+            "kind": "magia",
+            "amount": 36,
+            "before": 54,
+            "after": 18
+          },
+          {
+            "j": 60,
+            "kind": "guia",
+            "amount": 14,
+            "before": 18,
+            "after": 4
+          }
+        ],
+        "hit": 18,
+        "rise": 154,
+        "peak": 154,
+        "mm": 1.0871462291106582,
+        "pair": {
+          "a": "foot_r",
+          "b": null,
+          "own": false,
+          "signed": -0.0010871462291106582
+        },
+        "last": "settle-up",
+        "back": 379,
+        "patrol": 621,
+        "accepted": true,
+        "maxUnilateral": 0,
+        "streak": 621,
+        "full": 7.925978861749172,
+        "strict": false,
+        "reopened": 1
+      },
+      {
+        "name": "duplo-lateral",
+        "shots": [
+          12,
+          12
+        ],
+        "damage": [
+          {
+            "j": 6,
+            "kind": "magia",
+            "amount": 36,
+            "before": 90,
+            "after": 54
+          },
+          {
+            "j": 44,
+            "kind": "magia",
+            "amount": 36,
+            "before": 54,
+            "after": 18
+          },
+          {
+            "j": 73,
+            "kind": "guia",
+            "amount": 14,
+            "before": 18,
+            "after": 4
+          }
+        ],
+        "hit": 7,
+        "rise": 182,
+        "peak": 367,
+        "mm": 3.717331914231181,
+        "pair": {
+          "a": "foot_l",
+          "b": null,
+          "own": false,
+          "signed": -0.003717331914231181
+        },
+        "last": "settle-up",
+        "back": 401,
+        "patrol": 378,
+        "accepted": true,
+        "maxUnilateral": 0,
+        "streak": 378,
+        "full": 24.30335432291031,
+        "strict": false,
+        "reopened": 1
+      },
+      {
+        "name": "borda",
+        "shots": [
+          12
+        ],
+        "damage": [
+          {
+            "j": 7,
+            "kind": "magia",
+            "amount": 36,
+            "before": 90,
+            "after": 54
+          },
+          {
+            "j": 67,
+            "kind": "guia",
+            "amount": 14,
+            "before": 54,
+            "after": 40
+          }
+        ],
+        "hit": 9,
+        "rise": 188,
+        "peak": 396,
+        "mm": 2.675252500921488,
+        "pair": {
+          "a": "foot_r",
+          "b": null,
+          "own": false,
+          "signed": -0.002675252500921488
+        },
+        "last": "settle-up",
+        "back": 472,
+        "patrol": 528,
+        "accepted": true,
+        "maxUnilateral": 0,
+        "streak": 528,
+        "full": 6.108589470386505,
+        "strict": false,
+        "reopened": 1
+      }
+    ],
+    "v8": [
+      {
+        "name": "frente",
+        "shots": [
+          12
+        ],
+        "damage": [
+          {
+            "j": 10,
+            "kind": "magia",
+            "amount": 36,
+            "before": 90,
+            "after": 54
+          },
+          {
+            "j": 59,
+            "kind": "guia",
+            "amount": 14,
+            "before": 54,
+            "after": 40
+          }
+        ],
+        "hit": 18,
+        "rise": 153,
+        "peak": 255,
+        "mm": 1.1130758794024587,
+        "pair": {
+          "a": "foot_r",
+          "b": null,
+          "own": false,
+          "signed": -0.0011130758794024587
+        },
+        "last": "settle-up",
+        "back": 451,
+        "patrol": 549,
+        "motorTicks": 174,
+        "maxDelta": 0.07122423484204454,
+        "accepted": true,
+        "maxUnilateral": 0,
+        "streak": 549,
+        "full": 7.925978861749172,
+        "strict": false,
+        "reopened": 1
+      },
+      {
+        "name": "lateral",
+        "shots": [
+          12
+        ],
+        "damage": [
+          {
+            "j": 6,
+            "kind": "magia",
+            "amount": 36,
+            "before": 90,
+            "after": 54
+          },
+          {
+            "j": 73,
+            "kind": "guia",
+            "amount": 14,
+            "before": 54,
+            "after": 40
+          }
+        ],
+        "hit": 7,
+        "rise": 210,
+        "peak": 400,
+        "mm": 4.3824706226587296,
+        "pair": {
+          "a": "foot_l",
+          "b": null,
+          "own": false,
+          "signed": -0.0043824706226587296
+        },
+        "last": "settle-up",
+        "back": 497,
+        "patrol": 282,
+        "motorTicks": 158,
+        "maxDelta": 0.07640215438879301,
+        "accepted": false,
+        "maxUnilateral": 0.35000001825392246,
+        "streak": 282,
+        "full": 4.3824706226587296,
+        "strict": false,
+        "reopened": 1
+      },
+      {
+        "name": "degrau",
+        "shots": [
+          12
+        ],
+        "damage": [
+          {
+            "j": 8,
+            "kind": "magia",
+            "amount": 36,
+            "before": 90,
+            "after": 54
+          },
+          {
+            "j": 59,
+            "kind": "guia",
+            "amount": 14,
+            "before": 54,
+            "after": 40
+          },
+          {
+            "j": 285,
+            "kind": "guia",
+            "amount": 14,
+            "before": 40,
+            "after": 26
+          },
+          {
+            "j": 487,
+            "kind": "guia",
+            "amount": 14,
+            "before": 26,
+            "after": 12
+          },
+          {
+            "j": 678,
+            "kind": "guia",
+            "amount": 14,
+            "before": 12,
+            "after": 0
+          }
+        ],
+        "hit": 9,
+        "rise": 154,
+        "peak": 154,
+        "mm": 1.1356305330991745,
+        "pair": {
+          "a": "foot_r",
+          "b": null,
+          "own": false,
+          "signed": -0.0011356305330991745
+        },
+        "last": "settle-up",
+        "back": 438,
+        "death": 678,
+        "patrol": 0,
+        "motorTicks": 172,
+        "maxDelta": 0.06339123047506545,
+        "accepted": false,
+        "maxUnilateral": 0,
+        "streak": 0,
+        "full": 12.13875226676464,
+        "strict": false,
+        "reopened": 1
+      },
+      {
+        "name": "segundo",
+        "shots": [
+          12,
+          12
+        ],
+        "damage": [
+          {
+            "j": 10,
+            "kind": "magia",
+            "amount": 36,
+            "before": 90,
+            "after": 54
+          },
+          {
+            "j": 50,
+            "kind": "magia",
+            "amount": 36,
+            "before": 54,
+            "after": 18
+          },
+          {
+            "j": 60,
+            "kind": "guia",
+            "amount": 14,
+            "before": 18,
+            "after": 4
+          }
+        ],
+        "hit": 18,
+        "rise": 154,
+        "peak": 154,
+        "mm": 1.0871462291106582,
+        "pair": {
+          "a": "foot_r",
+          "b": null,
+          "own": false,
+          "signed": -0.0010871462291106582
+        },
+        "last": "settle-up",
+        "back": 546,
+        "patrol": 454,
+        "motorTicks": 187,
+        "maxDelta": 0.060388004859431396,
+        "accepted": true,
+        "maxUnilateral": 0,
+        "streak": 454,
+        "full": 7.925978861749172,
+        "strict": false,
+        "reopened": 1
+      },
+      {
+        "name": "duplo-lateral",
+        "shots": [
+          12,
+          12
+        ],
+        "damage": [
+          {
+            "j": 6,
+            "kind": "magia",
+            "amount": 36,
+            "before": 90,
+            "after": 54
+          },
+          {
+            "j": 44,
+            "kind": "magia",
+            "amount": 36,
+            "before": 54,
+            "after": 18
+          },
+          {
+            "j": 73,
+            "kind": "guia",
+            "amount": 14,
+            "before": 18,
+            "after": 4
+          }
+        ],
+        "hit": 7,
+        "rise": 182,
+        "peak": 364,
+        "mm": 3.523082472383976,
+        "pair": {
+          "a": "foot_l",
+          "b": null,
+          "own": false,
+          "signed": -0.003523082472383976
+        },
+        "last": "settle-up",
+        "back": 396,
+        "patrol": 383,
+        "motorTicks": 91,
+        "maxDelta": 0.07305488302609288,
+        "accepted": true,
+        "maxUnilateral": 0,
+        "streak": 383,
+        "full": 24.30335432291031,
+        "strict": false,
+        "reopened": 1
+      },
+      {
+        "name": "borda",
+        "shots": [
+          12
+        ],
+        "damage": [
+          {
+            "j": 7,
+            "kind": "magia",
+            "amount": 36,
+            "before": 90,
+            "after": 54
+          },
+          {
+            "j": 67,
+            "kind": "guia",
+            "amount": 14,
+            "before": 54,
+            "after": 40
+          }
+        ],
+        "hit": 9,
+        "rise": 188,
+        "peak": 447,
+        "mm": 2.7367128059267998,
+        "pair": {
+          "a": "foot_l",
+          "b": null,
+          "own": false,
+          "signed": -0.0027367128059267998
+        },
+        "last": "settle-up",
+        "back": 473,
+        "patrol": 527,
+        "motorTicks": 160,
+        "maxDelta": 0.07282646815134541,
+        "accepted": true,
+        "maxUnilateral": 0,
+        "streak": 527,
+        "full": 6.108589470386505,
+        "strict": false,
+        "reopened": 1
+      }
+    ],
+    "v16": [
+      {
+        "name": "frente",
+        "shots": [
+          12
+        ],
+        "damage": [
+          {
+            "j": 10,
+            "kind": "magia",
+            "amount": 36,
+            "before": 90,
+            "after": 54
+          },
+          {
+            "j": 59,
+            "kind": "guia",
+            "amount": 14,
+            "before": 54,
+            "after": 40
+          }
+        ],
+        "hit": 18,
+        "rise": 153,
+        "peak": 255,
+        "mm": 1.1130758794024587,
+        "pair": {
+          "a": "foot_r",
+          "b": null,
+          "own": false,
+          "signed": -0.0011130758794024587
+        },
+        "last": "settle-up",
+        "back": 412,
+        "patrol": 588,
+        "motorTicks": 0,
+        "maxDelta": 0,
+        "accepted": true,
+        "maxUnilateral": 0,
+        "streak": 588,
+        "full": 7.925978861749172,
+        "strict": false,
+        "reopened": 1
+      },
+      {
+        "name": "lateral",
+        "shots": [
+          12
+        ],
+        "damage": [
+          {
+            "j": 6,
+            "kind": "magia",
+            "amount": 36,
+            "before": 90,
+            "after": 54
+          },
+          {
+            "j": 73,
+            "kind": "guia",
+            "amount": 14,
+            "before": 54,
+            "after": 40
+          }
+        ],
+        "hit": 7,
+        "rise": 210,
+        "peak": 403,
+        "mm": 3.875694004818797,
+        "pair": {
+          "a": "foot_l",
+          "b": null,
+          "own": false,
+          "signed": -0.003875694004818797
+        },
+        "last": "settle-up",
+        "back": 506,
+        "patrol": 273,
+        "motorTicks": 43,
+        "maxDelta": 0.05398453488846483,
+        "accepted": true,
+        "maxUnilateral": 0.35000001825392246,
+        "streak": 273,
+        "full": 3.875694004818797,
+        "strict": true,
+        "reopened": 1
+      },
+      {
+        "name": "degrau",
+        "shots": [
+          12
+        ],
+        "damage": [
+          {
+            "j": 8,
+            "kind": "magia",
+            "amount": 36,
+            "before": 90,
+            "after": 54
+          },
+          {
+            "j": 59,
+            "kind": "guia",
+            "amount": 14,
+            "before": 54,
+            "after": 40
+          },
+          {
+            "j": 285,
+            "kind": "guia",
+            "amount": 14,
+            "before": 40,
+            "after": 26
+          },
+          {
+            "j": 487,
+            "kind": "guia",
+            "amount": 14,
+            "before": 26,
+            "after": 12
+          },
+          {
+            "j": 678,
+            "kind": "guia",
+            "amount": 14,
+            "before": 12,
+            "after": 0
+          }
+        ],
+        "hit": 9,
+        "rise": 154,
+        "peak": 410,
+        "mm": 1.1904642451554537,
+        "pair": {
+          "a": "foot_r",
+          "b": null,
+          "own": false,
+          "signed": -0.0011904642451554537
+        },
+        "last": "settle-up",
+        "back": 431,
+        "death": 678,
+        "patrol": 0,
+        "motorTicks": 9,
+        "maxDelta": 0.06522172841877938,
+        "accepted": false,
+        "maxUnilateral": 0.01666666753590107,
+        "streak": 0,
+        "full": 12.13875226676464,
+        "strict": false,
+        "reopened": 1
+      },
+      {
+        "name": "segundo",
+        "shots": [
+          12,
+          12
+        ],
+        "damage": [
+          {
+            "j": 10,
+            "kind": "magia",
+            "amount": 36,
+            "before": 90,
+            "after": 54
+          },
+          {
+            "j": 50,
+            "kind": "magia",
+            "amount": 36,
+            "before": 54,
+            "after": 18
+          },
+          {
+            "j": 60,
+            "kind": "guia",
+            "amount": 14,
+            "before": 18,
+            "after": 4
+          }
+        ],
+        "hit": 18,
+        "rise": 154,
+        "peak": 154,
+        "mm": 1.0871462291106582,
+        "pair": {
+          "a": "foot_r",
+          "b": null,
+          "own": false,
+          "signed": -0.0010871462291106582
+        },
+        "last": "settle-up",
+        "back": 379,
+        "patrol": 621,
+        "motorTicks": 0,
+        "maxDelta": 0,
+        "accepted": true,
+        "maxUnilateral": 0,
+        "streak": 621,
+        "full": 7.925978861749172,
+        "strict": false,
+        "reopened": 1
+      },
+      {
+        "name": "duplo-lateral",
+        "shots": [
+          12,
+          12
+        ],
+        "damage": [
+          {
+            "j": 6,
+            "kind": "magia",
+            "amount": 36,
+            "before": 90,
+            "after": 54
+          },
+          {
+            "j": 44,
+            "kind": "magia",
+            "amount": 36,
+            "before": 54,
+            "after": 18
+          },
+          {
+            "j": 73,
+            "kind": "guia",
+            "amount": 14,
+            "before": 18,
+            "after": 4
+          }
+        ],
+        "hit": 7,
+        "rise": 182,
+        "peak": 367,
+        "mm": 3.717331914231181,
+        "pair": {
+          "a": "foot_l",
+          "b": null,
+          "own": false,
+          "signed": -0.003717331914231181
+        },
+        "last": "settle-up",
+        "back": 401,
+        "patrol": 378,
+        "motorTicks": 0,
+        "maxDelta": 0,
+        "accepted": true,
+        "maxUnilateral": 0,
+        "streak": 378,
+        "full": 24.30335432291031,
+        "strict": false,
+        "reopened": 1
+      },
+      {
+        "name": "borda",
+        "shots": [
+          12
+        ],
+        "damage": [
+          {
+            "j": 7,
+            "kind": "magia",
+            "amount": 36,
+            "before": 90,
+            "after": 54
+          },
+          {
+            "j": 67,
+            "kind": "guia",
+            "amount": 14,
+            "before": 54,
+            "after": 40
+          }
+        ],
+        "hit": 9,
+        "rise": 188,
+        "peak": 396,
+        "mm": 2.675252500921488,
+        "pair": {
+          "a": "foot_r",
+          "b": null,
+          "own": false,
+          "signed": -0.002675252500921488
+        },
+        "last": "settle-up",
+        "back": 472,
+        "patrol": 528,
+        "motorTicks": 0,
+        "maxDelta": 0,
+        "accepted": true,
+        "maxUnilateral": 0,
+        "streak": 528,
+        "full": 6.108589470386505,
+        "strict": false,
+        "reopened": 1
+      }
+    ],
+    "v22": [
+      {
+        "name": "frente",
+        "shots": [
+          12
+        ],
+        "damage": [
+          {
+            "j": 10,
+            "kind": "magia",
+            "amount": 36,
+            "before": 90,
+            "after": 54
+          },
+          {
+            "j": 59,
+            "kind": "guia",
+            "amount": 14,
+            "before": 54,
+            "after": 40
+          }
+        ],
+        "hit": 18,
+        "rise": 153,
+        "peak": 255,
+        "mm": 1.1130758794024587,
+        "pair": {
+          "a": "foot_r",
+          "b": null,
+          "own": false,
+          "signed": -0.0011130758794024587
+        },
+        "last": "settle-up",
+        "back": 412,
+        "patrol": 588,
+        "motorTicks": 0,
+        "maxDelta": 0,
+        "accepted": true,
+        "maxUnilateral": 0,
+        "streak": 588,
+        "full": 7.925978861749172,
+        "strict": false,
+        "reopened": 1
+      },
+      {
+        "name": "lateral",
+        "shots": [
+          12
+        ],
+        "damage": [
+          {
+            "j": 6,
+            "kind": "magia",
+            "amount": 36,
+            "before": 90,
+            "after": 54
+          },
+          {
+            "j": 73,
+            "kind": "guia",
+            "amount": 14,
+            "before": 54,
+            "after": 40
+          }
+        ],
+        "hit": 7,
+        "rise": 210,
+        "peak": 403,
+        "mm": 3.875694004818797,
+        "pair": {
+          "a": "foot_l",
+          "b": null,
+          "own": false,
+          "signed": -0.003875694004818797
+        },
+        "last": "settle-up",
+        "back": 502,
+        "patrol": 277,
+        "motorTicks": 0,
+        "maxDelta": 0,
+        "accepted": true,
+        "maxUnilateral": 0.35000001825392246,
+        "streak": 277,
+        "full": 3.875694004818797,
+        "strict": true,
+        "reopened": 1
+      },
+      {
+        "name": "degrau",
+        "shots": [
+          12
+        ],
+        "damage": [
+          {
+            "j": 8,
+            "kind": "magia",
+            "amount": 36,
+            "before": 90,
+            "after": 54
+          },
+          {
+            "j": 59,
+            "kind": "guia",
+            "amount": 14,
+            "before": 54,
+            "after": 40
+          },
+          {
+            "j": 285,
+            "kind": "guia",
+            "amount": 14,
+            "before": 40,
+            "after": 26
+          },
+          {
+            "j": 489,
+            "kind": "guia",
+            "amount": 14,
+            "before": 26,
+            "after": 12
+          },
+          {
+            "j": 680,
+            "kind": "guia",
+            "amount": 14,
+            "before": 12,
+            "after": 0
+          }
+        ],
+        "hit": 9,
+        "rise": 154,
+        "peak": 410,
+        "mm": 1.1904642451554537,
+        "pair": {
+          "a": "foot_r",
+          "b": null,
+          "own": false,
+          "signed": -0.0011904642451554537
+        },
+        "last": "settle-up",
+        "back": 464,
+        "death": 680,
+        "patrol": 0,
+        "motorTicks": 0,
+        "maxDelta": 0,
+        "accepted": false,
+        "maxUnilateral": 0.35000001825392246,
+        "streak": 0,
+        "full": 12.13875226676464,
+        "strict": false,
+        "reopened": 1
+      },
+      {
+        "name": "segundo",
+        "shots": [
+          12,
+          12
+        ],
+        "damage": [
+          {
+            "j": 10,
+            "kind": "magia",
+            "amount": 36,
+            "before": 90,
+            "after": 54
+          },
+          {
+            "j": 50,
+            "kind": "magia",
+            "amount": 36,
+            "before": 54,
+            "after": 18
+          },
+          {
+            "j": 60,
+            "kind": "guia",
+            "amount": 14,
+            "before": 18,
+            "after": 4
+          }
+        ],
+        "hit": 18,
+        "rise": 154,
+        "peak": 154,
+        "mm": 1.0871462291106582,
+        "pair": {
+          "a": "foot_r",
+          "b": null,
+          "own": false,
+          "signed": -0.0010871462291106582
+        },
+        "last": "settle-up",
+        "back": 379,
+        "patrol": 621,
+        "motorTicks": 0,
+        "maxDelta": 0,
+        "accepted": true,
+        "maxUnilateral": 0,
+        "streak": 621,
+        "full": 7.925978861749172,
+        "strict": false,
+        "reopened": 1
+      },
+      {
+        "name": "duplo-lateral",
+        "shots": [
+          12,
+          12
+        ],
+        "damage": [
+          {
+            "j": 6,
+            "kind": "magia",
+            "amount": 36,
+            "before": 90,
+            "after": 54
+          },
+          {
+            "j": 44,
+            "kind": "magia",
+            "amount": 36,
+            "before": 54,
+            "after": 18
+          },
+          {
+            "j": 73,
+            "kind": "guia",
+            "amount": 14,
+            "before": 18,
+            "after": 4
+          }
+        ],
+        "hit": 7,
+        "rise": 182,
+        "peak": 367,
+        "mm": 3.717331914231181,
+        "pair": {
+          "a": "foot_l",
+          "b": null,
+          "own": false,
+          "signed": -0.003717331914231181
+        },
+        "last": "settle-up",
+        "back": 401,
+        "patrol": 378,
+        "motorTicks": 0,
+        "maxDelta": 0,
+        "accepted": true,
+        "maxUnilateral": 0,
+        "streak": 378,
+        "full": 24.30335432291031,
+        "strict": false,
+        "reopened": 1
+      },
+      {
+        "name": "borda",
+        "shots": [
+          12
+        ],
+        "damage": [
+          {
+            "j": 7,
+            "kind": "magia",
+            "amount": 36,
+            "before": 90,
+            "after": 54
+          },
+          {
+            "j": 67,
+            "kind": "guia",
+            "amount": 14,
+            "before": 54,
+            "after": 40
+          }
+        ],
+        "hit": 9,
+        "rise": 188,
+        "peak": 396,
+        "mm": 2.675252500921488,
+        "pair": {
+          "a": "foot_r",
+          "b": null,
+          "own": false,
+          "signed": -0.002675252500921488
+        },
+        "last": "settle-up",
+        "back": 472,
+        "patrol": 528,
+        "motorTicks": 0,
+        "maxDelta": 0,
+        "accepted": true,
+        "maxUnilateral": 0,
+        "streak": 528,
+        "full": 6.108589470386505,
+        "strict": false,
+        "reopened": 1
+      }
+    ]
+  },
+  "studio": {
+    "base": [
+      {
+        "name": "oblique",
+        "fall": 78,
+        "back": 408,
+        "riseMm": 4.538945853710175,
+        "pen": 5.189143121242523,
+        "assist": 480.9333748218757,
+        "slip99": 2.9719994100188547,
+        "energy": 236.42847656943533
+      },
+      {
+        "name": "obliqueHard",
+        "fall": 59,
+        "back": 414,
+        "riseMm": 9.366780519485474,
+        "pen": 9.366780519485474,
+        "assist": 637.9877678801222,
+        "slip99": 8.611056766796793,
+        "energy": 281.33435675026203
+      },
+      {
+        "name": "back",
+        "fall": 157,
+        "back": 518,
+        "riseMm": 3.5454933531582355,
+        "pen": 4.6735103242099285,
+        "assist": 674.1173868891968,
+        "slip99": 5.6163470668417235,
+        "energy": 265.8678848025694
+      },
+      {
+        "name": "front",
+        "fall": 87,
+        "back": 427,
+        "riseMm": 12.296697124838829,
+        "pen": 12.296697124838829,
+        "assist": 672.1855829884198,
+        "slip99": 2.454791998516995,
+        "energy": 188.46318640437343
+      },
+      {
+        "name": "riser",
+        "fall": 162,
+        "back": null,
+        "riseMm": 6.2937140464782715,
+        "pen": 11.129256337881088,
+        "assist": 531.3338149559703,
+        "slip99": 3.4991622082101848,
+        "energy": 195.55313627710268
+      },
+      {
+        "name": "steps",
+        "fall": 111,
+        "back": 521,
+        "riseMm": 2.9708147048950195,
+        "pen": 12.518156319856644,
+        "assist": 659.4111934392221,
+        "slip99": 2.3664681062700152,
+        "energy": 464.76791968325546
+      },
+      {
+        "name": "slope",
+        "fall": 58,
+        "back": null,
+        "riseMm": 4.881992936134338,
+        "pen": 5.27249276638031,
+        "assist": 1435.130405304409,
+        "slip99": 10.879999739318784,
+        "energy": 272.24726891544856
+      },
+      {
+        "name": "light",
+        "fall": null,
+        "back": 120,
+        "riseMm": 0,
+        "pen": 3.838829230517149,
+        "assist": 70.03593878614028,
+        "slip99": 1.5712195015972394,
+        "energy": 4.418289974992685
+      },
+      {
+        "name": "lateral",
+        "fall": null,
+        "back": 75,
+        "riseMm": 0,
+        "pen": 3.0238106846809387,
+        "assist": 29.630589486444023,
+        "slip99": 0.053578227498805836,
+        "energy": 20.897932773334226
+      },
+      {
+        "name": "chest-48",
+        "fall": 67,
+        "back": 363,
+        "riseMm": 8.129149675369263,
+        "pen": 8.129149675369263,
+        "assist": 477.7499645671497,
+        "slip99": 2.728343489020078,
+        "energy": 236.6944511516675
+      },
+      {
+        "name": "chest-100",
+        "fall": 48,
+        "back": 344,
+        "riseMm": 7.291354238986969,
+        "pen": 7.690678350627422,
+        "assist": 470.2842285584078,
+        "slip99": 9.69276409706975,
+        "energy": 358.84950670354317
+      },
+      {
+        "name": "shoulder_r-48",
+        "fall": 66,
+        "back": 392,
+        "riseMm": 9.843767620623112,
+        "pen": 9.843767620623112,
+        "assist": 638.5831625375457,
+        "slip99": 3.1390224161003144,
+        "energy": 264.23239894167745
+      },
+      {
+        "name": "shoulder_r-100",
+        "fall": 44,
+        "back": 471,
+        "riseMm": 2.896573394536972,
+        "pen": 8.388513699173927,
+        "assist": 575.7822952450819,
+        "slip99": 11.541489288543724,
+        "energy": 436.6530217070538
+      },
+      {
+        "name": "chest-48-walk",
+        "fall": 41,
+        "back": 342,
+        "riseMm": 5.991227924823761,
+        "pen": 5.991227924823761,
+        "assist": 505.66731178576106,
+        "slip99": 5.209702609127168,
+        "energy": 438.2362236084924
+      },
+      {
+        "name": "chest-100-walk",
+        "fall": 42,
+        "back": 337,
+        "riseMm": 4.597045481204987,
+        "pen": 5.105991382151842,
+        "assist": 500.34908993253055,
+        "slip99": 5.186280580765202,
+        "energy": 603.4368235214615
+      },
+      {
+        "name": "shoulder_r-48-walk",
+        "fall": 41,
+        "back": 578,
+        "riseMm": 15.429960563778877,
+        "pen": 15.429960563778877,
+        "assist": 640.9069520656208,
+        "slip99": 7.268376801654595,
+        "energy": 462.51972577662355
+      },
+      {
+        "name": "shoulder_r-100-walk",
+        "fall": 41,
+        "back": 500,
+        "riseMm": 3.0867618042975664,
+        "pen": 8.125975728034973,
+        "assist": 637.9137628237595,
+        "slip99": 4.743773438419251,
+        "energy": 615.9710858067627
+      },
+      {
+        "name": "rearWalk",
+        "fall": 116,
+        "back": 547,
+        "riseMm": 3.2196566462516785,
+        "pen": 11.598019860684872,
+        "assist": 607.5363371661648,
+        "slip99": 8.62625679857511,
+        "energy": 111.89912831785743
+      },
+      {
+        "name": "slantWalk",
+        "fall": 103,
+        "back": 550,
+        "riseMm": 3.0976710841059685,
+        "pen": 6.216626614332199,
+        "assist": 1010.5035788817517,
+        "slip99": 15.067251485583625,
+        "energy": 348.2262812016223
+      },
+      {
+        "name": "forward",
+        "fall": 56,
+        "back": 349,
+        "riseMm": 4.666335880756378,
+        "pen": 12.976679019629955,
+        "assist": 469.1207633364869,
+        "slip99": 2.2410389581965666,
+        "energy": 287.14097655485665
+      },
+      {
+        "name": "rear",
+        "fall": 56,
+        "back": 430,
+        "riseMm": 4.780157469213009,
+        "pen": 8.199570700526237,
+        "assist": 571.5445566966505,
+        "slip99": 10.407519803601941,
+        "energy": 396.78804419170604
+      }
+    ],
+    "v8": [
+      {
+        "name": "oblique",
+        "fall": 78,
+        "back": 454,
+        "riseMm": 9.522444568574429,
+        "pen": 9.522444568574429,
+        "assist": 637.6393628740336,
+        "slip99": 2.2557321981042677,
+        "energy": 236.42847656943533
+      },
+      {
+        "name": "obliqueHard",
+        "fall": 59,
+        "back": 432,
+        "riseMm": 5.023148376494646,
+        "pen": 9.034018963575363,
+        "assist": 704.5502351956185,
+        "slip99": 8.611056766796793,
+        "energy": 281.33435675026203
+      },
+      {
+        "name": "back",
+        "fall": 157,
+        "back": 521,
+        "riseMm": 3.6939603742212057,
+        "pen": 4.6735103242099285,
+        "assist": 699.4612046837846,
+        "slip99": 8.253277027622373,
+        "energy": 265.8678848025694
+      },
+      {
+        "name": "front",
+        "fall": 87,
+        "back": 459,
+        "riseMm": 6.065370514988899,
+        "pen": 6.065370514988899,
+        "assist": 791.0834204749949,
+        "slip99": 1.108312246444922,
+        "energy": 188.46318640437343
+      },
+      {
+        "name": "riser",
+        "fall": 162,
+        "back": null,
+        "riseMm": 6.2937140464782715,
+        "pen": 11.129256337881088,
+        "assist": 531.3338149559703,
+        "slip99": 3.4991622082101848,
+        "energy": 195.55313627710268
+      },
+      {
+        "name": "steps",
+        "fall": 111,
+        "back": 523,
+        "riseMm": 3.7729288451373577,
+        "pen": 12.518156319856644,
+        "assist": 658.7117024349229,
+        "slip99": 2.52312315640977,
+        "energy": 464.76791968325546
+      },
+      {
+        "name": "slope",
+        "fall": 58,
+        "back": 413,
+        "riseMm": 1.9324421882629395,
+        "pen": 4.809326492249966,
+        "assist": 666.3588155430803,
+        "slip99": 2.9269686947949696,
+        "energy": 272.24726891544856
+      },
+      {
+        "name": "light",
+        "fall": null,
+        "back": 120,
+        "riseMm": 0,
+        "pen": 3.838829230517149,
+        "assist": 70.03593878614028,
+        "slip99": 1.5712195015972394,
+        "energy": 4.418289974992685
+      },
+      {
+        "name": "lateral",
+        "fall": null,
+        "back": 75,
+        "riseMm": 0,
+        "pen": 3.0238106846809387,
+        "assist": 29.630589486444023,
+        "slip99": 0.053578227498805836,
+        "energy": 20.897932773334226
+      },
+      {
+        "name": "chest-48",
+        "fall": 67,
+        "back": 363,
+        "riseMm": 8.129149675369263,
+        "pen": 8.129149675369263,
+        "assist": 477.7499645671497,
+        "slip99": 2.728343489020078,
+        "energy": 236.6944511516675
+      },
+      {
+        "name": "chest-100",
+        "fall": 48,
+        "back": 344,
+        "riseMm": 7.291354238986969,
+        "pen": 7.690678350627422,
+        "assist": 470.2842285584078,
+        "slip99": 9.69276409706975,
+        "energy": 358.84950670354317
+      },
+      {
+        "name": "shoulder_r-48",
+        "fall": 66,
+        "back": 421,
+        "riseMm": 12.511936947703362,
+        "pen": 12.511936947703362,
+        "assist": 754.3925830394504,
+        "slip99": 3.5737899977074625,
+        "energy": 264.23239894167745
+      },
+      {
+        "name": "shoulder_r-100",
+        "fall": 44,
+        "back": 475,
+        "riseMm": 3.4713151399046183,
+        "pen": 8.388513699173927,
+        "assist": 598.3283070543265,
+        "slip99": 3.006777864550139,
+        "energy": 436.6530217070538
+      },
+      {
+        "name": "chest-48-walk",
+        "fall": 41,
+        "back": 342,
+        "riseMm": 5.991227924823761,
+        "pen": 5.991227924823761,
+        "assist": 505.66731178576106,
+        "slip99": 5.209702609127168,
+        "energy": 438.2362236084924
+      },
+      {
+        "name": "chest-100-walk",
+        "fall": 42,
+        "back": 337,
+        "riseMm": 4.597045481204987,
+        "pen": 5.105991382151842,
+        "assist": 500.34908993253055,
+        "slip99": 5.186280580765202,
+        "energy": 603.4368235214615
+      },
+      {
+        "name": "shoulder_r-48-walk",
+        "fall": 41,
+        "back": null,
+        "riseMm": 3.853723406791687,
+        "pen": 12.60191947221756,
+        "assist": 159.75579578043215,
+        "slip99": null,
+        "energy": 462.51972577662355
+      },
+      {
+        "name": "shoulder_r-100-walk",
+        "fall": 41,
+        "back": 503,
+        "riseMm": 2.876435872167349,
+        "pen": 8.125975728034973,
+        "assist": 652.5220919198516,
+        "slip99": 4.743773438419251,
+        "energy": 615.9710858067627
+      },
+      {
+        "name": "rearWalk",
+        "fall": 116,
+        "back": 547,
+        "riseMm": 3.3325916156172752,
+        "pen": 11.598019860684872,
+        "assist": 609.2182953702738,
+        "slip99": 11.209073513126935,
+        "energy": 111.89912831785743
+      },
+      {
+        "name": "slantWalk",
+        "fall": 103,
+        "back": null,
+        "riseMm": 3.0976710841059685,
+        "pen": 11.82608027011156,
+        "assist": 1024.017866926978,
+        "slip99": 15.067251485583625,
+        "energy": 348.2262812016223
+      },
+      {
+        "name": "forward",
+        "fall": 56,
+        "back": 349,
+        "riseMm": 4.666335880756378,
+        "pen": 12.976679019629955,
+        "assist": 469.1207633364869,
+        "slip99": 2.2410389581965666,
+        "energy": 287.14097655485665
+      },
+      {
+        "name": "rear",
+        "fall": 56,
+        "back": 427,
+        "riseMm": 3.9190175011754036,
+        "pen": 8.199570700526237,
+        "assist": 604.0324405126473,
+        "slip99": 9.492408959495705,
+        "energy": 396.78804419170604
+      }
+    ],
+    "v16": [
+      {
+        "name": "oblique",
+        "fall": 78,
+        "back": 408,
+        "riseMm": 4.538945853710175,
+        "pen": 5.189143121242523,
+        "assist": 480.9333748218757,
+        "slip99": 2.9719994100188547,
+        "energy": 236.42847656943533
+      },
+      {
+        "name": "obliqueHard",
+        "fall": 59,
+        "back": 414,
+        "riseMm": 9.366780519485474,
+        "pen": 9.366780519485474,
+        "assist": 637.9877678801222,
+        "slip99": 8.611056766796793,
+        "energy": 281.33435675026203
+      },
+      {
+        "name": "back",
+        "fall": 157,
+        "back": 518,
+        "riseMm": 3.5454933531582355,
+        "pen": 4.6735103242099285,
+        "assist": 674.1173868891968,
+        "slip99": 5.6163470668417235,
+        "energy": 265.8678848025694
+      },
+      {
+        "name": "front",
+        "fall": 87,
+        "back": 427,
+        "riseMm": 12.296697124838829,
+        "pen": 12.296697124838829,
+        "assist": 672.1855829884198,
+        "slip99": 2.454791998516995,
+        "energy": 188.46318640437343
+      },
+      {
+        "name": "riser",
+        "fall": 162,
+        "back": null,
+        "riseMm": 6.2937140464782715,
+        "pen": 11.129256337881088,
+        "assist": 531.3338149559703,
+        "slip99": 3.4991622082101848,
+        "energy": 195.55313627710268
+      },
+      {
+        "name": "steps",
+        "fall": 111,
+        "back": 521,
+        "riseMm": 2.9708147048950195,
+        "pen": 12.518156319856644,
+        "assist": 659.4111934392221,
+        "slip99": 2.3664681062700152,
+        "energy": 464.76791968325546
+      },
+      {
+        "name": "slope",
+        "fall": 58,
+        "back": null,
+        "riseMm": 3.9458274841308594,
+        "pen": 13.069386593997478,
+        "assist": 1433.6568078809755,
+        "slip99": 12.139290709415679,
+        "energy": 272.24726891544856
+      },
+      {
+        "name": "light",
+        "fall": null,
+        "back": 120,
+        "riseMm": 0,
+        "pen": 3.838829230517149,
+        "assist": 70.03593878614028,
+        "slip99": 1.5712195015972394,
+        "energy": 4.418289974992685
+      },
+      {
+        "name": "lateral",
+        "fall": null,
+        "back": 75,
+        "riseMm": 0,
+        "pen": 3.0238106846809387,
+        "assist": 29.630589486444023,
+        "slip99": 0.053578227498805836,
+        "energy": 20.897932773334226
+      },
+      {
+        "name": "chest-48",
+        "fall": 67,
+        "back": 363,
+        "riseMm": 8.129149675369263,
+        "pen": 8.129149675369263,
+        "assist": 477.7499645671497,
+        "slip99": 2.728343489020078,
+        "energy": 236.6944511516675
+      },
+      {
+        "name": "chest-100",
+        "fall": 48,
+        "back": 344,
+        "riseMm": 7.291354238986969,
+        "pen": 7.690678350627422,
+        "assist": 470.2842285584078,
+        "slip99": 9.69276409706975,
+        "energy": 358.84950670354317
+      },
+      {
+        "name": "shoulder_r-48",
+        "fall": 66,
+        "back": 392,
+        "riseMm": 9.843767620623112,
+        "pen": 9.843767620623112,
+        "assist": 638.5831625375457,
+        "slip99": 3.1390224161003144,
+        "energy": 264.23239894167745
+      },
+      {
+        "name": "shoulder_r-100",
+        "fall": 44,
+        "back": 471,
+        "riseMm": 2.896573394536972,
+        "pen": 8.388513699173927,
+        "assist": 575.7822952450819,
+        "slip99": 11.541489288543724,
+        "energy": 436.6530217070538
+      },
+      {
+        "name": "chest-48-walk",
+        "fall": 41,
+        "back": 342,
+        "riseMm": 5.991227924823761,
+        "pen": 5.991227924823761,
+        "assist": 505.66731178576106,
+        "slip99": 5.209702609127168,
+        "energy": 438.2362236084924
+      },
+      {
+        "name": "chest-100-walk",
+        "fall": 42,
+        "back": 337,
+        "riseMm": 4.597045481204987,
+        "pen": 5.105991382151842,
+        "assist": 500.34908993253055,
+        "slip99": 5.186280580765202,
+        "energy": 603.4368235214615
+      },
+      {
+        "name": "shoulder_r-48-walk",
+        "fall": 41,
+        "back": 581,
+        "riseMm": 6.077451165765524,
+        "pen": 12.60191947221756,
+        "assist": 614.2045201797958,
+        "slip99": 6.776483481762199,
+        "energy": 462.51972577662355
+      },
+      {
+        "name": "shoulder_r-100-walk",
+        "fall": 41,
+        "back": 500,
+        "riseMm": 3.0867618042975664,
+        "pen": 8.125975728034973,
+        "assist": 637.9137628237595,
+        "slip99": 4.743773438419251,
+        "energy": 615.9710858067627
+      },
+      {
+        "name": "rearWalk",
+        "fall": 116,
+        "back": 547,
+        "riseMm": 3.2196566462516785,
+        "pen": 11.598019860684872,
+        "assist": 607.5363371661648,
+        "slip99": 8.62625679857511,
+        "energy": 111.89912831785743
+      },
+      {
+        "name": "slantWalk",
+        "fall": 103,
+        "back": 542,
+        "riseMm": 3.0976710841059685,
+        "pen": 6.216626614332199,
+        "assist": 1059.403830090394,
+        "slip99": 15.067251485583625,
+        "energy": 348.2262812016223
+      },
+      {
+        "name": "forward",
+        "fall": 56,
+        "back": 349,
+        "riseMm": 4.666335880756378,
+        "pen": 12.976679019629955,
+        "assist": 469.1207633364869,
+        "slip99": 2.2410389581965666,
+        "energy": 287.14097655485665
+      },
+      {
+        "name": "rear",
+        "fall": 56,
+        "back": 430,
+        "riseMm": 4.780157469213009,
+        "pen": 8.199570700526237,
+        "assist": 571.5445566966505,
+        "slip99": 10.407519803601941,
+        "energy": 396.78804419170604
+      }
+    ],
+    "v22": [
+      {
+        "name": "oblique",
+        "fall": 78,
+        "back": 408,
+        "riseMm": 4.538945853710175,
+        "pen": 5.189143121242523,
+        "assist": 480.9333748218757,
+        "slip99": 2.9719994100188547,
+        "energy": 236.42847656943533
+      },
+      {
+        "name": "obliqueHard",
+        "fall": 59,
+        "back": 414,
+        "riseMm": 9.366780519485474,
+        "pen": 9.366780519485474,
+        "assist": 637.9877678801222,
+        "slip99": 8.611056766796793,
+        "energy": 281.33435675026203
+      },
+      {
+        "name": "back",
+        "fall": 157,
+        "back": 518,
+        "riseMm": 3.5454933531582355,
+        "pen": 4.6735103242099285,
+        "assist": 674.1173868891968,
+        "slip99": 5.6163470668417235,
+        "energy": 265.8678848025694
+      },
+      {
+        "name": "front",
+        "fall": 87,
+        "back": 427,
+        "riseMm": 12.296697124838829,
+        "pen": 12.296697124838829,
+        "assist": 672.1855829884198,
+        "slip99": 2.454791998516995,
+        "energy": 188.46318640437343
+      },
+      {
+        "name": "riser",
+        "fall": 162,
+        "back": null,
+        "riseMm": 6.2937140464782715,
+        "pen": 11.129256337881088,
+        "assist": 531.3338149559703,
+        "slip99": 3.4991622082101848,
+        "energy": 195.55313627710268
+      },
+      {
+        "name": "steps",
+        "fall": 111,
+        "back": 521,
+        "riseMm": 2.9708147048950195,
+        "pen": 12.518156319856644,
+        "assist": 659.4111934392221,
+        "slip99": 2.3664681062700152,
+        "energy": 464.76791968325546
+      },
+      {
+        "name": "slope",
+        "fall": 58,
+        "back": null,
+        "riseMm": 4.881992936134338,
+        "pen": 5.27249276638031,
+        "assist": 1435.130405304409,
+        "slip99": 10.879999739318784,
+        "energy": 272.24726891544856
+      },
+      {
+        "name": "light",
+        "fall": null,
+        "back": 120,
+        "riseMm": 0,
+        "pen": 3.838829230517149,
+        "assist": 70.03593878614028,
+        "slip99": 1.5712195015972394,
+        "energy": 4.418289974992685
+      },
+      {
+        "name": "lateral",
+        "fall": null,
+        "back": 75,
+        "riseMm": 0,
+        "pen": 3.0238106846809387,
+        "assist": 29.630589486444023,
+        "slip99": 0.053578227498805836,
+        "energy": 20.897932773334226
+      },
+      {
+        "name": "chest-48",
+        "fall": 67,
+        "back": 363,
+        "riseMm": 8.129149675369263,
+        "pen": 8.129149675369263,
+        "assist": 477.7499645671497,
+        "slip99": 2.728343489020078,
+        "energy": 236.6944511516675
+      },
+      {
+        "name": "chest-100",
+        "fall": 48,
+        "back": 344,
+        "riseMm": 7.291354238986969,
+        "pen": 7.690678350627422,
+        "assist": 470.2842285584078,
+        "slip99": 9.69276409706975,
+        "energy": 358.84950670354317
+      },
+      {
+        "name": "shoulder_r-48",
+        "fall": 66,
+        "back": 392,
+        "riseMm": 9.843767620623112,
+        "pen": 9.843767620623112,
+        "assist": 638.5831625375457,
+        "slip99": 3.1390224161003144,
+        "energy": 264.23239894167745
+      },
+      {
+        "name": "shoulder_r-100",
+        "fall": 44,
+        "back": 471,
+        "riseMm": 2.896573394536972,
+        "pen": 8.388513699173927,
+        "assist": 575.7822952450819,
+        "slip99": 11.541489288543724,
+        "energy": 436.6530217070538
+      },
+      {
+        "name": "chest-48-walk",
+        "fall": 41,
+        "back": 342,
+        "riseMm": 5.991227924823761,
+        "pen": 5.991227924823761,
+        "assist": 505.66731178576106,
+        "slip99": 5.209702609127168,
+        "energy": 438.2362236084924
+      },
+      {
+        "name": "chest-100-walk",
+        "fall": 42,
+        "back": 337,
+        "riseMm": 4.597045481204987,
+        "pen": 5.105991382151842,
+        "assist": 500.34908993253055,
+        "slip99": 5.186280580765202,
+        "energy": 603.4368235214615
+      },
+      {
+        "name": "shoulder_r-48-walk",
+        "fall": 41,
+        "back": 578,
+        "riseMm": 15.429960563778877,
+        "pen": 15.429960563778877,
+        "assist": 640.9069520656208,
+        "slip99": 7.268376801654595,
+        "energy": 462.51972577662355
+      },
+      {
+        "name": "shoulder_r-100-walk",
+        "fall": 41,
+        "back": 500,
+        "riseMm": 3.0867618042975664,
+        "pen": 8.125975728034973,
+        "assist": 637.9137628237595,
+        "slip99": 4.743773438419251,
+        "energy": 615.9710858067627
+      },
+      {
+        "name": "rearWalk",
+        "fall": 116,
+        "back": 547,
+        "riseMm": 3.2196566462516785,
+        "pen": 11.598019860684872,
+        "assist": 607.5363371661648,
+        "slip99": 8.62625679857511,
+        "energy": 111.89912831785743
+      },
+      {
+        "name": "slantWalk",
+        "fall": 103,
+        "back": 550,
+        "riseMm": 3.0976710841059685,
+        "pen": 6.216626614332199,
+        "assist": 1010.5035788817517,
+        "slip99": 15.067251485583625,
+        "energy": 348.2262812016223
+      },
+      {
+        "name": "forward",
+        "fall": 56,
+        "back": 349,
+        "riseMm": 4.666335880756378,
+        "pen": 12.976679019629955,
+        "assist": 469.1207633364869,
+        "slip99": 2.2410389581965666,
+        "energy": 287.14097655485665
+      },
+      {
+        "name": "rear",
+        "fall": 56,
+        "back": 430,
+        "riseMm": 4.780157469213009,
+        "pen": 8.199570700526237,
+        "assist": 571.5445566966505,
+        "slip99": 10.407519803601941,
+        "energy": 396.78804419170604
+      }
+    ]
+  },
+  "bridge": {
+    "esparso": {
+      "previous": {
+        "delay": 0,
+        "wind": 0,
+        "acquired": 17,
+        "back": 652,
+        "mm": 3.0619585886597633,
+        "patrol": 348,
+        "death": null,
+        "adoptions": 1,
+        "accepted": true
+      },
+      "current": {
+        "back": 652,
+        "mm": 3.0661136843264103,
+        "active": 200,
+        "patrol": 348
+      }
+    },
+    "onze": {
+      "previous": {
+        "delay": 11,
+        "wind": 0,
+        "acquired": 13,
+        "back": 429,
+        "mm": 3.547506406903267,
+        "patrol": 571,
+        "death": null,
+        "adoptions": 1,
+        "accepted": true
+      },
+      "current": {
+        "back": 429,
+        "mm": 3.547506406903267,
+        "active": 0,
+        "patrol": 571
+      }
+    },
+    "reserva": {
+      "previous": {
+        "delay": 19,
+        "wind": 0.7666666666666666,
+        "acquired": 11,
+        "back": 433,
+        "mm": 1.8093029502779245,
+        "patrol": 567,
+        "death": null,
+        "adoptions": 1,
+        "accepted": true
+      },
+      "current": {
+        "back": 433,
+        "mm": 1.8093029502779245,
+        "active": 0,
+        "patrol": 567
+      }
+    },
+    "morte": {
+      "previous": {
+        "delay": 0,
+        "wind": 0,
+        "acquired": 17,
+        "back": null,
+        "mm": 3.0619585886597633,
+        "patrol": 0,
+        "death": 648,
+        "adoptions": 0,
+        "accepted": true
+      },
+      "current": {
+        "death": 648,
+        "mm": 3.0661136843264103,
+        "active": 197,
+        "patrol": 0
+      }
+    }
+  },
+  "cadence": {
+    "v8": {
+      "30": {
+        "ticks": 4363,
+        "hidden": 0,
+        "castOnly": true,
+        "divergence": null,
+        "status": 1,
+        "peak": 9.933792054653168,
+        "back": 684
+      },
+      "60": {
+        "ticks": 4363,
+        "hidden": 0,
+        "castOnly": true,
+        "divergence": null,
+        "status": 1,
+        "peak": 9.933792054653168,
+        "back": 684
+      },
+      "120": {
+        "ticks": 4363,
+        "hidden": 0,
+        "castOnly": true,
+        "divergence": null,
+        "status": 1,
+        "peak": 9.933792054653168,
+        "back": 684
+      },
+      "irregular": {
+        "ticks": 4363,
+        "hidden": 375,
+        "castOnly": true,
+        "divergence": null,
+        "status": 1,
+        "peak": 9.933792054653168,
+        "back": 684
+      }
+    },
+    "v16": {
+      "30": {
+        "ticks": 4363,
+        "hidden": 0,
+        "castOnly": true,
+        "divergence": null,
+        "status": 0,
+        "peak": 3.0661136843264103,
+        "back": 652
+      },
+      "60": {
+        "ticks": 4363,
+        "hidden": 0,
+        "castOnly": true,
+        "divergence": null,
+        "status": 0,
+        "peak": 3.0661136843264103,
+        "back": 652
+      },
+      "120": {
+        "ticks": 4363,
+        "hidden": 0,
+        "castOnly": true,
+        "divergence": null,
+        "status": 0,
+        "peak": 3.0661136843264103,
+        "back": 652
+      },
+      "irregular": {
+        "ticks": 4363,
+        "hidden": 375,
+        "castOnly": true,
+        "divergence": null,
+        "status": 0,
+        "peak": 3.0661136843264103,
+        "back": 652
+      }
+    }
+  }
+}

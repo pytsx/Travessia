@@ -18,6 +18,8 @@ try{
   await page.goto(pathToFileURL('dist/studio.html').href)
   await page.waitForSelector('#ws:not([inert])')
   await page.click('#ws-timeline')
+  // The canvas-first workspace starts with the project panel collapsed.
+  if(!await page.locator('#ws-left').isVisible())await page.click('#ws-show-left')
   await page.locator('#ws-project-files button',{hasText:'Corpo inteiro'}).click()
   await page.waitForSelector('#ws[data-document=body] #body-timeline .hs-clip')
   const doc=async()=>JSON.parse(await page.inputValue('#body-editor-json'))

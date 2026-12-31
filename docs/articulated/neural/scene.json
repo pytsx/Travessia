@@ -1,0 +1,244 @@
+{
+  "browser": "141.0.7390.37",
+  "scene": [
+    {
+      "count": 1,
+      "draw": false,
+      "frames": [
+        {
+          "t": 89,
+          "step": 2.900000000372529,
+          "submit": 18.09999999962747,
+          "fence": 2336,
+          "total": 2357
+        },
+        {
+          "t": 179,
+          "step": 3.800000000745058,
+          "submit": 23.40000000037253,
+          "fence": 700.7999999988824,
+          "total": 728
+        },
+        {
+          "t": 269,
+          "step": 2.599999999627471,
+          "submit": 16.90000000037253,
+          "fence": 655.0999999996275,
+          "total": 674.5999999996275
+        },
+        {
+          "t": 359,
+          "step": 1.900000000372529,
+          "submit": 31.59999999962747,
+          "fence": 707.8000000007451,
+          "total": 741.3000000007451
+        },
+        {
+          "t": 449,
+          "step": 7.900000000372529,
+          "submit": 15.5,
+          "fence": 793.1999999992549,
+          "total": 816.5999999996275
+        },
+        {
+          "t": 539,
+          "step": 2.199999999254942,
+          "submit": 22.5,
+          "fence": 1075.0999999996275,
+          "total": 1099.7999999988824
+        }
+      ],
+      "networkTicks": 121,
+      "generation": 8,
+      "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "size": [
+        800,
+        500
+      ],
+      "mobs": 1,
+      "eligible": 1,
+      "peakResident": 1,
+      "peak": 1,
+      "maxWorlds": 1,
+      "blocked": [],
+      "released": true,
+      "heap": 210226918,
+      "endHeap": 220168050,
+      "drawMs": null,
+      "fence": null,
+      "wall": [
+        3.300000000745058,
+        20.5,
+        674.5999999996275
+      ],
+      "step": [
+        3.300000000745058,
+        16,
+        57.70000000111759
+      ],
+      "submission": null,
+      "medianSampleMs": 741.3000000007451,
+      "sampleEquivalentFps": 1.3489815189518346
+    },
+    {
+      "count": 8,
+      "draw": false,
+      "frames": [
+        {
+          "t": 89,
+          "step": 19.59999999962747,
+          "submit": 39.79999999888241,
+          "fence": 1448.2000000011176,
+          "total": 1507.5999999996275
+        },
+        {
+          "t": 179,
+          "step": 26.5,
+          "submit": 25.09999999962747,
+          "fence": 754.9000000003725,
+          "total": 806.5
+        },
+        {
+          "t": 269,
+          "step": 29.40000000037253,
+          "submit": 26.700000001117587,
+          "fence": 716.5,
+          "total": 772.6000000014901
+        },
+        {
+          "t": 359,
+          "step": 14.300000000745058,
+          "submit": 34.5,
+          "fence": 772.5999999996275,
+          "total": 821.4000000003725
+        },
+        {
+          "t": 449,
+          "step": 22.600000001490116,
+          "submit": 20.199999999254942,
+          "fence": 1155.5,
+          "total": 1198.300000000745
+        },
+        {
+          "t": 539,
+          "step": 40.5,
+          "submit": 142.69999999925494,
+          "fence": 1018.9000000003725,
+          "total": 1202.0999999996275
+        }
+      ],
+      "networkTicks": 1279,
+      "generation": 8,
+      "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "size": [
+        800,
+        500
+      ],
+      "mobs": 8,
+      "eligible": 8,
+      "peakResident": 8,
+      "peak": 8,
+      "maxWorlds": 1,
+      "blocked": [],
+      "released": true,
+      "heap": 225929582,
+      "endHeap": 219400324,
+      "drawMs": null,
+      "fence": null,
+      "wall": [
+        21.200000001117587,
+        53.59999999962747,
+        772.6000000014901
+      ],
+      "step": [
+        21.199999999254942,
+        51.40000000037253,
+        216.09999999962747
+      ],
+      "submission": null,
+      "medianSampleMs": 821.4000000003725,
+      "sampleEquivalentFps": 1.2174336498655303
+    },
+    {
+      "count": 32,
+      "draw": false,
+      "frames": [
+        {
+          "t": 89,
+          "step": 69,
+          "submit": 53.600000001490116,
+          "fence": 1312.8999999985099,
+          "total": 1435.5
+        },
+        {
+          "t": 179,
+          "step": 106.40000000037253,
+          "submit": 153.90000000037253,
+          "fence": 2158.5999999996275,
+          "total": 2418.9000000003725
+        },
+        {
+          "t": 269,
+          "step": 60.40000000037253,
+          "submit": 47.5,
+          "fence": 1183.699999999255,
+          "total": 1291.5999999996275
+        },
+        {
+          "t": 359,
+          "step": 0,
+          "submit": 100.79999999888241,
+          "fence": 1863.5,
+          "total": 1964.2999999988824
+        },
+        {
+          "t": 449,
+          "step": 0,
+          "submit": 74.20000000111759,
+          "fence": 1410.199999999255,
+          "total": 1484.4000000003725
+        },
+        {
+          "t": 539,
+          "step": 0,
+          "submit": 23.199999999254942,
+          "fence": 1333.300000000745,
+          "total": 1356.5
+        }
+      ],
+      "networkTicks": 1806,
+      "generation": 8,
+      "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "size": [
+        800,
+        500
+      ],
+      "mobs": 32,
+      "eligible": 32,
+      "peakResident": 32,
+      "peak": 8,
+      "maxWorlds": 1,
+      "blocked": [
+        "native-body-capacity"
+      ],
+      "released": true,
+      "heap": 242777146,
+      "endHeap": 319542229,
+      "drawMs": null,
+      "fence": null,
+      "wall": [
+        43.69999999925494,
+        127,
+        1291.5999999996275
+      ],
+      "step": [
+        43.5,
+        110.70000000111759,
+        202.10000000149012
+      ],
+      "submission": null,
+      "medianSampleMs": 1435.5,
+      "sampleEquivalentFps": 0.6966213862765587
+    }
+  ]
+}
