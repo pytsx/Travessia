@@ -2,7 +2,7 @@
 
 Na Divina Comédia, abra **Campanha**, informe um nome novo, clique em **Usar semente 234890 · 100 mil anos** e inicie. Para repetir a segunda viagem, troque a idade por **200000**. Depois de chegar à Selva, feche e reabra o mesmo HTML, no mesmo navegador, e use **Continuar**. Para autoria, abra [Vale.json](Vale.json) no Studio e entre em **Ambiente → Gênese de mundos vivos**. O [contrato](../genese-mundos-vivos.md) descreve campos, pintura, histórico, publicação e limites de cada anfitrião.
 
-A base da revisão é `eaa5e15b7ae7eacc6f565c98e405df2bdd583094` (#509). A recuperação de `d580bf3a3d08ce86565e302738b8d5310976f085`, sobre o trabalho da #486, reproduziu a árvore Git `abca660818338c7a51974bdfba3dbc9b450f8137` antes da composição. Os commits publicados têm novas identidades.
+A base do A/B é `eaa5e15b7ae7eacc6f565c98e405df2bdd583094` (#509). A recuperação de `d580bf3a3d08ce86565e302738b8d5310976f085`, sobre o trabalho da #486, reproduziu a árvore Git `abca660818338c7a51974bdfba3dbc9b450f8137` antes da composição. Os commits publicados têm novas identidades. A revisão também incorpora a atualização posterior da main em `f0fbfa4289a12116cb650f140b38d77d3b9fad0f` (#506). A composição mantém o receptor de água da cena no material estrutural e aplica o crescimento à mesma geometria. Os tempos, as duas viagens, as capturas e as medições geométricas deste comparativo foram coletados sobre #509 antes da sincronização de materiais.
 
 ## Controle de geometria
 
@@ -41,7 +41,7 @@ O [registro do HTML distribuído](campanha.json) foi obtido sem rede pelo botão
 
 O piloto inicial mirava em linha reta e entrava na correnteza de uma curva antes da marca da Preguiça. A encosta já existia no mapa sem formação. Em rotas com subida direta maior que um metro por metro, o ensaio opcional de Gênese usa a margem seca e o corredor do jogo como pontos de passagem. O ajuste afeta apenas os comandos do piloto de teste. A campanha mantém dano, controles, limite de tempo, movimento, barca, combates e interações. Esta prova usa a simulação do jogo sem renderizar cada quadro.
 
-O navegador também verificou o save v4 de Veredas e a contagem de árvores no retorno. O Studio gerou por pintura um vale com 199 árvores e 4.349 pontos totais, desfez e refez a operação, publicou e reabriu o jogo com uma pedra carregada. O editor empacotado reabriu a receita e o mapa. O teste de bordas compara todas as matrizes de quatro domínios independentes com uma solução maior, incluindo os cantos. A evolução no presente continua limitada aos sistemas descritos no contrato.
+O navegador também verificou o save v4 de Veredas e a contagem de árvores no retorno. A reabertura recompõe os campos regionais da receita em fatias, sem publicar anos intermediários. O teste automatizado confere a retirada da árvore, a cerca, os lotes de escavação, a colisão e a vegetação rasteira após descarte e retorno. O Studio gerou por pintura um vale com 199 árvores e 4.349 pontos totais, desfez e refez a operação, publicou e reabriu o jogo com uma pedra carregada. O editor empacotado reabriu a receita e o mapa. O teste de bordas compara todas as matrizes de quatro domínios independentes com uma solução maior, incluindo os cantos. A evolução no presente continua limitada aos sistemas descritos no contrato.
 
 ## Custo de preparação
 
