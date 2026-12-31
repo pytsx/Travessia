@@ -3,6 +3,31 @@
 import * as T from 'three'
 import {solarCycle,solarDirection} from './solar-orientation.js'
 const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x)),smooth=(a,b,x)=>{const u=clamp((x-a)/(b-a));return u*u*(3-2*u)},mix=(a,b,t)=>a+(b-a)*t
+
+// Slow colonization memory, independent of a game, renderer and scheduler.
+// Source conditions must be observed by the owning host; no fabricated
+// historical weather or physical moisture inventory lives here.
+export const surfaceColonizationEvolutionProfile=Object.freeze({min:.65,max:1.35,growthHalfLifeSeconds:120,regressionHalfLifeSeconds:240,publishStep:.025})
+export function surfaceColonizationWetness(humidity,precipitation,moisture){
+ if(![humidity,precipitation,moisture].every(Number.isFinite))throw TypeError('Invalid observed colonization conditions')
+ return .55*clamp(humidity)+.20*clamp(precipitation)+.25*clamp(moisture)
+}
+export function relaxSurfaceColonization(value,target,elapsedSeconds){
+ const p=surfaceColonizationEvolutionProfile
+ if(![value,target,elapsedSeconds].every(Number.isFinite)||elapsedSeconds<0||value<p.min||value>p.max||target<p.min||target>p.max)throw TypeError('Invalid colonization clock/gain')
+ return target+(value-target)*2**(-elapsedSeconds/(target>value?p.growthHalfLifeSeconds:p.regressionHalfLifeSeconds))
+}
+export function advanceSurfaceColonization(value,habitual,observed,elapsedSeconds){
+ if(![habitual,observed].every(v=>Number.isFinite(v)&&v>=0&&v<=1))throw TypeError('Invalid colonization wetness')
+ const p=surfaceColonizationEvolutionProfile,target=clamp(1+1.4*(observed-habitual),p.min,p.max)
+ return relaxSurfaceColonization(value,target,elapsedSeconds)
+}
+export function publishSurfaceColonization(previous,value){
+ const p=surfaceColonizationEvolutionProfile
+ if(![previous,value].every(v=>Number.isFinite(v)&&v>=p.min&&v<=p.max))throw TypeError('Invalid colonization presentation')
+ return clamp(previous+clamp(value-previous,-p.publishStep,p.publishStep),p.min,p.max)
+}
+
 export function solarExposureProfile(direction){
  if(!Array.isArray(direction)||direction.length!==3||!direction.every(Number.isFinite)||Math.hypot(direction[0],direction[2])<.001)throw TypeError('Invalid authored solar direction')
  const axis=Math.atan2(direction[0],-direction[2]),sum=[0,0,0],dirs=Array.from({length:3},()=>[0,0,0])
@@ -56,13 +81,17 @@ export function packMossSurfaceAtlas(atlas){
  }
  return data
 }
-export function createSurfaceColonizationView(atlas,solar,ultraBytes){
+export function createSurfaceColonizationView(atlas,solar,ultraBytes,evolution=null){
  if(!atlas?.bytes||!solar?.directions)throw TypeError('Invalid colonization view')
+ if(evolution&&(evolution.size!==16||!(evolution.factors instanceof Float32Array)||evolution.factors.length!==256||!evolution.factors.every(v=>Number.isFinite(v)&&v>=.6499999&&v<=1.3500001)||!Number.isFinite(evolution.min)||!Number.isFinite(evolution.cell)||!(evolution.cell>0) ))throw TypeError('Invalid habitat evolution field')
  const layer=packMossSurfaceAtlas(atlas),layerBytes=512*512*4;
  if(!(ultraBytes instanceof Uint8Array)||ultraBytes.byteLength!==layerBytes)throw TypeError('Exact shared ultra bark tile required')
  const bytes=new Uint8Array(layerBytes*2);bytes.set(layer,0);bytes.set(ultraBytes,layerBytes)
  const texture=new T.DataArrayTexture(bytes,512,512,2);texture.format=T.RGBAFormat;texture.type=T.UnsignedByteType;texture.wrapS=texture.wrapT=T.RepeatWrapping;texture.minFilter=T.LinearMipmapLinearFilter;texture.magFilter=T.LinearFilter;texture.generateMipmaps=true;texture.anisotropy=4;texture.needsUpdate=true
  const b=atlas.bounds,uniforms={mossHabitat:{value:texture},mossHabitatSize:{value:atlas.size},mossBounds:{value:new T.Vector4(b[0],b[1],1/(b[2]-b[0]),1/(b[3]-b[1]))},mossSun0:{value:new T.Vector3(...solar.directions[0])},mossSun1:{value:new T.Vector3(...solar.directions[1])},mossSun2:{value:new T.Vector3(...solar.directions[2])},mossWeights:{value:new T.Vector3(...solar.weights)},mossDark:{value:new T.Color('#35431e')},mossLight:{value:new T.Color('#b1bd63')}}
+ if(evolution){
+  uniforms.mossEvolutionField={value:evolution.factors};uniforms.mossEvolutionGrid={value:new T.Vector2(evolution.min,1/evolution.cell)}
+ }
  return Object.freeze({atlas,solar,texture,uniforms,dispose(){texture.dispose()}})
 }
 const vertexPrefix='uniform vec3 mossSun0,mossSun1,mossSun2,mossWeights;varying vec4 vMossRest,vMossSite;\n'
@@ -153,16 +182,26 @@ const colorHookLeaf=colorHookCluster
 export function applySurfaceColonization(material,view){
  if(!view?.uniforms)throw TypeError('Missing colonization habitat')
  const prior=material.onBeforeCompile,key=material.customProgramCacheKey.call(material)
- material.customProgramCacheKey=()=>key+'-surface-colonization-array-v4'
+ const evolution=!!view.uniforms.mossEvolutionField
+ material.customProgramCacheKey=()=>key+'-surface-colonization-array-v4'+(evolution?'-evolution-v1':'')
  material.onBeforeCompile=function(shader,renderer){prior.call(this,shader,renderer);Object.assign(shader.uniforms,view.uniforms)
   if(!shader.vertexShader.includes('#include <begin_vertex>')||!['#include <color_fragment>','#include <metalnessmap_fragment>','#include <clearcoat_normal_fragment_begin>'].every(marker=>shader.fragmentShader.includes(marker)))throw Error('Colonization PBR shader contract changed')
-  shader.vertexShader=vertexPrefix+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>'+vertexHook)
+  const prefix=evolution?'uniform vec4 mossEvolutionField[64];uniform vec2 mossEvolutionGrid;\n':''
+  const gain=evolution?`
+  vec2 mossCell=floor((owner-vec2(mossEvolutionGrid.x))*mossEvolutionGrid.y);
+  if(all(greaterThanEqual(mossCell,vec2(0.)))&&all(lessThan(mossCell,vec2(16.)))){
+   int mossIndex=int(mossCell.y)*16+int(mossCell.x);
+   vMossSite.w=mossEvolutionField[mossIndex/4][mossIndex%4];
+  }
+  `:''
+  shader.vertexShader=prefix+vertexPrefix+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>'+vertexHook.replace(' #endif',gain+' #endif'))
   // Structural material has actual cavities. Use its visibility instead
   // of confusing dark pigment with a sheltered crack. Same bound ORM.
   const colonization=material.aoMap?colorHookLeaf.replace(
     '1.-smoothstep(.045,.16,dot(diffuseColor.rgb,vec3(.2126,.7152,.0722)))',
     '1.-texture2D(aoMap,vAoMapUv).r'):colorHookLeaf
-  shader.fragmentShader=fragmentPrefix+leafPrefix+shader.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>'+colonization).replace('#include <metalnessmap_fragment>','roughnessFactor=mix(roughnessFactor,.91,mossCover);\n#include <metalnessmap_fragment>').replace('#include <clearcoat_normal_fragment_begin>',normalHook+'#include <clearcoat_normal_fragment_begin>')
+  const color=evolution?colonization.replace(')*vMossSite.w;',')*vMossSite.w; mossGrowth=clamp(mossGrowth,0.,1.);'):colonization
+  shader.fragmentShader=fragmentPrefix+leafPrefix+shader.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>'+color).replace('#include <metalnessmap_fragment>','roughnessFactor=mix(roughnessFactor,.91,mossCover);\n#include <metalnessmap_fragment>').replace('#include <clearcoat_normal_fragment_begin>',normalHook+'#include <clearcoat_normal_fragment_begin>')
  }
  material.needsUpdate=true
 }

@@ -12,3 +12,25 @@ test('fine moss texture array has exact habitat and approved ultra bytes, single
  const m=new T.MeshStandardMaterial();applySurfaceColonization(m,view);applyWoodUltraDetail(m,borrow);const sh={vertexShader:T.ShaderLib.standard.vertexShader,fragmentShader:T.ShaderLib.standard.fragmentShader,uniforms:{}};m.onBeforeCompile(sh);assert.equal((sh.vertexShader.match(/attribute /g)??[]).length,(T.ShaderLib.standard.vertexShader.match(/attribute /g)??[]).length);assert.equal((sh.fragmentShader.match(/sampler2DArray mossHabitat/g)??[]).length,1);assert(!sh.fragmentShader.includes('sampler2D ultraMicro'));assert.match(sh.fragmentShader,/textureLod\(mossHabitat,vec3/);assert.match(sh.fragmentShader,/textureGrad\(mossHabitat,vec3\(ultraUV,1\.\),ultraDx,ultraDy\)/);assert.match(sh.fragmentShader,/textureGrad\(mossHabitat,vec3\(ultraUV\+offset,1\.\),ultraDx,ultraDy\)/);assert.match(sh.fragmentShader,/mossLeafCover/);assert.match(sh.fragmentShader,/mossCover\*\.75/);assert.equal(sh.uniforms.mossHabitat.value,view.texture);assert.equal(sh.uniforms.ultraOwner,selector.key);m.dispose();view.dispose();assert.equal(disposed,1)})
 
 test('ultra-only presentation for a non-colonized chapter retains the approved texture and shader without array or habitat',()=>{const selector=createSurfaceDetailSelector([]),view=createWoodUltraDetailView(selector),mat=new T.MeshStandardMaterial();applyWoodUltraDetail(mat,view);const sh={vertexShader:T.ShaderLib.standard.vertexShader,fragmentShader:T.ShaderLib.standard.fragmentShader,uniforms:{}};mat.onBeforeCompile(sh);assert(!view.texture.isDataArrayTexture);assert.deepEqual(view.texture.image.data,woodMicroRelief().bytes);assert.equal(view.texture.generateMipmaps,true);assert.equal(view.texture.anisotropy,4);assert.match(sh.fragmentShader,/uniform sampler2D ultraMicro;/);assert.match(sh.fragmentShader,/textureGrad\(ultraMicro,ultraUV,ultraDx,ultraDy\)/);assert(!sh.fragmentShader.includes('mossHabitat'));assert(!sh.fragmentShader.includes('mossCover'));mat.dispose();view.dispose()})
+
+test('optional evolution is a bounded vertex uniform only: same packed bytes, no sampler/attribute or texture upload change',()=>{
+ const atlas=surfaceColonizationAtlas({bounds:[-24,-24,24,24],humidity:()=>.7,moisture:()=>.4,solar}),bytes=woodMicroRelief().bytes,factors=new Float32Array(256).fill(1)
+ const staticView=createSurfaceColonizationView(atlas,solar,bytes),view=createSurfaceColonizationView(atlas,solar,bytes,{size:16,min:-80,cell:10,factors})
+ const version=view.texture.version
+ assert.deepEqual(view.texture.image.data,staticView.texture.image.data)
+ const a=new T.MeshStandardMaterial(),b=new T.MeshStandardMaterial();applySurfaceColonization(a,staticView);applySurfaceColonization(b,view)
+ const compile=m=>{const s={vertexShader:T.ShaderLib.standard.vertexShader,fragmentShader:T.ShaderLib.standard.fragmentShader,uniforms:{}};m.onBeforeCompile(s);return s}
+ const x=compile(a),y=compile(b)
+ const orm=new T.Texture(),structural=new T.MeshStandardMaterial({aoMap:orm});applySurfaceColonization(structural,view);const z=compile(structural)
+ assert.match(z.fragmentShader,/1\.-texture2D\(aoMap,vAoMapUv\)\.r/);assert.match(z.fragmentShader,/mossGrowth=clamp\(mossGrowth,0\.,1\.\)/);assert.match(z.vertexShader,/mossEvolutionField\[64\]/)
+ structural.dispose();orm.dispose()
+ assert.notEqual(a.customProgramCacheKey(),b.customProgramCacheKey())
+ assert.match(y.vertexShader,/uniform vec4 mossEvolutionField\[64\]/)
+ assert.match(y.vertexShader,/all\(greaterThanEqual\(mossCell,vec2\(0\.\)\)\)/)
+ assert.equal((x.fragmentShader.match(/sampler/g)??[]).length,(y.fragmentShader.match(/sampler/g)??[]).length)
+ assert.equal((x.vertexShader.match(/attribute /g)??[]).length,(y.vertexShader.match(/attribute /g)??[]).length)
+ assert.equal(y.uniforms.mossEvolutionField.value,factors);factors[10]=1.25
+ assert.equal(y.uniforms.mossEvolutionField.value[10],1.25);assert.equal(view.texture.version,version)
+ assert.equal(view.uniforms.mossEvolutionField.value.byteLength,1024)
+ a.dispose();b.dispose();staticView.dispose();view.dispose()
+})

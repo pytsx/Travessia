@@ -381,8 +381,9 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
   }
   if(typeof __TEST__!=='undefined'&&__TEST__&&ultraSelector)animate.ultraDetail=ultraSelector
   if(visit)animate.rebindForest=next=>{
-    if(!activeLease||!borrowedVisit.samePresentation(next)||!!branchView!==!!next.reaction.branchPose)return false
+    if(!activeLease||!borrowedVisit.samePresentation(next)||!!branchView!==!!next.reaction.branchPose||mossView&&!!mossView.uniforms.mossEvolutionField!==!!next.mossEvolution)return false
     const replacement=next.borrow();activeLease.dispose();activeLease=replacement
+    if(mossView?.uniforms.mossEvolutionField&&next.mossEvolution)mossView.uniforms.mossEvolutionField.value=next.mossEvolution.field.factors
     borrowedVisit=next;reaction=next.reaction;lastReactionRevision=undefined
     return true
   }

@@ -88,10 +88,11 @@ function actor(kind, x, z, r = 0.39) {
 }
 export class Game {
   #interactions
-  constructor(data, dispatch = () => {}, {physicalBrasa=false,defeatMastery=true,stormHazard=true,dizimoPreview=false,dizimoBodyEnabled=false,forestOwnership=true,posedWoodContact=true,heightfieldImpact=false,heightfieldMutationAllowed=true}={}) {
+  constructor(data, dispatch = () => {}, {physicalBrasa=false,defeatMastery=true,stormHazard=true,dizimoPreview=false,dizimoBodyEnabled=false,forestOwnership=true,posedWoodContact=true,heightfieldImpact=false,heightfieldMutationAllowed=true,mossEvolutionEnabled=!(typeof __TEST__!=='undefined'&&__TEST__&&new URLSearchParams(globalThis.location?.search).get('mossEvolution')==='0')}={}) {
     this.dizimoPreview=dizimoPreview===true
     this.dizimoBodyEnabled=this.dizimoPreview||dizimoBodyEnabled===true
     this.forestOwnership=forestOwnership===true&&!this.dizimoBodyEnabled
+    this.mossEvolutionEnabled=mossEvolutionEnabled===true
     this.heightfieldMutationAllowed=heightfieldMutationAllowed===true
     this.heightfieldImpactRequested=this.heightfieldMutationAllowed&&heightfieldImpact===true
     this.heightfieldVisit=null
@@ -552,6 +553,20 @@ export class Game {
     this.sparks({ ...o, y: ground(this.field, o.x, o.z) + 0.4 }, 'fire', 14)
     this.storeProps()
   }
+  stepMossEvolution(dt){
+    const evolution=this.forestVisit?.mossEvolution
+    if(dt!==1/60||!evolution)return
+    const now=Math.round((this.weatherEpoch+this.time)*60)
+    if(this.connection?.active)evolution.pause(now)
+    else evolution.step(now)
+  }
+  saveMossEvolution(){
+    const evolution=this.forestVisit?.mossEvolution
+    if(!evolution)return
+    const now=Math.round((this.weatherEpoch+this.time)*60)
+    if(this.connection?.active)evolution.pause(now)
+    this.data.mossEvolution=evolution.checkpoint(now)
+  }
   save() {
     if(this.voxelMode||this.dizimoBodyEnabled)return
     if(this.climate.state.spatial){
@@ -559,6 +574,7 @@ export class Game {
       this.data.weatherFieldTime=this.weatherEpoch+this.time
       this.data.weatherFieldCheckpoint={chapter:this.i,seed:this.data.seeds[0],value:this.climate.checkpoint?.()}
     }
+    this.saveMossEvolution()
     saveStormHazard(this)
     this.connection?.recordCheckpoint()
     this.storeProps()
@@ -1494,6 +1510,7 @@ export class Game {
       monitor.mark('IA')
       this.projectiles(dt)
       monitor.mark('projéteis')
+      this.stepMossEvolution(dt)
       return
     }
     const mag = Math.hypot(x, z),
@@ -1562,6 +1579,7 @@ export class Game {
     this.projectiles(dt)
     updateStormHazard(this,dt)
     monitor.mark('projéteis')
+    this.stepMossEvolution(dt)
     } finally { vegetation?.finish() }
   }
 }
