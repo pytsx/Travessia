@@ -22,7 +22,7 @@ import { navigationPanel, navigationReportText, navigationMemoryText } from './n
 import { publishedGameHtml } from './published-game-shell.js'
 import { defaultStudioSessionMenu } from './session-menu-profile.js'
 import { actorOutfit, studioActorOutfits } from './wardrobe-catalog.js'
-import { environmentValues } from './environment.js'
+import { environmentValues,studioSurfaceWeather } from './environment.js'
 import { createReleaseLatch, checkpointChecksum } from '@travessia/engine'
 import { createPosePreview, previewPoseProgress } from './pose-preview.js'
 import {vegetationCatalogue} from '@travessia/engine/vegetation-catalogue'
@@ -653,6 +653,7 @@ export async function laboratory(published) {
     $('env-hour').value=environment.hour
     $('env-ground').value='#'+environment.ground.toString(16).padStart(6,'0')
     $('env-hdr').checked=environment.hdr
+    $('env-materialResponse').checked=environment.materialResponse===true
     $('env-surface').value=environment.surface
     $('env-surfaceFinish').value=environment.surfaceFinish
     $('env-surfaceScale').value=environment.surfaceScale
@@ -716,7 +717,7 @@ export async function laboratory(published) {
     authoredHud.setDocument(doc.hud)
     const terrain = makeWorld(doc)
     field = terrain.field
-    climate=terrain.climate
+    climate=terrain.climate=studioSurfaceWeather(terrain.climate,doc.environment?.materialResponse)
     sim?.releaseSectorBodies?.()
     view.releaseTerrain()
     sim?.dispose?.()
@@ -1062,12 +1063,12 @@ export async function laboratory(published) {
           world[key] = key === 'relief' ? $(key).value : $(key).valueAsNumber
         }),
       )
-  for(const key of ['mode','weather','hour','ground','hdr','surface','surfaceFinish','surfaceScale','surfaceBump']){
+  for(const key of ['mode','weather','hour','ground','hdr','materialResponse','surface','surfaceFinish','surfaceScale','surfaceBump']){
     const element=$('env-'+key)
     element.onchange=async()=>{
       if(busy){inspect();return}
       const before=doc, value=['hour','surfaceScale','surfaceBump'].includes(key)?element.valueAsNumber:
-        key==='ground'?parseInt(element.value.slice(1),16):key==='hdr'?element.checked:element.value
+        key==='ground'?parseInt(element.value.slice(1),16):['hdr','materialResponse'].includes(key)?element.checked:element.value
       const environment={...environmentValues(doc),[key]:value}
       try{
         if(['forest','rocky'].includes(environment.surface)){setBusy(true);try{await view.prepareTerrain()}finally{setBusy(false)}}
