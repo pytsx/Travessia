@@ -1,11 +1,12 @@
 import {fitPreferences,proposals,selectMotor,featureMean} from '@travessia/engine/motor-learning'
-import {readMotorPolicy,motorOutput,motorCadence,responsiveContract} from '@travessia/engine/articulated-research-v1'
+import {readMotorPolicy,motorOutput,motorCadence,responsiveContract,recoveryContract,rescueContract} from '@travessia/engine/articulated-research-v1'
 import {trainingFingerprint} from '@travessia/engine/training-domain'
-import {condition} from './conditions.js'
+import {condition,isBenchmark} from './conditions.js'
 import {compileNpc} from '../body-npc.js'
 
 // Replay identifiers are change detectors for scientific bookkeeping only.
 export const fingerprint=trainingFingerprint
+export const pythonPolicy=p=>[responsiveContract.schema,recoveryContract.schema,rescueContract.schema].includes(p?.contract?.schema)
 export function evidence(result,legacy=false){
   const {ms,...summary}=result.summary
   if(legacy)for(const key of ['airborne','strideTicks','maxTempo'])delete summary[key]
@@ -28,7 +29,10 @@ export function qualify(pair,{vote,reason,from,to,authorized},number){
     const rows=B.rows.slice(from,to+1).filter(r=>r.axis?.x)
     for(let i=0;i<Math.min(24,rows.length);i++){
       const {t,axis:{x,action}}=rows[Math.floor(i*rows.length/Math.min(24,rows.length))]
-      const reference=a?.contract.schema===responsiveContract.schema?(x.length===5?motorCadence(a.weights,x).action:motorOutput(a.weights,x)):0
+      const reference=a?.contract.schema===responsiveContract.schema?
+        (x.length===5?motorCadence(a.weights,x).action:motorOutput(a.weights,x)):
+        pythonPolicy(a)&&a.contract.schema===B.doc.npc.motorPolicy?.contract.schema?
+          motorOutput(a.weights,x):0
       examples.push({t,x,action,reference})
     }
   }
@@ -39,7 +43,7 @@ export function qualify(pair,{vote,reason,from,to,authorized},number){
   return {...record,id:number+'-'+fingerprint(record)}
 }
 export function openRound({policy,scenarios,seed,reviews,objective}){
-  if(readMotorPolicy(policy).contract===responsiveContract)throw Error('R4 exige o treinador Python local')
+  if(pythonPolicy(readMotorPolicy(policy)))throw Error('R4 a R6 exigem o treinador Python local')
   if(!scenarios.length||scenarios.some(s=>s.split!=='train'))throw Error('Conjunto reservado')
   const preference=fitPreferences(reviews)
   const options=proposals(policy,seed,1)
@@ -62,7 +66,7 @@ export function suggestedEpisode(experiment){
   const reviewed=experiment.reviews.filter(r=>r.split==='train'&&r.scenario?.split==='train')
   const seen=new Set(reviewed.map(r=>fingerprint(r.scenario))),coverage=new Map()
   for(const r of reviewed)coverage.set(r.scenario.kind,(coverage.get(r.scenario.kind)??0)+1)
-  const fast=experiment.policies[experiment.selected]?.contract?.schema===responsiveContract.schema
+  const fast=pythonPolicy(experiment.policies[experiment.selected])
   const candidates=Array.from({length:96},(_,i)=>condition('train',i,fast))
   candidates.sort((a,b)=>(coverage.get(a.kind)??0)-(coverage.get(b.kind)??0)||Number(seen.has(fingerprint(a)))-Number(seen.has(fingerprint(b)))||a.seed-b.seed)
   const scenario=candidates[0]
@@ -85,6 +89,7 @@ export function restoreExperiment(x){
   }
   const check=c=>{
     if(c.split==='train')return train(c)
+    if(isBenchmark(c))return
     if(c.split!=='validation'||JSON.stringify(c)!==JSON.stringify(condition('validation',c.seed-200000,c.fast)))throw Error('Caso reservado inválido')
   }
   if(x.display){
@@ -111,7 +116,7 @@ export function restoreExperiment(x){
     readMotorPolicy(r.policy)
     r.scenarios.forEach(train)
     if(r.options!==undefined){
-      if(!Array.isArray(r.options)||r.options.length!==3||!r.options.every(p=>readMotorPolicy(p).contract===responsiveContract)||
+      if(!Array.isArray(r.options)||r.options.length!==3||!pythonPolicy(r.policy)||!r.options.every(p=>readMotorPolicy(p).contract===readMotorPolicy(r.policy).contract)||
         fingerprint(r.options[0])!==r.parent||fingerprint(r.options[r.best])!==fingerprint(r.policy))throw Error('Alternativas da rodada incompatíveis')
     }
     if(!Number.isInteger(r.best)||!r.results[r.best]||!r.scores.every(Number.isFinite)||
@@ -132,8 +137,8 @@ export function restoreExperiment(x){
     scenarios.forEach(train)
     const authorized=new Set(x.reviews.filter(r=>r.authorized&&r.split==='train'&&r.vote!=='unsure').map(r=>r.id))
     if(!scenarios.length||scenarios.length>8||!Array.isArray(used)||new Set(used).size!==used.length||!used.every(id=>authorized.has(id))||
-       !Number.isInteger(seed)||seed<1||seed>99999||!['control','contact','smooth'].includes(objective)||readMotorPolicy(policy).contract!==responsiveContract)
-      throw Error('Rodada R4 inconsistente')
+       !Number.isInteger(seed)||seed<1||seed>99999||!['control','contact','smooth'].includes(objective)||!pythonPolicy(readMotorPolicy(policy)))
+      throw Error('Rodada Python inconsistente')
     // A ticket belongs to one process. Restore the frozen inputs and re-run
     // the paired episodes after restarting the trainer, never invent receipts.
     x.running={version:2,policy:readMotorPolicy(policy),seed,objective,scenarios,ids:used,episodes:[]}

@@ -188,8 +188,11 @@ function createActorPilot(cast,shared){
       recovery:model.state.recovery,event:model.state.event,acceptedNs:model.state.acceptedNs,center:model.frame?.center?.toArray?.(),velocity:model.frame?.velocity?.toArray?.(),
       mass:model.frame?.mass,spin:model.frame?.spin,tilt:model.frame?.tilt,margin:model.frame?.margin,gap:model.frame?.gap,headingDelta:model.frame?.headingDelta,control:model.frame?.control,
       contacts:model.frame?.contacts?.length??0,contactRows:model.frame?.contacts?.map(c=>({id:c.id,planted:c.planted,error:c.error,signed:c.signed,point:c.point?.toArray?.(),sole:c.sole?.toArray?.(),target:c.target?.toArray?.()})),impacts:track.impacts,returns:track.returns,
-      ...(g.motorSession?{motor:model.frame?.motor,cadence:model.cadence,policy:g.motorSession.fingerprint}:{}),headRiseTicks:track.headRiseTicks,peakRecoveryPenetration:track.peakRecoveryPenetration,joints:model.dynamic?recipe.segments.length-1:0,ticks:track.ticks,hosts:track.hosts,creationMs:live.creationMs,stepMs:performance.now()-started,x:a.x,z:a.z,
+      ...(g.motorSession?{penetration:model.frame?.penetration,deepest:model.frame?.deepest,motor:model.frame?.motor,cadence:model.cadence,policy:g.motorSession.fingerprint}:{}),headRiseTicks:track.headRiseTicks,peakRecoveryPenetration:track.peakRecoveryPenetration,joints:model.dynamic?recipe.segments.length-1:0,ticks:track.ticks,hosts:track.hosts,creationMs:live.creationMs,stepMs:performance.now()-started,x:a.x,z:a.z,
       poseClock:poseBefore===null?null:{before:poseBefore,after:poseAfter,slotLast:slot.last,loads:{...loads}}}
+    // Expose the same measurements on the existing host in test builds.
+    if(typeof __TEST__!=='undefined'&&__TEST__&&!g.motorSession)
+      Object.assign(last,{penetration:model.frame?.penetration,deepest:model.frame?.deepest})
     })
     return true
   }
