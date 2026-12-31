@@ -62,7 +62,7 @@ export function* soilSteps(scene, a, game, lights, quality=1,bedLight=null,prepa
     if(i===0&&params.get('matter')==='2'){
       const formationAt=binding&&forestMaterialFormation(game.materialRegion)
       Object.assign(options.recipe,forestMaterialProfile(game,{spatial:!!formationAt}))
-      if(formationAt)options.regionalWetness={...binding.projection,formationAt}
+      if(formationAt)options.regionalWetness={...binding.projection,formationAt,relations:params.get('relations')==='1'}
     }
     // Only progressive next-link pixel production is off-thread.
     // Initial loading, Studio and other callers retain the synchronous API.
