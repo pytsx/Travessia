@@ -118,7 +118,7 @@ test('asynchronous admission coalesces, abort drains reservations and fallback n
   pool.dispose()
 })
 
-import {groundRecipe} from '../games/veredas/src/ground-material.js'
+import {groundRecipe,structuredGround} from '../games/veredas/src/ground-material.js'
 import {landscape} from '../games/veredas/src/land.js'
 import {materialCatalogue} from '../engine/src/material-catalogue.js'
 test('Veredas keeps mechanical IDs while material parameters follow the long-term habitat',()=>{
@@ -150,4 +150,22 @@ test('catalogue grain and relief are stable across resolutions and independent o
     const dot=(x,y)=>x.reduce((s,k,i)=>s+k*y[i],0)
     assert.ok(dot(u,v)/Math.sqrt(dot(u,u)*dot(v,v))>.8)
   }
+})
+
+test('Veredas tangent shader uses the packed three-way normal without a fourth normal lookup',async()=>{
+  const pool=surfacePool({packNormalRoughness:true})
+  try{
+    // The shader source is independent of texture size.
+    const materials=await structuredGround({acquireAsync:r=>pool.acquire(r,0)},landscape(4172,'wet-v1'))
+    assert.equal(materials.length,3)
+    for(const m of materials){
+      const shader={uniforms:{},vertexShader:'#include <begin_vertex>',
+        fragmentShader:'#include <map_fragment>\n#include <normal_fragment_maps>'}
+      m.onBeforeCompile(shader)
+      assert.match(shader.fragmentShader,/vec3 mapN = packedN.xyz/)
+      assert.doesNotMatch(shader.fragmentShader,/texture2D\(\s*normalMap,/)
+      for(const k of ['sandN','rockN','loamN'])assert.ok(shader.uniforms[k].value.isDataTexture)
+      m.dispose()
+    }
+  }finally{pool.dispose()}
 })

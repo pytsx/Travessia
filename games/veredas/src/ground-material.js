@@ -47,7 +47,7 @@ export async function structuredGround(pool,land){
           .replace('#include <color_fragment>','')
           .replace('#include <roughnessmap_fragment>','float roughnessFactor=packedN.a;')
           .replace('#include <normal_fragment_maps>',T.ShaderChunk.normal_fragment_maps
-            .replace('texture2D( normalMap, vNormalMapUv ).xyz','packedN.xyz'))
+            .replaceAll('texture2D( normalMap, vNormalMapUv ).xyz','packedN.xyz'))
           .replace('#include <aomap_fragment>','reflectedLight.indirectDiffuse*=soilAO;')
       }
       return m
