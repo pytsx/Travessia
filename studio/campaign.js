@@ -1,4 +1,5 @@
 import {runStore} from './run-save.js'
+import {rewardSources} from './reward-links.js'
 import {expandCourse,packCourse} from './bridge-course.js'
 import {createObjectiveRun} from '@travessia/engine'
 import {validateStudioSceneCollection} from './scene-collection-authoring.js'
@@ -76,8 +77,17 @@ export function campaignWorld(data,id){
   item.world=null
   return {...world,campaign:{version:1,id:data.id,title:data.title,active:id,collection}}
 }
+export function campaignRewardChapters(data){
+  return data.collection.order.map(id=>{const {title,world}=sceneDoc(data.document,id);return {id,title,mission:world.mission}})
+}
 export function checkCampaign(data){
   if(!data)return
+  // campaignVisit begins with an empty inventory; its only producers are
+  // completed chapter rewards (also checked by runStore). Legacy documents
+  // can open/save unchanged, but an unreachable condition is not publishable.
+  const chapters=campaignRewardChapters(data)
+  for(const {id,title,mission:m} of chapters)if(m?.echo&&!rewardSources(chapters,id,m.echo.item).length)
+    throw Error(title+' · Condição sem origem anterior: '+m.echo.item)
   for(const id of data.collection.order){
     const {world,title}=sceneDoc(data.document,id)
     requireValue(world.mission,'defina uma missão em '+title)

@@ -4,7 +4,8 @@ import {defaultPlayProfile} from '../play-profile.js'
 import {defaultStudioSessionMenu} from '../session-menu-profile.js'
 import {defaultStudioPublicationProfile} from '../publication-profile.js'
 import {editStudioSceneCollectionDraft as edit} from '../scene-collection-authoring.js'
-import {campaignData,campaignWorld,sceneDoc,entrance} from '../campaign.js'
+import {campaignData,campaignWorld,sceneDoc,entrance,campaignRewardChapters} from '../campaign.js'
+import {rewardRenamePlan} from '../reward-links.js'
 import {blank} from '../world.js'
 import {defineLocalLights} from '@travessia/engine/local-lights'
 
@@ -95,9 +96,12 @@ export function authorChapter(doc,command){
     }
   }else if(command.type==='mission'){
     const item=sceneDoc(data.document,data.active)
+    const mission=structuredClone(command.mission)
+    const changes=rewardRenamePlan(campaignRewardChapters(data),data.active,mission)
     item.title=command.chapter
     data.title=command.title
-    item.world.mission=structuredClone(command.mission)
+    item.world.mission=mission
+    for(const {id,item:name} of changes)sceneDoc(data.document,id).world.mission.echo.item=name
   }else throw Error('Operação de campanha desconhecida.')
   for(const link of data.document.transitions.filter(l=>l.mode==='continuous')){
     const a=sceneDoc(data.document,link.from.scene).world,b=sceneDoc(data.document,link.to.scene).world

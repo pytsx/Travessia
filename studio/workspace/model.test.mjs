@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {matches, preferences} from './model.js'
 import {campaignPanelVisibility} from './layout.js'
+import {projectRewardReferences} from '../reward-links.js'
 
 test('busca inclui acentos, termos em ordem livre, tipo e id',()=>{
   assert.ok(matches(' #78 ARVore ', 'Árvore · Small', '#78'))
@@ -40,7 +41,7 @@ test('mapa de direção deriva convergência, duelo, condição e ponte dos dado
   const mission={when:'talk',actor:3,opponent:4,title:'Ouvir',x:0,z:0,radius:1,
     echo:{item:'Luz',line:'Voltou!'},reply:{first:'Lutar',second:'Poupar',reward:'Folha'},reward:'Chave'}
   const chapters=[{id:'a',mission,mode:'continuous',cues:[],speaker:'Lia',enemy:'Vigia'},{id:'b',title:'Jardim',cues:[]}]
-  const {nodes,edges}=events(chapters)
+  const {nodes,edges}=events(projectRewardReferences(chapters))
   const path=(a,b)=>edges.some(([from,to])=>from.kind===a&&to.kind===b)
   assert.ok(path('condition','speech')&&path('speech','choice'))
   assert.ok(path('choice','combat')&&path('combat','exit')&&path('choice','exit'))
@@ -48,4 +49,20 @@ test('mapa de direção deriva convergência, duelo, condição e ponte dos dado
   assert.equal(nodes.filter(n=>n.kind==='reward').length,2)
   assert.equal(nodes.find(n=>n.kind==='speech').actor,3)
   assert.equal(nodes.find(n=>n.kind==='exit').title,'Cruzar a ponte')
+})
+
+test('story map traces only preceding reward nodes to conditional speech',async()=>{
+ const {events}=await import('./story-map.js')
+ const base={when:'talk',actor:1,title:'Ouvir',x:0,z:0,radius:1}
+ const chapters=[{id:'a',title:'Bosque',mission:{...base,reward:'Chave',reply:{first:'Sim',second:'Não',reward:'Folha'}},mode:'discrete',cues:[]},
+ {id:'b',title:'Rio',mission:{...base,reward:'Folha',echo:{item:'Folha',line:'Voltou!'}},mode:'discrete',cues:[]},
+ {id:'c',title:'Jardim',mission:{...base,reward:'Antes',echo:{item:'Ausente',line:'Voltou!'}},cues:[]}]
+ const projected=projectRewardReferences(chapters)
+ assert.deepEqual(projected.map(c=>c.rewardSources.map(p=>[p.id,p.choice,p.item])),[[],[['a','alternative','Folha']],[]])
+ assert(chapters.every(c=>!Object.hasOwn(c,'rewardSources')))
+ const {nodes,references}=events(projected)
+ assert.equal(references.length,1)
+ assert.equal(references[0][0].ch.id,'a');assert.equal(references[0][0].action,'alternative')
+ assert.equal(references[0][1].ch.id,'b');assert.equal(references[0][1].missing,false)
+ assert(nodes.find(n=>n.kind==='condition'&&n.ch.id==='c').missing)
 })
