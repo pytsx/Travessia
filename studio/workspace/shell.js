@@ -1,3 +1,4 @@
+import {direction} from './direction.js'
 import {context} from './context.js'
 import {$,lab,host} from './adapter.js'
 import {panels} from './panels.js'
@@ -12,6 +13,9 @@ const examples=JSON.parse($('ws-examples').textContent)
 const modeNames=['translate','rotate','scale']
 const keys=[
   ['W / E / R','Mover, girar, escalar no espaço global'],
+  ['Botão direito / Shift + F10','Ações no ponto ou na seleção'],
+  ['Shift + clique','Incluir ou retirar da seleção'],
+  ['G / A','História ou catálogo de criação'],
   ['F','Enquadrar seleção ou origem'],['M','Maximizar ou restaurar a vista'],
   ['Ctrl + Z','Desfazer'],['Ctrl + Shift + Z','Refazer'],['Ctrl + S','Salvar mundo em JSON'],
   ['Ctrl + F','Buscar na cena'],['Esc','Cancelar operação ou sair do jogo'],
@@ -66,7 +70,7 @@ function mount(port,routes){
   $('ws-inspector').addEventListener('click',()=>storyMode(false))
   lab('story').addEventListener('click',e=>{if(e.target.id==='story-back')storyMode(false)})
   updateContext=context(root,api,ui,()=>storyMode(false),()=>storyMode(true))
-  library(api,ui.prefs,ui.save,()=>{ui.open('');lab('canvas').focus()},()=>ui.select('inspector'))
+  const browse=library(api,ui.prefs,ui.save,()=>{ui.open('');lab('canvas').focus()},()=>ui.select('inspector'))
   function dialog(title,content,project=false){
     $('ws-title').textContent=title
     $('ws-projects').hidden=!project
@@ -123,20 +127,20 @@ function mount(port,routes){
   let confirming=false
   const requestRemoval=()=>{
     if(!api.selected||api.playing||api.posing||modal.open)return
-    const id=api.selected
+    const id=api.selected,stamp=api.state.revision,members=api.state.group.join()
     const cancel=document.createElement('button'),confirm=document.createElement('button')
     cancel.textContent='Cancelar';confirm.textContent='Apagar'
     confirm.id='ws-confirm'
     cancel.onclick=()=>modal.close()
     confirm.onclick=()=>{
       modal.close()
-      if(id===api.selected&&!api.playing){
+      if(id===api.selected&&stamp===api.state.revision&&members===api.state.group.join()&&api.state.canEdit){
         confirming=true
         try{api.command('remove')}finally{confirming=false}
       }
       if(!api.selected)lab('canvas').focus()
     }
-    dialog('Apagar o objeto #'+id+'?',[cancel,confirm])
+    dialog(api.state.group.length?'Apagar os '+(api.state.group.length+1)+' elementos?':'Apagar o objeto #'+id+'?',[cancel,confirm])
   }
   lab('remove').addEventListener('click',e=>{
     if(!modal.open&&!confirming){e.preventDefault();e.stopImmediatePropagation();requestRemoval()}
@@ -146,6 +150,7 @@ function mount(port,routes){
   $('ws-focus').onclick=()=>{api.focus();lab('canvas').focus()}
   $('ws-snap').onclick=()=>{api.command('snap')}
   for(const mode of modeNames)$('ws-'+mode).onclick=()=>{api.mode(mode)}
+  direction({root,api,ui,browse,storyMode,requestRemoval,routes})
   function tools(){
     const {mode,snap:snapped,selected,rotate}=api.state.transform
     for(const key of modeNames){
@@ -209,7 +214,7 @@ function mount(port,routes){
     if(behaviorInspect)$('ws-drawer').inert=false
     behaviorTrace.sync()
     if(playing)$('ws-hints').textContent=api.state.voxelWorld?'WASD mover · Espaço pular · primeira pessoa · Esc sair':'WASD mover · E interagir · V câmera · Esc sair'
-    else $('ws-hints').textContent='Arraste para orbitar · Botão direito desloca · Roda aproxima'
+    else $('ws-hints').textContent='Clique direito para criar ou editar · Arraste para orbitar · Roda aproxima'
     if(!playing&&!posing)tools()
   }
   lab('pose-preview').addEventListener('click',()=>{returnFocus=lab('pose-preview')},true)
@@ -222,7 +227,7 @@ function mount(port,routes){
   }
   // One native event stream, coalesced by the Lab, no DOM observation or frame loop.
   api.subscribe((next,previous)=>{
-    if(next.revision!==previous.revision||next.selected!==previous.selected||
+    if(next.revision!==previous.revision||next.selected!==previous.selected||next.group.join()!==previous.group.join()||
       next.profile!==previous.profile||next.extent!==previous.extent||
       next.transform.mode!==previous.transform.mode||next.transform.snap!==previous.transform.snap)
       refresh()

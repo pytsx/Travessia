@@ -62,7 +62,11 @@ export async function laboratory(published) {
   const assets = new Map()
   const operationAssets=createOperationAssetResolver(id=>assets.get(id))
   const canvas = $('canvas')
+  const group=new Set()
   const view = viewport(canvas, assets, {
+    group,
+    canGrab:()=>editAllowed()&&time===0,
+    pick:id=>select(id),
     editor,authorPorts,
     get actionFrame(){return actions?.presentation},
     get intents(){return agents?.intents},
@@ -70,7 +74,7 @@ export async function laboratory(published) {
     preview(next) { for (const key of ['x','y','z','yaw','scale']) $(key).value = next[key] },
     commit(id, next) {
       transforming = false
-      safely(() => change(world => Object.assign(world.entities.find(e => e.id === id), next), id))
+      safely(()=>transformSelection(id,next))
     },
     cancel() { transforming = false; inspect(); status('Transformação cancelada.') }}:{})
   })
@@ -563,6 +567,10 @@ export async function laboratory(published) {
   }
   function syncTransform() {
     if(!editor)return
+    if(!pending?.type||!active||player.body||running){
+      view.tools.remove()
+      if(canvas.style.cursor==='crosshair'||canvas.style.cursor==='not-allowed')canvas.style.cursor=''
+    }
     const enabled = active && !running && !posePreview.blocked && time === 0 && !player.body && !pending && !busy && !!selected
     view.transform($('gizmo-mode').value, $('gizmo-snap').checked, enabled)
     $('gizmo-hint').textContent = time > 0 || running ? 'Reinicie a simulação para editar pelos eixos.' : 'W mover · E girar · R escalar'
@@ -587,7 +595,8 @@ export async function laboratory(published) {
     $('selection').replaceChildren(new Option('Nenhum objeto', ''))
     for (const e of doc.entities) $('selection').add(new Option((e.kind==='vegetation'?vegetationCatalogue[e.asset].label:kinds[e.kind]) + ' #' + e.id, e.id))
     const entity = doc.entities.find((e) => e.id === selected)
-    if (!entity) selected = undefined
+    if (!entity){selected=undefined;group.clear()}
+    for(const id of group)if(!doc.entities.some(e=>e.id===id))group.delete(id)
     $('selection').value = selected ?? ''
     $('transform').disabled = !entity
     for (const key of transforms) {
@@ -740,16 +749,33 @@ export async function laboratory(published) {
       }
     })
     revision++
+    if(selected!==id)group.clear()
     selected = id
     refresh()
     status('Mundo editado. Simulação pronta para repetir o teste.')
   }:undefined
-  function select(id) {
+  function transformSelection(id,next){
+    change(world=>{
+      const anchor=world.entities.find(e=>e.id===id)
+      for(const member of world.entities)if(group.has(member.id))
+        Object.assign(member,authorPorts.groupTransform(anchor,next,member))
+      Object.assign(anchor,next)
+    },id)
+  }
+  function select(id,extend=false) {
+    if(!extend||!id)group.clear()
+    else if(selected===id){
+      id=[...group].at(-1)
+      group.delete(id)
+    }else if(group.has(id)){
+      group.delete(id)
+      id=selected
+    }else if(selected)group.add(selected)
     if(posePreview.blocked&&id!==selected)endPosePreview(true)
     selected = id
     inspect()
   }
-  function place(kind, x, z, asset) {
+  function place(kind, x, z, asset, yaw=0, scale=1) {
     if(kind==='player'){
       change(d=>authorPorts.landscape(d,'spawn',{at:{x,z}}),null)
       status('Entrada do jogador definida. Use Jogador para ajustar corpo e movimento.')
@@ -768,8 +794,8 @@ export async function laboratory(published) {
           x,
           y: 0,
           z,
-          yaw: 0,
-          scale: 1,
+          yaw,
+          scale,
           solid: kind!=='vegetation',
           ...(asset ? { asset } : {}),
         })
@@ -781,7 +807,7 @@ export async function laboratory(published) {
   function groundPoint(event){
     const point=view.pick(event,'ground')
     if(!point)return
-    const snap=v=>Math.max(4-worldExtent(doc),Math.min(worldExtent(doc)-4,Math.round(4*v)/4))
+    const snap=v=>Math.max(4-worldExtent(doc),Math.min(worldExtent(doc)-4,$('gizmo-snap').checked?Math.round(4*v)/4:Math.round(1000*v)/1000))
     return {x:snap(point.x),z:snap(point.z)}
   }
   async function drop(type,clientX,clientY){
@@ -799,14 +825,29 @@ export async function laboratory(published) {
     }catch(error){status(error.message,true);return false}
     finally{setBusy(false)}
   }
-  async function armPlacement(kind, asset) {
+  function showPlacement(point){
+    if(!pending?.type)return
+    pending.at=point
+    view.tools.preview(pending.type,point,pending.yaw,pending.scale)
+    canvas.style.cursor=point?'crosshair':'not-allowed'
+  }
+  function confirmPlacement(){
+    if(!pending?.type||!pending.at||busy||running||player.body||!active)return
+    const {kind,asset,yaw,scale,at:{x,z}}=pending
+    place(kind,x,z,asset,yaw,scale)
+    pending=undefined
+    syncTransform()
+  }
+  async function armPlacement(kind, asset, at) {
     if(doc?.voxelTerrain){status('Objetos volumétricos ainda indisponíveis.',true);return}
     if (busy) return
     setBusy(true)
     try {
-      if (kind === 'actor'||Object.hasOwn(authorPorts.roles,kind)) await view.prepareActor()
+      if (kind==='player'||kind === 'actor'||Object.hasOwn(authorPorts.roles,kind)) await view.prepareActor()
       if(kind==='vegetation')await view.prepareVegetation()
-      pending = { kind, asset }
+      if(!active||player.body)return
+      pending={kind,asset,type:asset??kind,anchored:!!at,yaw:0,scale:1}
+      showPlacement(at)
       syncTransform()
       status('Clique no terreno para inserir ' + (kind==='player'?'o jogador':kinds[kind]??authorPorts.roles[kind]).toLowerCase() + '. Esc cancela.')
     } catch (error) {
@@ -927,7 +968,10 @@ export async function laboratory(published) {
       // Voxel exploration has no interaction host; clean publication suppresses IDs.
       writeStudioInteractionHint(hint,interaction,updateOperations,operationActionLabels,diagnosticIds)
     }
-    view.draw(sim, time, player.body,player.cameraImpact,player.hardware,player.cameraSupport,player.boundary)
+    // The opaque story map covers the inert viewport. Do not submit a
+    // hidden world pass while editing the campaign on software GL.
+    if(!editor||!canvas.inert||player.body||running)
+      view.draw(sim, time, player.body,player.cameraImpact,player.hardware,player.cameraSupport,player.boundary)
     if(editor)story.project(canvas,player.body?null:view)
     audio.update(view.audioListener(),time)
     const sectors=view.sectorTerrain
@@ -959,6 +1003,7 @@ export async function laboratory(published) {
     const available = key === 'undo' ? edits.canUndo : edits.canRedo
     if (!available) return
     pending = undefined
+    group.clear()
     edits[key]()
     revision++
     refresh()
@@ -1056,9 +1101,9 @@ export async function laboratory(published) {
   remove = () => safely(() => {
     if (selected != null)
       change((world) => {
-        const actor=world.entities.find(e=>e.id===selected)
-        if(actor?.character)authorPorts.releaseCharacter(world,selected)
-        world.entities = world.entities.filter((e) => e.id !== selected)
+        const ids=new Set([...group,selected])
+        for(const actor of world.entities)if(ids.has(actor.id)&&actor.character)authorPorts.releaseCharacter(world,actor.id)
+        world.entities=world.entities.filter(e=>!ids.has(e.id))
       })
     pending = undefined
     syncTransform()
@@ -1087,6 +1132,12 @@ export async function laboratory(published) {
       sim.impulse(selected)
       setRunning(true)
     })
+  if(editor){
+    canvas.addEventListener('pointermove',e=>{
+      if(pending?.type&&!pending.anchored&&active&&!busy&&!player.body&&!running&&!e.buttons)showPlacement(groundPoint(e))
+    })
+    canvas.addEventListener('pointerleave',()=>{if(pending?.type)canvas.style.cursor=''})
+  }
   canvas.addEventListener('pointerdown', (event) => {
     if (player.body || posePreview.blocked || view.transformGesture()) { pointer = null; return }
     pointer = event.button === 0 ? { x: event.clientX, y: event.clientY } : null
@@ -1098,7 +1149,8 @@ export async function laboratory(published) {
       const click = pointer && Math.hypot(event.clientX - pointer.x, event.clientY - pointer.y) < 5
       pointer = null
       if (!click || event.button !== 0) return
-      if (!pending) return select(view.pick(event, 'object'))
+      if (!pending) return select(view.pick(event, 'object'),event.shiftKey)
+      if(pending.type){showPlacement(groundPoint(event));return confirmPlacement()}
       const point=groundPoint(event)
       if(!point)return
       const {x,z}=point
@@ -1115,15 +1167,7 @@ export async function laboratory(published) {
       }else if (pending.move != null) {
         const id = pending.move
         const found = doc.entities.find((e) => e.id === id)
-        if (found)
-          change(
-            (world) =>
-              Object.assign(
-                world.entities.find((e) => e.id === id),
-                { x, z },
-              ),
-            id,
-          )
+        if(found)transformSelection(id,{...found,x,z})
       } else place(pending.kind, x, z, pending.asset)
       pending = undefined
       syncTransform()
@@ -1285,6 +1329,7 @@ export async function laboratory(published) {
     commitAssets(batch)
     admitted=true
     revision++
+    group.clear()
     pending = selected = undefined
     refresh()
     if(editor&&world.riverCrossing&&world.campaign)view.overlook(field.crossing)
@@ -1495,11 +1540,36 @@ export async function laboratory(published) {
     const thumbnailFor=materialThumbnails()
     const available=()=>active&&!busy&&!player.body&&!posePreview.blocked&&!transforming
     const guard=fn=>(...args)=>{if(available())return fn(...args)}
+    const placeable=type=>catalogue.some(entry=>entry.type===type&&type!=='import'&&!entry.material)
+    const point=p=>p&&[p.x,p.z].every(n=>Number.isFinite(n)&&Math.abs(n)<=worldExtent(doc)-4)
+    const prepareType=async type=>{
+      if(Object.hasOwn(vegetationCatalogue,type))await view.prepareVegetation()
+      if(type==='player'||type==='actor'||Object.hasOwn(authorPorts.roles,type))await view.prepareActor()
+    }
+    const preview=async type=>{
+      await prepareType(type)
+      return view.tools.thumbnail(type)
+    }
+    // Drag feedback is a disposable projection. A late decode cannot
+    // recreate a ghost after drop, cancellation, a new document or Play.
+    let dragTicket=0
+    const dragOver=async(type,clientX,clientY)=>{
+      const ticket=++dragTicket,stamp=revision
+      if(!type){if(!pending)view.tools.remove();return}
+      if(!editAllowed()||doc.voxelTerrain)return
+      const at=groundPoint({clientX,clientY})
+      if(!at){view.tools.remove();return}
+      try{
+        await prepareType(type)
+        if(ticket===dragTicket&&revision===stamp&&editAllowed())view.tools.preview(type,at)
+      }catch(error){if(ticket===dragTicket)status(error.message,true)}
+    }
     const {port,notify}=workspacePort(()=>({
+      group:[...group].map(String),placing:pending?.type?{type:pending.type,yaw:pending.yaw,scale:pending.scale}:null,
       revision,selected:selected==null?'':String(selected),
       objects:doc.entities.map(e=>({id:String(e.id),type:e.kind==='vegetation'?e.asset:e.kind,
         name:e.kind==='vegetation'?vegetationCatalogue[e.asset].label:e.character?.name??kinds[e.kind],
-        asset:e.asset??null,kind:e.kind,x:e.x,y:e.y,z:e.z,yaw:e.yaw,scale:e.scale,solid:e.solid,dynamic:e.dynamic===true})),
+        character:!!e.character,asset:e.asset??null,kind:e.kind,x:e.x,y:e.y,z:e.z,yaw:e.yaw,scale:e.scale,solid:e.solid,dynamic:e.dynamic===true})),
       catalogue,documents:(doc.studioRecipes?.items??[]).map(({kind,key})=>({kind,key})),playing:!!player.body||crossing,running,posing:posePreview.blocked,busy,active,behaviorIds:[...(agents?.actorIds()??[]),...(patrols?.actorIds()??[])],
       elapsed:time,canEdit:available()&&!running&&!pending,
       canUndo:edits.canUndo,canRedo:edits.canRedo,
@@ -1507,6 +1577,46 @@ export async function laboratory(published) {
       transform:{mode:$('gizmo-mode').value,snap:$('gizmo-snap').checked,selected:!!selected,rotate:doc.entities.find(e=>e.id===selected)?.kind!=='platform'},
       fps:fps<10?Number(fps.toFixed(1)):Math.round(fps),message
     }),{
+      outline:()=>story.outline(),dragOver,
+      preview,
+      hover:guard((clientX,clientY)=>{
+        if(!editAllowed())return
+        return view.overHandle()?'move':view.pick({clientX,clientY},'object')?'pointer':'grab'
+      }),
+      hit:guard((clientX,clientY)=>{
+        if(!editAllowed())return
+        const event={clientX,clientY},id=view.pick(event,'object')
+        const at=groundPoint(event),m=doc.mission
+        const exit=at&&m&&Math.hypot(at.x-m.x,at.z-m.z)<=m.radius
+        return {id:id?String(id):'',at,handle:view.overHandle(),exit:exit?m.title:null,
+          campaign:!!doc.campaign,canMark:!!doc.campaign&&doc.bridgeCourse?.from!==doc.campaign.active}
+      }),
+      insertAt:guard((type,p)=>{
+        if(!editAllowed()||doc.voxelTerrain)return
+        const at={x:p.x,z:p.z}
+        return Object.hasOwn(vegetationCatalogue,type)?armPlacement('vegetation',type,at):armPlacement(type,undefined,at)
+      }),
+      adjust:guard(action=>safely(()=>{
+        if(!pending?.type||running)return
+        if(action==='cancel'){pending=undefined;syncTransform();status('Posicionamento cancelado.');return}
+        if(action==='confirm')return confirmPlacement()
+        if(action==='turn'&&pending.kind!=='platform')pending.yaw=(pending.yaw+15)%360
+        if(action==='larger'||action==='smaller')pending.scale=Math.max(.25,Math.min(3,pending.scale+(action==='larger'?.25:-.25)))
+        showPlacement(pending.at);notify()
+      })),
+      landscapeAt:guard(async(tool,p,asset)=>{
+        if(!editAllowed())return
+        const at={x:p.x,z:p.z}
+        if(tool==='path'){
+          if(!doc.terrainProfile){status('Crie um terreno antes de traçar a trilha.',true);return}
+          pending={tool,options:{from:at,width:3}};syncTransform();status('Clique no fim da trilha. Esc cancela.');return
+        }
+        setBusy(true)
+        try{
+          if(tool==='brush')await view.prepareVegetation()
+          if(active)change(d=>authorPorts.landscape(d,tool,{at,radius:6,count:7,asset}),null)
+        }catch(e){status(e.message,true)}finally{setBusy(false)}
+      }),
       select:guard(id=>{const n=Number(id);if(id===''||doc.entities.some(e=>e.id===n))select(id===''?undefined:n)}),
       focus:guard(()=>view.focus(selected)),
       mode:guard(value=>{if(['translate','rotate','scale'].includes(value)){ $('gizmo-mode').value=value;view.cancelTransform();syncTransform() }}),
@@ -1525,6 +1635,10 @@ export async function laboratory(published) {
       inspectBehavior:id=>player.body&&!running&&!busy?(agents?.inspect(id)??patrols?.inspectActor(id)??null):null
     },{
       inspectBehavior:[id=>Number.isSafeInteger(id)&&id>0],
+      dragOver:[t=>t===''||placeable(t),Number.isFinite,Number.isFinite],
+      preview:[placeable],hover:[Number.isFinite,Number.isFinite],hit:[Number.isFinite,Number.isFinite],insertAt:[placeable,point],
+      adjust:[a=>['turn','smaller','larger','confirm','cancel'].includes(a)],
+      landscapeAt:[t=>['brush','path','spawn','arch'].includes(t),point,k=>k==='mixed'||Object.hasOwn(vegetationCatalogue,k)],
       select:[id=>typeof id==='string'&&(id===''||/^[1-9]\d*$/.test(id))],
       mode:[mode=>['translate','rotate','scale'].includes(mode)],
       drop:[type=>catalogue.some(entry=>entry.type===type&&type!=='import'&&!entry.material),Number.isFinite,Number.isFinite],
@@ -1549,6 +1663,7 @@ export async function laboratory(published) {
     } else {
       if(editor&&posePreview.blocked)endPosePreview(true)
       view.cancelTransform()
+      view.tools?.remove()
       navigation.invalidate()
       if (playSession||player.body) leavePlayer()
       view.vfx?.stop()

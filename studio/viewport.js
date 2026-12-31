@@ -149,7 +149,7 @@ export function viewport(canvas, assets, onTransform = {}) {
   const amber = new T.Color(0xffa443)
   const tail = new T.Vector3()
   scene.add(projectiles.mesh)
-  const visuals = new Map()
+  const visuals = new Map(),emptyGroup=new Set()
   const localLights=createLocalLights(scene,{resolveAnchor:id=>visuals.get(Number(id))?.root})
   // Studio owns this explicitly selected authored-GLB profile and preview
   // climate. No Divina species, asset pack or rules are imported.
@@ -183,7 +183,7 @@ export function viewport(canvas, assets, onTransform = {}) {
     bind:(visual,e,lease)=>visual.bind(e,lease),
     detach:visual=>objects.remove(visual.root),
   })
-  let actorData, selected, player, posePreview,library,performanceView
+  let loadingActors, actorData, selected, player, posePreview,library,performanceView
   let construction
   const materials=surfacePool({budgetBytes:24*1024*1024})
   function resetPlayback(){
@@ -232,7 +232,32 @@ export function viewport(canvas, assets, onTransform = {}) {
     gizmo.setScaleSnap(snapping ? snapSteps.scale : null)
     updateGizmo()
   }
+  function pick(event, mode) {
+    const box = canvas.getBoundingClientRect()
+    mouse.set(
+      (2 * (event.clientX - box.left)) / box.width - 1,
+      1 - (2 * (event.clientY - box.top)) / box.height,
+    )
+    ray.setFromCamera(mouse, cam)
+    if (mode === 'ground') return pickGround()
+    const hits=ray.intersectObject(objects,true)
+    let obj=hits.find(({object})=>{
+      for(let node=object;node;node=node.parent)if(!node.visible)return false
+      return true
+    })?.object
+    while (obj && obj.parent !== objects) obj = obj.parent
+    return obj?.userData.id
+  }
+  let grab
+  function releaseGrab(){
+    const contact=grab
+    grab=null
+    if(!contact)return
+    if(canvas.hasPointerCapture(contact.pointer))canvas.releasePointerCapture(contact.pointer)
+    canvas.style.cursor=''
+  }
   function cancelTransform() {
+    releaseGrab()
     if (!drag) return false
     drag = null
     gizmo.reset()
@@ -254,8 +279,57 @@ export function viewport(canvas, assets, onTransform = {}) {
       gizmo.pointerHover({ x: 2*(event.clientX-rect.left)/rect.width-1, y:1-2*(event.clientY-rect.top)/rect.height, button:0 })
     }
   }, true)
+  // A surface drag owns the left button only on a visible object. The
+  // official axis controls keep priority, empty space remains OrbitControls.
+  canvas.addEventListener('pointerdown',e=>{
+    if(e.button!==0||!e.isPrimary||e.shiftKey||e.ctrlKey||e.altKey||e.metaKey||
+      gizmo.enabled&&gizmo.axis||!onTransform.canGrab())return
+    const id=pick(e,'object')
+    if(!id)return
+    const point=pick(e,'ground')
+    if(!point)return
+    e.stopImmediatePropagation()
+    canvas.focus({preventScroll:true})
+    canvas.setPointerCapture(e.pointerId)
+    grab={id,point,x:e.clientX,y:e.clientY,pointer:e.pointerId}
+    canvas.style.cursor='grabbing'
+  },true)
+  canvas.addEventListener('pointermove',e=>{
+    if(!grab||e.pointerId!==grab.pointer)return
+    e.stopImmediatePropagation()
+    if(!drag){
+      if(Math.hypot(e.clientX-grab.x,e.clientY-grab.y)<5)return
+      if(!onTransform.canGrab())return releaseGrab()
+      const contact=grab
+      // Changing selection may invalidate a previous gizmo, but the
+      // pointer capture belongs to this transaction.
+      grab=null
+      if(selected!==contact.id&&!onTransform.group.has(contact.id))onTransform.pick(contact.id)
+      grab=contact
+      if(!transformEnabled||selected!==grab.id&&!onTransform.group.has(grab.id))return releaseGrab()
+      gesture=true
+      drag={direct:true,entity:entities.get(selected),mode:'translate',start:snapshot(),next:null}
+      onTransform.start()
+    }
+    const point=pick(e,'ground')
+    if(!point){drag.next=null;canvas.style.cursor='not-allowed';return}
+    canvas.style.cursor='grabbing'
+    const position=drag.start.position.clone()
+    position.x+=point.x-grab.point.x
+    position.z+=point.z-grab.point.z
+    drag.next=projectTransform(drag.entity,'translate',drag.start,{position},snapping,terrainEntityLimit(activeDoc,drag.entity))
+    if(drag.next)onTransform.preview(drag.next)
+  },true)
+  canvas.addEventListener('pointerup',e=>{
+    if(!grab||e.pointerId!==grab.pointer||e.button!==0)return
+    e.stopImmediatePropagation()
+    const id=grab.id
+    releaseGrab()
+    if(drag?.direct)finishTransform()
+    else if(onTransform.canGrab())onTransform.pick(id)
+  },true)
   canvas.addEventListener('pointercancel', cancelTransform)
-  canvas.addEventListener('lostpointercapture', () => { if (drag) cancelTransform() })
+  canvas.addEventListener('lostpointercapture', () => { if (drag||grab) cancelTransform() })
   gizmo.addEventListener('axis-changed', orbitState)
   gizmo.addEventListener('dragging-changed', orbitState)
   gizmo.addEventListener('mouseDown', () => {
@@ -270,7 +344,7 @@ export function viewport(canvas, assets, onTransform = {}) {
     drag.next = projectTransform(drag.entity, drag.mode, drag.start, snapshot(), snapping,terrainEntityLimit(activeDoc,drag.entity))
     if (drag.next) onTransform.preview?.(drag.next)
   })
-  gizmo.addEventListener('mouseUp', () => {
+  function finishTransform(){
     if (!drag) return
     const { entity, next } = drag
     drag = null
@@ -279,7 +353,8 @@ export function viewport(canvas, assets, onTransform = {}) {
       if (changedTransform(entity, next)) onTransform.commit?.(entity.id, next)
       else { updateGizmo(); onTransform.cancel?.() }
     })
-  })
+  }
+  gizmo.addEventListener('mouseUp',finishTransform)
   }
   // Test builds expose only read-only facts/geometry from the real controls.
   // The browser proof still uses native pointer input; release builds omit
@@ -346,6 +421,26 @@ export function viewport(canvas, assets, onTransform = {}) {
     const mesh = fittedOutfit(rig, source, { coat, trousers, skin, shoes })
     owned.push(mesh.geometry, mesh.material, rig.skeleton)
   }
+  function previewObject(type){
+    const root=new T.Group(),owned=[]
+    if(Object.hasOwn(geometries,type)){
+      const material=new T.MeshStandardMaterial({color:colors[type],roughness:.76})
+      owned.push(material)
+      const mesh=new T.Mesh(geometries[type],material)
+      mesh.position.y=type==='platform'?.09:.5
+      root.add(mesh)
+    }else if(type==='actor'||type==='player'||Object.hasOwn(onTransform.authorPorts.roles,type)){
+      const model=type==='player'?activeDoc.model??studioSpec.character.model:activeDoc.entities.length%2?'woman':'man'
+      const rig=humanCharacter(root,actorData,actorSpec,{model})
+      dressed(rig,owned,false,rig.source)
+      rig.face({owned})
+      const pose=rig.motion({floor:()=>0,scale:1,clock:0})
+      pose(.016,{x:0,z:0,yaw:0,moving:0,grounded:true},{action:'idle',loop:true})
+    }else root.add(catalogue.instantiate(type).root)
+    return {root,owned}
+  }
+  const tools=editor?onTransform.authorPorts.sceneTools({scene,gl,create:previewObject,visuals,
+    height:(x,z)=>worldField.height(x,z)}):null
   function removeObj(visual) {
     objects.remove(visual.root)
     releasePresentationResources(visual.owned)
@@ -498,13 +593,18 @@ export function viewport(canvas, assets, onTransform = {}) {
       markerLayer.sync([profile],{create:item=>projectedAreaMarker(worldField,item),progress:()=>progress})
       return markerLayer.get(profile)
     },
+    tools,
+    overHandle:()=>!!gizmo?.enabled&&!!gizmo.axis,
     async prepareVegetation(){
       if(catalogue)return
       if(!cataloguePending)cataloguePending=decodeVegetationPack(vegetationPack).then(assets=>{catalogue=createVegetationCatalogue(assets,catalogueWindClock,{conservativeCulling:conservativeCatalogueCulling})}).finally(()=>{cataloguePending=null})
       await cataloguePending
     },
     async prepareActor() {
-      if (!actorData) actorData = await actors()
+      if(!actorData){
+        loadingActors??=actors().finally(()=>{loadingActors=null})
+        actorData=await loadingActors
+      }
     },
     resize,
     get opticalAvailable(){return display.postprocessing},
@@ -737,18 +837,7 @@ export function viewport(canvas, assets, onTransform = {}) {
       selected = id
       updateGizmo()
     },
-    pick(event, mode) {
-      const box = canvas.getBoundingClientRect()
-      mouse.set(
-        (2 * (event.clientX - box.left)) / box.width - 1,
-        1 - (2 * (event.clientY - box.top)) / box.height,
-      )
-      ray.setFromCamera(mouse, cam)
-      if (mode === 'ground') return pickGround()
-      let obj = ray.intersectObject(objects, true)[0]?.object
-      while (obj && obj.parent !== objects) obj = obj.parent
-      return obj?.userData.id
-    },
+    pick,
     startPosePreview(id,action){
       this.endPosePreview()
       const rig=visuals.get(id)?.poseRig,clip=actorData?.clips?.[action]
@@ -837,7 +926,13 @@ export function viewport(canvas, assets, onTransform = {}) {
         const visual = visuals.get(id)
         if(retired){visual.root.visible=false;continue}
         if(resident!==undefined)setStudioVisibility(visual,{segment:!player||resident})
-        if (drag?.entity.id === id && drag.next) {
+        if(drag?.next&&id!==drag.entity.id&&onTransform.group?.has(id)){
+          const entity=entities.get(id)
+          const next=onTransform.authorPorts.groupTransform(drag.entity,drag.next,entity)
+          visual.root.position.set(next.x,y+next.y-entity.y+worldField.height(next.x,next.z)-worldField.height(x,z),next.z)
+          visual.root.rotation.y=T.MathUtils.degToRad(next.yaw)
+          visual.root.scale.setScalar(next.scale)
+        }else if (drag?.entity.id === id && drag.next) {
           const { next, entity, start } = drag
           visual.root.position.set(x + next.x-entity.x, start.position.y + next.y-entity.y + worldField.height(next.x,next.z)-worldField.height(entity.x,entity.z), z + next.z-entity.z)
           visual.root.rotation.y = T.MathUtils.degToRad(entity.kind==='platform'?0:next.yaw)
@@ -853,6 +948,7 @@ export function viewport(canvas, assets, onTransform = {}) {
         }
       }
       const visual = visuals.get(selected)
+      if(tools)tools.mark(player?emptyGroup:onTransform.group)
       if(indicator){indicator.visible=!!visual&&!player;if(visual)indicator.box.setFromObject(visual.root)}
       projectiles.begin()
       for (const shot of sim.shots) {

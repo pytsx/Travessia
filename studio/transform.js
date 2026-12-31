@@ -27,3 +27,17 @@ export function projectTransform(entity, mode, start, current, snap = true, limi
   return result
 }
 export const changedTransform = (entity, next) => !!next && Object.keys(next).some(k => entity[k] !== next[k])
+
+// Apply exactly the snapped delta of the primary gizmo. Validation is atomic:
+// a member outside the map invalidates the gesture instead of shearing it.
+export function groupTransform(anchor,next,member){
+  if(member.id===anchor.id)return next
+  const yaw=next.yaw-anchor.yaw,angle=yaw*Math.PI/180
+  const s=Math.sin(angle),c=Math.cos(angle),ratio=next.scale/anchor.scale
+  const dx=member.x-anchor.x,dz=member.z-anchor.z
+  return {
+    x:clean(next.x+ratio*(c*dx+s*dz)),z:clean(next.z+ratio*(c*dz-s*dx)),
+    y:clean(next.y+ratio*(member.y-anchor.y)),scale:clean(member.scale*ratio),
+    yaw:member.kind==='platform'||!yaw?member.yaw:clean(wrap(member.yaw+yaw))
+  }
+}

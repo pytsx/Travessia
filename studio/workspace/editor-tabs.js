@@ -22,7 +22,7 @@ export function mountEditorTabs(root,api,routes,layout){
   const doc=editorTabs(),by=id=>document.getElementById(id),slot=(id,parent)=>{const el=document.createElement('div');el.id=id;by(parent).append(el);return el}
   const bar=slot('ws-documents','ws-center');bar.setAttribute('role','tablist');by('ws-center').prepend(bar)
   const tree=slot('ws-project-tree','ws-left');by('ws-list').before(tree)
-  const heading=document.createElement('div');heading.textContent='Documentos';heading.className='ws-heading';tree.append(heading)
+  const heading=document.createElement('div');heading.textContent='Recursos do projeto';heading.className='ws-heading';tree.append(heading)
   const files=document.createElement('div');files.id='ws-project-files';tree.append(files)
   const left=slot('ws-animation-catalog','ws-left'),view=slot('ws-animation-view','ws-view'),right=slot('ws-animation-inspector','ws-scroll'),bottom=slot('ws-animation-timeline','ws-drawer'),top=slot('ws-animation-tools','ws-top')
   const slots=[left,view,right,bottom,top]
@@ -58,6 +58,7 @@ export function mountEditorTabs(root,api,routes,layout){
   function mode(type){
     if(type==='scene')root.removeAttribute('data-document')
     else {root.dataset.document=type;layout.open('timeline')}
+    layout.sync()
     for(const s of slots){s.hidden=type==='scene';for(const child of s.children)child.hidden=child.dataset.editorType!==type}
     for(const dialog of root.querySelectorAll('dialog[data-editor-type]'))if(dialog.open&&dialog.dataset.editorType!==type)dialog.close()
     render()

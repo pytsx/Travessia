@@ -439,3 +439,78 @@ body.ws-ready:has(#lab-panel:not([hidden])) #studio-bar,
 #ws #story-flow button:before{content:counter(step);font-size:10px;font-weight:650;background:#324942;color:#b7e6d8;border-radius:50%;text-align:center;min-width:19px;line-height:19px}
 #ws #ws-scroll #story-flow button+button{border-top:1px solid var(--line)}
 #ws #ws-scroll #story-flow button:hover{background:#39423f}
+
+/* Direction tools stay on the editing surface. */
+#ws #ws-director,#ws #ws-popup {
+  color:var(--fg);z-index:4;background:#171c22f5;border:1px solid #ffffff29;
+  border-radius:12px;box-shadow:0 8px 28px #05080c45,0 1px 3px #05080c32;
+}
+#ws #ws-director {
+  display:flex;position:absolute;bottom:26px;left:50%;transform:translateX(-50%);
+  gap:3px;align-items:center;padding:6px;max-width:calc(100% - 20px);overflow:auto
+}
+#ws #ws-director button{flex:none;border-radius:7px;padding:9px 13px;font-size:13px;transition:background 120ms}
+#ws #ws-director span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:190px;padding:0 16px 0 11px;border-right:1px solid #ffffff24;font-weight:600}
+#ws #ws-director button svg,#ws #ws-popup svg,#ws-task .wi{color:#f6bc77}
+#ws #ws-director button:is([data-action=create],[data-action=confirm]){background:#f6bc77;color:#22190e;font-weight:650}
+#ws #ws-director button:is([data-action=create],[data-action=confirm]) svg{color:inherit}
+#ws #ws-popup{display:grid;position:fixed;width:min(264px,98vw);max-height:calc(100dvh - 16px);overflow:auto;padding:6px;z-index:15}
+#ws #ws-popup strong{display:flex;align-items:center;justify-content:space-between;color:#fff;padding:8px 10px;font-size:13px;overflow-wrap:anywhere}
+#ws #ws-popup small{margin-left:auto;font-size:11px;font-weight:400}
+#ws #ws-popup button{justify-content:flex-start;padding:8px 10px;gap:11px}
+#ws #ws-popup button:focus-visible{background:#39424a;outline:1px solid #ffdb9b77}
+#ws #ws-popup [data-action=delete] svg{color:#ffa598}
+#ws #ws-popup hr{width:calc(100% - 16px);border:0;border-top:1px solid var(--line);margin:4px auto}
+#ws #ws-task{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;color:var(--accent);border-bottom:1px solid var(--line)}
+#ws .ws-omit,#ws[data-task] #ws-properties,#ws :is(#ws-popup,#ws-director,#ws-map,#ws-task,#story-options,#story-dialogue)[hidden],
+#ws:is([data-play],[data-document]) :is(#ws-director,#ws-popup,#ws-map),
+#ws:has(#ws-map:not([hidden])) :is(#ws-director,.story-pin,#ws-mode),#ws:has(#ws-content-page:not([hidden])) #ws-director:not(:has([data-action=confirm])){display:none!important}
+#ws #ws-list button[data-member]{color:#99e1d7;background:#243636}
+#ws #cast-person [data-action=connect],#ws #story-dialogue,#ws #story-options{grid-column:1/-1}
+#ws #story-dialogue,#ws #story-options{padding:6px 0;gap:9px}
+#ws #story-dialogue{border-block:1px solid var(--line)}
+#ws #ws-assets .ws-item{flex-basis:114px;border:1px solid transparent;transition:border-color 140ms}
+#ws #ws-assets .ws-item:hover{border-color:#e4b57d}
+#ws #ws-assets .ws-asset{height:99px;padding:4px 4px;gap:4px;cursor:grab}
+#ws #ws-assets .ws-asset span{width:100%;overflow:hidden;text-overflow:ellipsis}
+#ws #ws-assets .ws-object-thumb{height:68px;width:100%;background:#323b43;object-fit:contain;border-radius:4px;pointer-events:none}
+#ws .ws-object-thumb:not([src]){display:none}
+#ws #ws-assets .ws-star{background:#202328bf;top:4px;right:4px;border-radius:50%}
+#ws #ws-assets .ws-star:hover{color:var(--accent)}
+#ws #ws-map{position:absolute;inset:0;display:flex;flex-direction:column;background:#13191e;z-index:3}
+#ws #ws-map header{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#1b2229;padding:12px 16px;border-bottom:1px solid var(--line)}
+#ws #ws-map header :is(b,small){max-width:30%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#ws #ws-map header b{font-size:15px}
+#ws #ws-map #map-play svg{color:#91deb6}
+#ws #ws-map #map-back{background:#333b45}
+#map-scroll{flex:1;overflow:auto;background:radial-gradient(#3c4d556b .9px,transparent 1px) 0 0/18px 18px}
+#map-track{position:relative;min-height:100%;min-width:100%}
+#map-track>svg{position:absolute;inset:0;width:100%;height:100%;stroke:#485760;stroke-width:1.6;fill:none}
+#map-track>svg .live{stroke:#91bfb7}
+#ws #map-track [data-node]{--node:#9ab7d3;position:absolute;width:166px;height:64px;align-items:stretch;flex-direction:column;gap:3px;text-align:left;border:1px solid #46515b;border-left:3px solid var(--node);background:#202830;border-radius:8px;padding:8px 12px}
+#ws #map-track [data-node][aria-current]{background:#29353e;border-color:#617581;border-left-color:var(--node)}
+#ws #map-track [data-node]:hover{background:#384551;border-color:var(--node)}
+#ws #map-track :is([data-node=scene],[data-node=goal],[data-node=next]){--node:var(--accent)}
+#ws #map-track :is([data-node=choice],[data-node=speech],[data-node=condition]){--node:#b7adfe}
+#ws #map-track :is([data-node=reward],[data-node=exit]){--node:#88d9bc}
+#ws #map-track [data-node=combat]{--node:#ffab99}
+#ws #map-track [data-node] :is(small,span){display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ws #map-track [data-node] small{color:var(--node);font-size:11px;font-weight:600}
+#ws #map-track [data-node] span{color:#f4f7fd;font-size:13px}
+#ws #map-start{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+#ws #map-start>svg{width:46px;height:46px;color:#f6bc77}
+#ws #map-start h2{margin:16px 0 0;font-size:21px;letter-spacing:-.03em}
+#ws #map-start button{margin-top:8px;background:#344149}
+@container(max-width:770px){#ws #ws-panels span{display:none}#ws #ws-director button{padding-inline:8px}#ws-mode{bottom:5px}}
+@media(max-width:990px){#ws #ws-panels{display:none}}
+@media(prefers-reduced-motion:no-preference){#ws #ws-popup:not([hidden]){animation:ws-open .13s ease-out}@keyframes ws-open{from{opacity:.3;transform:translateY(3px)}}}
+#ws #map-sections{display:none;grid-column:1/-1;gap:3px;flex-wrap:wrap;padding:4px 0}
+#ws #lab-story[data-part] #map-sections {display:flex}
+#ws #ws-scroll #map-sections button{padding:4px;font-size:11px;flex:1;min-height:26px}
+#ws #lab-story[data-part=mission] [data-section]:not([data-section=mission]),
+#ws #lab-story[data-part=link] [data-section]:not([data-section=link]),
+#ws #lab-story[data-part=style] [data-section]:not([data-section=style]),
+#ws #lab-story[data-part] #story-flow{display:none!important}
+#ws #lab-story[data-part=link] #story-link{padding:10px 0}
+#ws #ws-map header{flex:none}
+#ws #map-scroll{min-height:0}
