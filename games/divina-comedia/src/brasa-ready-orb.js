@@ -1,5 +1,7 @@
 import * as T from '@travessia/engine/three'
 import {sphericalGraspSample} from '@travessia/engine/spell-hands'
+import {brasaReleaseSource} from './brasa-ready-state.js'
+import {fixedStep} from '@travessia/engine'
 import {brasaSphereGrasp} from './spell-presentation.js'
 import {createVfxEmberOrb} from '@travessia/engine/vfx'
 const v=()=>new T.Vector3(),q=()=>new T.Quaternion(),ease=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)}
@@ -9,27 +11,44 @@ const v=()=>new T.Vector3(),q=()=>new T.Quaternion(),ease=x=>{x=Math.max(0,Math.
 export function brasaReadyOrb(world,overlay,light,overlayLight,{capacity=10}={}){
  const slots=Array.from({length:capacity},(_,i)=>({id:i,volume:createVfxEmberOrb(),from:v(),center:v(),local:v(),radius:0,gain:0,worldRadius:0}))
  const active=new Map(),normal=v(),quat=q(),measure=v(),proxyCenter=v(),scale=v()
- let held=null,known=new WeakSet(),serial=0
+ let held=null,known=new WeakSet(),lastTime=null,lastActor=null
  const free=()=>slots.find(s=>s!==held&&!s.volume.mesh.parent)
  function release(slot){slot.volume.hide();slot.volume.mesh.removeFromParent()}
  function begin(g,enabled=true){
   light.intensity=0
+  if(lastActor&&lastActor!==g.p)hide()
   for(const [shot,s] of active)if(!g.shots.includes(shot)){release(s);active.delete(shot)}
   for(const shot of g.shots){
    if(known.has(shot))continue
    known.add(shot)
-   if(!held||!enabled||shot.from!==g.p||shot.kind!=='fire'||!shot.practiceToken||shot.rankBonus)continue
-   const slot=held;held=null
-   slot.from.copy(slot.center);slot.bornAge=Math.max(0,3.5-shot.life);slot.initialRadius=slot.worldRadius;slot.initialGain=slot.gain
+   const receipt=brasaReleaseSource(shot)
+   if(!enabled||shot.from!==g.p||!receipt)continue
+   const age=Math.max(0,3.5-shot.life)
+   // Transfer only the source paid by this exact shot. A missing frame may
+   // skip rendering invocation entirely: the logical source still owns the
+   // flight. Never invent a past palm pose, or replay a previous shot's core
+   // after presentation reset.
+   let slot
+   if(held?.source===receipt.source){
+    slot=held;held=null;slot.from.copy(slot.center)
+    slot.bornAge=age<=fixedStep+1e-8?age:0
+    slot.initialRadius=slot.worldRadius;slot.initialGain=slot.gain;slot.direct=false
+   }else if(lastActor===g.p&&lastTime!==null&&receipt.at>=lastTime-1e-8&&receipt.at<=g.time+1e-8){
+    slot=free();if(!slot)continue
+    slot.source=receipt.source;slot.serial=receipt.source.serial
+    slot.from.copy(shot);slot.bornAge=0;slot.initialRadius=shot.heavy?.33:.155;slot.initialGain=1;slot.direct=true
+   }else continue
    world.add(slot.volume.mesh);active.set(shot,slot)
   }
+  lastTime=g.time;lastActor=g.p
  }
- function palm({socket,camera,worldCamera,gain,charge=0,t}){
-  if(!(gain>0)||!socket){hide();return false}
+ function palm({socket,camera,worldCamera,gain,source,charge=0,t}){
+  if(!(gain>0)||!socket||!source){hide();return false}
   // An unsupported rig/profile must never display an intersecting source.
   // The real ability still launches using its existing presentation fallback.
   if(socket.parent?.isBone&&!socket.parent.userData.sphereGraspContact?.valid){hide();return false}
-  if(!held){held=free();if(!held)return false;held.serial=++serial}
+  if(held&&held.source!==source)hide()
+  if(!held){held=free();if(!held)return false;held.source=source;held.serial=source.serial}
   const slot=held,first=camera!==worldCamera
   const proxyRadius=sphericalGraspSample(brasaSphereGrasp,'r',charge,proxyCenter)
   const sourceScale=socket.parent?.isBone?socket.parent.getWorldScale(scale).x:1
@@ -60,12 +79,12 @@ export function brasaReadyOrb(world,overlay,light,overlayLight,{capacity=10}={})
  function sample(shot,target,t){
   const slot=active.get(shot);if(!slot)return false
   const age=Math.max(0,3.5-shot.life),u=ease((age-slot.bornAge)/.075)
-  slot.center.copy(slot.from).lerp(target,u)
+  if(slot.direct)slot.center.copy(target);else slot.center.copy(slot.from).lerp(target,u)
   const r=T.MathUtils.lerp(slot.initialRadius,shot.heavy?.33:.155,ease((age-slot.bornAge)/.15))
   const gain=T.MathUtils.lerp(slot.initialGain,1,u)
   slot.volume.update(slot.center,r,gain,t);slot.radius=r;slot.gain=gain
   target.copy(slot.center);return true
  }
- function reset(){hide();for(const slot of active.values())release(slot);active.clear();known=new WeakSet()}
+ function reset(){hide();for(const slot of active.values())release(slot);active.clear();known=new WeakSet();lastTime=null;lastActor=null}
  return {begin,palm,hide,sample,reset,dispose(){reset();for(const slot of slots)slot.volume.dispose()},rebaseZ(d){if(held){held.center.z+=d;if(held.volume.mesh.parent===world){held.local.z+=d;held.volume.mesh.position.z+=d}};for(const slot of active.values()){slot.from.z+=d;slot.center.z+=d;slot.volume.mesh.position.z+=d}},get held(){return held?{serial:held.serial,center:held.center.toArray(),radius:held.radius,gain:held.gain,local:held.local.toArray(),proxyRadius:held.proxyRadius}:null},inspect(shot){const s=active.get(shot);return s?{serial:s.serial,center:s.center.toArray(),radius:s.radius,gain:s.gain}:null},get count(){return active.size+Number(!!held)}}
 }
