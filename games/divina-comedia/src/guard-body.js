@@ -52,7 +52,7 @@ function createActorPilot(cast,shared){
         const local=bind(foot).clone().multiply(bind(toe).clone().invert())
         return {toe,q:new Quaternion().setFromRotationMatrix(local.extractRotation(local))}
       })
-      const model=createIntentBody({id:a.id+1,rig,recipe,character,physics,body:physical,
+      const model=createIntentBody({id:a.id+1,rig,recipe,motorPolicy:g.motorPolicy,character,physics,body:physical,
         place:slot.run.articulated.place,contacts,planSteps:false,impactFirst:true,adaptiveReach:g.guardProtection===true,
         resolveMove:(b,{x,z,dt,impactDisposition})=>{
           let dx=x*dt,dz=z*dt
@@ -192,6 +192,8 @@ function createActorPilot(cast,shared){
     last={id:a.id,owner:model.state.owner,phase:model.frame?.state??model.frame?.mode,
       recovery:model.state.recovery,event:model.state.event,acceptedNs:model.state.acceptedNs,center:model.frame?.center?.toArray?.(),velocity:model.frame?.velocity?.toArray?.(),
       mass:model.frame?.mass,spin:model.frame?.spin,tilt:model.frame?.tilt,margin:model.frame?.margin,gap:model.frame?.gap,headingDelta:model.frame?.headingDelta,control:model.frame?.control,
+      ...(frame?.motor?{motor:{generation:frame.motor.generation,active:frame.motor.active,steps:frame.motor.steps,
+        fallback:frame.motor.fallback,auxiliary:frame.motor.auxiliary,maxDelta:Math.max(0,...frame.motor.axes?.map(m=>Math.abs(m.delta))??[])}}:{}),
       armPlan:model.frame?.armPlan,armActive:model.frame?.armActive,
       contacts:model.frame?.contacts?.length??0,get contactRows(){return frame?.contacts?.map(c=>({id:c.id,planted:c.planted,error:c.error,signed:c.signed,point:c.point?.toArray?.(),sole:c.sole?.toArray?.(),target:c.target?.toArray?.()}))},
       penetration:frame?.penetration,deepest:frame?.deepest,pressureY:frame?.base.pressure.y,braced:frame?.braced,

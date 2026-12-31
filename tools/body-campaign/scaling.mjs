@@ -51,7 +51,7 @@ renderer.setSize(1280,720)
 const camera=new PerspectiveCamera(40,1280/720,.03,100)
 const canvas=renderer.domElement
 document.body.append(canvas)
-async function run(count,mode,draw,sample=false){
+async function run(count,mode,draw,sample=false,motorPolicy=null,steps){
   const readbacks=[],pixel=new Uint8Array(4)
   const gl=renderer.getContext()
   const initialHeap=performance.memory?.usedJSHeapSize
@@ -62,7 +62,7 @@ async function run(count,mode,draw,sample=false){
   const active=Math.min(count,8)
   // The game applies the impulse on acquisition. Warming up the
   // articulated pose here changes the loaded foot before the strike.
-  const warm=__REAR_SIDE__?0:24,duration=__REAR_SIDE__?360:240
+  const warm=__REAR_SIDE__?0:24,duration=steps??(__REAR_SIDE__?360:240)
   let recruited=0,hipRecovery=0
   let liveHeap,resources
   let release=false
@@ -90,7 +90,7 @@ async function run(count,mode,draw,sample=false){
         continue
       }
       if(mode!=='plain'&&mode!=='integrated')throw Error('Use the actual controllers')
-      const lease=world.attachBody({...seed.args,recipe:{...seed.args.recipe,recovery:{...seed.args.recipe.recovery,bilateralReplant:mode==='integrated',loadFeedback:mode==='integrated'}},rig,id:i+1,adaptiveReach:mode==='integrated'})
+      const lease=world.attachBody({...seed.args,motorPolicy,recipe:{...seed.args.recipe,recovery:{...seed.args.recipe.recovery,bilateralReplant:mode==='integrated',loadFeedback:mode==='integrated'}},rig,id:i+1,adaptiveReach:mode==='integrated'})
       leases.push({lease,rig,rest:0,acted:false})
     }
     if(world.articulatedCount!==active*15||world.articulatedJoints!==active*14||active===8&&world.canAttachBody(15))

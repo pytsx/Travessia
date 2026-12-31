@@ -50,6 +50,7 @@
     "./garments": "./src/garments.js",
     "./scene": "./src/scene.js",
     "./character-controller": "./src/character-controller.js",
+    "./motor-learning": "./src/articulation/motor-learning.js",
     "./articulated-body": "./src/articulation/public.js",
     "./pose-clock": "./src/pose-clock.js",
     "./navigation": "./src/navigation.js",

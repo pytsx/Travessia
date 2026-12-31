@@ -1,3 +1,4 @@
+export { motorContract, stalledContract, plateauContract, readMotorPolicy, motorOutput, motorTier } from './motor-policy.js'
 export { validateBody, protectiveBody, humanoidBody, quadrupedBody } from './recipe.js'
 export { createBodySupport, supportBase } from './support.js'
 export { createArticulatedBody, bindHumanoidBody } from './controller.js'

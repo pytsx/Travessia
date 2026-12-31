@@ -16,6 +16,9 @@ const [strategy,split='reference',out='dist/support']=process.argv.slice(2)
 assert.ok(['A','B','C','D','E','F','P'].includes(strategy))
 assert.ok(['validation','reference','replication'].includes(split))
 const mode=strategy
+const motorPolicy=process.env.MOTOR?JSON.parse(readFileSync(process.env.MOTOR)):undefined
+const internalOnly=process.env.INTERNAL_ONLY==='1'
+if(motorPolicy||internalOnly)assert.equal(strategy,'P')
 assert.ok(!process.env.SHANK||strategy==='F')
 let changes=0
 if(mode!=='P') registerHooks({
@@ -76,7 +79,7 @@ function run(input,index){
   let lease,dt,tick=first,assist=0,assistCommon=0,decisionForces=null,finalState,marginMm,phase592
   const auxByOrigin={},feet={},patches=[]
   let headNs=0,headPeak=0,maxPen=0,peakEffort=0,peakSelf=0
-  let events=0,plan=null
+  let events=0,plan=null,motorTicks=0,peakDelta=0
   function observeBody(recipe,members,basis,step){
     dt=step
     assert.ok(Math.abs(dt-1/60)<1e-8)
@@ -108,7 +111,7 @@ function run(input,index){
     for(const [i,solid] of solids.entries())physics.add({id:i+1,shape:'cylinder',...solid})
     sample(frames[0])
     for(let k=0;k<warmup;k++)physics.step()
-    lease=physics.attachBody({observeBody,id,rig,recipe,velocity,predictContacts:true,adaptiveReach:true,loadShapes:new Map(take.loadShapes)})
+    lease=physics.attachBody({observeBody,motorPolicy,internalOnly,id,rig,recipe,velocity,predictContacts:true,adaptiveReach:true,loadShapes:new Map(take.loadShapes)})
     const v=hit[1]
     const impulseNs=Math.hypot(v.x,v.y,v.z)
     lease.impact(hit[0],v)
@@ -126,6 +129,14 @@ function run(input,index){
       const prev=lease.frame
       physics.step()
       const f=lease.frame,c=f.control
+      if(motorPolicy){
+        assert.equal(f.motor.generation,motorPolicy.generation)
+        if(f.motor.active)motorTicks++
+        for(const axis of f.motor.axes){
+          assert.ok(axis.target>=axis.min&&axis.target<=axis.max&&Math.abs(axis.delta)<=.12000001)
+          peakDelta=Math.max(peakDelta,Math.abs(axis.delta))
+        }
+      }
       if(f.state==='rising')stages[c.stage]=(stages[c.stage]??0)+1
       rest=f.state==='resting'?rest+1:0
       maxGap=Math.max(maxGap,f.gap)
@@ -180,7 +191,8 @@ function run(input,index){
     if(nominal&&tick<670)assert.equal(controlled,tick,"short trace must end in actual control")
     for(const d of Object.values(feet))d.tangent/=d.upNs
     if(process.env.TRANSFER_TRACE)writeFileSync(out+'/'+split+'-'+strategy+'-'+index+'.json.gz',gzipSync(JSON.stringify(trace)))
-    return {input,diagnosis:{stages,seen,blocked,missed,firstReady,firstPin},plan,impulseNs,first,firstFall,lastRise,sums,refused,start:start??null,decision:decision??null,selected:selected??null,decisionForces,phase592,
+    if(internalOnly)assert.equal(assist,0)
+    return {input,...(motorPolicy?{motorTicks,peakDelta,internalOnly}:{}),diagnosis:{stages,seen,blocked,missed,firstReady,firstPin},plan,impulseNs,first,firstFall,lastRise,sums,refused,start:start??null,decision:decision??null,selected:selected??null,decisionForces,phase592,
       extend:extend??null,controlled:controlled??null,finalState,last:tick,marginMm,
       peakContact,risePenMm:1000*peak,anchorMm:1000*maxGap,assistThrough670:tick>=670?assistCommon:null,
       assistTotal:assist,auxByOrigin,feet,maxPen,peakSelf,headNs,headPeak,peakEffort}

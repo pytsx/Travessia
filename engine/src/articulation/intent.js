@@ -1,3 +1,4 @@
+import {motorTier} from './motor-policy.js'
 import { createArticulatedBody } from './controller.js'
 import { Vector3 } from 'three'
 import { segmentFrame } from './support.js'
@@ -11,13 +12,13 @@ const vector=(v,limit)=>v&&[v.x,v.y,v.z].every(x=>finite(x,limit))
 // One call per fixed host tick, before the sole shared rigidWorld.step.
 // Reference supplies native gait loads by tip name, never a second root.
 // Only already-authorized events enter this port. A denied edge is spent.
-export function createIntentBody({id,rig,recipe,physics,character,body,place,contacts,skinClearance,planSteps=false,walkingResponse=false,loadGait=false,freeHands=false,adaptiveReach=false,fluidProfile,aquaticRecovery=false,resolveMove,impactFirst=false}){
+export function createIntentBody({id,rig,recipe,physics,character,body,place,contacts,skinClearance,planSteps=false,walkingResponse=false,loadGait=false,freeHands=false,adaptiveReach=false,motorPolicy,internalOnly=false,fluidProfile,aquaticRecovery=false,resolveMove,impactFirst=false}){
   if(!Number.isSafeInteger(id)||id<1||!physics?.canAttachBody||!character?.surfaces||
     typeof place!=='function'||!body||(resolveMove!==undefined&&typeof resolveMove!=='function')||
     (resolveMove&&walkingResponse)||typeof impactFirst!=='boolean'||(impactFirst&&!resolveMove))throw TypeError('Invalid body host')
   const profile=validateBody(structuredClone(recipe),rig)
   const model=createArticulatedBody({id,rig,recipe:profile,physics,surfaces:character.surfaces,
-    contacts,skinClearance,explicitHandoff:true,adaptiveReach,fluidProfile,aquaticRecovery})
+    contacts,skinClearance,explicitHandoff:true,adaptiveReach,motorPolicy,internalOnly,fluidProfile,aquaticRecovery})
   let shore=aquaticRecovery?createAquaticHostEdges():null
   const yields=[]
   const velocity={x:0,y:0,z:0}
@@ -164,6 +165,7 @@ export function createIntentBody({id,rig,recipe,physics,character,body,place,con
     const wasDynamic=model.dynamic
     if(edge)serial=impact.serial
     state.intent=action
+    if(motorPolicy&&motorTier({...profile.lod,dynamic:model.dynamic,impact:edge,important,transferring:model.transferring,distance})==='near')distance=0
     const far=distance>=profile.lod.far&&!important
     state.lod=far?'far':distance>profile.lod.near?'reduced':'near'
     // A gameplay writer may veto acquisition. It must wait for a real
@@ -211,7 +213,11 @@ export function createIntentBody({id,rig,recipe,physics,character,body,place,con
       if(model.transferring&&turnRate!==undefined)x=z=0
       move(x,z,disposition)
     }
-    if(!model.dynamic&&far){
+    // Opted-in actors must retain the fixed-step support history even when
+    // far away. Resetting this history changes the pose and pre-impact
+    // velocity on promotion. The support solver drops volumes/self detail
+    // at distance. Neither inference nor rigid leases run during KCC gait.
+    if(!model.dynamic&&far&&!motorPolicy){
       // Use the host's inexpensive reference at distance. No native
       // segments, detailed IK, reads of skin vertices or delayed impulses.
       yields.length=0
@@ -230,7 +236,7 @@ export function createIntentBody({id,rig,recipe,physics,character,body,place,con
       y.age+=dt
       if(y.age*y.frequency>8)yields.splice(i,1)
     }
-    model.sample(()=>reference(body,dt),{dt,distance,grounded:body.grounded,continuous:true,travel,yields})
+    model.sample(()=>reference(body,dt),{dt,distance,grounded:body.grounded,continuous:true,travel,yields,desired:motorPolicy?{x,z}:undefined})
     if(edge&&!locked&&!early){
       attemptImpact(impact,x,z,at,wasDynamic)
     }

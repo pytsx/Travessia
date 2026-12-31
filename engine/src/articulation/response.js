@@ -36,7 +36,7 @@ function landingGap(p,surfaces,slope,scale){
 
 // A policy on top of the same joint motors, active only for the opted-in
 // protective anatomy. Use anatomical responsibilities, not bone names.
-export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces,send,probe){
+export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces,send,probe,motor){
   const guard=r.protection
   const byId=new Map(parts.map(p=>[p.s.id,p]))
   const root=parts[0],chest=parts.find(p=>p.s.id===guard.counterpart)
@@ -581,6 +581,7 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces,send,pro
     const gain=r.control*(state==='rising'?r.recovery.strength:1)
     const cap=budget/(p.axes?3:1)
     if(p.share>0)({aim,angle}=shoulderIntent(p,m,aim))
+    if(motor)aim=motor.apply(p,m,i,aim,angle,speed)
     const effort=driveAxis(m,t,aim,angle,speed,gain,cap)
     probe?.issue(p,m,i,aim,angle,speed,effort,cap)
     if(i===0){p.k=m.k;p.d=m.d}

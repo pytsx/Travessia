@@ -1,4 +1,5 @@
 import test from 'node:test'
+import {readFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 import { MeshBasicMaterial,Vector3,Quaternion } from 'three'
 import { actor,humans,data } from './body-rig.mjs'
@@ -492,4 +493,48 @@ test('on stairs, press through loaded hands, transfer and descend with one KCC h
       if(angle===180)assert.ok(loaded>10&&behind>10,'rear palm pressure at '+stop)
     }finally{f.close()}
   }
+})
+
+
+test('a live learned lease stays full rate through distant impact, transfer and contact then returns to the KCC',()=>{
+  const motorPolicy=JSON.parse(readFileSync('docs/articulated/neural/candidate.json'))
+  const trial=distance=>{
+    const f=fixture({action:'free',bilateralReplant:true,adaptiveReach:true,motorPolicy},null,
+      [{tick:40,move:1,turn:0,force:48,angle:-45,site:'pelvis'}])
+    const step=f.model.step
+    let ticks=0,active=0,previous=null,hit=0,back
+    const states=new Set(),trace=[]
+    f.model.step=(intent,reference)=>{
+      const t=ticks++
+      const state=step({...intent,distance:distance(t)},reference)
+      if(f.model.dynamic||intent.impact)assert.equal(state.lod,'near')
+      states.add(state.lod)
+      if(intent.impact)hit=state.impacts
+      if(state.returns)back??=t
+      return state
+    }
+    try{
+      for(let i=0;i<600;i++){
+        f.advance()
+        if(!f.model.dynamic)continue
+        const x=f.model.frame
+        if(x.motor?.active)active++
+        assert.ok(!x.motor?.fallback)
+        if(previous)assert.ok(previous.distanceTo(x.center)<.18)
+        previous=x.center.clone()
+        trace.push([x.state,...x.center.toArray(),...x.velocity.toArray(),x.penetration,x.motor?.steps,x.contacts.length])
+      }
+      assert.equal(hit,1)
+      assert.ok(back>40&&back<550)
+      assert.ok(active>0)
+      assert.equal(f.model.state.owner,'kcc')
+      return {states,trace,active,back}
+    }finally{f.close()}
+  }
+  const near=trial(()=>0)
+  const mixed=trial(t=>t<12?55:t<24?15:t<40?0:t%2?15:55)
+  assert.deepEqual([...mixed.states],['far','reduced','near'])
+  assert.equal(mixed.back,near.back)
+  assert.equal(mixed.active,near.active)
+  assert.deepEqual(mixed.trace,near.trace)
 })

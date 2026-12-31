@@ -10,6 +10,7 @@ import {writeFileSync,mkdirSync,readFileSync} from 'node:fs'
 import {gzipSync} from 'node:zlib'
 import assert from 'node:assert/strict'
 await prepareCharacters()
+const motorPolicy=process.env.MOTOR?JSON.parse(readFileSync(process.env.MOTOR)):undefined
 const dir=process.env.OUT??'dist/series'
 mkdirSync(dir,{recursive:true})
 const takes=[
@@ -45,6 +46,7 @@ function take([name,force,angle,site='pelvis',terrain='flat',walk=false],mode){
     ...(stairs?[{tick:52,move:0,turn:0}]:[]),{tick:stairs?97:40,move:0,turn:0,force,angle,site}]
   if(stairs)delete doc.commands[0].speed
   if(mode==='integrated'||mode==='steps')doc.npc.adaptiveReach=doc.npc.bilateralReplant=true
+  if(motorPolicy)doc.npc.motorPolicy=motorPolicy
   const source=reference?.find(v=>v.name===name)
   if(source)doc.commands=source.commands
   const spec=compileNpc(doc),sim=previewHost(spec,{slopeDegrees:source?.slopeDegrees??(name==='slantWalk'?19.615133305549055:10)})

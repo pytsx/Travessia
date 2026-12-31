@@ -12,7 +12,7 @@ function box(parent,color,x,y,z,w,h,d) {
   parent.add(mesh)
   return mesh
 }
-function room(scene,sim) {
+export function bodyRoom(scene,sim) {
   scene.background=new T.Color(0x23333e)
   scene.fog=new T.FogExp2(0x23333e,.135)
   const key=new T.DirectionalLight(0xffebd3,2.6)
@@ -107,7 +107,7 @@ export function bodyStage(canvas,library) {
     look=undefined
     scene=new T.Scene()
     sim=previewHost(spec)
-    item=room(scene,sim)
+    item=bodyRoom(scene,sim)
     const person=new T.Group()
     scene.add(person)
     const source=library[model]
@@ -116,7 +116,9 @@ export function bodyStage(canvas,library) {
       skin:new T.Color(0xc08763),shoes:new T.Color(0x201e25)})
     humanFeatures(rig,source,[])
     mask=firstPersonArms(rig)
-    const native=groundActionMotion(rig,library.clips,{contextual:bodyClips,floor:sim.floor})
+    const scale=spec.npc?.scale??1
+    person.scale.setScalar(scale)
+    const native=groundActionMotion(rig,library.clips,{scale,contextual:bodyClips,floor:sim.floor})
     // A retains the same contextual clip and foot solver. Only the
     // optional post-mixer composition is absent from the comparison.
     const baseline=(dt,body,{composeBody,...input})=>native(dt,body,input)
@@ -259,6 +261,7 @@ export function bodyStage(canvas,library) {
       const pads=frame.contacts.filter(c=>c.planted??c.pad)
       if(overlay&&frame.control){
         articulation.control=frame.control
+        articulation.motor=frame.motor
         articulation.drives=frame.joints.filter(j=>['upperarm_l','lowerarm_l','calf_l'].includes(j.id))
       }
       Object.assign(articulation,{pads:new Set(pads.map(c=>c.id)).size,margin:frame.margin??frame.base.margin,
@@ -274,6 +277,6 @@ export function bodyStage(canvas,library) {
     try{return validateBody(recipe??humanoidBody(bind),bind)}
     finally{bind.skeleton.dispose()}
   }
-  return {reset,advance,render,anatomy,get ticks(){return sim.ticks},showContacts(value){overlay=value},
+  return {renderer,reset,advance,render,anatomy,get ticks(){return sim.ticks},showContacts(value){overlay=value},
     advanceTo(t){advance(Math.max(0,t-elapsed))},dispose(){clear();renderer.dispose()}}
 }

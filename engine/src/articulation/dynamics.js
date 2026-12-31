@@ -1,3 +1,4 @@
+import {motorAdapter} from './motor-policy.js'
 import { reactionPatch, loadedSole, soleReaction, solePressure } from './reaction.js'
 import { armReach } from './arm-reach.js'
 import { supportSensor } from './support-sensor.js'
@@ -39,7 +40,7 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
     },
     filterIntersectionPair(){return true},
   }
-  function attach({rig,recipe,id,velocity={x:0,y:0,z:0},locked=false,predictContacts=false,loadShapes,fluidProfile,aquaticRecovery=false,auditSupport=false,adaptiveReach=false,observeBody}) {
+  function attach({rig,recipe,id,velocity={x:0,y:0,z:0},locked=false,predictContacts=false,loadShapes,fluidProfile,aquaticRecovery=false,auditSupport=false,adaptiveReach=false,motorPolicy,internalOnly=false,observeBody}) {
     if (locked || rigs.has(rig) || !valid(velocity)) throw Error('Invalid body lease')
     if(id!==undefined && (!Number.isSafeInteger(id)||id<1||identities.has(id)))throw Error('Invalid body identity')
     const r=validateBody(structuredClone(recipe),rig)
@@ -239,9 +240,11 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
       }
       return true
     }
-    let response,probe,sensor,protection
+    let response,probe,sensor,protection,motor,desired,auxiliary=0
     function send(origin,body,vector,point){
       const angular=origin!=='impact'&&origin!=='legacy-lift'
+      if(origin!=='impact'&&internalOnly)return
+      if(angular&&response)auxiliary+=vector.length()
       if(probe)probe.impulse(origin,body,vector,point,angular)
       if(angular)body.applyTorqueImpulse(vector,true)
       else if(point)body.applyImpulseAtPoint(vector,point,true)
@@ -406,6 +409,7 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
       for(const p of parts)p.body.wakeUp()
     }
     function drive() {
+      auxiliary=0
       if(guard&&!response)react()
       // Only the contact island negotiating a transfer needs extra iterations.
       const high=state==='stepping'||state==='balancing'||(guard && state!=='resting')
@@ -418,6 +422,7 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
       // before the pelvis feels its share and before the knees react.
       const pelvisRate=state==='rising'&&(protection?.singleSupportReach||response?.pressing)?parts[0].body.angvel():null
       if(response)response.update(frame,state,height)
+      motor?.prepare(frame,state,response?.status(),desired)
       protection?.prepare(frame,response.stage)
       probe?.prepare(frame,state,response?.status())
       // Stance controller. Bound the requested ground moment by the
@@ -484,7 +489,8 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
         p.effort=response?response.drive(p,p,0,angle,speed,target):protecting?protect(p,p,-1,angle,speed,j.response.torque):driveAxis(p,j,target,angle,speed,r.control,j.torque)
       }
     }
-    function intent(source) {
+    function intent(source,move) {
+      desired=move
       check()
       if(state==='falling'||state==='resting'||state==='rising'||response?.committed)return false
       source.root.updateWorldMatrix(true,true)
@@ -655,6 +661,8 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
         ...(response?{control:response.status(),reactions,...(protection?{armPlan:protection.plan,armActive:protection.active}:{}),...(state==='controlled'?{headingDelta:twist(inv.clone().multiply(rotation(parts[0].body)),up)}:{})}:{}),
         ...(guard?{protection:response?.strength??strength,braced:contacts.some(c=>guard.contact.includes(c.id))}:{}),
         deepest,displacement:rig.bones[r.root].getWorldPosition(V()).sub(origin)}
+      if(response)frame.auxiliaryAngularNs=auxiliary
+      if(motor)frame.motor={...motor.status(),internalOnly,auxiliary}
       probe?.observe(frame)
     }
     function impact(id,impulse,point) {
@@ -759,7 +767,8 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
     try {
       for(const s of r.segments)build(s)
       if(observeBody)probe=observeBody(r,parts,basis,world.timestep,Math.abs(world.gravity.y),surfaces,rig)
-      if(r.recovery?.contactTransfer)response=contactResponse(r,parts,basis,world.timestep,scale,Math.abs(world.gravity.y),surfaces,send,probe)
+      if(motorPolicy!=null)motor=motorAdapter(motorPolicy,r,parts,world.timestep,scale,Math.abs(world.gravity.y))
+      if(r.recovery?.contactTransfer)response=contactResponse(r,parts,basis,world.timestep,scale,Math.abs(world.gravity.y),surfaces,send,probe,motor)
       if(adaptiveReach===true&&response)
         protection=armReach(r,parts,basis,world.timestep,Math.abs(world.gravity.y),surfaces,scale)
       if(response&&(auditSupport===true||auditSupport?.instances instanceof WeakSet))

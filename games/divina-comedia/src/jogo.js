@@ -1,3 +1,4 @@
+import {readMotorPolicy} from '@travessia/engine/articulated-body'
 import {prepareCampaignWoodContact,campaignWoodContactPass} from './campaign-wood-contact.js'
 import {campaignHeightfieldVisit} from './campaign-heightfield-visit.js'
 import {createCampaignForestVisit} from './campaign-forest-visit.js'
@@ -88,8 +89,9 @@ function actor(kind, x, z, r = 0.39) {
 }
 export class Game {
   #interactions
-  constructor(data, dispatch = () => {}, {physicalBrasa=false,defeatMastery=true,stormHazard=true,dizimoPreview=false,dizimoBodyEnabled=false,guardProtection=false,forestOwnership=true,posedWoodContact=true,heightfieldImpact=false,heightfieldMutationAllowed=true}={}) {
+  constructor(data, dispatch = () => {}, {physicalBrasa=false,defeatMastery=true,stormHazard=true,dizimoPreview=false,dizimoBodyEnabled=false,guardProtection=false,motorPolicy,forestOwnership=true,posedWoodContact=true,heightfieldImpact=false,heightfieldMutationAllowed=true}={}) {
     this.guardProtection=guardProtection===true
+    if(this.guardProtection&&motorPolicy!=null)this.motorPolicy=readMotorPolicy(motorPolicy)
     this.dizimoPreview=dizimoPreview===true
     this.dizimoBodyEnabled=this.dizimoPreview||dizimoBodyEnabled===true
     this.forestOwnership=forestOwnership===true&&!this.dizimoBodyEnabled

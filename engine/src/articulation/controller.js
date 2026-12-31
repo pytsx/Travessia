@@ -38,7 +38,7 @@ function poseBuffer(rig) {
   }
 }
 
-export function createArticulatedBody({rig,recipe,surfaces,physics,contacts,id,skinClearance,explicitHandoff=false,adaptiveReach=false,fluidProfile,aquaticRecovery=false}) {
+export function createArticulatedBody({rig,recipe,surfaces,physics,contacts,id,skinClearance,explicitHandoff=false,adaptiveReach=false,motorPolicy,internalOnly=false,fluidProfile,aquaticRecovery=false}) {
   if((aquaticRecovery||fluidProfile!==undefined)&&(!aquaticRecovery||!explicitHandoff||!fluidProfile))
     throw RangeError('Aquatic controller requires explicit handoff and gated fluid profile')
   const config=structuredClone(recipe)
@@ -85,7 +85,7 @@ export function createArticulatedBody({rig,recipe,surfaces,physics,contacts,id,s
         lease=null
         blend=1
       } else {
-        lease.intent(rig)
+        lease.intent(rig,options.desired)
         physical.apply()
         return lease.frame
       }
@@ -114,7 +114,7 @@ export function createArticulatedBody({rig,recipe,surfaces,physics,contacts,id,s
     if(disposed || !physics || !sampled || (!lease && !frame?.contacts.some(p=>p.planted)))return false
     if(lease)lease.impact(segment,impulse,point)
     else {
-      const next=physics.attachBody({rig,recipe:config,id,velocity,predictContacts:explicitHandoff,adaptiveReach,loadShapes,...(fluidProfile===undefined?{}:{fluidProfile,aquaticRecovery})})
+      const next=physics.attachBody({rig,recipe:config,id,velocity,predictContacts:explicitHandoff,motorPolicy,internalOnly,adaptiveReach,loadShapes,...(fluidProfile===undefined?{}:{fluidProfile,aquaticRecovery})})
       try{next.impact(segment,impulse,point)}catch(e){next.dispose();throw e}
       lease=next
     }

@@ -7,10 +7,11 @@ import {Art} from '../../games/divina-comedia/src/arte.js'
 import {campaignPatrolState} from '../../games/divina-comedia/src/campaign-patrol.js'
 import {actors} from '@travessia/engine/humans'
 import {Scene,Texture} from '@travessia/engine/three'
-import {writeFileSync,mkdirSync} from 'node:fs'
+import {readFileSync,writeFileSync,mkdirSync} from 'node:fs'
 import assert from 'node:assert/strict'
 import {gzipSync} from 'node:zlib'
 const library=await actors()
+const motorPolicy=process.env.MOTOR?JSON.parse(readFileSync(process.env.MOTOR)):undefined
 // Use the game's real checkpoint codec in isolated, ephemeral storage.
 const items=new Map()
 Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{
@@ -18,7 +19,7 @@ Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{
   get length(){return items.size},key:i=>Array.from(items.keys())[i]??null
 }})
 async function visit(data){
- const g=new Game(data,(event,value)=>{if(event==='save')assert.equal(save(value),true)},{guardProtection:true})
+ const g=new Game(data,(event,value)=>{if(event==='save')assert.equal(save(value),true)},{guardProtection:true,motorPolicy})
  await g.prepareMotion()
  const texture=new Texture()
  const cast=new Cast(new Scene(),new Art({actors:library,armor:Array(4).fill(texture),tiles:Array(7).fill(texture),light:texture}),g)
@@ -26,7 +27,11 @@ async function visit(data){
  g.mode='play'
  return {g,cast}
 }
-const visits=[
+// Frozen after training. Never use these visits for optimizer input.
+const visits=process.env.TRANSFER_VISITS==='1'?[
+  ['diagonal',234891,2.15,3.6,13],['margem',237802,-2.15,3.45,5],
+  ['outra-rota',234898,4.9,.6,12]
+]:[
   ['frente',234891,5.65,0,20],['lateral',234891,0,3.2,1],
   ['degrau',237802,-1.95,3.65,7],['segundo',234891,5.65,0,20,true],
   ['duplo-lateral',234891,0,3.2,1,true],['borda',237802,-2.5,3.05,7]
@@ -83,6 +88,11 @@ for(const [name,seed,x,z,prep,again] of visits){
   const back=rows.find(r=>r.returns===1)
   const summary={name,shots,damage,hit:rows.find(r=>r.joints)?.j,rise:up[0]?.j,peak:peak?.j,mm:peak?.penetration*1000,pair:peak?.deepest,
     last:up.at(-1)?.control.stage,back:back?.j,death:rows.find(r=>r.hp<=0)?.j,patrol:rows.filter(r=>r.j>back?.j&&r.patrol==='patrol'&&r.moving>.1&&r.kcc===1).length}
+  if(motorPolicy){
+    summary.motorTicks=rows.filter(r=>r.motor?.active).length
+    summary.maxDelta=Math.max(...rows.map(r=>r.motor?.maxDelta??0))
+    assert.ok(rows.some(r=>r.motor?.generation===motorPolicy.generation)&&!rows.some(r=>r.motor?.fallback))
+  }
   summary.accepted=!!back&&summary.mm<=4&&summary.patrol>=120
   summary.maxUnilateral=Math.max(...rows.map(r=>r.control?.unsupported??0))
   console.log(JSON.stringify(summary))

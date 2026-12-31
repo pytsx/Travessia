@@ -51,6 +51,12 @@ try{
     await page.waitForFunction(()=>window.lab)
     assert.equal(await page.evaluate(()=>lab.settings.guardProtection),true)
   }else if(process.env.DIZIMO_REACH)await page.evaluate(()=>{lab.settings.guardProtection=true})
+  if(process.env.MOTOR){
+    await page.getByRole('button',{name:'Opções',exact:true}).click()
+    await page.setInputFiles('#motor-policy',process.env.MOTOR)
+    await page.waitForFunction(()=>document.querySelector('#motor-policy').parentElement.textContent.includes('Neural v'))
+    await page.getByRole('button',{name:'Voltar',exact:true}).last().click()
+  }
   assert.equal(new URL(page.url()).searchParams.get('dizimo-body'),ordinary?null:'1')
   await page.evaluate(()=>{
     lab.settings.quality=0;document.querySelector('#world').requestPointerLock=undefined

@@ -1,3 +1,4 @@
+import {mountMotor} from './motor/panel.js'
 import {npcInput} from './npc-input.js'
 import {npcDocument} from './body-npc.js'
 import {exportNpcPlayer} from './body-player.js'
@@ -45,6 +46,10 @@ export function animationEditor(type,dock,project,builtGame){
     edit,redraw(reset){if(reset){input.bind(compare||npc.base?null:plan);stage.reset()}clock.seek(clock.elapsed)},
     exportNpc(){exportNpcPlayer(read())},
   })
+  const motor=body&&mountMotor(root,{
+    pause:()=>{input.release();clock.pause()},host:()=>stage?.renderer,library:()=>library,read:()=>read(),
+    commit:next=>edit(d=>replaceDocument(d,next),0),refresh:()=>clock.seek(clock.elapsed)
+  })
   dock.mount(root,type)
   const drafts=new Map();let id,edits,baseline,index=0,reference,compare=false,stage,model,last=0,drawHead,plan,frame,visible=false,generation=0,library,voice
   const source=()=>body?examples.social:initialFace()
@@ -58,7 +63,7 @@ export function animationEditor(type,dock,project,builtGame){
     closeStage();model=ui.model.value
     if(body){
       const native=bodyStage(screen.querySelector('canvas'),library)
-      stage={anatomy:native.anatomy,get ticks(){return native.ticks},reset(){
+      stage={renderer:native.renderer,anatomy:native.anatomy,get ticks(){return native.ticks},reset(){
         model=plan.npc?.model??ui.model.value
         native.reset(plan,model,!!plan.npc&&npc.base)
         last=0
@@ -80,7 +85,7 @@ export function animationEditor(type,dock,project,builtGame){
   }
   const clock=presentationControls(ui.transport,{prefix:type+'-editor',render(state){frame=state;drawHead?.(state.progress);if(visible&&stage){if(state.cancelled){stage.reset();stage.sample(0);status('Cancelado')}else stage.sample(state.elapsed)}}})
   const input=body&&npcInput(screen.parentElement,clock,{
-    ticks:()=>stage.ticks,active:()=>visible&&!!stage&&!compare&&!npc.base,
+    ticks:()=>stage.ticks,active:()=>visible&&!!stage&&!motor.visible&&!compare&&!npc.base,
     save(commands){
       // Commit through normal validation and history, without retiring
       // a live Rapier lease or seeking back through the take on key-up.
@@ -108,6 +113,7 @@ export function animationEditor(type,dock,project,builtGame){
       }else if(ui.status.textContent.startsWith('Ensaio físico'))status('')
     }
     if(body){
+      motor.available(!!plan.npc&&!compare)
       npc.refresh(plan.npc,compare)
       input.bind(compare||npc.base?null:plan)
       if(plan.npc){
@@ -179,6 +185,7 @@ export function animationEditor(type,dock,project,builtGame){
     const tools=screen.parentElement.querySelector('.hs-tools');if(tools){tools.append(select);for(const [i,c] of JSON.parse(document.getElementById('studio-speech').textContent).entries())select.add(new Option(c.caption,i));const b=make(tools,'button','Ouvir fala');b.onclick=async()=>{const clip=JSON.parse(document.getElementById('studio-speech').textContent)[+select.value];if(await voice.play(clip))clock.play()}}}
   function retain(){if(id)drafts.set(id,{edits,baseline,index,reference,compare,at:clock.elapsed,key:ui.key.value,model:ui.model.value})}
   return {async show(item,next){const current=++generation
+      if(body)motor.close(false)
       visible=true
       library??=await actors()
       if(body)await prepareCharacters()
@@ -188,5 +195,6 @@ export function animationEditor(type,dock,project,builtGame){
       if(body&&item?.data?.npc)bindProfile(library,item.data.npc.model,item.data.articulation)
       if(id!==next){retain();id=next;const d=drafts.get(id);if(d){({edits,baseline,index,reference,compare}=d);ui.key.value=d.key;ui.model.value=d.model}else{edits=history(item?.data??source(),codec);baseline=JSON.stringify(edits.document);index=0;reference=undefined;compare=false;ui.key.value=item?.key??(item?.trial?'npc-fisico':body?'postura':'expressao')}}
       refresh(drafts.get(id)?.at??0);makeStage();clock.seek(drafts.get(id)?.at??0)
-      if(item?.trial&&!drafts.has(id))clock.play()},hide(){if(body)input.release();++generation;retain();visible=false;clock.stop();closeStage()},close(tab){drafts.delete(tab);if(id===tab)id=undefined}}
+      if(body&&item?.learn)motor.show()
+      else if(item?.trial&&!drafts.has(id))clock.play()},hide(){if(body){motor.close(false);input.release()}++generation;retain();visible=false;clock.stop();closeStage()},close(tab){drafts.delete(tab);if(id===tab)id=undefined}}
 }

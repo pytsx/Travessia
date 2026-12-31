@@ -8,7 +8,8 @@ import { fresh } from '../../games/divina-comedia/src/memoria.js'
 import {watch,saveLoads} from './watch.mjs'
 const dir=resolve(process.env.OUT??'dist/scout')
 mkdirSync(dir,{recursive:true})
-const close=process.env.CLOSE_CAMERA==='1'
+const dual=process.env.DUAL_CAMERA==='1'
+const close=process.env.CLOSE_CAMERA==='1'||dual
 const sampleCast=process.env.CAST_ONLY==='1'&&process.env.METRICS_ONLY==='1'
 if(sampleCast&&close)throw Error('Select inspection film or Cast sampling')
 const native=process.env.BODY_GPU==='native'
@@ -43,6 +44,12 @@ try{
   await page.reload()
   await page.waitForFunction(()=>window.lab,null,{polling:100})
   assert.equal(await page.evaluate(()=>lab.settings.guardProtection),true)
+  if(process.env.MOTOR){
+    await page.getByRole('button',{name:'Opções',exact:true}).click()
+    await page.setInputFiles('#motor-policy',process.env.MOTOR)
+    await page.waitForFunction(()=>document.querySelector('#motor-policy').parentElement.textContent.includes('Neural v'))
+    await page.getByRole('button',{name:'Voltar',exact:true}).last().click()
+  }
   await page.evaluate(close=>{lab.settings.quality=close?0:1;lab.settings.music=0;lab.settings.voices=false;document.querySelector('#world').requestPointerLock=undefined},close)
   await page.evaluate(data=>void lab.begin(data),data(seed))
   if(story){
@@ -99,7 +106,7 @@ try{
   assert.ok(!setup.preview&&setup.pilot&&setup.paid===12&&setup.free===!story)
   const stride=frames?Number(process.env.STRIDE??4):30
   for(let t=0;t<Number(process.env.TICKS??750);t+=stride){
-    const shot=await page.evaluate(({t,stride,frames,withdraw,again,detail,close,sampleCast,metricsOnly})=>{
+    const shot=await page.evaluate(({t,stride,frames,withdraw,again,detail,close,dual,sampleCast,metricsOnly})=>{
       const g=lab.game,v=lab.view,{a,steps,rows}=window.proof
       for(let j=t;j<t+stride;j++){
         if(again&&j===36){
@@ -121,7 +128,7 @@ try{
           moving:a.moving,depth:g.field.depth(a.x,a.z),relative:Math.acos(Math.cos(a.yaw-g.p.yaw))*180/Math.PI,
           owner:r.owner,phase:r.phase,stage:r.control?.stage,margin:r.margin,plan:r.armPlan,
           soles:r.soles,deepest:r.deepest,pressureY:r.pressureY,braced:r.braced,pen:r.penetration,rise:r.peakRecoveryPenetration,hosts:r.hosts,
-          active:r.armActive,impacts:r.impacts,returns:r.returns,joints:r.joints})
+          motor:r.motor,active:r.armActive,impacts:r.impacts,returns:r.returns,joints:r.joints})
       }
       if(sampleCast&&frames&&t<frames){
         v.cast.draw(g.time,v.cam,true,-1,0)
@@ -135,6 +142,14 @@ try{
         camera.lookAt(a.x,y+.81,a.z)
         camera.fov=41;camera.far=16;camera.updateProjectionMatrix();camera.updateMatrixWorld()
         const elapsed=stride/60
+        if(dual){
+          v.draw(elapsed,null)
+          const screen=document.querySelector('#world')
+          const normal=screen.toDataURL('image/jpeg',.95)
+          v.gl.render(v.scene,camera)
+          if(v.gl.getContext().getError()||v.gl.getContext().isContextLost())throw Error('dual camera context')
+          return [normal,screen.toDataURL('image/jpeg',.95)]
+        }
         v.age+=elapsed
         v.cast.draw(v.age,camera,true,-1,0)
         v.effects(elapsed)
@@ -161,8 +176,10 @@ try{
         }
         return document.querySelector('#world').toDataURL('image/jpeg',.97)
       }
-    },{t,stride,frames,close,sampleCast,withdraw:process.env.WITHDRAW,again:process.env.SECOND_HIT==='1',detail:process.env.DETAIL==='1',metricsOnly:process.env.METRICS_ONLY==='1'})
-    if(shot)writeFileSync(join(dir,String(t).padStart(4,'0')+'.jpg'),Buffer.from(shot.split(',')[1],'base64'))
+    },{t,stride,frames,close,dual,sampleCast,withdraw:process.env.WITHDRAW,again:process.env.SECOND_HIT==='1',detail:process.env.DETAIL==='1',metricsOnly:process.env.METRICS_ONLY==='1'})
+    if(dual&&shot){
+      for(const [i,value] of shot.entries())writeFileSync(join(dir,(i?'close-':'normal-')+String(t).padStart(4,'0')+'.jpg'),Buffer.from(value.split(',')[1],'base64'))
+    }else if(shot)writeFileSync(join(dir,String(t).padStart(4,'0')+'.jpg'),Buffer.from(shot.split(',')[1],'base64'))
   }
   const result=await page.evaluate(()=>{
     const g=lab.game

@@ -1,3 +1,4 @@
+import {readMotorPolicy} from '@travessia/engine/articulated-body'
 import {DEFAULT_CLOUD_PREFERENCE} from '@travessia/engine/spatial-sky'
 import {campaignPatrolState} from './campaign-patrol.js'
 import {sweepSolidContact} from '@travessia/engine/character-controller'
@@ -71,6 +72,7 @@ const bridgeMode = __TEST__ && new URLSearchParams(location.search).get('bridgeP
 const testChapter = $('travessia-studio-start')?.textContent
 const studioChapter = testChapter == null ? -1 : Number(testChapter)
 const studioTest = Number.isInteger(studioChapter) && studioChapter >= 0 && studioChapter < regions.length
+let visitMotor=null
 const storedSettings = remember('comedia.settings')
 const settings = validatedPreferences(
   {
@@ -741,6 +743,27 @@ function options(back) {
     panel.append(row)
     if(id==='cloudDetail'){cloudPending=paragraph('','muted');cloudPending.setAttribute('role','status');updateCloudPending()}
   }
+  if(!bridgeMode&&!dedicatedVoxelMode&&!studioTest&&!custom&&!campaign){
+    // Deliberately session-local. Never store the model in public saves.
+    const row=document.createElement('label'),file=document.createElement('input')
+    row.className='row'
+    file.type='file';file.accept='.json';file.id='motor-policy'
+    const label=document.createElement('span')
+    const reset=()=>label.textContent=visitMotor?'Neural v'+visitMotor.generation+' · próxima partida':'Política experimental · requer corpo físico'
+    reset()
+    file.onchange=async()=>{
+      try{
+        const selected=file.files[0]
+        if(!selected)return
+        if(selected.size>32768)throw Error()
+        visitMotor=readMotorPolicy(JSON.parse(await selected.text()))
+        reset()
+      }catch{visitMotor=null;label.textContent='Arquivo inválido · usando referência'}
+      finally{file.value=''}
+    }
+    row.append(label,file);panel.append(row)
+    button('Usar referência física',()=>{visitMotor=null;reset()})
+  }
   button('Controles', () => controls(() => options(back)))
   button('Voltar', back, true)
 }
@@ -1150,6 +1173,7 @@ async function begin(data,voxelEntry='surface',dizimoEntry=null) {
     if((voxelMode||dizimoBodyRequested)&&!researchRuntime)throw Error('Visita experimental requer o HTML de pesquisa.')
     monitor.reset('divina-comedia')
     game = new Game(data, dispatch, {
+      motorPolicy:visitMotor,
       guardProtection:settings.guardProtection&&(!data.free||dizimoBodyRequested)&&!voxelMode&&!bridgeMode&&!studioTest&&!custom&&!campaign,
       heightfieldImpact:!voxelMode&&!bridgeMode&&!studioTest&&research.requested('heightfield-impact'), heightfieldMutationAllowed:research.enabled, physicalBrasa:research.requested('brasa-impact'),dizimoPreview:dizimoPreviewMode,dizimoBodyEnabled:dizimoBodyRequested&&!voxelMode,posedWoodContact:!(__TEST__&&new URLSearchParams(location.search).get('posed-wood')==='0'),forestOwnership:!voxelMode&&!bridgeMode&&!studioTest&&!dizimoPreviewMode&&!dizimoBodyRequested&&!(__TEST__&&(new URLSearchParams(location.search).has('proceduralTree')||new URLSearchParams(location.search).has('proceduralWood'))) })
     game.researchRuntime=researchRuntime

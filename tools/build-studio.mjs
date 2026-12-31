@@ -79,6 +79,13 @@ const licenses = [
 const licenseNotice = '<script type="text/plain" id="studio-dependency-licenses">' +
   (licenses + '\n\n' + humanCredits).replace(/<\/script/gi, '<\\/script') + '</script>'
 const speech = JSON.stringify(previewSpeech(readFileSync(prefix+'index.html','utf8'))).replaceAll('<','\\u003c')
+const worker=await build({entryPoints:['studio/motor/worker.js'],bundle:true,minify:true,write:false,target:'es2022',
+  define:{__TEST__:'false'},plugins:[actorMeshes],loader:{'.gz':'binary','.webp':'empty'}})
+const policies=['candidate','late','plateau'].map(name=>JSON.parse(readFileSync('docs/articulated/neural/'+name+'.json')))
+const motorAssets='<style>'+readFileSync('studio/motor/lab.css','utf8')+'</style>'+
+  '<script type="application/json" id="studio-motor-models">'+JSON.stringify(policies).replaceAll('<','\\u003c')+'</script>'
+const motorSource='<script type="application/octet-stream" id="studio-motor-worker">'+
+  gzipSync(worker.outputFiles[0].contents).toString('base64')+'</script>'
 const html =
   readFileSync('studio/index.html', 'utf8')
     .split('</body>')[0]
@@ -91,7 +98,7 @@ const html =
   payload('divina-comedia', 'index') +
   payload('titanic', 'titanic') +
   payload('veredas', 'veredas') +
-  licenseNotice +
+  motorAssets + motorSource + licenseNotice +
   '<script type="application/json" id="studio-game-package">'+gamePackage+'</script>' +
   '<script id="studio-runtime">' +
   outputFiles[0].text.replace(/<\/script/gi, '<\\/script') +

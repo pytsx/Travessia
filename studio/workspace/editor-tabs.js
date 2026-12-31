@@ -45,6 +45,7 @@ export function mountEditorTabs(root,api,routes,layout){
     }
     files.replaceChildren()
     btn(files,'Cena',()=>routes.scene())
+    btn(files,'Aprendizado motor',()=>routes.body({title:'Aprendizado motor',trial:true,learn:true}))
     btn(files,'NPC físico',()=>routes.body({title:'NPC físico',trial:true}))
     for(const item of api.state.documents??[])if(['hands','body','face','vfx','behavior'].includes(item.kind)){
       const match=/^response-(\d+)$/.exec(item.key)
