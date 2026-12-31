@@ -45,6 +45,9 @@ for (const [k, src] of Object.entries({ cover, sky: skyURI, cast: castURI }))
 $('crest').innerHTML = crest
 $('expand').innerHTML = icon('expand')
 $('sigil').innerHTML = icon('soul')
+const motorTrainingPreview=typeof __MOTOR_TRAINING_PREVIEW__!=='undefined'&&__MOTOR_TRAINING_PREVIEW__
+let motorVisit=null
+let motorRuntime=null
 const dedicatedDizimoMode=typeof __DIZIMO_PREVIEW__!=='undefined'&&__DIZIMO_PREVIEW__
 const research=researchAccess(location.search,{testing:__TEST__,preview:typeof __RESEARCH_PREVIEW__!=='undefined'&&__RESEARCH_PREVIEW__})
 const dizimoBodyQuery=research.requested('dizimo-body')
@@ -789,6 +792,22 @@ function restartDizimoVisit(){
   if(dizimoVisit.entry==='ordinary')return begin(dizimoOrdinaryData(game.seed),'surface','ordinary')
   return begin(dizimoPreviewData(game.data.dizimoCase),'surface',game.data.dizimoCase)
 }
+if(typeof __MOTOR_TRAINING_PREVIEW__!=='undefined'&&__MOTOR_TRAINING_PREVIEW__){
+  const launchMotorVisit=async entry=>{
+    try{
+      motorRuntime=await import('./motor-training-runtime.js')
+      const raw=$('travessia-motor-session')?.textContent
+      if(!raw||raw.length>32768)throw Error('Sessão ou política ausente')
+      motorVisit=motorRuntime.motorTrainingDomain.readPreview(JSON.parse(raw))
+      await begin(entry==='ordinary'?dizimoOrdinaryData():dizimoPreviewData(entry),'surface',entry)
+    }catch(error){motorVisit=null;loadError(error)}
+  }
+  items.splice(0,items.length,
+    ['Teste neural · Aqueronte','sword',()=>launchMotorVisit('ordinary')],
+    ['Ensaio seco · Dízimos','sword',()=>launchMotorVisit('base')],
+    ['Ensaio terreno irregular · Dízimos','sword',()=>launchMotorVisit('head')],
+    ['Créditos','book',credits])
+}
 if (bridgeMode) items.splice(0,2,['Prévia · ponte contínua','compass',()=>begin(fresh('Dante · piloto',true))])
 if (studioTest) items.unshift(['Jogar capítulo', 'sword', () => {
   const data = fresh('Dante')
@@ -1029,7 +1048,7 @@ function dispatch(type, data) {
     )
   }
   if (type === 'nova') view.burst(data)
-  if (type === 'save') saved = custom || studioTest || bridgeMode || voxelMode || dizimoBodyRequested ? true : save(data)
+  if (type === 'save') saved = motorTrainingPreview || custom || studioTest || bridgeMode || voxelMode || dizimoBodyRequested ? true : save(data)
   if (type === 'toast') toast(data)
   if (type === 'say') say(data.line, data.face)
   if (type === 'dialog') dialogue(data)
@@ -1141,10 +1160,10 @@ async function begin(data,voxelEntry='surface',dizimoEntry=null) {
     // Browser-only research ownership is acquired on an admitted visit.
     // The literal build fence eliminates this dependency (including its
     // top-level recipe construction and worker payload) in the release.
-    const researchRuntime=(__TEST__||(typeof __RESEARCH_PREVIEW__!=='undefined'&&__RESEARCH_PREVIEW__))&&(voxelMode||dizimoBodyRequested)?await import('./research-runtime.js'):null
+    const researchRuntime=motorTrainingPreview&&motorVisit?motorRuntime:(__TEST__||(typeof __RESEARCH_PREVIEW__!=='undefined'&&__RESEARCH_PREVIEW__))&&(voxelMode||dizimoBodyRequested)?await import('./research-runtime.js'):null
     if((voxelMode||dizimoBodyRequested)&&!researchRuntime)throw Error('Visita experimental requer o HTML de pesquisa.')
     monitor.reset('divina-comedia')
-    game = new Game(data, dispatch, { heightfieldImpact:!voxelMode&&!bridgeMode&&!studioTest&&research.requested('heightfield-impact'), heightfieldMutationAllowed:research.enabled, physicalBrasa:research.requested('brasa-impact'),dizimoPreview:dizimoPreviewMode,dizimoBodyEnabled:dizimoBodyRequested&&!voxelMode,posedWoodContact:!(__TEST__&&new URLSearchParams(location.search).get('posed-wood')==='0'),forestOwnership:!voxelMode&&!bridgeMode&&!studioTest&&!dizimoPreviewMode&&!dizimoBodyRequested&&!(__TEST__&&(new URLSearchParams(location.search).has('proceduralTree')||new URLSearchParams(location.search).has('proceduralWood'))) })
+    game = new Game(data, dispatch, { heightfieldImpact:!voxelMode&&!bridgeMode&&!studioTest&&research.requested('heightfield-impact'), heightfieldMutationAllowed:research.enabled, physicalBrasa:research.requested('brasa-impact'),dizimoPreview:dizimoPreviewMode,dizimoBodyEnabled:dizimoBodyRequested&&!voxelMode,motorSession:motorTrainingPreview&&motorVisit?motorVisit:null,posedWoodContact:!(__TEST__&&new URLSearchParams(location.search).get('posed-wood')==='0'),forestOwnership:!voxelMode&&!bridgeMode&&!studioTest&&!dizimoPreviewMode&&!dizimoBodyRequested&&!(__TEST__&&(new URLSearchParams(location.search).has('proceduralTree')||new URLSearchParams(location.search).has('proceduralWood'))) })
     game.researchRuntime=researchRuntime
     if(dizimoPreviewMode)prepareDizimoPreview(game)
     if(voxelMode){researchRuntime.prepareVoxelGame(game,voxelEntry);if(game.voxelSelvaFar)game.voxelFarWorkerFactory=researchRuntime.createBrowserVoxelFarFactory(researchRuntime.voxelFarWorkerSource)}
@@ -1357,12 +1376,12 @@ function hud(dt, now) {
     const guards=g.mobs.filter(a=>a.kind==='guarda'&&!a.boss),native=g.dizimoPilot?.receipts??[],stats=g.dizimoPilot?.stats
     const rows=guards.map(a=>{const r=native.find(r=>r.id===a.id);return {id:a.id,hp:a.hp,x:a.x,z:a.z,depth:g.field.depth(a.x,a.z),moving:a.moving,
       body:r?{owner:r.owner,phase:r.phase,recovery:r.recovery,event:r.event,joints:r.joints,impacts:r.impacts,returns:r.returns,
-        headRiseTicks:r.headRiseTicks,peakRecoveryPenetration:r.peakRecoveryPenetration,stage:r.control?.stage,load:r.control?.load}:null}})
+        headRiseTicks:r.headRiseTicks,peakRecoveryPenetration:r.peakRecoveryPenetration,...(motorVisit?{motor:r.motor?{generation:r.motor.generation,steps:r.motor.steps,active:r.motor.active,fallback:r.motor.fallback,axes:r.motor.axes?.length??0}:null,cadence:r.cadence?{target:r.cadence.target,delta:r.cadence.delta}:null,policy:r.policy}:{}),stage:r.control?.stage,load:r.control?.load}:null}})
     const focus=rows.find(r=>r.id===0)??rows[0],dynamic=rows.filter(r=>r.body?.owner==='rapier')
     const wet=dynamic.some(r=>r.depth>.08)
     const status=wet?'Água · recuperação ainda não validada':dynamic.length?'Corpos físicos · queda / recuperação':rows.some(r=>r.body?.returns)?'Apoio retomado · locomoção nativa':'Controlador ativo · observe a reação'
-    label($('dizimoPreviewState'),status)
-    label($('dizimoPreviewCounts'),rows.length+' Dízimos · '+(stats?.resident??0)+' residentes · '+(stats?.worlds??0)+' mundo físico · '+(stats?.joints??0)+' juntas')
+    label($('dizimoPreviewState'),motorVisit?'Neural v'+motorVisit.policy.generation+' · '+motorVisit.fingerprint+' · R'+motorVisit.policy.contract.schema.split('/').at(-1)+' · '+status:status)
+    label($('dizimoPreviewCounts'),rows.length+' Dízimos · '+(stats?.resident??0)+' residentes · '+(stats?.worlds??0)+' mundo físico · '+(stats?.joints??0)+' juntas'+(motorVisit?' · rede '+rows.filter(r=>r.body?.motor?.active).length+' ativa · cadência '+rows.filter(r=>r.body?.cadence).length:''))
     label($('dizimoPreviewDetail'),stats?.blocked.length?'Admissão pendente: '+stats.blocked.map(b=>b.id+' '+b.reason).join(' · '):'Brasa: clique / Atacar · aguarde a recuperação · Esc / Pausa reinicia. Água não validada.')
     Object.assign($('dizimoPreviewHud').dataset,{rows:JSON.stringify(rows),stats:JSON.stringify(stats??{}),mana:String(g.p.mana),playerX:String(g.p.x),playerZ:String(g.p.z),tick:String(Math.round(g.time*60)),guardHp:String(focus?.hp??0),owner:String(focus?.body?.owner??'ordinary'),impacts:String(focus?.body?.impacts??0),returns:String(focus?.body?.returns??0),joints:String(focus?.body?.joints??0),depth:String(focus?.depth??0),moving:String(focus?.moving??0)})
   }

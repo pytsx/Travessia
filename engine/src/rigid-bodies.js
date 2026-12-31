@@ -16,7 +16,9 @@ const groups = (member, filter) => (member << 16) | filter
 const rotation = yaw => ({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) })
 const finite = (...values) => values.every(Number.isFinite)
 
-export function rigidWorld(field, { extent = field.step * field.resolution / 2, terrainExtent = extent, limit = 120, staticOnly = false, streamedTerrain = false, residentKinematics = false, restoreBodies = false, terrainOcclusion = false, bodyLimit = 120, jointLimit = 115, contactHz, articulatedFluid } = {}) {
+export function rigidWorld(field, { extent = field.step * field.resolution / 2, terrainExtent = extent, limit = 120, staticOnly = false, streamedTerrain = false, residentKinematics = false, restoreBodies = false, terrainOcclusion = false, bodyLimit = 120, jointLimit = 115, contactHz, articulatedFluid, articulationBackend=null } = {}) {
+  if(articulationBackend!==null&&(articulationBackend.id!=='motor-research-v1'||typeof articulationBackend.createPool!=='function'))throw RangeError('Unknown articulation backend')
+  const researchMode=articulationBackend!==null
   if(typeof restoreBodies!=='boolean'||restoreBodies&&staticOnly)throw RangeError('Dynamic host required')
   if(typeof residentKinematics!=='boolean'||residentKinematics&&!streamedTerrain)throw RangeError('Resident proxies require terrain parts')
   if(typeof terrainOcclusion!=='boolean'||terrainOcclusion&&!streamedTerrain)throw RangeError('Terrain occlusion requires streamed terrain')
@@ -106,7 +108,8 @@ export function rigidWorld(field, { extent = field.step * field.resolution / 2, 
       }
     } else collider = world.createCollider(colliderDesc.setTranslation(x, y + half, z).setRotation(q))
     ids.set(collider.handle, id)
-    objects.set(id, { pose, height, dynamic, solid, body, collider, sensor, kinematic, yaw, lease:null })
+    objects.set(id, { pose, height, dynamic, solid, body, collider, sensor, kinematic, yaw, lease:null, ...(researchMode?{shape,r}:{}) })
+    if(researchMode&&!body&&!sensor&&!kinematic&&shape==='cylinder')articulated?.revise({x,z,r})
   }
   function addTerrain(id,vertices,indices,mechanical){
     live();if(!streamedTerrain||terrainParts.has(id))throw Error('Invalid streamed rigid terrain add')
@@ -219,6 +222,14 @@ export function rigidWorld(field, { extent = field.step * field.resolution / 2, 
   }
   const emptyFluid=Object.freeze([])
   let lastFluid=emptyFluid
+  function integrate(){
+    if(!researchMode||!articulated?.preciseContacts)return world.step(events,articulated?.hooks)
+    const params=world.integrationParameters,previous=params.normalizedAllowedLinearError
+    const press=contactHz!==undefined&&articulated.pressing
+    params.normalizedAllowedLinearError=0
+    try{if(press)params.contact_natural_frequency=Math.min(240,2*contactHz);world.step(events,articulated.hooks)}
+    finally{if(press)params.contact_natural_frequency=contactHz;params.normalizedAllowedLinearError=previous}
+  }
   function step(onTrigger,fluidClock) {
     live()
     let fluid
@@ -226,12 +237,12 @@ export function rigidWorld(field, { extent = field.step * field.resolution / 2, 
     catch(error){if(error instanceof ArticulatedFluidStepFault)fluidFault=error;throw error}
     if(fluid){
       let failure
-      try{world.step(events, articulated?.hooks)}catch(error){failure=error}
+      try{integrate()}catch(error){failure=error}
       try{fluid.batch.finish();fluid.verifyCleanup?.()}catch(error){
         failure=failure?new AggregateError([failure,error],'Native fluid step and cleanup failed'):error
       }
       if(failure){fluidFault=failure;throw new ArticulatedFluidStepFault(failure)}
-    }else world.step(events, articulated?.hooks)
+    }else integrate()
     lastFluid=fluid?.receipts??emptyFluid
     steps++
     articulated?.after(steps-1)
@@ -298,11 +309,19 @@ export function rigidWorld(field, { extent = field.step * field.resolution / 2, 
       item.retired=true
       return true
     },
+    ...(researchMode?{removeFixedCylinder(id){
+      live();if(!researchMode)return false
+      const item=objects.get(id)
+      if(!item?.solid||item.shape!=='cylinder'||item.body||item.sensor||item.kinematic)return false
+      const {collider,pose,r}=item
+      ids.delete(collider.handle);world.removeCollider(collider,true);objects.delete(id);articulated?.revise({...pose,r});return true
+    },
+    hasArticulation(id){return articulated?.has(id)??false}}:{}),
     add, pose, claimKinematic, supported, impulse, force, step, clearSegment, occupiesBounds,
     attachBody(options) {
       live()
       if(staticOnly)throw Error('Static host cannot own a dynamic body')
-      articulated ??= bodyPool(world, bodyLimit, () => !disposed && steps>0, jointLimit, articulatedFluid)
+      articulated ??= (researchMode?articulationBackend.createPool:bodyPool)(world, bodyLimit, () => !disposed && steps>0, jointLimit, articulatedFluid)
       return articulated.attach(options)
     },
     canAttachBody(count){

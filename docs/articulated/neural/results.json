@@ -1,0 +1,735 @@
+{
+  "model": "6c174ee6",
+  "generation": 8,
+  "bytes": 7709,
+  "training": {
+    "seconds": 64.07852999500028,
+    "pythonSeconds": 2.0456027610016463,
+    "episodes": 216,
+    "rounds": 18,
+    "takes": 72,
+    "before": 0.010715421161968114,
+    "cadence_before": 0.19730332382791063,
+    "after": 0.006734666032352467,
+    "cadence_after": 0.1773860289708534
+  },
+  "validation": {
+    "parity": {
+      "observations": 6984,
+      "maxError": 0,
+      "roles": [
+        "elbow",
+        "hip",
+        "knee",
+        "palm",
+        "shoulder",
+        "sole",
+        "stride",
+        "trunk"
+      ],
+      "counts": {
+        "stride": 1687,
+        "trunk": 345,
+        "elbow": 623,
+        "shoulder": 1884,
+        "sole": 594,
+        "knee": 633,
+        "hip": 598,
+        "palm": 620
+      }
+    },
+    "fast": 0,
+    "reference": {
+      "total": 48,
+      "withImpact": 44,
+      "allImpacts": 43,
+      "stable": 31,
+      "returned": 30,
+      "rise": 16,
+      "complete": 5,
+      "completeImpact": 1,
+      "medianPeakMm": 10.836475528776646,
+      "medianRiseMm": 5.051549524068832,
+      "medianHeadNs": 179.76426809234545,
+      "medianSlip": 0.06145654647007114,
+      "failures": 0
+    },
+    "both": {
+      "total": 48,
+      "withImpact": 44,
+      "allImpacts": 43,
+      "stable": 31,
+      "returned": 30,
+      "rise": 16,
+      "complete": 4,
+      "completeImpact": 0,
+      "medianPeakMm": 8.501360658556223,
+      "medianRiseMm": 5.023352801799774,
+      "medianHeadNs": 197.14311503991485,
+      "medianSlip": 0.06683947026501122,
+      "failures": 0
+    }
+  },
+  "blind": {
+    "parity": {
+      "observations": 6721,
+      "maxError": 0,
+      "roles": [
+        "elbow",
+        "hip",
+        "knee",
+        "palm",
+        "shoulder",
+        "sole",
+        "stride",
+        "trunk"
+      ],
+      "counts": {
+        "stride": 1915,
+        "trunk": 318,
+        "elbow": 567,
+        "shoulder": 1711,
+        "sole": 534,
+        "knee": 579,
+        "hip": 537,
+        "palm": 560
+      }
+    },
+    "fast": 6,
+    "reference": {
+      "total": 48,
+      "withImpact": 44,
+      "allImpacts": 41,
+      "stable": 32,
+      "returned": 31,
+      "rise": 17,
+      "complete": 6,
+      "completeImpact": 2,
+      "medianPeakMm": 8.167993277311325,
+      "medianRiseMm": 4.122171550989151,
+      "medianHeadNs": 139.2015126873739,
+      "medianSlip": 0.05598059277944237,
+      "failures": 0
+    },
+    "both": {
+      "total": 48,
+      "withImpact": 44,
+      "allImpacts": 41,
+      "stable": 30,
+      "returned": 29,
+      "rise": 14,
+      "complete": 5,
+      "completeImpact": 1,
+      "medianPeakMm": 9.533027652651072,
+      "medianRiseMm": 4.918783903121948,
+      "medianHeadNs": 151.37027737381868,
+      "medianSlip": 0.05927016561899019,
+      "failures": 0
+    }
+  },
+  "ablation": {
+    "fast": 2,
+    "reference": {
+      "total": 48,
+      "withImpact": 44,
+      "allImpacts": 43,
+      "stable": 28,
+      "returned": 29,
+      "rise": 12,
+      "complete": 4,
+      "completeImpact": 0,
+      "medianPeakMm": 11.583887971937656,
+      "medianRiseMm": 5.667209625244141,
+      "medianHeadNs": 197.19767799321562,
+      "medianSlip": 0.06732734743491198,
+      "failures": 0
+    },
+    "zero": {
+      "total": 48,
+      "withImpact": 44,
+      "allImpacts": 43,
+      "stable": 28,
+      "returned": 29,
+      "rise": 12,
+      "complete": 4,
+      "completeImpact": 0,
+      "medianPeakMm": 11.583887971937656,
+      "medianRiseMm": 5.667209625244141,
+      "medianHeadNs": 197.19767799321562,
+      "medianSlip": 0.06732734743491198,
+      "failures": 0
+    },
+    "cadence": {
+      "total": 48,
+      "withImpact": 44,
+      "allImpacts": 43,
+      "stable": 28,
+      "returned": 28,
+      "rise": 14,
+      "complete": 4,
+      "completeImpact": 0,
+      "medianPeakMm": 11.700517497956753,
+      "medianRiseMm": 5.245562642812729,
+      "medianHeadNs": 192.15407703933306,
+      "medianSlip": 0.06863500200315956,
+      "failures": 0
+    },
+    "joints": {
+      "total": 48,
+      "withImpact": 44,
+      "allImpacts": 43,
+      "stable": 28,
+      "returned": 28,
+      "rise": 10,
+      "complete": 4,
+      "completeImpact": 0,
+      "medianPeakMm": 11.750612407922745,
+      "medianRiseMm": 5.684662610292435,
+      "medianHeadNs": 216.1271165094804,
+      "medianSlip": 0.06802233896264333,
+      "failures": 0
+    },
+    "both": {
+      "total": 48,
+      "withImpact": 44,
+      "allImpacts": 43,
+      "stable": 31,
+      "returned": 31,
+      "rise": 13,
+      "complete": 4,
+      "completeImpact": 0,
+      "medianPeakMm": 11.715374886989594,
+      "medianRiseMm": 5.467611365020275,
+      "medianHeadNs": 209.34274791530333,
+      "medianSlip": 0.06966964411395105,
+      "failures": 0
+    }
+  },
+  "visits": {
+    "base": {
+      "returned": 9,
+      "rise": 7,
+      "complete": 1,
+      "visits": {
+        "borda": {
+          "back": 472,
+          "patrol": 528,
+          "peakMm": 6.108589470386505,
+          "riseMm": 2.675252500921488,
+          "accepted": true,
+          "strict": false
+        },
+        "degrau": {
+          "back": 464,
+          "patrol": 0,
+          "peakMm": 12.13875226676464,
+          "riseMm": 1.1904642451554537,
+          "accepted": false,
+          "strict": false
+        },
+        "duplo-lateral": {
+          "back": 401,
+          "patrol": 378,
+          "peakMm": 24.30335432291031,
+          "riseMm": 3.717331914231181,
+          "accepted": true,
+          "strict": false
+        },
+        "frente": {
+          "back": 412,
+          "patrol": 588,
+          "peakMm": 7.925978861749172,
+          "riseMm": 1.1130758794024587,
+          "accepted": true,
+          "strict": false
+        },
+        "lateral": {
+          "back": 502,
+          "patrol": 277,
+          "peakMm": 3.875694004818797,
+          "riseMm": 3.875694004818797,
+          "accepted": true,
+          "strict": true
+        },
+        "segundo": {
+          "back": 379,
+          "patrol": 621,
+          "peakMm": 7.925978861749172,
+          "riseMm": 1.0871462291106582,
+          "accepted": true,
+          "strict": false
+        },
+        "diagonal": {
+          "back": 398,
+          "patrol": 602,
+          "peakMm": 5.076302215456963,
+          "riseMm": 3.7514884024858475,
+          "accepted": true,
+          "strict": false
+        },
+        "margem": {
+          "back": 466,
+          "patrol": 534,
+          "peakMm": 18.81241425871849,
+          "riseMm": 3.105422016233206,
+          "accepted": true,
+          "strict": false
+        },
+        "outra-rota": {
+          "back": 477,
+          "patrol": 523,
+          "peakMm": 29.276590794324875,
+          "riseMm": 5.549270659685135,
+          "accepted": false,
+          "strict": false
+        }
+      }
+    },
+    "ablation/cadence": {
+      "returned": 8,
+      "rise": 6,
+      "complete": 0,
+      "visits": {
+        "borda": {
+          "back": 463,
+          "patrol": 537,
+          "peakMm": 6.861753761768341,
+          "riseMm": 2.5965117383748293,
+          "accepted": true,
+          "strict": false
+        },
+        "degrau": {
+          "back": null,
+          "patrol": 0,
+          "peakMm": 15.551405027508736,
+          "riseMm": null,
+          "accepted": false,
+          "strict": false
+        },
+        "duplo-lateral": {
+          "back": 438,
+          "patrol": 341,
+          "peakMm": 35.32680124044418,
+          "riseMm": 3.415819723159075,
+          "accepted": true,
+          "strict": false
+        },
+        "frente": {
+          "back": 403,
+          "patrol": 597,
+          "peakMm": 7.118169218301773,
+          "riseMm": 1.0494167217984796,
+          "accepted": true,
+          "strict": false
+        },
+        "lateral": {
+          "back": 492,
+          "patrol": 287,
+          "peakMm": 17.572976648807526,
+          "riseMm": 3.900168463587761,
+          "accepted": true,
+          "strict": false
+        },
+        "segundo": {
+          "back": 374,
+          "patrol": 626,
+          "peakMm": 7.010430097579956,
+          "riseMm": 1.121402601711452,
+          "accepted": true,
+          "strict": false
+        },
+        "diagonal": {
+          "back": 418,
+          "patrol": 582,
+          "peakMm": 5.572682712227106,
+          "riseMm": 1.1373133165761828,
+          "accepted": true,
+          "strict": false
+        },
+        "margem": {
+          "back": 391,
+          "patrol": 0,
+          "peakMm": 11.319991201162338,
+          "riseMm": 3.819599747657776,
+          "accepted": false,
+          "strict": false
+        },
+        "outra-rota": {
+          "back": 552,
+          "patrol": 448,
+          "peakMm": 18.592694774270058,
+          "riseMm": 10.607258416712284,
+          "accepted": false,
+          "strict": false
+        }
+      }
+    },
+    "ablation/joints": {
+      "returned": 8,
+      "rise": 7,
+      "complete": 0,
+      "visits": {
+        "borda": {
+          "back": 450,
+          "patrol": 550,
+          "peakMm": 5.836188793182373,
+          "riseMm": 2.5368123315274715,
+          "accepted": true,
+          "strict": false
+        },
+        "degrau": {
+          "back": 433,
+          "patrol": 0,
+          "peakMm": 12.13875226676464,
+          "riseMm": 4.093527793884277,
+          "accepted": false,
+          "strict": false
+        },
+        "duplo-lateral": {
+          "back": 397,
+          "patrol": 382,
+          "peakMm": 44.367529451847076,
+          "riseMm": 3.6048623733222485,
+          "accepted": true,
+          "strict": false
+        },
+        "frente": {
+          "back": 414,
+          "patrol": 586,
+          "peakMm": 7.925978861749172,
+          "riseMm": 1.0688777547329664,
+          "accepted": true,
+          "strict": false
+        },
+        "lateral": {
+          "back": 536,
+          "patrol": 243,
+          "peakMm": 4.458550363779068,
+          "riseMm": 3.822397906333208,
+          "accepted": true,
+          "strict": false
+        },
+        "segundo": {
+          "back": 367,
+          "patrol": 633,
+          "peakMm": 7.925978861749172,
+          "riseMm": 1.1689307866618037,
+          "accepted": true,
+          "strict": false
+        },
+        "diagonal": {
+          "back": 374,
+          "patrol": 626,
+          "peakMm": 4.955487791448832,
+          "riseMm": 1.3759909197688103,
+          "accepted": true,
+          "strict": false
+        },
+        "margem": {
+          "back": 471,
+          "patrol": 529,
+          "peakMm": 27.43017114698887,
+          "riseMm": 2.63954047113657,
+          "accepted": true,
+          "strict": false
+        },
+        "outra-rota": {
+          "back": null,
+          "patrol": 0,
+          "peakMm": 29.276590794324875,
+          "riseMm": 4.378255922347307,
+          "accepted": false,
+          "strict": false
+        }
+      }
+    },
+    "neural": {
+      "returned": 7,
+      "rise": 6,
+      "complete": 0,
+      "visits": {
+        "borda": {
+          "back": 456,
+          "patrol": 544,
+          "peakMm": 10.902989655733109,
+          "riseMm": 2.5336637627333403,
+          "accepted": true,
+          "strict": false
+        },
+        "degrau": {
+          "back": null,
+          "patrol": 0,
+          "peakMm": 22.524487227201462,
+          "riseMm": 1.0818387381732464,
+          "accepted": false,
+          "strict": false
+        },
+        "duplo-lateral": {
+          "back": 398,
+          "patrol": 381,
+          "peakMm": 46.839408576488495,
+          "riseMm": 3.4303825814276934,
+          "accepted": true,
+          "strict": false
+        },
+        "frente": {
+          "back": 420,
+          "patrol": 580,
+          "peakMm": 6.9975703954696655,
+          "riseMm": 1.0727420449256897,
+          "accepted": true,
+          "strict": false
+        },
+        "lateral": {
+          "back": 495,
+          "patrol": 284,
+          "peakMm": 4.4929347932338715,
+          "riseMm": 3.8449186831712723,
+          "accepted": true,
+          "strict": false
+        },
+        "segundo": {
+          "back": 398,
+          "patrol": 602,
+          "peakMm": 5.700469017028809,
+          "riseMm": 1.0432451963424683,
+          "accepted": true,
+          "strict": false
+        },
+        "diagonal": {
+          "back": 424,
+          "patrol": 576,
+          "peakMm": 5.743158981204033,
+          "riseMm": 1.515834592282772,
+          "accepted": true,
+          "strict": false
+        },
+        "margem": {
+          "back": 391,
+          "patrol": 0,
+          "peakMm": 11.319991201162338,
+          "riseMm": 1.1616371339187026,
+          "accepted": false,
+          "strict": false
+        },
+        "outra-rota": {
+          "back": null,
+          "patrol": 0,
+          "peakMm": 18.594862893223763,
+          "riseMm": 13.584241271018982,
+          "accepted": false,
+          "strict": false
+        }
+      }
+    }
+  },
+  "captures": {
+    "reference": {
+      "total": 104,
+      "controlled": 30,
+      "rise": 11,
+      "complete": 0,
+      "medianPeakMm": 8.051542099565268
+    },
+    "both": {
+      "total": 104,
+      "controlled": 18,
+      "rise": 5,
+      "complete": 0,
+      "medianPeakMm": 8.027230389416218
+    }
+  },
+  "browser": {
+    "browser": "141.0.7390.37",
+    "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "profiles": [
+      {
+        "n": 1,
+        "key": "base",
+        "active": 1,
+        "idle": 0,
+        "threadMs": 1.3090453703703715,
+        "axes": 0,
+        "networkMs": 0,
+        "observedMs": 0
+      },
+      {
+        "n": 1,
+        "key": "responsive",
+        "active": 1,
+        "idle": 0,
+        "threadMs": 1.2074953703703712,
+        "axes": 17544,
+        "networkMs": 0.13759259258621132,
+        "observedMs": 0.28185185185564615
+      },
+      {
+        "n": 8,
+        "key": "base",
+        "active": 8,
+        "idle": 0,
+        "threadMs": 8.272983333333334,
+        "axes": 0,
+        "networkMs": 0,
+        "observedMs": 0
+      },
+      {
+        "n": 8,
+        "key": "responsive",
+        "active": 8,
+        "idle": 0,
+        "threadMs": 10.487951851851854,
+        "axes": 140352,
+        "networkMs": 1.1647222222130815,
+        "observedMs": 2.20740740739361
+      },
+      {
+        "n": 32,
+        "key": "base",
+        "active": 8,
+        "idle": 24,
+        "threadMs": 13.290344444444438,
+        "axes": 0,
+        "networkMs": 0,
+        "observedMs": 0
+      },
+      {
+        "n": 32,
+        "key": "responsive",
+        "active": 8,
+        "idle": 24,
+        "threadMs": 15.036682407407406,
+        "axes": 140352,
+        "networkMs": 1.160370370345535,
+        "observedMs": 2.157962962965205
+      }
+    ],
+    "game": {
+      "first": 7,
+      "angle": 89.63009135556021,
+      "hp": 54,
+      "wet": 0,
+      "active": 0,
+      "back": 458,
+      "walk": 699,
+      "patrol": 699,
+      "loadedPolicy": true,
+      "generation": 9,
+      "commands": 427,
+      "strides": 328,
+      "fullMm": 4.331260919570923,
+      "version": "e3424742",
+      "ticks": 1020
+    }
+  },
+  "feedback": {
+    "automated": true,
+    "seed": 307,
+    "scenario": 3058496051,
+    "interval": [
+      41,
+      395
+    ],
+    "trials": [
+      {
+        "label": "A",
+        "labels": 24,
+        "proposalDiff": 0,
+        "selectedDiff": 0,
+        "outputDiff": 0,
+        "best": 1,
+        "scores": [
+          -4.395689920085146,
+          -4.274382134377831,
+          -5.6115006036409305
+        ],
+        "tiers": [
+          [
+            1,
+            0,
+            0,
+            1
+          ],
+          [
+            1,
+            0,
+            0,
+            1
+          ],
+          [
+            1,
+            0,
+            0,
+            1
+          ]
+        ]
+      },
+      {
+        "label": "B",
+        "labels": 24,
+        "proposalDiff": 449,
+        "selectedDiff": 510,
+        "outputDiff": 0.10817098249624402,
+        "best": 0,
+        "scores": [
+          -4.393724640265307,
+          -4.810308481872882,
+          -6.19989514875953
+        ],
+        "tiers": [
+          [
+            1,
+            0,
+            0,
+            1
+          ],
+          [
+            1,
+            0,
+            0,
+            1
+          ],
+          [
+            1,
+            0,
+            0,
+            1
+          ]
+        ]
+      },
+      {
+        "label": "no vote",
+        "labels": 0,
+        "proposalDiff": 449,
+        "selectedDiff": 449,
+        "outputDiff": 0.008818301290957037,
+        "best": 1,
+        "scores": [
+          -4.3947072801752265,
+          -3.5968491837868117,
+          -4.204583446820869
+        ],
+        "tiers": [
+          [
+            1,
+            0,
+            0,
+            1
+          ],
+          [
+            1,
+            0,
+            0,
+            1
+          ],
+          [
+            1,
+            0,
+            0,
+            1
+          ]
+        ]
+      }
+    ]
+  }
+}

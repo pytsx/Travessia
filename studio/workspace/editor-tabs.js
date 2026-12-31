@@ -10,7 +10,7 @@ export function editorTabs(){
       if(!['hands','body','face','vfx','game','behavior'].includes(type))throw Error('Tipo de documento indisponível.')
       const key=item?.key
       id=id??(key?[...tabs.values()].find(t=>t.type===type&&t.key===key)?.id??type+':'+key:undefined)??type+':new-'+(++serial)
-      if(!tabs.has(id))tabs.set(id,{id,type,title:item?.title??key??({hands:'Novo gesto',body:'Nova postura',face:'Nova expressão',behavior:'Novo comportamento',vfx:'Novo efeito',game:'Cena de jogo'}[type]),key,dirty:false})
+      if(!tabs.has(id))tabs.set(id,{id,type,title:item?.title??key??({hands:'Novo gesto',body:'Nova postura',face:'Nova expressão',behavior:'Novo comportamento',vfx:'Novo efeito',game:'Cena de jogo'}[type]),key,dirty:false,...(item?.learn?{learn:true}:{}),...(item?.experimental?{experimental:true}:{})})
       active=id;return id
     },
     update(id,{title,key,dirty}){const t=tabs.get(id);if(t){if(title!==undefined)t.title=title;if(key!==undefined)t.key=key;if(dirty!==undefined)t.dirty=!!dirty}},
@@ -33,7 +33,7 @@ export function mountEditorTabs(root,api,routes,layout,contextChanged=()=>{}){
     bar.replaceChildren()
     for(const t of doc.list()){
       const tab=document.createElement('div');tab.className='ws-doc-tab';tab.dataset.document=t.id;bar.append(tab)
-      const b=btn(tab,(t.type==='scene'?'◈ ':'◇ ')+t.title+(t.dirty?' •':''),()=>t.type==='scene'?routes.scene():routes[t.type](undefined,t.id))
+      const b=btn(tab,(t.type==='scene'?'◈ ':'◇ ')+t.title+(t.dirty?' •':''),()=>t.type==='scene'?routes.scene():routes[t.type](t.learn?{learn:true}:undefined,t.id))
       b.setAttribute('aria-selected',String(t.id===doc.active));b.setAttribute('role','tab')
       if(t.type!=='scene'){
         const close=btn(tab,'×',()=>{
@@ -46,6 +46,7 @@ export function mountEditorTabs(root,api,routes,layout,contextChanged=()=>{}){
     files.replaceChildren()
     btn(files,'Cena',()=>routes.scene())
     btn(files,'NPC físico',()=>routes.body({title:'NPC físico',trial:true}))
+    btn(files,'Treinamento neural · motor',()=>routes.body({title:'Treinamento neural · motor',trial:true,learn:true}))
     for(const item of api.state.documents??[])if(['hands','body','face','vfx','behavior'].includes(item.kind)){
       const match=/^response-(\d+)$/.exec(item.key)
       const who=match&&api.objects().find(o=>o.id===match[1])?.name
@@ -94,6 +95,7 @@ export function mountEditorTabs(root,api,routes,layout,contextChanged=()=>{}){
     },
     change(id,state){doc.update(id,state);render()},
     closed(type,fn){closers.set(type,fn)},
+    dismissExperimental(id){const t=doc.list().find(t=>t.id===id);if(t?.experimental&&doc.active!==id&&doc.close(id,true)){closers.get(t.type)?.(id);render();return true}return false},
   })
   Object.defineProperty(panel,'animationDock',{value:dock})
   api.subscribe((next,previous)=>{if(next.revision!==previous.revision)render()})

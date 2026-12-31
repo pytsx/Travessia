@@ -525,6 +525,9 @@ body.ws-ready:has(#lab-panel:not([hidden])) #studio-bar,
 #map-track svg path.route-edge{stroke:#77bd9f;stroke-width:2.3;stroke-dasharray:none}
 #map-track svg path.route-edge.live{stroke:#b5ebbb}
 
+/* A research visit is a disposable game, not a second authoring project. */
+#ws[data-motor-training-visit] .scene-view-controls > :not(#motor-return){display:none!important}
+
 /* Territory replaces the inspector while leaving the official transport, undo and export live. */
 #ws[data-ecology]:not([data-document]):not([data-play]) :is(#ws-right,#ws-right-split,#ws-show-right,#ws-panels){display:none}
 #ws:is([data-play],[data-document]) :is(#eco-chart,#eco-panel,#ws-ecology),#ws #eco-panel [hidden],#ws #eco-chart [hidden],#ws #eco-panel[hidden],#ws #eco-chart[hidden]{display:none}
