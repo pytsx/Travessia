@@ -1,0 +1,78 @@
+{
+  "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+  "browser": "141.0.7390.0",
+  "costs": [
+    {
+      "count": 1,
+      "revision": "93fdd72",
+      "active": 1,
+      "idle": 0,
+      "cpuThreadMsPerTick": 1.51604722222222,
+      "wallMs": 1.299999998882413,
+      "wallP95": 14.799999998882413,
+      "submitMs": 0.5499999998137355,
+      "readbackMs": 216.8999999994412,
+      "blockingFrameMs": 219.1499999994412
+    },
+    {
+      "count": 1,
+      "revision": "candidate",
+      "active": 1,
+      "idle": 0,
+      "cpuThreadMsPerTick": 1.458816666666666,
+      "wallMs": 1.099999999627471,
+      "wallP95": 11.099999999627471,
+      "submitMs": 0.5,
+      "readbackMs": 178.75,
+      "blockingFrameMs": 179.40000000037253
+    },
+    {
+      "count": 8,
+      "revision": "93fdd72",
+      "active": 8,
+      "idle": 0,
+      "cpuThreadMsPerTick": 9.709083333333334,
+      "wallMs": 21.100000000558794,
+      "wallP95": 50.09999999962747,
+      "submitMs": 1.9500000001862645,
+      "readbackMs": 1377.3499999996275,
+      "blockingFrameMs": 1399.3500000005588
+    },
+    {
+      "count": 8,
+      "revision": "candidate",
+      "active": 8,
+      "idle": 0,
+      "cpuThreadMsPerTick": 10.316291666666668,
+      "wallMs": 19.65000000037253,
+      "wallP95": 50,
+      "submitMs": 2,
+      "readbackMs": 949.4500000001863,
+      "blockingFrameMs": 956.25
+    },
+    {
+      "count": 32,
+      "revision": "93fdd72",
+      "active": 8,
+      "idle": 24,
+      "cpuThreadMsPerTick": 15.728144444444448,
+      "wallMs": 20.15000000130385,
+      "wallP95": 66.5,
+      "submitMs": 6.7999999998137355,
+      "readbackMs": 2291.800000000745,
+      "blockingFrameMs": 2365.0499999998137
+    },
+    {
+      "count": 32,
+      "revision": "candidate",
+      "active": 8,
+      "idle": 24,
+      "cpuThreadMsPerTick": 14.065877777777782,
+      "wallMs": 23.15000000037253,
+      "wallP95": 59.29999999888241,
+      "submitMs": 9.75,
+      "readbackMs": 2033.550000000745,
+      "blockingFrameMs": 2047.6500000003725
+    }
+  ]
+}

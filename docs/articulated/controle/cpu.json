@@ -1,0 +1,50 @@
+[
+  {
+    "count": 1,
+    "revision": "93fdd72",
+    "active": 1,
+    "idle": 0,
+    "meanCpuMs": 0.9669972222222223,
+    "wallP95Ms": 1.199999999254942
+  },
+  {
+    "count": 1,
+    "revision": "candidate",
+    "active": 1,
+    "idle": 0,
+    "meanCpuMs": 0.9388249999999999,
+    "wallP95Ms": 1.200000001117587
+  },
+  {
+    "count": 8,
+    "revision": "93fdd72",
+    "active": 8,
+    "idle": 0,
+    "meanCpuMs": 6.536202777777778,
+    "wallP95Ms": 9.199999999254942
+  },
+  {
+    "count": 8,
+    "revision": "candidate",
+    "active": 8,
+    "idle": 0,
+    "meanCpuMs": 7.048394444444448,
+    "wallP95Ms": 10.099999999627471
+  },
+  {
+    "count": 32,
+    "revision": "93fdd72",
+    "active": 8,
+    "idle": 24,
+    "meanCpuMs": 11.211897222222225,
+    "wallP95Ms": 21.299999998882413
+  },
+  {
+    "count": 32,
+    "revision": "candidate",
+    "active": 8,
+    "idle": 24,
+    "meanCpuMs": 11.771577777777786,
+    "wallP95Ms": 20.5
+  }
+]

@@ -1,0 +1,847 @@
+{
+  "direct": [
+    {
+      "name": "frente",
+      "before": {
+        "name": "frente",
+        "shots": [
+          12
+        ],
+        "damage": [
+          {
+            "j": 10,
+            "kind": "magia",
+            "amount": 36,
+            "before": 90,
+            "after": 54
+          },
+          {
+            "j": 59,
+            "kind": "guia",
+            "amount": 14,
+            "before": 54,
+            "after": 40
+          }
+        ],
+        "hit": 18,
+        "rise": 153,
+        "peak": 259,
+        "mm": 9.361973032355309,
+        "pair": {
+          "a": "foot_r",
+          "b": null,
+          "own": false,
+          "signed": -0.009361973032355309
+        },
+        "last": "settle-up",
+        "back": 452,
+        "patrol": 548,
+        "accepted": false,
+        "maxUnilateral": 0,
+        "firstPatrol": 472,
+        "reopened": 1,
+        "supportTicks": {
+          "root": 2,
+          "trunk": 15,
+          "head": 13,
+          "hip": 139,
+          "sole": 233,
+          "elbow": 33,
+          "palm": 108
+        }
+      },
+      "after": {
+        "name": "frente",
+        "shots": [
+          12
+        ],
+        "damage": [
+          {
+            "j": 10,
+            "kind": "magia",
+            "amount": 36,
+            "before": 90,
+            "after": 54
+          },
+          {
+            "j": 59,
+            "kind": "guia",
+            "amount": 14,
+            "before": 54,
+            "after": 40
+          }
+        ],
+        "hit": 18,
+        "rise": 153,
+        "peak": 255,
+        "mm": 1.1130758794024587,
+        "pair": {
+          "a": "foot_r",
+          "b": null,
+          "own": false,
+          "signed": -0.0011130758794024587
+        },
+        "last": "settle-up",
+        "back": 412,
+        "patrol": 588,
+        "accepted": true,
+        "maxUnilateral": 0,
+        "firstPatrol": 432,
+        "reopened": 1,
+        "supportTicks": {
+          "root": 2,
+          "trunk": 16,
+          "head": 13,
+          "hip": 76,
+          "sole": 191,
+          "elbow": 27,
+          "palm": 81
+        }
+      }
+    },
+    {
+      "name": "lateral",
+      "before": {
+        "name": "lateral",
+        "shots": [
+          12
+        ],
+        "damage": [
+          {
+            "j": 6,
+            "kind": "magia",
+            "amount": 36,
+            "before": 90,
+            "after": 54
+          },
+          {
+            "j": 73,
+            "kind": "guia",
+            "amount": 14,
+            "before": 54,
+            "after": 40
+          }
+        ],
+        "hit": 7,
+        "rise": 210,
+        "peak": 403,
+        "mm": 3.875694004818797,
+        "pair": {
+          "a": "foot_l",
+          "b": null,
+          "own": false,
+          "signed": -0.003875694004818797
+        },
+        "last": "settle-up",
+        "back": 517,
+        "patrol": 262,
+        "accepted": true,
+        "maxUnilateral": 0,
+        "firstPatrol": 758,
+        "reopened": 1,
+        "supportTicks": {
+          "root": 41,
+          "head": 25,
+          "knee": 22,
+          "hip": 57,
+          "shoulder": 20,
+          "palm": 41,
+          "elbow": 2,
+          "sole": 239
+        }
+      },
+      "after": {
+        "name": "lateral",
+        "shots": [
+          12
+        ],
+        "damage": [
+          {
+            "j": 6,
+            "kind": "magia",
+            "amount": 36,
+            "before": 90,
+            "after": 54
+          },
+          {
+            "j": 73,
+            "kind": "guia",
+            "amount": 14,
+            "before": 54,
+            "after": 40
+          }
+        ],
+        "hit": 7,
+        "rise": 210,
+        "peak": 403,
+        "mm": 3.875694004818797,
+        "pair": {
+          "a": "foot_l",
+          "b": null,
+          "own": false,
+          "signed": -0.003875694004818797
+        },
+        "last": "settle-up",
+        "back": 502,
+        "patrol": 277,
+        "accepted": true,
+        "maxUnilateral": 0.35000001825392246,
+        "firstPatrol": 743,
+        "reopened": 1,
+        "supportTicks": {
+          "root": 41,
+          "head": 25,
+          "knee": 22,
+          "hip": 57,
+          "shoulder": 20,
+          "palm": 41,
+          "elbow": 2,
+          "sole": 224
+        }
+      }
+    },
+    {
+      "name": "degrau",
+      "before": {
+        "name": "degrau",
+        "shots": [
+          12
+        ],
+        "damage": [
+          {
+            "j": 8,
+            "kind": "magia",
+            "amount": 36,
+            "before": 90,
+            "after": 54
+          },
+          {
+            "j": 59,
+            "kind": "guia",
+            "amount": 14,
+            "before": 54,
+            "after": 40
+          },
+          {
+            "j": 284,
+            "kind": "guia",
+            "amount": 14,
+            "before": 40,
+            "after": 26
+          },
+          {
+            "j": 489,
+            "kind": "guia",
+            "amount": 14,
+            "before": 26,
+            "after": 12
+          },
+          {
+            "j": 681,
+            "kind": "guia",
+            "amount": 14,
+            "before": 12,
+            "after": 0
+          }
+        ],
+        "hit": 9,
+        "rise": 154,
+        "peak": 253,
+        "mm": 5.78977819532156,
+        "pair": {
+          "a": "foot_r",
+          "b": null,
+          "own": false,
+          "signed": -0.00578977819532156
+        },
+        "last": "settle-up",
+        "back": 466,
+        "death": 681,
+        "patrol": 0,
+        "accepted": false,
+        "maxUnilateral": 0,
+        "firstPatrol": null,
+        "reopened": 1,
+        "supportTicks": {
+          "trunk": 20,
+          "head": 23,
+          "hip": 93,
+          "sole": 232,
+          "shoulder": 5,
+          "palm": 93
+        }
+      },
+      "after": {
+        "name": "degrau",
+        "shots": [
+          12
+        ],
+        "damage": [
+          {
+            "j": 8,
+            "kind": "magia",
+            "amount": 36,
+            "before": 90,
+            "after": 54
+          },
+          {
+            "j": 59,
+            "kind": "guia",
+            "amount": 14,
+            "before": 54,
+            "after": 40
+          },
+          {
+            "j": 285,
+            "kind": "guia",
+            "amount": 14,
+            "before": 40,
+            "after": 26
+          },
+          {
+            "j": 489,
+            "kind": "guia",
+            "amount": 14,
+            "before": 26,
+            "after": 12
+          },
+          {
+            "j": 680,
+            "kind": "guia",
+            "amount": 14,
+            "before": 12,
+            "after": 0
+          }
+        ],
+        "hit": 9,
+        "rise": 154,
+        "peak": 410,
+        "mm": 1.1904642451554537,
+        "pair": {
+          "a": "foot_r",
+          "b": null,
+          "own": false,
+          "signed": -0.0011904642451554537
+        },
+        "last": "settle-up",
+        "back": 464,
+        "death": 680,
+        "patrol": 0,
+        "accepted": false,
+        "maxUnilateral": 0.35000001825392246,
+        "firstPatrol": null,
+        "reopened": 1,
+        "supportTicks": {
+          "trunk": 17,
+          "head": 26,
+          "hip": 76,
+          "sole": 260,
+          "shoulder": 4,
+          "palm": 71
+        }
+      }
+    },
+    {
+      "name": "segundo",
+      "before": {
+        "name": "segundo",
+        "shots": [
+          12,
+          12
+        ],
+        "damage": [
+          {
+            "j": 10,
+            "kind": "magia",
+            "amount": 36,
+            "before": 90,
+            "after": 54
+          },
+          {
+            "j": 50,
+            "kind": "magia",
+            "amount": 36,
+            "before": 54,
+            "after": 18
+          },
+          {
+            "j": 60,
+            "kind": "guia",
+            "amount": 14,
+            "before": 18,
+            "after": 4
+          }
+        ],
+        "hit": 18,
+        "rise": 154,
+        "peak": 263,
+        "mm": 3.7941238842904568,
+        "pair": {
+          "a": "foot_r",
+          "b": null,
+          "own": false,
+          "signed": -0.0037941238842904568
+        },
+        "last": "settle-up",
+        "back": 367,
+        "patrol": 633,
+        "accepted": true,
+        "maxUnilateral": 0,
+        "firstPatrol": 387,
+        "reopened": 1,
+        "supportTicks": {
+          "trunk": 17,
+          "head": 18,
+          "hip": 76,
+          "sole": 149,
+          "palm": 77
+        }
+      },
+      "after": {
+        "name": "segundo",
+        "shots": [
+          12,
+          12
+        ],
+        "damage": [
+          {
+            "j": 10,
+            "kind": "magia",
+            "amount": 36,
+            "before": 90,
+            "after": 54
+          },
+          {
+            "j": 50,
+            "kind": "magia",
+            "amount": 36,
+            "before": 54,
+            "after": 18
+          },
+          {
+            "j": 60,
+            "kind": "guia",
+            "amount": 14,
+            "before": 18,
+            "after": 4
+          }
+        ],
+        "hit": 18,
+        "rise": 154,
+        "peak": 154,
+        "mm": 1.0871462291106582,
+        "pair": {
+          "a": "foot_r",
+          "b": null,
+          "own": false,
+          "signed": -0.0010871462291106582
+        },
+        "last": "settle-up",
+        "back": 379,
+        "patrol": 621,
+        "accepted": true,
+        "maxUnilateral": 0,
+        "firstPatrol": 399,
+        "reopened": 1,
+        "supportTicks": {
+          "trunk": 17,
+          "head": 18,
+          "hip": 73,
+          "sole": 161,
+          "palm": 78
+        }
+      }
+    },
+    {
+      "name": "duplo-lateral",
+      "before": {
+        "name": "duplo-lateral",
+        "shots": [
+          12,
+          12
+        ],
+        "damage": [
+          {
+            "j": 6,
+            "kind": "magia",
+            "amount": 36,
+            "before": 90,
+            "after": 54
+          },
+          {
+            "j": 44,
+            "kind": "magia",
+            "amount": 36,
+            "before": 54,
+            "after": 18
+          },
+          {
+            "j": 73,
+            "kind": "guia",
+            "amount": 14,
+            "before": 18,
+            "after": 4
+          }
+        ],
+        "hit": 7,
+        "rise": 182,
+        "peak": 367,
+        "mm": 3.717331914231181,
+        "pair": {
+          "a": "foot_l",
+          "b": null,
+          "own": false,
+          "signed": -0.003717331914231181
+        },
+        "last": "settle-up",
+        "back": 401,
+        "patrol": 378,
+        "accepted": true,
+        "maxUnilateral": 0,
+        "firstPatrol": 642,
+        "reopened": 1,
+        "supportTicks": {
+          "root": 35,
+          "head": 20,
+          "knee": 62,
+          "elbow": 32,
+          "palm": 74,
+          "sole": 200,
+          "shoulder": 19,
+          "hip": 29
+        }
+      },
+      "after": {
+        "name": "duplo-lateral",
+        "shots": [
+          12,
+          12
+        ],
+        "damage": [
+          {
+            "j": 6,
+            "kind": "magia",
+            "amount": 36,
+            "before": 90,
+            "after": 54
+          },
+          {
+            "j": 44,
+            "kind": "magia",
+            "amount": 36,
+            "before": 54,
+            "after": 18
+          },
+          {
+            "j": 73,
+            "kind": "guia",
+            "amount": 14,
+            "before": 18,
+            "after": 4
+          }
+        ],
+        "hit": 7,
+        "rise": 182,
+        "peak": 367,
+        "mm": 3.717331914231181,
+        "pair": {
+          "a": "foot_l",
+          "b": null,
+          "own": false,
+          "signed": -0.003717331914231181
+        },
+        "last": "settle-up",
+        "back": 401,
+        "patrol": 378,
+        "accepted": true,
+        "maxUnilateral": 0,
+        "firstPatrol": 642,
+        "reopened": 1,
+        "supportTicks": {
+          "root": 35,
+          "head": 20,
+          "knee": 62,
+          "elbow": 32,
+          "palm": 74,
+          "sole": 200,
+          "shoulder": 19,
+          "hip": 29
+        }
+      }
+    },
+    {
+      "name": "borda",
+      "before": {
+        "name": "borda",
+        "shots": [
+          12
+        ],
+        "damage": [
+          {
+            "j": 7,
+            "kind": "magia",
+            "amount": 36,
+            "before": 90,
+            "after": 54
+          },
+          {
+            "j": 67,
+            "kind": "guia",
+            "amount": 14,
+            "before": 54,
+            "after": 40
+          }
+        ],
+        "hit": 9,
+        "rise": 188,
+        "peak": 396,
+        "mm": 2.675252500921488,
+        "pair": {
+          "a": "foot_r",
+          "b": null,
+          "own": false,
+          "signed": -0.002675252500921488
+        },
+        "last": "settle-up",
+        "back": 472,
+        "patrol": 528,
+        "accepted": true,
+        "maxUnilateral": 0,
+        "firstPatrol": 492,
+        "reopened": 1,
+        "supportTicks": {
+          "trunk": 42,
+          "hip": 83,
+          "knee": 28,
+          "palm": 46,
+          "sole": 265,
+          "elbow": 63
+        }
+      },
+      "after": {
+        "name": "borda",
+        "shots": [
+          12
+        ],
+        "damage": [
+          {
+            "j": 7,
+            "kind": "magia",
+            "amount": 36,
+            "before": 90,
+            "after": 54
+          },
+          {
+            "j": 67,
+            "kind": "guia",
+            "amount": 14,
+            "before": 54,
+            "after": 40
+          }
+        ],
+        "hit": 9,
+        "rise": 188,
+        "peak": 396,
+        "mm": 2.675252500921488,
+        "pair": {
+          "a": "foot_r",
+          "b": null,
+          "own": false,
+          "signed": -0.002675252500921488
+        },
+        "last": "settle-up",
+        "back": 472,
+        "patrol": 528,
+        "accepted": true,
+        "maxUnilateral": 0,
+        "firstPatrol": 492,
+        "reopened": 1,
+        "supportTicks": {
+          "trunk": 42,
+          "hip": 83,
+          "knee": 28,
+          "palm": 46,
+          "sole": 265,
+          "elbow": 63
+        }
+      }
+    }
+  ],
+  "bridges": [
+    {
+      "name": "esparso",
+      "before": {
+        "delay": 0,
+        "wind": 0,
+        "acquired": 17,
+        "back": 652,
+        "mm": 3.0619585886597633,
+        "patrol": 348,
+        "death": null,
+        "adoptions": 1,
+        "accepted": true
+      },
+      "after": {
+        "delay": 0,
+        "wind": 0,
+        "acquired": 17,
+        "back": 652,
+        "mm": 3.0619585886597633,
+        "patrol": 348,
+        "death": null,
+        "adoptions": 1,
+        "accepted": true
+      }
+    },
+    {
+      "name": "onze",
+      "before": {
+        "delay": 11,
+        "wind": 0,
+        "acquired": 13,
+        "back": 420,
+        "mm": 3.881012089550495,
+        "patrol": 580,
+        "death": null,
+        "adoptions": 1,
+        "accepted": true
+      },
+      "after": {
+        "delay": 11,
+        "wind": 0,
+        "acquired": 13,
+        "back": 429,
+        "mm": 3.547506406903267,
+        "patrol": 571,
+        "death": null,
+        "adoptions": 1,
+        "accepted": true
+      }
+    },
+    {
+      "name": "reserva",
+      "before": {
+        "delay": 19,
+        "wind": 0.7666666666666666,
+        "acquired": 11,
+        "back": 435,
+        "mm": 1.8293053144589067,
+        "patrol": 565,
+        "death": null,
+        "adoptions": 1,
+        "accepted": true
+      },
+      "after": {
+        "delay": 19,
+        "wind": 0.7666666666666666,
+        "acquired": 11,
+        "back": 433,
+        "mm": 1.8093029502779245,
+        "patrol": 567,
+        "death": null,
+        "adoptions": 1,
+        "accepted": true
+      }
+    },
+    {
+      "name": "morte",
+      "before": {
+        "delay": 0,
+        "wind": 0,
+        "acquired": 17,
+        "back": null,
+        "mm": 3.0619585886597633,
+        "patrol": 0,
+        "death": 648,
+        "adoptions": 0,
+        "accepted": true
+      },
+      "after": {
+        "delay": 0,
+        "wind": 0,
+        "acquired": 17,
+        "back": null,
+        "mm": 3.0619585886597633,
+        "patrol": 0,
+        "death": 648,
+        "adoptions": 0,
+        "accepted": true
+      }
+    }
+  ],
+  "grid": {
+    "reference": {
+      "n": 24,
+      "before": {
+        "controlled": 16,
+        "within4": 5,
+        "accepted": 5,
+        "maxMm": 18.74375343322754
+      },
+      "after": {
+        "controlled": 16,
+        "within4": 7,
+        "accepted": 5,
+        "maxMm": 18.054835498332977
+      },
+      "lost": [],
+      "gained": [],
+      "stuck": {
+        "extend": 1,
+        "settle-up": 5,
+        "transfer": 2
+      },
+      "selfOver4": 16
+    },
+    "validation": {
+      "n": 32,
+      "before": {
+        "controlled": 11,
+        "within4": 9,
+        "accepted": 4,
+        "maxMm": 18.51494610309601
+      },
+      "after": {
+        "controlled": 9,
+        "within4": 10,
+        "accepted": 4,
+        "maxMm": 20.08693479001522
+      },
+      "lost": [],
+      "gained": [],
+      "stuck": {
+        "settle-up": 9,
+        "extend": 4,
+        "transfer": 10
+      },
+      "selfOver4": 19
+    },
+    "replication": {
+      "n": 48,
+      "before": {
+        "controlled": 5,
+        "within4": 10,
+        "accepted": 3,
+        "maxMm": 19.917981699109077
+      },
+      "after": {
+        "controlled": 5,
+        "within4": 9,
+        "accepted": 2,
+        "maxMm": 19.917981699109077
+      },
+      "lost": [
+        3
+      ],
+      "gained": [],
+      "stuck": {
+        "settle-up": 13,
+        "transfer": 27,
+        "extend": 1,
+        "brace": 1,
+        "press": 1
+      },
+      "selfOver4": 32
+    }
+  }
+}
