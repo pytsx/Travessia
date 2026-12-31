@@ -31,7 +31,7 @@ export function campaignTreeMode(testKey,experimentalPlacement=false){
 // Raw model data has no GPU resources. One copy per selected catalogue key
 // across chapter visits; the existing scene owns/disposes native geometry.
 const models=new Map()
-export function campaignTreeModel(key,canopy=campaignCanopy,woodStyle=campaignWoodStyle,articulated=false,{ownerGrounding=false}={}){
+export function campaignTreeModel(key,canopy=campaignCanopy,woodStyle=campaignWoodStyle,articulated=false,{ownerGrounding=false,barkPeel,barkRim,barkEdge,rootChart}={}){
   if(typeof ownerGrounding!=='boolean')throw TypeError('Invalid terrain-owning tree model')
   if(!campaignTreeVariants.includes(key))throw TypeError('Invalid campaign tree variant')
   if(canopy!=='classic'&&canopy!=='directional')throw TypeError('Invalid campaign canopy')
@@ -40,13 +40,20 @@ export function campaignTreeModel(key,canopy=campaignCanopy,woodStyle=campaignWo
   // only legal when Game owns the complete, preflighted forest visit;
   // unowned render/voxel/free/custom scenes cannot borrow its pose table.
   const query=typeof __TEST__!=='undefined'&&__TEST__?new URLSearchParams(globalThis.location?.search):null
+  if(barkPeel!==undefined&&![false,true,'subtle','natural'].includes(barkPeel))throw TypeError('Invalid bark peel')
+  const peel=woodStyle==='weathered'&&(barkPeel??(query?.get('barkPeel')==='v1'?'subtle':query?.get('barkPeel')==='v3'?'natural':query?.get('barkPeel')==='1'))
+  if(barkRim!==undefined&&typeof barkRim!=='boolean'||barkEdge!==undefined&&typeof barkEdge!=='boolean')throw TypeError('Invalid bark edge detail')
+  const rim=woodStyle==='weathered'&&(barkRim??query?.get('barkRim')==='1')
+  const edge=!!peel&&(barkEdge??query?.get('barkEdge')==='1')
   const barkUV=woodStyle==='weathered'&&query?.get('barkUV')!=='original'?'metric':'original'
   const barkJunction=barkUV==='metric'&&query?.get('barkJunction')!=='original'?'fillet':'original'
   const rootGrounding=ownerGrounding&&articulated&&canopy==='directional'&&woodStyle==='weathered'&&query?.get('rootGround')!=='0'&&query?.get('proceduralBarkMaterial')!=='original'
   const rootUnion=rootGrounding&&barkJunction==='fillet'&&query?.get('rootUnion')!=='0'
- const cacheKey=key+':'+canopy+':'+woodStyle+':'+Number(articulated)+':'+barkUV+':'+barkJunction+':'+Number(rootGrounding)+':'+Number(rootUnion)
+  if(rootChart!==undefined&&!['legacy','continuous'].includes(rootChart))throw TypeError('Invalid root chart')
+  const chart=rootUnion?(rootChart??(query?.get('rootChart')==='continuous'?'continuous':'legacy')):'legacy'
+ const cacheKey=key+':'+canopy+':'+woodStyle+':'+Number(articulated)+':'+barkUV+':'+barkJunction+':'+Number(rootGrounding)+':'+Number(rootUnion)+':'+String(peel)+':'+chart+':'+Number(rim)+':'+Number(edge)
   if(models.has(cacheKey))return models.get(cacheKey)
-  const model=generateProceduralTree(proceduralTreeVariants[key],{directional:canopy==='directional',woodStyle,articulated,barkUV,barkJunction,rootGrounding,rootUnion}),factor=4.5/model.height
+  const model=generateProceduralTree(proceduralTreeVariants[key],{directional:canopy==='directional',woodStyle,articulated,barkUV,barkJunction,rootGrounding,rootUnion,barkPeel:peel,barkRim:rim,barkEdge:edge,rootChart:chart}),factor=4.5/model.height
   const box=new T.Box3(),point=new T.Vector3();let padding=0,radial2=0
   const foliage=model.sectors?[model.leaf[0],...model.sectors]:model.leaf
   for(const [kind,lods] of [['wood',model.wood],['leaf',foliage]])for(const [data,,profile] of lods){

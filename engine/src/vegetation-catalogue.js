@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {applyBarkRimCharts} from './bark-rim-charts.js'
 import {generateProceduralTree,proceduralTreeVariants} from './procedural-trees.js'
 import {attachCutoutAOConfidence} from './cutout-ao.js'
 import {canopyAttributes,attachCanopyMaterial} from './canopy-material.js'
@@ -61,6 +62,16 @@ export function vegetationPartGeometry(kind,lod,shared){
     return geometry
   }
   const geometry=vegetationGeometry(lod,{bendHeight:part.bendHeight})
+  if(kind==='wood'&&lod[2]?.rootOpticalV){
+    const uv=geometry.getAttribute('uv'),chart=lod[2].rootOpticalV
+    if(chart.length%2)throw TypeError('Invalid root optical chart')
+    let last=-1
+    for(let k=0;k<chart.length;k+=2){
+      const [id,v]=[chart[k],chart[k+1]]
+      if(!Number.isInteger(id)||id<=last||id>=uv.count||!Number.isFinite(v))throw TypeError('Invalid root optical vertex')
+      uv.setY(id,v);last=id
+    }
+  }
   if(kind==='wood'&&lod[2]?.barkExposure){
     const exposure=lod[2].barkExposure
     if(exposure.length!==geometry.attributes.position.count||!exposure.every(x=>Number.isFinite(x)&&x>=0&&x<=1))throw TypeError('Invalid bark exposure')
@@ -89,6 +100,7 @@ export function vegetationPartGeometry(kind,lod,shared){
       n.setXYZ(one,a.x,a.y,a.z);n.setXYZ(two,a.x,a.y,a.z)
     }
   }
+  if(kind==='wood'&&lod[2]?.barkRimChart)applyBarkRimCharts(geometry,lod[2].bark)
   return kind==='leaf'&&lod[2]?canopyAttributes(geometry,lod[2]):geometry
 }
 export function vegetationPartMaterial(kind,texture,clock,{tint=vegetationParts[kind]?.tint,space='world',windProfile=null}={}){

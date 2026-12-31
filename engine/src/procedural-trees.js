@@ -5,12 +5,12 @@
 import { Ray,Vector3, CatmullRomCurve3 } from 'three'
 import { growCanopy } from './procedural-canopy.js'
 import {graftPrimaryJunctions} from './procedural-grafts.js'
-import { appendBarkShell,appendBarkExposure } from './procedural-bark.js'
+import { appendBarkShell,appendBarkExposure,carryBarkSilhouette } from './procedural-bark.js'
 export { barkPlateAtTriangle,treeBarkProfile } from './procedural-bark.js'
 export { canopyMask, canopyLod } from './procedural-canopy.js'
 import {createTreeArticulation,bindWoodArticulation,bindLeafArticulation} from './procedural-articulation.js'
 import {bindRootGrounding} from './root-grounding.js'
-import {graftRootButtresses} from './procedural-root-union.js'
+import {graftRootButtresses,rootOpticalChart} from './procedural-root-union.js'
 const TAU=Math.PI*2,GOLDEN=Math.PI*(3-Math.sqrt(5))
 const up=new Vector3(0,1,0)
 const mix=(a,b,t)=>a+(b-a)*t
@@ -169,7 +169,10 @@ function seatBranchBases(w,tubes){
  profile.seated=seated;
 }
 
-export function generateProceduralTree(input,{directional=false,woodStyle='legacy',barkProfile,barkThickness,articulated=false,barkUV='original',barkJunction='original',rootGrounding=false,rootUnion=false}={}){
+export function generateProceduralTree(input,{directional=false,woodStyle='legacy',barkProfile,barkThickness,barkPeel=false,barkRim=false,barkEdge=false,articulated=false,barkUV='original',barkJunction='original',rootGrounding=false,rootUnion=false,rootChart='legacy'}={}){
+ if(typeof barkRim!=='boolean'||typeof barkEdge!=='boolean'||(barkRim||barkEdge)&&woodStyle!=='weathered'||barkEdge&&!barkPeel)throw TypeError('Bark edge detail requires weathered shell')
+ if(!['legacy','continuous'].includes(rootChart)||rootChart==='continuous'&&!rootUnion)throw TypeError('Continuous root chart requires root union')
+ if((![false,true,'subtle','natural'].includes(barkPeel))||barkPeel&&woodStyle!=='weathered')throw TypeError('Bark peel requires weathered wood')
  if(typeof rootUnion!=='boolean'||rootUnion&&!rootGrounding)throw TypeError('Root union requires actual terrain pose')
  if(typeof rootGrounding!=='boolean'||rootGrounding&&woodStyle!=='weathered')throw TypeError('Root terrain requires weathered wood')
  if(!['original','fillet'].includes(barkJunction)||barkJunction==='fillet'&&barkUV!=='metric')throw TypeError('Invalid branch junction')
@@ -190,8 +193,11 @@ export function generateProceduralTree(input,{directional=false,woodStyle='legac
    if(i===0)trunkFaces[lod]=w[1].length/3
    if(woodStyle==='weathered'||woodStyle==='plated'&&lod===0)tubes.push({...info,id:i})
   }
+  if(barkPeel&&lod>0)carryBarkSilhouette(w,tubes,wood[0],lod,barkPeel)
   if(woodStyle==='weathered'&&lod===0)graftPrimaryJunctions(w,tubes,{fillet:barkJunction==='fillet'})
-  if(woodStyle==='weathered'){seatBranchBases(w,tubes);if(rootUnion)graftRootButtresses(w,tubes);appendBarkExposure(w,tubes,recipe)};if(['plated','weathered'].includes(woodStyle)&&lod===0)appendBarkShell(w,tubes,recipe,{barkProfile,barkThickness,weathered:woodStyle==='weathered'})
+  if(woodStyle==='weathered'){seatBranchBases(w,tubes);if(rootUnion)graftRootButtresses(w,tubes);appendBarkExposure(w,tubes,recipe)};if(['plated','weathered'].includes(woodStyle)&&lod===0)appendBarkShell(w,tubes,recipe,{barkProfile,barkThickness,barkPeel,barkEdge,weathered:woodStyle==='weathered'})
+  if(barkRim&&w[2].bark)w[2].barkRimChart=true
+  if(rootChart==='continuous')rootOpticalChart(w)
   if(barkJunction==='fillet')w[2].graftBlendEntries??=[]
   if(rootGrounding)bindRootGrounding(w,tubes)
   if(articulated){if(lod===0)rig=createTreeArticulation(tubes,w);bindWoodArticulation(w,tubes,rig);bindLeafArticulation(canopy.leaf[lod],rig)};if(canopy){wood.push(w);leaf.push(canopy.leaf[lod]);continue}

@@ -193,12 +193,16 @@ function plateGeometry(data,tube,outline,field,tile,variation,thicknessScale,exp
 // Descriptor IDs are profile, branch, repeat, texture cell and component.
 // No independent random morphology; selection only decides which real
 // optical plates receive volumetric relief in the near LOD budget.
-export function appendBarkShell(out,tubes,recipe,{barkProfile,barkThickness=1,weathered=false}={}){
+export function appendBarkShell(out,tubes,recipe,{barkProfile,barkThickness=1,weathered=false,barkPeel=false,barkEdge=false}={}){
+ if(typeof barkEdge!=='boolean'||barkEdge&&!barkPeel)throw TypeError('Bark edge detail requires peeling')
+ if((![false,true,'subtle','natural'].includes(barkPeel))||barkPeel&&!weathered)throw TypeError('Bark peel requires weathered wood')
  if(!Number.isFinite(barkThickness)||barkThickness<.5||barkThickness>1.5)throw RangeError('Invalid bark thickness')
  if(barkProfile!==undefined&&(!barkProfile||typeof barkProfile!=='object'||Array.isArray(barkProfile)))throw TypeError('Invalid bark profile')
  const [data,indices,profile]=out,panels=[]
  const substrateVertices=data.length/5,substrateTriangles=indices.length/3,morphology=treeBarkProfile(recipe,barkProfile)
- const {field,outlines}=morphologyFor(morphology),exposure=weathered?(profile.barkExposure??appendBarkExposure(out,tubes,recipe)):null
+ const cache=morphologyFor(morphology),{field,outlines}=cache
+ const detailed=barkEdge?(cache.detailed??=new Map(field.outlines({resolution:256,maxPoints:16}).map(o=>[o.id+':'+o.component,o]))):null
+ const exposure=weathered?(profile.barkExposure??appendBarkExposure(out,tubes,recipe)):null
  // Keep generous optical coverage but build close geometrical relief only
  // for selected existing fissure cells. Shared mesh data remains small.
  const budget=(recipe.age<.86?1500:1800)-(weathered?40:0)
@@ -235,21 +239,83 @@ export function appendBarkShell(out,tubes,recipe,{barkProfile,barkThickness=1,we
   }
  }
  const budgets=[Math.floor(budget*.76),Math.floor(budget*.09),Math.floor(budget*.15)]
- let added=0,reserved=0
+ let added=0,reserved=0,edgeAdded=0
+ const edgeBudget=barkEdge?144:0
  for(const [category,items] of candidates.entries()){
   items.sort((a,b)=>a.priority-b.priority||a.tube.id-b.tube.id||a.tile-b.tile||a.outline.id-b.outline.id||a.outline.component-b.outline.component)
   let categoryAdded=0,categoryReserved=0
   const deferred=[]
   const append=({tube,outline,tile,local,triangleCount})=>{
-   const id=tube.id,{samples,faces,boundary}=local
+   const id=tube.id,baseTriangles=triangleCount,localSeed=recipe.seed+1179,cell=outline.id+tile*257,site=id+outline.component*409
+   const selected=barkPeel&&hash(cell,site,localSeed)<.38
+   const strength=hash(site,cell,localSeed+3)
+   // Refine only a rare existing selected platelet using its measured
+   // same-field contour. Reserve a separate bounded near budget, never
+   // replace an original ID or change the original selection order.
+   const clippedCollar=tube.skipBefore&&local.samples.some(s=>Math.abs(s.uv[1]-tube.travel[tube.skipBefore])<1e-7)
+   if(detailed&&selected&&strength>.70&&!clippedCollar){
+    const richer=detailed.get(outline.id+':'+outline.component)
+    if(richer&&richer.contour.length>outline.contour.length){
+     const refinement=plateGeometry(data,tube,richer,field,tile,hash(outline.id+tile*127,tube.id,recipe.seed+919),barkThickness*(weathered?(recipe.age<.86?.86:1.15):1),exposure)
+     const cost=refinement?refinement.faces.length+refinement.boundary.length*2-triangleCount:Infinity
+     if(refinement?.valid&&!refinement.samples.some(s=>s.exposure>.38)&&cost>=0&&cost<=52&&edgeAdded+cost<=edgeBudget){
+      outline=richer;local=refinement;triangleCount+=cost;edgeAdded+=cost
+     }
+    }
+   }
+   const {samples,faces,boundary}=local
    const firstVertex=data.length/5,firstTriangle=indices.length/3
-   const top=samples.map(s=>{const i=write(data,s.p.clone().addScaledVector(s.dir,s.thickness),s.uv);if(exposure)exposure[i]=s.exposure;return i})
+   // Lift one irregular terminal lip of selected existing cells only.
+   // The other end stays buried in the trunk. UV and plate identity remain
+   // exact; the natural option gently tapers the exposed terminal rim.
+   let lifts=samples.map(()=>0),tapers=samples.map(()=>0)
+   if(selected){
+    const us=samples.map(s=>s.uv[0]),vs=samples.map(s=>s.uv[1]),u0=Math.min(...us),v0=Math.min(...vs),du=Math.max(...us)-u0,dv=Math.max(...vs)-v0
+    const theta=(.2+.6*hash(site,cell,localSeed+1))*Math.PI
+    let sign=hash(cell,site,localSeed+2)<.5?-1:1
+    const fence=barkEdge&&tube.skipBefore? tube.travel[tube.skipBefore]:null
+    const q=samples.map(s=>sign*(Math.cos(theta)*(s.uv[0]-u0)/Math.max(1e-8,du)+Math.sin(theta)*(s.uv[1]-v0)/Math.max(1e-8,dv)))
+    const lo=Math.min(...q),range=Math.max(...q)-lo
+    const subtle=barkPeel==='subtle'
+    const amplitude=subtle?(strength>.84?1.55+3*(strength-.84):.66+.58*strength):(strength>.84?2.25+5.6*(strength-.84):.84+.66*strength)
+    lifts=samples.map((s,k)=>Math.min(subtle?.026:.050,s.radius*(subtle?.12:.20),s.thickness*amplitude)*smoothstep(.57,.95,(q[k]-lo)/Math.max(1e-8,range)))
+    if(barkPeel==='natural'){
+     // An irregular free edge curls across the width, not as a rigid plank.
+     // The seeded notch rolls one sector inward; another stays raised.
+     // Radial offsets only: no contour expansion across a neighboring cell.
+     const cross=samples.map(s=>sign*(-Math.sin(theta)*(s.uv[0]-u0)/Math.max(1e-8,du)+Math.cos(theta)*(s.uv[1]-v0)/Math.max(1e-8,dv)))
+     const minCross=Math.min(...cross),spanCross=Math.max(...cross)-minCross
+     const notchAt=.24+.52*hash(cell,site,localSeed+4),phase=hash(site,cell,localSeed+5)*Math.PI*2
+     const notchWidth=.12+.055*hash(site,cell,localSeed+6)
+     lifts=samples.map((s,k)=>{
+      const t=(q[k]-lo)/Math.max(1e-8,range),side=(cross[k]-minCross)/Math.max(1e-8,spanCross)
+      const notch=Math.exp(-(((side-notchAt)/notchWidth)**2))
+      const ripple=.5+.5*Math.sin(2*Math.PI*side+phase)
+      const curl=smoothstep(.56+.075*notch,.95+.045*notch,t)
+      const amount=Math.min(.050,s.radius*.20,s.thickness*amplitude)
+      return amount*curl*(.78+.22*ripple-.27*notch)
+     })
+     tapers=samples.map((s,k)=>{
+      const detail=field.sample(...s.uv)
+      return s.thickness*(.30+.18*detail.rupture)*smoothstep(.2,.82,lifts[k]/s.thickness)
+     })
+    }
+    // A clipped chart collar is not a natural fracture. Never create a
+    // detached sheet along that straight artificial edge.
+    if(fence!==null)for(let k=0;k<samples.length;k++){
+     const collar=smoothstep(0,.035,Math.abs(samples[k].uv[1]-fence))
+     lifts[k]*=collar;tapers[k]*=collar
+    }
+   }
+   const top=samples.map((s,k)=>{const i=write(data,s.p.clone().addScaledVector(s.dir,s.thickness+lifts[k]-tapers[k]),s.uv);if(exposure)exposure[i]=s.exposure;return i})
    for(const [a,b,c] of faces)face(indices,top[a],top[b],top[c])
    const rimMap=new Map(),rim=[]
    const buried=k=>{
     if(!rimMap.has(k)){
-     const s=samples[k],index=write(data,s.p.clone().addScaledVector(s.dir,-s.thickness*.38),s.uv)
-     if(exposure)exposure[index]=s.exposure;rimMap.set(k,index);rim.push(Object.freeze({top:top[k],bottom:index}))
+     const s=samples[k],index=write(data,s.p.clone().addScaledVector(s.dir,-s.thickness*.38+lifts[k]),s.uv)
+     // Newly visible inner lip uses the already-owned exposed-wood map.
+     // No new material, attribute, texture, or simulation state.
+     if(exposure)exposure[index]=Math.max(s.exposure,.82*smoothstep(.38,.90,lifts[k]/s.thickness));rimMap.set(k,index);rim.push(Object.freeze({top:top[k],bottom:index}))
     }
     return rimMap.get(k)
    }
@@ -257,7 +323,7 @@ export function appendBarkShell(out,tubes,recipe,{barkProfile,barkThickness=1,we
    panels.push(Object.freeze({id:`${id}:${tile}:${outline.id}:${outline.component}`,branch:id,tile,cell:outline.id,component:outline.component,firstVertex,topVertexCount:top.length,vertexCount:data.length/5-firstVertex,firstTriangle,topTriangleCount:faces.length,triangleCount,
     ...(tube.meshChart?{surface:'buttress'}:{}),outline:Object.freeze(outline.contour.map(p=>Object.freeze([p[0],p[1]+tile]))),rim:Object.freeze(rim),
     substrate:Object.freeze(samples.map(s=>Object.freeze({vertices:Object.freeze(s.ids),weights:Object.freeze(s.w)})))}))
-   added+=triangleCount;categoryAdded+=triangleCount
+   added+=baseTriangles;categoryAdded+=baseTriangles
   }
   for(const {tube,outline,tile} of items){
    const local=plateGeometry(data,tube,outline,field,tile,hash(outline.id+tile*127,tube.id,recipe.seed+919),barkThickness*(weathered?(recipe.age<.86?.86:1.15):1),exposure)
@@ -275,9 +341,44 @@ export function appendBarkShell(out,tubes,recipe,{barkProfile,barkThickness=1,we
    if(added+item.triangleCount<=budget&&categoryAdded+item.triangleCount<=budgets[category])append(item)
   }
  }
- profile.bark=Object.freeze({version:2,morphology,thicknessScale:barkThickness,substrateVertices,substrateTriangles,panels:Object.freeze(panels),maxExtraTriangles:budget})
+ profile.bark=Object.freeze({version:2,morphology,thicknessScale:barkThickness,substrateVertices,substrateTriangles,panels:Object.freeze(panels),maxExtraTriangles:budget+edgeBudget,...(barkEdge?{edgeExtraTriangles:edgeAdded}:{})})
  return profile.bark
 }
+// Low LODs carry only an envelope sampled from real near trunk plate
+// heights. The same coarse tube indices, UVs and seams stay in place; no
+// detached lip geometry/wood maps are copied to distant meshes.
+export function carryBarkSilhouette(out,tubes,near,lod,peel){
+ const bark=near?.[2]?.bark,source=near?.[0],tube=tubes.find(t=>t.id===0)
+ if(!bark||!tube||!source||lod<1)return
+ const samples=[]
+ for(const panel of bark.panels){
+  if(panel.branch!==0||panel.surface==='buttress')continue
+  for(let k=0;k<panel.topVertexCount;k++){
+   const i=panel.firstVertex+k,{vertices,weights}=panel.substrate[k],base=new Vector3()
+   for(let j=0;j<3;j++)base.addScaledVector(read(source,vertices[j]),weights[j])
+   const height=read(source,i).distanceTo(base)
+   samples.push([source[i*5+3],source[i*5+4],height])
+  }
+ }
+ const [data]=out
+ for(let row=2;row<tube.travel.length-1;row++){
+  // The shared ground collar and tips stay put. Filter a local footprint
+  // at the existing grid spacing; amplitude is bounded by the near shell.
+  const widthU=.9/tube.sides,widthV=.55*Math.max(tube.travel[row]-tube.travel[row-1],tube.travel[row+1]-tube.travel[row])
+  for(let col=0;col<tube.sides;col++){
+   const i=tube.base+row*(tube.sides+1)+col,u=col/tube.sides,v=tube.travel[row]
+   let height=0
+   for(const [su,sv,h] of samples){
+    const du=Math.abs(mod(u-su+.5,1)-.5),dv=Math.abs(v-sv),q=Math.hypot(du/widthU,dv/Math.max(.001,widthV))
+    height=Math.max(height,h*(1-smoothstep(0,1,q)))
+   }
+   const p=read(data,i),radial=p.clone().sub(tube.points[row]),shift=Math.min(radial.length()*(peel==='subtle'?.09:.12),height*(peel==='subtle'?(lod===1?.66:.48):(lod===1?.78:.62)))
+   if(shift>0){p.addScaledVector(radial.normalize(),shift);data.splice(i*5,3,p.x,p.y,p.z)}
+   if(col===0)for(let j=0;j<3;j++)data[(i+tube.sides)*5+j]=data[i*5+j]
+  }
+ }
+}
+
 export function barkPlateAtTriangle(wood,triangle){
  const bark=wood?.[2]?.bark
  if(!bark||!Number.isInteger(triangle)||triangle<bark.substrateTriangles)return null
