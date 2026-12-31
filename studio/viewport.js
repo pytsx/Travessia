@@ -873,11 +873,11 @@ export function viewport(canvas, assets, onTransform = {}) {
       cam.position.set(3,23,z+21)
       orbit.update()
     },
-    focus(id) {
+    focus(id,point) {
       const visual = visuals.get(id)
       const target = visual
         ? new T.Vector3().copy(visual.root.position).add(new T.Vector3(0, 0.5, 0))
-        : new T.Vector3(0, 0.6, 0)
+        : point?new T.Vector3(point.x,worldField.height(point.x,point.z)+.6,point.z):new T.Vector3(0, 0.6, 0)
       cam.position.add(target).sub(orbit.target)
       orbit.target.copy(target)
       orbit.update()

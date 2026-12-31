@@ -41,6 +41,18 @@ export function events(chapters){
     if(m?.opponent||m?.when==='defeat')
       cursor=link(cursor,add(col++,alternative?-1:0,'combat','Vencer',ch.enemy??ch.speaker,'speaker',m.opponent??m.actor))
     if(m?.when==='operation')cursor=link(cursor,add(col++,0,'condition','Condição','Concluir interações','operations'))
+    if(m?.beats){
+      for(const [index,beat] of m.beats.entries()){
+        const addStep=(from,row)=>{
+          const n=add(col,row,'beat',(index+1)+' · '+(beat.kind==='visit'?'Ponto':beat.kind==='fight'?'Combate':ch.performers?.[beat.actor]??'Fala'),beat.title,'beat',beat.actor)
+          n.beat=beat
+          return link(from,n)
+        }
+        if(beat.on!=='second')cursor=addStep(cursor,alternative?-1:0)
+        if(alternative&&beat.on!=='first')alternative=addStep(alternative,1)
+        col++
+      }
+    }
     if(graph&&m?.routes){
       // Same physical exit, distinct accepted rewards and destination links.
       // No fictitious edge between the two alternatives after the dialogue.
@@ -68,10 +80,11 @@ export function events(chapters){
       }else alternative=null
     }
     const destination=graph?ch.links[0]?.to:null
+    if(!ch.mode&&m?.ending)cursor=link(cursor,add(col++,0,'ending','Epílogo',m.ending,'ending'))
     const end=add(col,0,'next',ch.mode==='continuous'?'Ponte contínua':ch.mode?'Transição':'Final',
       ch.mode?(graph?chapters.find(c=>c.id===destination)?.title:chapters[index+1]?.title):'Ligar nova cena',ch.mode?'nextScene':'next')
     if(destination){end.destination=destination;pendingLinks.push([end,destination])}
-    link(cursor,end);if(m)link(alternative,end)
+    link(cursor,end);if(m)link(alternative,!ch.mode&&m.ending?cursor:end)
     previous=end
     if(ch.cues.length)add(0,1.7,'time','Linha do tempo',ch.cues.map(c=>c.label).join(' · '),'time')
   }
@@ -91,14 +104,51 @@ function curve(a,b){
   return 'M'+right+' '+mid+' C'+half+' '+mid+' '+half+' '+end+' '+b.x+' '+end
 }
 
-export function storyMap({api,ui,storyMode,inspect,clear}){
+export function storyMap({api,ui,storyMode,inspect,clear,editBeat}){
   const view=$('ws-view'),toggle=$('ws-graph'),panel=document.createElement('div')
   panel.id='ws-map';panel.hidden=true
   panel.setAttribute('aria-label','Mapa de acontecimentos')
-  panel.innerHTML='<header><b></b><small></small><em></em><button id="map-details">Editar missão</button><button id="map-append">'+icon('plus')+'Cena</button><button id="map-play">'+icon('play')+'Jogar daqui</button><button id="map-back">'+icon('cube')+'Voltar ao mundo</button></header><div id="map-scroll"><div id="map-track"></div></div>'
+  panel.innerHTML='<header><b></b><small></small><em></em><button id="map-overview" aria-pressed="false">Rotas</button><button id="map-details">Editar missão</button><button id="map-append">'+icon('plus')+'Cena</button><button id="map-play">'+icon('play')+'Jogar daqui</button><button id="map-back">'+icon('cube')+'Voltar ao mundo</button></header><div id="map-test"><button id="map-start-play">Jogar do início</button><label for="map-route">Chegar por</label><select id="map-route"></select><span id="map-items"></span><button id="map-rehearse">Ensaiar chegada</button></div><div id="map-scroll"><div id="map-track"></div></div>'
   view.append(panel)
   const track=$('map-track'),scroller=$('map-scroll')
   let chapters=[],pending,restoreRight=false
+  let overview=false
+  const route=$('map-route'),test=$('map-test')
+  function updateTest(current){
+    const previous=route.value,paths=current?api.command('approaches'):[]
+    test.hidden=!current||chapters.length<2
+    $('map-start-play').disabled=$('map-play').disabled
+    for(const node of [...test.children].slice(1))node.hidden=!paths[0]?.path.length
+    route.replaceChildren()
+    for(const r of paths){
+      const label=r.path.map(step=>step.reply??step.title).join(' → ')
+      route.add(new Option(label,r.key))
+    }
+    if(paths.some(p=>p.key===previous))route.value=previous
+    route.onchange=()=>{
+      const chosen=paths[route.selectedIndex]
+      const label=chosen?.items.join(' · ')||'Sem itens'
+      $('map-items').textContent=label
+      $('map-items').title=label
+      route.title=route.selectedOptions[0]?.textContent??''
+      $('map-rehearse').disabled=$('map-play').disabled||!chosen
+      const ids=new Set(chosen?.path.map(p=>p.id))
+      for(const n of track.querySelectorAll('[data-route-scene]'))
+        n.toggleAttribute('data-via',ids.has(n.dataset.routeScene))
+    }
+    route.onchange()
+  }
+  function preview(key){
+    const rev=api.state.revision
+    close()
+    api.command('rehearse',rev,key)
+  }
+  $('map-start-play').onclick=()=>preview('start')
+  $('map-rehearse').onclick=()=>preview(route.value)
+  $('map-overview').onclick=()=>{
+    overview=!overview;draw()
+    scroller.scrollLeft=0
+  }
   const nav=document.createElement('nav')
   nav.id='map-sections'
   const parts=[['mission','Acontecimento'],['link','Passagem'],['style','Publicação']]
@@ -145,10 +195,12 @@ export function storyMap({api,ui,storyMode,inspect,clear}){
     button.click()
     if($('story-error').value)pending=null
   }
-  function jump({ch,action,actor,destination}){
+  function jump({ch,action,actor,destination,beat}){
     if(action==='nextScene')return activate(destination?chapters.find(c=>c.id===destination):chapters[chapters.indexOf(ch)+1],()=>section('chapter'))
     activate(ch,()=>{
-      if(action==='speaker'){
+      if(action==='beat'){
+        editBeat({kind:beat.kind,beat})
+      }else if(action==='speaker'){
         close()
         api.choose(String(actor));api.focus()
         queueMicrotask(()=>inspect('cast-line','Diálogo e reação'))
@@ -156,6 +208,51 @@ export function storyMap({api,ui,storyMode,inspect,clear}){
       else if(action==='operations'){close();inspect('ops-panel','Interações')}
       else section(action)
     })
+  }
+  function overviewMap(){
+    const ranks=new Map(),layers=[],links=[]
+    for(const [i,ch] of chapters.entries()){
+      const level=ranks.get(ch.id)??0
+      ;(layers[level]??=[]).push(ch)
+      const outgoing=ch.links??(chapters[i+1]?[{to:chapters[i+1].id,mode:ch.mode}]:[])
+      for(const link of outgoing){
+        ranks.set(link.to,Math.max(level+1,ranks.get(link.to)??0))
+        const m=ch.mission
+        const branch=m?.routes?(link.id===m.routes.first?1:2):0
+        links.push({from:ch.id,to:link.to,branch,mode:link.mode})
+      }
+    }
+    const height=Math.max(...layers.map(l=>l.length))*152+64,width=layers.length*246+24
+    track.style.width=width+'px';track.style.height=height+'px'
+    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
+    svg.innerHTML='<defs><marker id="route-tip" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto"><path d="M0 0L6 3 0 6Z" fill="#c7dcdc" stroke="none"/></marker></defs>'
+    track.append(svg)
+    const points=new Map()
+    for(const [i,rows] of layers.entries())for(const [j,ch] of rows.entries()){
+      const node=document.createElement('button'),x=22+i*246,y=height/2-52+(j-(rows.length-1)/2)*152
+      node.dataset.routeScene=ch.id
+      node.style.left=x+'px';node.style.top=y+'px'
+      if(ch.active)node.setAttribute('aria-current','step')
+      const choice=ch.mission?.reply
+      node.innerHTML='<small></small><b></b><span></span><span></span>'
+      node.firstChild.textContent=ch.mode==='continuous'?'Ponte contínua':ch.mission?.routes?'Dois destinos':!links.some(l=>l.from===ch.id)?'Final':'Cena '+(chapters.indexOf(ch)+1)
+      node.children[1].textContent=ch.title
+      node.children[2].textContent=choice?'1 · '+choice.first:ch.mission?.title??'Definir missão'
+      node.children[3].textContent=choice?'2 · '+choice.second:ch.mission?.reward??''
+      node.title=ch.title+' · '+(ch.mission?.title??'Definir missão')
+      node.onclick=()=>activate(ch,()=>section('quest'))
+      points.set(ch.id,{x,y});track.append(node)
+    }
+    for(const l of links){
+      const a=points.get(l.from),b=points.get(l.to)
+      const x=a.x+184,y=a.y+(l.branch===1?36:l.branch===2?76:52),mid=(x+b.x)/2
+      const path=document.createElementNS(svg.namespaceURI,'path')
+      path.setAttribute('d','M'+x+' '+y+' C'+mid+' '+y+' '+mid+' '+(b.y+52)+' '+b.x+' '+(b.y+52))
+      path.setAttribute('class',l.mode==='continuous'?'continuous':l.branch===2?'second':'live')
+      path.setAttribute('marker-end','url(#route-tip)');svg.append(path)
+    }
+    track.style.zoom=String(Math.min(1.1,Math.max(.78,(scroller.clientWidth-8)/width)))
+    route.onchange()
   }
   function draw(){
     chapters=api.command('outline')
@@ -169,7 +266,13 @@ export function storyMap({api,ui,storyMode,inspect,clear}){
     panel.querySelector('em').textContent=missing.length?missing.length+' condição(ões) sem origem':''
     $('map-play').disabled||=missing.length>0
     $('map-play').title=missing.length?'Corrija as condições sem origem antes de jogar':''
-    track.replaceChildren()
+    track.replaceChildren();track.style.zoom='1'
+    if(!current)overview=false
+    $('map-overview').disabled=!current
+    $('map-overview').textContent=overview?'Acontecimentos':'Rotas'
+    $('map-overview').setAttribute('aria-pressed',String(overview))
+    updateTest(current)
+    if(overview)return overviewMap()
     if(!current){
       track.style.width=track.style.height='100%'
       track.innerHTML='<div id="map-start">'+icon('path')+'<h2>Comece por esta cena</h2><p>Dê um nome à história e ao primeiro capítulo no painel ao lado.</p><button>Nomear a história</button></div>'
@@ -206,6 +309,7 @@ export function storyMap({api,ui,storyMode,inspect,clear}){
       button.style.left=n.x+'px';button.style.top=n.y+'px'
       button.dataset.node=n.kind;button.dataset.scene=n.ch.id
       button.dataset.jump=n.action
+      if(n.beat)button.dataset.beat=n.beat.id
       if(n.ch.active)button.setAttribute('aria-current','step')
       button.innerHTML='<small></small><span></span>'
       button.firstChild.textContent=n.title
@@ -224,6 +328,7 @@ export function storyMap({api,ui,storyMode,inspect,clear}){
   }
   function open(){
     if(!api.state.canEdit||api.state.voxelWorld)return
+    overview=false
     restoreRight=$('ws-right').hidden
     clear();ui.open('');storyMode(true)
     panel.hidden=false;toggle.setAttribute('aria-expanded','true')
