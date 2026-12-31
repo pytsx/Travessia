@@ -21,7 +21,7 @@ const browser=await launchNativeAudioBrowser(chromium,{executablePath:process.en
 const page=await newNativeAudioPage(browser,{viewport:{width:1024,height:640},offline:true,acceptDownloads:true})
 page.setDefaultTimeout(240000)
 const errors=[],network=[],route=[];page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error'||/GL_INVALID|GL_OUT_OF_MEMORY|feedback loop/i.test(m.text()))errors.push(m.text())});page.on('request',r=>{if(/^https?:/.test(r.url()))network.push(r.url())})
-const pose=()=>page.evaluate(()=>{const g=lab.game,b=lab.view.campaignBridge,p=g.p;return{chapter:g.i,mode:g.mode,link:b?.link?.id,committed:b?.committed,origin:b?.origin,progress:b?.progress,target:b?.target,x:p.x,z:p.z,yaw:p.yaw,hp:p.hp,grounded:p.grounded,time:g.time,kills:g.data.kills,deaths:g.data.deaths,loading:!document.querySelector('#loading').hidden,pending:b?.lifecycle?.pending,quality:lab.settings.quality,pbrWorker:lab.view?.pbrWorkerFactory?.stats}})
+const pose=()=>page.evaluate(()=>{const g=lab.game,b=lab.view.campaignBridge,p=g.p;return{chapter:g.i,mode:g.mode,link:b?.link?.id,committed:b?.committed,origin:b?.origin,progress:b?.progress,target:b?.target,x:p.x,z:p.z,yaw:p.yaw,hp:p.hp,grounded:p.grounded,time:g.time,kills:g.data.kills,deaths:g.data.deaths,loading:!document.querySelector('#loading').hidden,pending:b?.lifecycle?.pending,quality:lab.settings.quality,arrivalTerrainPrepared:g.character?.terrainPrepared??null,arrivalTerrainTiming:b?.timing?.filter(t=>/^(amostras chegada|validar amostras chegada|preparar física chegada|criar física destino)$/.test(t.name)),pbrWorker:lab.view?.pbrWorkerFactory?.stats}})
 const held=new Set()
 async function key(k,state){if(state&&!held.has(k)){await page.keyboard.down(k);held.add(k)}else if(!state&&held.has(k)){await page.keyboard.up(k);held.delete(k)}}
 const release=async()=>{for(const k of [...held])await key(k,false)}
@@ -30,7 +30,7 @@ try{
  const url=pathToFileURL(resolve(process.env.BRIDGE_HTML??'dist/test-index.html')).href+'?profile=1';await page.goto(url);assert.equal(new URL(page.url()).search,'?profile=1')
  await page.getByRole('button',{name:'Campanha',exact:true}).click();await page.getByRole('button',{name:'Continuar · '+link.region,exact:true}).click()
  await page.waitForFunction(()=>document.querySelector('#loading').hidden&&lab.game&&lab.view?.campaignBridge?.active)
- const start=await pose();assert.equal(start.chapter,from);assert.equal(start.link,link.id);assert.equal(start.quality,quality);route.push(start);console.log('N+2 native route start',JSON.stringify(start))
+ const start=await pose(),startWall=Date.now();assert.equal(start.chapter,from);assert.equal(start.link,link.id);assert.equal(start.quality,quality);route.push(start);console.log('N+2 native route start',JSON.stringify(start))
  // Real keyboard navigation. Route geometry is observed, never rewritten.
  // Steering releases forward on large heading errors to keep narrow deck safe.
  const deadline=Date.now()+600000;let lastLog=0
@@ -44,6 +44,23 @@ try{
   await page.waitForTimeout(220)
  }
  await release();const arrived=await pose(),arrivalWall=Date.now();console.log('N+2 arrival; waiting actual next-link',JSON.stringify(arrived));assert.equal(arrived.chapter,from+1);assert.equal(arrived.deaths,start.deaths);assert.equal(arrived.kills,start.kills)
+ if(process.env.BRIDGE_ARRIVAL_ONLY==='1'){
+  const arrivals=route.filter(s=>s.link===link.id&&s.arrivalTerrainTiming?.some(t=>t.name==='preparar física chegada'||t.name==='criar física destino'))
+  if(arrived.link===link.id)arrivals.push(arrived)
+  const stageTimes=arrivals.at(-1)?.arrivalTerrainTiming??[]
+  assert(stageTimes.some(t=>t.name==='preparar física chegada'||t.name==='criar física destino'),'Missing actual arrival physics stage')
+  if(process.env.BRIDGE_REQUIRE_REUSE==='1')assert.equal(arrived.arrivalTerrainPrepared,true,'Actual destination did not consume staged samples')
+  assert.deepEqual(errors,[]);assert.deepEqual(network,[])
+  // Capture the normal exported detailed F9 receipt after the timed arrival,
+  // not additional draws, synthetic clock advancement or instrumentation.
+  const pendingF9=page.waitForEvent('download');await page.keyboard.press('F9')
+  const downloadF9=await pendingF9,reportFile=join(out,'f9-native-arrival.json');await downloadF9.saveAs(reportFile)
+  const f9=JSON.parse(readFileSync(reportFile,'utf8'))
+  const f9Stages=[...f9.stalls,f9.worst,f9.last].filter(r=>r&&Object.keys(r.systemsMs??{}).some(k=>/ponte: (preparar física chegada|criar física destino|amostras chegada|validar amostras chegada)/.test(k)))
+  writeFileSync(join(out,'proof.json'),JSON.stringify({start,arrived,stageTimes,route,errors,network,arrivalReadiness:{wallMs:arrivalWall-startWall,simulationSeconds:arrived.time-start.time},f9Stages},null,2))
+  console.log('Actual arrival heightfield receipt',JSON.stringify({prepared:arrived.arrivalTerrainPrepared,stageTimes}))
+ }else{
+
  // Must wait for N+2 actual gameplay preparation. Existing entry-only test
  // and initial loading don't execute this progressive mount.
  await page.waitForFunction(id=>lab.view?.campaignBridge?.link?.id===id&&lab.game.i===lab.view.campaignBridge.link.from,nextLink.id,{timeout:Number(process.env.BRIDGE_PREPARE_TIMEOUT??420000)})
@@ -56,4 +73,5 @@ try{
  assert.deepEqual(errors,[]);assert.deepEqual(network,[])
  const top=rows.sort((a,b)=>b.events.ponteMontagemMaiorFilhoMs-a.events.ponteMontagemMaiorFilhoMs).slice(0,10).map(r=>({frame:r.frame,wallMs:r.ms,cpuMs:r.callbackMs,programsDelta:r.programsDelta,system:r.systemsMs['ponte: montar destino'],events:r.events}))
  writeFileSync(join(out,'proof.json'),JSON.stringify({start,arrived,actual,readiness:{wallMs:readyWall-arrivalWall,simulationSeconds:actual.time-arrived.time},route,top,rows:rows.length,errors,network},null,2));console.log('Actual normal N+2 F9 receipts',JSON.stringify(top,null,2))
+ }
 }finally{await release();await browser.close()}

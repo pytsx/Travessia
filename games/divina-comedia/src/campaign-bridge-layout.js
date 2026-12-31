@@ -44,7 +44,8 @@ export const campaignLinkFor=chapter=>Number.isInteger(chapter)?linksById.get(CA
 const ease=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)}
 // Same source terrain and side must keep identity on normal chapter retry.
 // Weak ownership follows the existing bounded map cache.
-const mouths=new WeakMap()
+const mouths=new WeakMap(),mouthLineage=new WeakMap()
+const terrainAuthority=f=>({f,heights:f.heights,height:f.height,bed:f.bed,step:f.step,resolution:f.resolution})
 export function bridgeMouth(field,side){return finishSteps(bridgeMouthSteps(field,side))}
 export function* bridgeMouthSteps(field, side) {
   if(side!==-1&&side!==1)throw new RangeError('Invalid mouth side')
@@ -61,7 +62,32 @@ export function* bridgeMouthSteps(field, side) {
   const mouth={...field,...bed,bed:bed.height,height,cameraHeight:(x,z)=>cut(x,z)>0?height(x,z):field.cameraHeight(x,z)}
   if(bySide.has(side))return bySide.get(side)
   bySide.set(side,mouth)
+  mouthLineage.set(mouth,[...(mouthLineage.get(field)??[terrainAuthority(field)]),terrainAuthority(mouth)])
   return mouth
+}
+
+// The staged destination uses at most the native base and two carved
+// mouths. Height delegates through this exact chain; guard every underlying
+// grid's bits and evaluation functions against a change before KCC adoption.
+// Unknown/custom authority is deliberately ineligible rather than guessed.
+export function bridgeDestinationTerrainGuard(field){
+  const lineage=mouthLineage.get(field)
+  if(!lineage||lineage.length<2||lineage.length>3)return null
+  const same=({f,heights,height,bed,step,resolution})=>f.heights===heights&&f.height===height&&f.bed===bed&&f.step===step&&f.resolution===resolution
+  const records=[]
+  for(const entry of lineage){
+    const {heights,resolution,height,bed}=entry
+    if(!same(entry)||!(heights instanceof Float32Array)||heights.length!==(resolution+1)**2||typeof height!=='function'||typeof bed!=='function')return null
+    const words=new Uint32Array(heights.buffer,heights.byteOffset,heights.length)
+    records.push({...entry,words,saved:words.slice()})
+  }
+  return ()=>{
+    for(const r of records){
+      if(!same(r)||r.words.length!==r.saved.length)return false
+      for(let i=0;i<r.words.length;i++)if(r.words[i]!==r.saved[i])return false
+    }
+    return true
+  }
 }
 
 // Used by both rendered geometry and native colliders. In world coordinates

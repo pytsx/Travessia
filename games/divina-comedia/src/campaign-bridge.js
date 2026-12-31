@@ -3,7 +3,7 @@ import { retainedPresentationResources } from '@travessia/engine'
 // Shared campaign connection adapter. The native world uses a stable coordinate frame;
 // the renderer changes regional origins only inside the fully mist-covered span.
 import * as T from '@travessia/engine/three'
-import {characterWorld} from '@travessia/engine/character-controller'
+import {characterWorld,prepareHeightfieldRows,discardPreparedHeightfield} from '@travessia/engine/character-controller'
 import {sceneTransitionSession,sceneTaskQueue,sceneTransitionProgress} from '@travessia/engine/scene-transition'
 import {indexObstacles,monitor} from '@travessia/engine'
 import {blendSkyFields,setSceneCloudDetail,resolveCloudDetail,DEFAULT_CLOUD_PREFERENCE} from '@travessia/engine/spatial-sky'
@@ -15,7 +15,8 @@ import {Art} from './arte.js'
 import {makeLevelSteps} from './cenarios.js'
 import {bridgePreparationProbe} from './bridge-preparation-probe.js'
 import {pieces} from './bridge-prototype.js'
-import {bridgeTerrainMesh,campaignLinkFor,campaignRoutePlan} from './campaign-bridge-layout.js'
+import {bridgeTerrainMesh,bridgeDestinationTerrainGuard,campaignLinkFor,campaignRoutePlan} from './campaign-bridge-layout.js'
+import {extent} from './relevo.js'
 
 import {readCampaignLink as readSavedCampaignLink,planCampaignLinkSteps,adoptCampaignLink,campaignEntryAllowed,campaignFarewellApproach,campaignFarewellPending,campaignEntranceSolids} from './campaign-bridge-state.js'
 import {regions} from './mundo.js'
@@ -44,6 +45,10 @@ export function* attachCampaignLinkSteps(view,g,prepared){
   const stagedRoots=[]
   const heightfieldVisit=g.heightfieldVisit?.field===layout.source?g.heightfieldVisit:null
   let heightfieldBridge=null,heightfieldQueue=null,heightfieldGateNotice=null
+  let destinationTerrainRows=null,destinationPreparedTerrain=null
+  function takeDestinationTerrain(){const receipt=destinationPreparedTerrain;destinationPreparedTerrain=null;return receipt}
+  function releaseDestinationTerrain(){destinationTerrainRows?.dispose();destinationTerrainRows=null;discardPreparedHeightfield(takeDestinationTerrain())}
+  function createArrivalMotion(owner){owner.createMotion({preparedTerrain:takeDestinationTerrain()});monitor.event('ponteFisicaChegadaReuso',owner.character.terrainPrepared?1:0)}
   // Stage the actual destination while the current regional scene is resident.
   // Its animation closure reads the staged chapter until activation.
   const targetScene=new T.Scene(), targetArt=new Art(view.tex)
@@ -273,10 +278,18 @@ export function* attachCampaignLinkSteps(view,g,prepared){
   // The bridge collider world is prepared without replacing the source
   // controller. At the arch the handoff is atomic and both banks exist.
   world=stagingWorld=stage('criar física ponte staged',()=>characterWorld(routeField,{streamedTerrain:true,extent:320,bounds:{x:56,z:320},height:gameSpec.character.height,maxStep:gameSpec.character.maxStep,acceleration:gameSpec.character.acceleration,jumpSpeed:gameSpec.character.jumpSpeed,splitSupport:true}))
+  const destinationGuard=gameSpec.rules.collisionResolution===288?bridgeDestinationTerrainGuard(layout.destination):null
+  if(destinationGuard)destinationTerrainRows=prepareHeightfieldRows(layout.destination,extent,288,destinationGuard)
   for(const [id,field,offset] of [['source-'+link.from,layout.source,0],['destination-'+link.to,layout.destination,shift]]){
     const rows=prepared.progressive||heightfieldVisit&&id==='source-'+link.from?12:288
-    for(let row=0;row<288;row+=rows){const mesh=stage('malha staged '+id,()=>bridgeTerrainMesh(field,offset,288,row,row+rows));stage('colisor staged '+id,()=>world.addTerrain(id+'-'+row,mesh.vertices,mesh.indices));yield}
+    for(let row=0;row<288;row+=rows){
+      const mesh=stage('malha staged '+id,()=>bridgeTerrainMesh(field,offset,288,row,row+rows))
+      if(id==='destination-'+link.to&&destinationTerrainRows)
+        stage('amostras chegada',()=>destinationTerrainRows.addRows(mesh.vertices,row,row+rows,offset))
+      stage('colisor staged '+id,()=>world.addTerrain(id+'-'+row,mesh.vertices,mesh.indices));yield
+    }
   }
+  if(destinationTerrainRows){destinationPreparedTerrain=stage('validar amostras chegada',()=>destinationTerrainRows.finish());destinationTerrainRows=null}
   stage('sincronizar colisores staged',()=>world.sync(solids()))
   if(heightfieldVisit){
     const rows=12,extent=heightfieldVisit.field.resolution*heightfieldVisit.field.step/2
@@ -315,7 +328,7 @@ export function* attachCampaignLinkSteps(view,g,prepared){
   }
   function* prepareUpcoming(){
     // Prioritize a ready destination controller over optional N+2 planning.
-    if(!session.committed&&!next.character)stage('preparar física chegada',()=>next.createMotion())
+    if(!session.committed&&!next.character)stage('preparar física chegada',()=>createArrivalMotion(next))
     yield
     if(campaignLinkFor(link.to)){
       const plan=planCampaignLinkSteps(g,link.to);let result
@@ -419,7 +432,7 @@ export function* attachCampaignLinkSteps(view,g,prepared){
     const proxyChunk=values.get(chunks.at(-1).id)
     bridgeRoot.add(proxyChunk.root);gateArt.visible=false
     currentScene.add(bridgeRoot)
-    stage('criar física destino',()=>{g.character=next.character??null;next.character=null;g.motionSolids=undefined;if(g.character)g.syncMotion();else g.createMotion()})
+    stage('criar física destino',()=>{g.character=next.character??null;next.character=null;g.motionSolids=undefined;if(g.character)g.syncMotion();else createArrivalMotion(g);releaseDestinationTerrain()})
     const arrivedAt=view.age,arrivalFog=fogAt(progress)
     // A subsequent bridge may use this retained destination animation as
     // its source. Combine its outgoing mist with our short incoming fade,
@@ -497,7 +510,7 @@ export function* attachCampaignLinkSteps(view,g,prepared){
     get goal(){return checkpoint?.checkpoint==='cleared'?'Siga para '+targetName:'Atravesse a ponte · vença as sombras'},
     get checkpoint(){return checkpoint},events,route,timing,
     get heightfieldPreparation(){return heightfieldQueue?{ready:heightfieldQueue.ready,failed:heightfieldQueue.failed,target:heightfieldQueue.targetRevision,applied:heightfieldQueue.appliedRevision,pending:heightfieldQueue.pendingParts}:null},get upcoming(){return upcoming},get lifecycle(){return lifecycle},get sourceEvicted(){return sourceEvicted},get returnable(){return returnable},work(){if(heightfieldQueue&&!heightfieldQueue.ready&&!heightfieldQueue.failed){heightfieldQueue.work();return}lifecycle.step()},
-    dispose(){if(retiring)return;retiring=true;heightfieldVisit?.detachBridge(heightfieldBridge);if(session.committed){lifecycle.cancel('prepare-upcoming');lifecycle.cancel('next-link');lifecycle.drain('release-source');lifecycle.dispose();session.dispose();return}lifecycle.dispose();next.disposeForestVisit();next.disposeMotion();stream?.dispose();world?.dispose();world=null;
+    dispose(){if(retiring)return;retiring=true;releaseDestinationTerrain();heightfieldVisit?.detachBridge(heightfieldBridge);if(session.committed){lifecycle.cancel('prepare-upcoming');lifecycle.cancel('next-link');lifecycle.drain('release-source');lifecycle.dispose();session.dispose();return}lifecycle.dispose();next.disposeForestVisit();next.disposeMotion();stream?.dispose();world?.dispose();world=null;
       // Active traversal may have rebased to a different scene. Only an
       // ordinary pre-entry retry can reuse the original render world.
       if(session.active)view.builtField=null;
@@ -515,7 +528,7 @@ export function* attachCampaignLinkSteps(view,g,prepared){
   if(heightfieldBridge)heightfieldVisit.attachBridge(heightfieldBridge)
   return api
   }finally{if(!handedOff){
-    session.dispose();stagingWorld?.dispose();next.disposeForestVisit();next.disposeMotion();stagingEntrance?.removeFromParent();stagingBridgeRoot?.removeFromParent()
+    releaseDestinationTerrain();session.dispose();stagingWorld?.dispose();next.disposeForestVisit();next.disposeMotion();stagingEntrance?.removeFromParent();stagingBridgeRoot?.removeFromParent()
     const retained=sharedResources(view.scene,view.cast);if(stagingEntrance)dispose(stagingEntrance,retained);if(stagingBridgeRoot)dispose(stagingBridgeRoot,retained);for(const root of stagedRoots)dispose(root,retained);dispose(targetScene,retained);targetScene.clear();if(stagingEntranceSolids.length){const set=new Set(stagingEntranceSolids);g.obstacles=g.obstacles.filter(o=>!set.has(o));indexObstacles(g.obstacles);g.motionSolids=undefined;if(g.character)g.syncMotion()}reservations.delete(view.cast);view.builtField=null
   }}
 }
