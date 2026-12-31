@@ -27,7 +27,7 @@ try{
    Object.defineProperty(HTMLCanvasElement.prototype,'requestPointerLock',{value:undefined,configurable:true})
   })
   const u=pathToFileURL(resolve(html));u.searchParams.set('matter','2');u.searchParams.set('rootChart','continuous');u.searchParams.set('barkPeel','v3')
-  if(arm!=='A')u.searchParams.set('barkRim','1');if(arm==='C')u.searchParams.set('barkEdge','1')
+  u.searchParams.set('barkRim',arm!=='A'?'1':'0');u.searchParams.set('barkEdge',arm==='C'?'1':'0')
   await page.goto(u.href);await page.getByRole('button',{name:'Campanha',exact:true}).click()
   await page.evaluate(data=>{Object.assign(lab.settings,{quality:2,third:false,postprocessing:true,vol:0,music:0,voices:false,depthOfField:false,motionBlur:false});window.arm=true;void lab.begin(data)},{...fresh('Cascas'),origin:'fire',difficulty:.57,seeds:{0:234890,1:234891}})
   await page.waitForFunction(()=>lab.game&&document.querySelector('#loading').hidden,null,{polling:100})
