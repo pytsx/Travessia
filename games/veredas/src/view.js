@@ -141,8 +141,12 @@ export async function landscapeView(canvas,game,options={}) {
     return m
   })
   const wind=createVegetationWindClock(),tone=noise(data.seed)
-  let assets,hero
-  try{[assets,hero]=await Promise.all([decodeVegetationPack(pack),grower(scene,world)])}
+  let assets,hero,stones
+  try{
+    ;[assets,hero]=await Promise.all([decodeVegetationPack(pack),grower(scene,world)])
+    if(__TEST__&&new URLSearchParams(globalThis.location?.search).get('outcrops')==='1')
+      stones=await (await import('./rock-items.js')).rockItems(game,workerFactory)
+  }
   catch(error){structured?.release();projection?.dispose();pool.dispose();throw error}
   // Native per-pass culling of conservative, wind-padded prefab bounds.
   const conservativeCulling=!(typeof __TEST__!=='undefined'&&__TEST__&&new URLSearchParams(globalThis.location?.search).get('vegetationCull')==='0')
@@ -215,7 +219,7 @@ export async function landscapeView(canvas,game,options={}) {
             trees.set(q.id,tree)
             o=tree.root
             o.scale.setScalar(veredasTreeScale(q))
-          } else o=loose(q)
+          } else o=stones&&q.kind==='stone'?stones.add(q):loose(q)
           o.position.set(q.x,q.kind==='tree'?veredasTreeBaseY(q):q.y,q.z)
           o.rotation.y=q.yaw
           items.set(q.id,o)
@@ -226,6 +230,7 @@ export async function landscapeView(canvas,game,options={}) {
     }
     for(const [id,o] of items)if(!wanted.has(id)){
       o.removeFromParent()
+      stones?.remove(id)
       items.delete(id)
       trees.delete(id)
     }
@@ -287,6 +292,7 @@ export async function landscapeView(canvas,game,options={}) {
     return [x*Math.cos(yaw)-z*Math.sin(yaw),x*Math.sin(yaw)+z*Math.cos(yaw)]
   }
   function stepMaterial(){
+    stones?.step()
     if(projection&&!materialProjectionFault)try{projection.step(data.tick,player.x,player.z)}
     catch(error){materialProjectionFault=error.message;console.warn('Material climate projection paused:',materialProjectionFault)}
   }
@@ -396,7 +402,7 @@ export async function landscapeView(canvas,game,options={}) {
   function constructionFinishReceipt(key,bytes=false){
     return {piece:construction.finishReceipt(key,bytes),bakeCache:finishBakeCache.stats,terrain:[...tiles].map(([key,t])=>[key,t.mesh.geometry.id]),structural:game.structureRevision(),worldRevision:world.changed}
   }
-  return {gl,finishBakeCache,render,pick,project,buildPoint,direction,shoulder,visibility,stepMaterial,...(__TEST__?{basinReceipt:()=>basin?.receipt()??null}:{}),disposeFeedback:()=>{if(__TEST__||(typeof __WATER_PREVIEW__!=='undefined'&&__WATER_PREVIEW__))basin?.dispose();construction.dispose();finishBakeCache.dispose();impacts.dispose();structured?.release();projection?.dispose()},
+  return {gl,finishBakeCache,render,pick,project,buildPoint,direction,shoulder,visibility,stepMaterial,...(__TEST__?{basinReceipt:()=>basin?.receipt()??null}:{}),disposeFeedback:()=>{stones?.dispose();if(__TEST__||(typeof __WATER_PREVIEW__!=='undefined'&&__WATER_PREVIEW__))basin?.dispose();construction.dispose();finishBakeCache.dispose();impacts.dispose();structured?.release();projection?.dispose()},
     get impactStats(){return impacts.stats},...(typeof __TEST__!=='undefined'&&__TEST__?{woodPresentation,vegetationCullingReceipt,constructionFinishReceipt,materialHabitat}:{}),
     get workReceipt(){return hero.workReceipt},get presentedSelection(){return presentedSelection},turn:p=>hero.turn(p,data.tick/60)}
 }
