@@ -524,3 +524,6 @@ body.ws-ready:has(#lab-panel:not([hidden])) #studio-bar,
    inventory provenance, not movement. */
 #map-track svg path.route-edge{stroke:#77bd9f;stroke-width:2.3;stroke-dasharray:none}
 #map-track svg path.route-edge.live{stroke:#b5ebbb}
+
+/* A research visit is a disposable game, not a second authoring project. */
+#ws[data-motor-training-visit] .scene-view-controls > :not(#motor-return){display:none!important}
