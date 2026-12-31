@@ -1,6 +1,6 @@
 import * as T from '@travessia/engine/three'
 import {materialCatalogue} from '@travessia/engine/material-catalogue'
-import {spatialMossAtlas,spatialMossShader,spatialMossNormalHook} from '@travessia/engine/spatial-material'
+import {spatialMossAtlas,spatialMossShader,spatialMossNormalHook,uncoatSpatialMossRecipe} from '@travessia/engine/spatial-material'
 
 // Retain the original physical IDs and substrate morphology. A climate
 // field now owns formation at the actual world coordinate. The recipe's
@@ -15,12 +15,6 @@ export function groundRecipe(land,id){
   return {...base,seed:(base.seed^land.seed)>>>0,scale:1/.42,relief:sand?.65:.84,normal:1,
     detail:{...base.detail,direction:0,meters:1},morphology}
 }
-function bare(r){
-  // Explicit zero coverage prevents the legacy deposits fallback from
-  // filling the climate-controlled coat slot with a second baked layer.
-  if(r.morphology.coat?.kind!=='moss')return r
-  return {...r,morphology:{...r.morphology,coat:{...r.morphology.coat,coverage:0}}}
-}
 export async function structuredGround(pool,land,{projection=null,signalSize=512}={}){
   if(!!land.climatology!==!!projection)throw RangeError('Structured ground requires its existing climatology projection')
   const leases=[],materials=[];let atlas=null,closed=false
@@ -34,7 +28,7 @@ export async function structuredGround(pool,land,{projection=null,signalSize=512
     const recipes=land.materials.map(id=>groundRecipe(land,id))
     // Single worker ticket. Keep one dry PBR set per physical material,
     // regardless of the number of regions or weather changes.
-    for(const recipe of recipes)leases.push(await pool.acquireAsync(projection?bare(recipe):recipe,2))
+    for(const recipe of recipes)leases.push(await pool.acquireAsync(projection&&recipe.morphology.coat?.kind==='moss'?uncoatSpatialMossRecipe(recipe):recipe,2))
     if(projection)atlas=await spatialMossAtlas(recipes.slice(1),signalSize)
     const maps=leases.map(l=>l.material)
     const profiles=atlas?.layers.map(({coverage,thicknessM})=>new T.Vector2(coverage,thicknessM))

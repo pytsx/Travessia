@@ -179,3 +179,44 @@ export function spatialMaterialProjection({climatology,moistureAt,shade=.58,size
    size,climateReads,moistureReads,maxVisits,uploads,bytes:data.byteLength}},
   dispose(){if(!closed){closed=true;pending=null;current=null;texture.dispose()}}})
 }
+
+
+// Terrain's owned packed pool has three colour/normal pairs at one size.
+// Reuse their actual bytes in two immutable arrays. Separate sRGB colour
+// from linear normals/signals so hardware interpolation and mipmaps keep
+// the original transfer function. No new PBR bakes, no shared lease release.
+export function spatialTerrainArrays(colors,normals,signals){
+ const n=colors?.[0]?.image?.width,count=colors?.length
+ const valid=(m,colorSpace)=>m?.isDataTexture&&m.colorSpace===colorSpace&&m.image.width===n&&m.image.height===n&&
+   m.image.data instanceof Uint8Array&&m.image.data.length===n*n*4
+ if(count!==3||!Array.isArray(normals)||normals.length!==count||![128,256,512].includes(n)||
+    !colors.every(m=>valid(m,T.SRGBColorSpace))||!normals.every(m=>valid(m,T.NoColorSpace))||
+    !signals?.isDataArrayTexture||signals.colorSpace!==T.NoColorSpace||signals.image.width!==n||signals.image.height!==n||
+    signals.image.depth!==count||!(signals.image.data instanceof Uint8Array)||signals.image.data.length!==n*n*4*count)
+  throw RangeError('Spatial terrain array inputs')
+ const layerBytes=4*n*n,make=(bytes,depth,colorSpace,name)=>{
+  const texture=new T.DataArrayTexture(bytes,n,n,depth)
+  texture.name=name;texture.format=T.RGBAFormat;texture.type=T.UnsignedByteType;texture.colorSpace=colorSpace
+  texture.wrapS=texture.wrapT=T.RepeatWrapping;texture.minFilter=T.LinearMipmapLinearFilter;texture.magFilter=T.LinearFilter
+  texture.generateMipmaps=true;texture.anisotropy=4;texture.unpackAlignment=1;texture.needsUpdate=true
+  return texture
+ }
+ const colorData=new Uint8Array(layerBytes*count),linearData=new Uint8Array(layerBytes*count*2)
+ for(let i=0;i<count;i++){
+  colorData.set(colors[i].image.data,layerBytes*i)
+  linearData.set(normals[i].image.data,layerBytes*i)
+ }
+ linearData.set(signals.image.data,layerBytes*count)
+ let color=null,linear=null,closed=false
+ try{
+  color=make(colorData,count,T.SRGBColorSpace,'Terrain · spatial colour array')
+  linear=make(linearData,count*2,T.NoColorSpace,'Terrain · spatial normal and coat array')
+  return Object.freeze({color,linear,bytes:4*(4*n*n-1)/3*count*3,cpuBytes:colorData.length+linearData.length,
+    dispose(){if(!closed){closed=true;color.dispose();linear.dispose()}}})
+ }catch(error){color?.dispose();linear?.dispose();throw error}
+}
+export function uncoatSpatialMossRecipe(r){
+ if(r.morphology?.coat?.kind!=='moss')throw RangeError('Spatial terrain requires a moss coating')
+ return surfaceRecipe({...r,morphology:{...r.morphology,coat:{...r.morphology.coat,coverage:0}}})
+}
+export {mossFormationOpportunity} from './pbr-coating.js'
