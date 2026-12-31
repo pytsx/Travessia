@@ -10,7 +10,7 @@ const [base,...candidates]=paths.map(path=>read(path+'/proof'))
 function match(a,b){
  for(const key of ['backend','limits','seed','quality','weather','player','o','revision'])
   assert.deepEqual(a.meta[key],b.meta[key],key)
- const select=p=>p.rows.map(({index,label,camera,width,height,hour,rain,sun,wet})=>({index,label,camera,width,height,hour,rain,sun,wet}))
+ const select=p=>p.rows.map(({index,label,distance,camera,width,height,hour,rain,sun,wet})=>({index,label,distance,camera,width,height,hour,rain,sun,wet}))
  assert.deepEqual(select(a),select(b))
 }
 const round=n=>Number(n.toFixed(3))
@@ -37,6 +37,7 @@ function stage(rows,kind){
 const summary={backend:base.meta.backend,seed:base.meta.seed,revision:base.meta.revision,expeditions:{}}
 for(const sample of [base,...candidates]){
  match(base,sample)
+ assert.ok(sample.meta.moss&&sample.meta.erosion)
  const {meta,rows,programs,type,errors}=sample
  assert.deepEqual(errors,[])
  assert.equal(meta.quality,2)
@@ -60,6 +61,23 @@ for(const sample of [base,...candidates]){
   centerRay:metrics.centerRay.map(round),simulation:stats(metrics.rows.map(r=>r.ms)),
   finalRadius:round(metrics.rows.at(-1).range),speed:round(Math.max(...metrics.rows.map(r=>r.speed))),
   cookMs:round(metrics.motionMs),...(bakes.length?{cold:round(bakes[0].ms),warm:stats(bakes.slice(1).map(b=>b.ms))}:{})}
+}
+const tuff=candidates.find(c=>c.type==='tuff')
+const dry=tuff.rows.filter(r=>!['run','wet','shade'].includes(r.label))
+summary.controls={}
+for(const name of ['bare','intact']){
+ const control=read(name+'/tuff/proof')
+ match({...tuff,rows:dry},control)
+ assert.equal(control.type,tuff.type)
+ assert.deepEqual(control.errors,[])
+ const m=control.meta
+ assert.equal(m.moss,name!=='bare')
+ assert.equal(m.erosion,name!=='intact')
+ const history={...tuff.meta.history}
+ if(name==='intact')Object.assign(history,{wear:0,rainWear:0,windWear:0,riverWear:0,weathering:0})
+ else assert.equal(m.stats.triangles,tuff.meta.stats.triangles)
+ assert.deepEqual(m.history,history)
+ summary.controls[name]={moss:m.moss,erosion:m.erosion,triangles:m.stats.triangles,paired:dry.map(r=>r.label)}
 }
 const veredas=read('veredas/proof')
 summary.veredas=veredas.map(row=>frames(row.rows.slice(1)))
