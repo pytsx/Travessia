@@ -83,7 +83,7 @@ function riverSurface(scene,land) {
   }
 }
 export async function landscapeView(canvas,game,options={}) {
-  const {structural=false,workerFactory=null,adaptiveDetail=false}=options
+  const {structural=false,workerFactory=null,adaptiveDetail=false,relations=new URLSearchParams(globalThis.location?.search).get('relations')==='1'}=options
   const {world}=game,{data,player}=world
   const display=Display.forGame(canvas,gameSpec)
   const {gl,cam:orbit}=display
@@ -118,7 +118,7 @@ export async function landscapeView(canvas,game,options={}) {
   let structured=null,materialProjectionFault=null
   try{
     if(projection)await projection.initialize(data.tick,player.x,player.z)
-    if(structural)structured=await structuredGround(pool,world.land,{projection})
+    if(structural)structured=await structuredGround(pool,world.land,{projection,relations})
   }catch(error){projection?.dispose();pool.dispose();throw error}
   const materials=structured?structured.materials:world.land.materials.map((id,i)=>{
     const lease=pool.acquire(materialCatalogue[id].recipe,0)

@@ -89,7 +89,7 @@ export class View {
       this.builtQuality === this.settings.quality &&
       this.builtCloudDetail === (this.settings.cloudDetail??DEFAULT_CLOUD_PREFERENCE) &&
       (this.builtMossHabitat??null)===(g.mossHabitat??null) &&
-      ((this.builtForestVisit??null)===(g.forestVisit??null)||!!(g.forestVisit&&this.animateLevel?.rebindForest?.(g.forestVisit)))
+      ((this.builtForestVisit??null)===(g.forestVisit??null)||!!(g.forestVisit&&this.animateLevel?.rebindForest?.(g.forestVisit,g.environment)))
     ) {
       invalidateReflections(this.scene)
       this.builtForestVisit=g.forestVisit??null
