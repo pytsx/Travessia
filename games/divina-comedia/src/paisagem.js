@@ -1,3 +1,4 @@
+import {divinaMaterialPresentation} from './material-presentation.js'
 import {observeBridgePreparation} from './bridge-preparation-probe.js'
 import { wetFinish, sectors, terrainHorizon, terrainSurfaceSteps, stageTerrainSurfaceEdit, terrainBlendMaterial, ownSceneLease } from '@travessia/engine/graphics'
 import {proceduralTerrainMaterial,proceduralTerrainMaterialSteps} from '@travessia/engine/procedural-terrain'
@@ -59,10 +60,11 @@ export function* soilSteps(scene, a, game, lights, quality=1,bedLight=null,prepa
       ...(preparation?{preparationMark:preparation.mark}:{}),
       ...(binding?{regionalWetness:binding.projection}:{}),
       ...(f.terrainDeposit?{depositMaterial:f.terrainDeposit.material}:{})}
-    if(i===0&&params.get('matter')==='2'){
+    const {structural,relations}=divinaMaterialPresentation(game,params)
+    if(structural){
       const formationAt=binding&&forestMaterialFormation(game.materialRegion)
       Object.assign(options.recipe,forestMaterialProfile(game,{spatial:!!formationAt}))
-      if(formationAt)options.regionalWetness={...binding.projection,formationAt,relations:params.get('relations')==='1'}
+      if(formationAt)options.regionalWetness={...binding.projection,formationAt,relations}
     }
     // Only progressive next-link pixel production is off-thread.
     // Initial loading, Studio and other callers retain the synchronous API.
