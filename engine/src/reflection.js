@@ -45,6 +45,8 @@ function planarCapture(plane, clip) {
     camera.layers.mask = eye.layers.mask
     captured = false
     const old = gl.getRenderTarget(),
+      face = gl.getActiveCubeFace?.() ?? 0,
+      mip = gl.getActiveMipmapLevel?.() ?? 0,
       alpha = gl.getClearAlpha(),
       xr = gl.xr.enabled,
       shadow = gl.shadowMap.autoUpdate
@@ -63,14 +65,19 @@ function planarCapture(plane, clip) {
     try {
       gl.setClearColor(0, 0)
       driver.gl = gl
+      driver.oldTarget = old
+      driver.oldFace = face
+      driver.oldMip = mip
       reflector.onBeforeRender(driver, scene, input)
     } finally {
       driver.gl = null
+      driver.oldTarget = null
       reflector.visible = true
       while (restores.length) restores.pop()()
       for (const o of hidden) o.visible = true
       gl.setClearColor(color, alpha)
-      if (gl.getRenderTarget() !== old) gl.setRenderTarget(old)
+      if (gl.getRenderTarget() !== old || (gl.getActiveCubeFace?.() ?? 0) !== face ||
+          (gl.getActiveMipmapLevel?.() ?? 0) !== mip) gl.setRenderTarget(old, face, mip)
       gl.shadowMap.autoUpdate = shadow
       gl.xr.enabled = xr
     }
@@ -93,7 +100,10 @@ function planarCapture(plane, clip) {
       return this.gl.getRenderTarget()
     },
     setRenderTarget(value) {
-      this.gl.setRenderTarget(value)
+      // Three's Reflector restores the target identity but defaults face/layer
+      // and mip to 0. Preserve the complete caller attachment in both paths.
+      if (value === this.oldTarget) this.gl.setRenderTarget(value, this.oldFace, this.oldMip)
+      else this.gl.setRenderTarget(value)
     },
     autoClear: false,
     clear() {
