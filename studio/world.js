@@ -1,3 +1,4 @@
+import {interactionSurface} from '@travessia/engine'
 import {validateTerritory,regionalOrigin,livingEnvironment,exposedSurface} from '@travessia/engine/living-environment'
 import {checkCourse,courseEcologySpawns} from './bridge-course.js'
 import {validateSequence} from './sequence.js'
@@ -182,7 +183,7 @@ export function validate(doc,assets) {
   if(doc.ecology!==undefined){
     validateTerritory(doc.ecology,worldExtent(doc))
     if(voxel&&(doc.ecology.genesis||doc.ecology.strokes.some(s=>['raise','lower','river'].includes(s.kind))))throw Error('O volume exige escavação nativa. Use um terreno de superfície para a gênese, a altitude e os rios.')
-    if(!voxel&&(environmentValues(doc).mode!=='outdoor'||environmentValues(doc).surface!=='procedural'))throw Error('A região pintada precisa do exterior com superfície procedural. Retire a região antes de trocar o modo.')
+    if(!voxel&&(environmentValues(doc).mode!=='outdoor'||!['procedural','forest','rocky'].includes(environmentValues(doc).surface)))throw Error('A região pintada precisa do exterior e de solo procedural, florestal ou rochoso.')
   }
   if(doc.water!==undefined||doc.ecology?.strokes.some(s=>['raise','lower','river'].includes(s.kind)))makeWorld(doc,null,null,{assets}) // reject actual deep/breached terrain before history commit
   if(voxel)doc.voxelTerrain=voxel
@@ -534,11 +535,13 @@ export function simulate(doc, { field, foundations, river, voxel }, assets, save
       const item = bodies.get(id)
       return item&&active(item)?position(item):null
     },
-    interactionSocket(id) {
+    interactionSocket(id,source) {
       live()
       const item=bodies.get(id)
       if(!item||!item.entity.solid||!active(item))return null
       const at=position(item)
+      if(source&&!item.dynamic)return interactionSurface(source,{...at,bottom:at.y,top:at.y+item.height,
+        r:item.r,...(item.shape==='box'?{halfX:item.halfX,halfZ:item.halfZ,yaw:item.yaw}:{})})
       return {...at,y:at.y+item.height/2}
     },
     openOperationSession() {

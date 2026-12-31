@@ -11,7 +11,8 @@ export const weatherModes=Object.freeze(['auto','clear','rain','storm','fog'])
 export function validateEnvironment(value){
   if(value===undefined)return
   if(!value||typeof value!=='object'||Array.isArray(value)||
-    Object.keys(value).some(k=>!Object.hasOwn(environmentDefaults,k)&&!['cloudProfile','stormAppearance','rainFogDensity','materialResponse'].includes(k))||
+    Object.keys(value).some(k=>!Object.hasOwn(environmentDefaults,k)&&!['cloudProfile','stormAppearance','rainFogDensity','materialResponse','windBearing'].includes(k))||
+    (value.windBearing!==undefined&&(!Number.isFinite(value.windBearing)||value.windBearing<0||value.windBearing>=360))||
     !environmentModes.includes(value.mode)||!weatherModes.includes(value.weather)||
     !Number.isFinite(value.hour)||value.hour<0||value.hour>=24||
     !Number.isInteger(value.ground)||value.ground<0||value.ground>0xffffff||
@@ -73,7 +74,7 @@ export function studioClimate(doc,spec,origin,weather){
   if(native!==undefined&&!validStudioWeatherCheckpoint(doc,weather.time,native))throw Error('Relógio do ambiente inválido.')
   const clock=worldClimate({...spec.world,seed:doc.voxelTerrain?.recipe.seed??doc.terrainProfile?.seed??doc.seed,hour:values.hour,weather:values.weather,daySeconds:3600,
     ...(native!==undefined?{checkpoint:native}:{}),
-    ...(origin?{climatology:origin.recipe}:{})},origin?{spatial:{seed:origin.recipe.seed,size:32,cell:10,frontProfile:'coherent-v1',...(resume?{checkpoint:resume,phaseTime:offset}:{})}}:{})
+    ...(origin?{climatology:origin.recipe}:{})},origin?{spatial:{seed:origin.recipe.seed,windBearing:values.windBearing,size:32,cell:10,frontProfile:'coherent-v1',...(resume?{checkpoint:resume,phaseTime:offset}:{})}}:{})
   if(!resume&&native===undefined){
     clock.update(settledTime)
     // Older campaign saves contain the clock time but not its accumulated
@@ -99,12 +100,16 @@ export function studioClimate(doc,spec,origin,weather){
 let terrainCache
 function livingMaterial(doc,extent,uvMeters){
   const layer=(substrate,color,accent,widthMm,depthMm,porosity)=>({
-    color,accent,relief:.74,morphology:{version:2,substrate,widthMm,depthMm,porosity,
+    preset:substrate,color,accent,relief:.74,morphology:{version:2,substrate,widthMm,depthMm,porosity,
       coat:{kind:'moss',coverage:.96,thicknessMm:11}}})
   const recipe={seed:doc.ecology.seed,frequencies:[.71,.83,.68].map(k=>Math.min(8,k*uvMeters)),layers:{
     soil:layer('soil','#696039','#c6b578',39,16,.74),
     trail:layer('soil','#806142','#dac394',48,12,.59),
     rock:layer('stone','#69645b','#b6b5a3',210,30,.32)}}
+  // Keep regional moisture and colony history when selecting a substrate.
+  const surface=doc.environment.surface
+  if(surface==='forest')recipe.layers.soil=layer('soil','#3a4326','#92a453',52,21,.86)
+  if(surface==='rocky')recipe.layers.soil=layer('stone','#66605a','#c3bba3',146,44,.38)
   const cellM=Math.max(1,Math.ceil(extent/29))
   return {recipe,bakeCache:terrainCache??=surfaceBakeCache(),regionalWetness:{cellM,uvMeters,living:true,formationAt:()=>0,
     bounds:{minX:-extent,minZ:-extent,maxX:extent,maxZ:extent}}}
@@ -129,7 +134,7 @@ export function createOutdoorEnvironment(scene,spec,doc,textures,extent){
   const mapped=['forest','rocky'].includes(values.surface)&&values.surfaceFinish==='mapped'
   let projected,port
   const living=doc.ecology&&!doc.voxelTerrain?livingMaterial(doc,extent,values.surfaceScale):null
-  const procedural=values.surface==='procedural'?proceduralTerrainMaterial({
+  const procedural=(living||values.surface==='procedural')?proceduralTerrainMaterial({
     recipe:{seed:(doc.terrainProfile?.seed??doc.seed)>>>0},...living,quality:spec.visuals.quality,
     color:values.ground,bumpScale:values.surfaceBump}):null
   const material=procedural?.material??(values.surface==='plain'?new T.MeshStandardMaterial({color:values.ground,roughness:.92}):

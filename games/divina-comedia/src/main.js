@@ -1,3 +1,4 @@
+import {production} from './adventure-content.js'
 import {DEFAULT_CLOUD_PREFERENCE} from '@travessia/engine/spatial-sky'
 import {sweepSolidContact} from '@travessia/engine/character-controller'
 import { createHudBindings } from '@travessia/engine/hud-bindings'
@@ -76,7 +77,17 @@ const bridgeMode = __TEST__ && new URLSearchParams(location.search).get('bridgeP
 const testChapter = $('travessia-studio-start')?.textContent
 const studioChapter = testChapter == null ? -1 : Number(testChapter)
 const studioTest = Number.isInteger(studioChapter) && studioChapter >= 0 && studioChapter < regions.length
-const storedSettings = remember('comedia.settings')
+// Toggle presentation only. Hiding a bar never removes the underlying
+// element, data binding, ability or input (including touch targets).
+if(production?.hud){
+  const h=production.hud
+  const ids={objective:'mission',vitals:'status',direction:'pointer',gifts:'spells',reticle:'cross',interaction:'interact',labels:'handName'}
+  for(const [name,id] of Object.entries(ids))if(!h[name])$(id).style.visibility='hidden'
+  if(h.customColors)for(const [id,key] of [['hp','life'],['mp','mana'],['ep','energy']]){
+    $(id).querySelector('i').style.background=h[key]
+  }
+}
+const storedSettings = production?{...production.presentation,...remember('comedia.settings')}:remember('comedia.settings')
 const settings = validatedPreferences(
   {
     vol: 0.78,
@@ -766,7 +777,7 @@ function options(back) {
   button('Voltar', back, true)
 }
 function credits() {
-  modal('Divina Comédia', 'O nome que voltou', home)
+  modal(production?.title??'Divina Comédia', production?.menu.subtitle??'O nome que voltou', home)
   paragraph(
     'Adaptação livre da obra de Dante Alighieri. Os confrontos e o Eco foram criados para esta jornada. O texto das falas é original.',
   )
@@ -793,7 +804,7 @@ function credits() {
   button('Voltar', home, true)
 }
 const items = [
-  ['Campanha', 'sword', () => entry(false)],
+  [production?.menu.play??'Campanha', 'sword', () => entry(false)],
   ['Modo livre', 'compass', () => entry(true)],
   ['Opções', 'tune', () => options(home)],
   ['Créditos', 'book', credits],
@@ -999,7 +1010,7 @@ function say(line, face) {
   $('sub').firstElementChild.textContent = names[face]
   $('sub').lastElementChild.textContent = text
   show('sub')
-  audio.say(line, face)
+  audio.say(production?.spoken.includes(line)?text:line, face)
 }
 function dialogue(d) {
   caption = null
@@ -1244,7 +1255,7 @@ async function buildLevel() {
   show('sub', false)
   show('hud', false)
   show('movie', false)
-  audio.soundtrack(game.i >= 4 ? 2 : 0)
+  audio.soundtrack(game.region.music??(game.i >= 4 ? 2 : 0))
   if(bridgeMode) await (await import('./bridge-prototype.js')).buildBridgePrototype(view,game)
   else {
     view.campaignBridge?.dispose();view.campaignBridge=null
@@ -1255,7 +1266,7 @@ async function buildLevel() {
     const jobs = view.build(game, true)
     if (jobs) await prepare(jobs)
     if(prepared){view.campaignBridge=connectionRuntime.attachCampaignLink(view,game,prepared); const saved=connectionRuntime.readCampaignLink(game.data); if(saved&&view.campaignBridge.begin(saved)){show('hud');game.mode='play'}}
-    if (studioTest) game.mode = 'play'
+    if (studioTest&&!production) game.mode = 'play'
     else if (!game.data.free && !view.campaignBridge?.active) cinema()
   }
   view.draw(0.016, film)

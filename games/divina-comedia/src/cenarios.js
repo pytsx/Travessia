@@ -1,3 +1,4 @@
+import {reserveCampaignBridgeLights} from './campaign-bridge-lights.js'
 import {DEFAULT_CLOUD_PREFERENCE} from '@travessia/engine/spatial-sky'
 import { gameSpec } from '../game.js'
 import {colors,authoredRegionLighting} from './regional-lighting.js'
@@ -478,6 +479,7 @@ export function* makeLevelSteps(scene, a, game, quality, preparation=null,pbrWor
     createLight:()=>createAuthoredTorchLight(flame,torchPresentation),
     intensityFor:f=>authoredTorchIntensity(11+f.intensity*5,torchPresentation,f===exposedTorch?f.weatherGain:1)})
   ownSceneLease(scene,[torchLights,...torchLights.lights,...torchLights.lights.map(l=>l.shadow)],()=>torchLights.dispose())
+  if(game.connectionMouth===-1&&!game.data.free)reserveCampaignBridgeLights(scene)
   const arr = new Float32Array((high ? 1250 : 570) * 3)
   for (let k = 0; k < arr.length; k += 3) {
     arr[k] = rng() * 112 - 56

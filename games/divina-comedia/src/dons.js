@@ -7,8 +7,8 @@ import { angle, turn, dist, ground } from './mundo.js'
 import { gameSpec } from '../game.js'
 export const gifts = gameSpec.abilities
 export const slots = ['sword', ...Object.keys(gifts)]
-export const starters = ['fire', 'ice', 'pull']
-export const unlockChapters = [0, 1, 2, 3, 4, 5, 6, 7]
+import {starters,unlockChapters} from './adventure-content.js'
+export {starters,unlockChapters}
 export function progression(s, studio,defeatMastery=true) {
   if (!starters.includes(s.origin)) s.origin = 'fire'
   const order = [

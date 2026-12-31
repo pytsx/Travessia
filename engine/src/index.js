@@ -41,7 +41,7 @@ export {proportionHumanoid,creatureArmProportion} from "./humanoid-proportion.js
 export {createQuadrupedRisePresentation} from "./quadruped-rise-presentation.js"
 export {createTerminalSidePose} from "./terminal-side-pose.js"
 
-export { defineInteractionActions, worldInteractions } from './world-interaction.js'
+export { defineInteractionActions, interactionGeometry, interactionSurface, worldInteractions } from './world-interaction.js'
 
 export * from './agent-brain.js'
 
@@ -55,3 +55,4 @@ export * from './authored-operations.js'
 export {createArticulatedContacts,humanoidContactProfile,segmentDistanceSquared} from "./articulated-contacts.js"
 
 export * from './touch-controller.js'
+export {landmarkCondition} from './landmark-condition.js'

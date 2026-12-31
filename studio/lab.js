@@ -715,6 +715,7 @@ export async function laboratory(published) {
     $('fire').disabled=posePreview.blocked||!!doc?.voxelTerrain
     syncTransform()
   }
+  let warnings=[]
   function refresh(rebuild = true,scene,saved) {
     if(editor&&posePreview.blocked)endPosePreview(true)
     view.cancelTransform()
@@ -738,6 +739,10 @@ export async function laboratory(published) {
     view.releaseTerrain()
     sim?.dispose?.()
     sim = simulate(doc, terrain, assets,saved)
+    if(editor&&!scene){
+      try{warnings=authorPorts.approachWarnings(doc,sim,field)}
+      catch{warnings=[{label:'Verificação física indisponível'}]}
+    }
     time = saved?.time??0;fired = 0
     setRunning(false)
     if(audioPanel)audioPanel.invalidate();else audio.stop()
@@ -940,6 +945,7 @@ export async function laboratory(published) {
     }
   }
   function tick(now) {
+    if(editor&&$('panel').hasAttribute('data-adventure')){last=now;frame=requestAnimationFrame(tick);return}
     const wall = (now - (last ?? now)) / 1000
     const elapsed = Math.min(0.1,wall)
     view.vfx?.elapsed(elapsed)
@@ -1405,7 +1411,10 @@ export async function laboratory(published) {
   }
 
   if(editor){
-  $('file').onchange = () => {const file=$('file').files[0];$('file').value='';return importWorld(file)}
+  $('file').onchange = async () => {
+    const file=$('file').files[0];$('file').value=''
+    if(file&&!await $('panel').openAdventure?.(file))return importWorld(file)
+  }
   $('command').onsubmit = (event) => {
     event.preventDefault()
     safely(() => {
@@ -1618,7 +1627,7 @@ export async function laboratory(published) {
       revision,selected:selected==null?'':String(selected),
       objects:doc.entities.map(e=>({id:String(e.id),type:e.kind==='vegetation'?e.asset:e.kind,
         name:e.kind==='vegetation'?vegetationCatalogue[e.asset].label:e.character?.name??kinds[e.kind],
-        character:!!e.character,role:e.character?.role,line:e.character?.line,asset:e.asset??null,kind:e.kind,x:e.x,y:e.y,z:e.z,yaw:e.yaw,scale:e.scale,solid:e.solid,dynamic:e.dynamic===true})),
+        model:e.model??(e.id%2?"man":"woman"),character:!!e.character,role:e.character?.role,line:e.character?.line,asset:e.asset??null,kind:e.kind,x:e.x,y:e.y,z:e.z,yaw:e.yaw,scale:e.scale,solid:e.solid,dynamic:e.dynamic===true})),
       catalogue,documents:(doc.studioRecipes?.items??[]).map(({kind,key})=>({kind,key})),playing:!!player.body||crossing,running,posing:posePreview.blocked,busy,active,behaviorIds:[...(agents?.actorIds()??[]),...(patrols?.actorIds()??[])],
       elapsed:time,canEdit:available()&&!running&&!pending,
       canUndo:edits.canUndo,canRedo:edits.canRedo,
@@ -1627,6 +1636,27 @@ export async function laboratory(published) {
       fps:fps<10?Number(fps.toFixed(1)):Math.round(fps),message
     }),{
       outline:()=>story.outline(),dragOver,
+      sceneInfo:()=>structuredClone({...authorPorts.sceneInfo(doc),warnings}),
+      sceneAction:guard(async(stamp,action)=>{
+        const id=selected
+        if(!editAllowed()||stamp!==revision)return false
+        if(action.type==='append'&&action.location||action.type==='open')
+          await collectionOperation(()=>Promise.all([view.prepareTerrain(),view.prepareVegetation(),view.prepareActor()]))
+        if(!editAllowed()||stamp!==revision||id!==selected)throw Error('A cena mudou. Selecione novamente.')
+        change(d=>authorPorts.sceneAction(d,structuredClone(action),id,operationAssets),['append','open'].includes(action.type)?null:id)
+        return true
+      }),
+      placeAt:guard(async(kind,at)=>{
+        if(!editAllowed()||doc.voxelTerrain)return
+        const stamp=revision
+        if(Object.hasOwn(authorPorts.roles,kind))await collectionOperation(()=>prepareType(kind))
+        if(stamp===revision&&editAllowed())place(kind,at.x,at.z)
+      }),
+      measure:guard((key,value)=>{
+        if(!editAllowed()||!selected)return
+        const entity=doc.entities.find(e=>e.id===selected)
+        if(entity&&entity[key]!==value)transformSelection(selected,{...entity,[key]:value})
+      }),
       approaches:()=>authorPorts.approaches(story.outline(),doc.campaign?.active),
       locateBeat:guard(id=>{
         if(!editAllowed())return
@@ -1705,6 +1735,9 @@ export async function laboratory(published) {
       restore:guard(resetSimulation),
       inspectBehavior:id=>player.body&&!running&&!busy?(agents?.inspect(id)??patrols?.inspectActor(id)??null):null
     },{
+      sceneAction:[Number.isSafeInteger,a=>a&&typeof a.type==='string'],
+      placeAt:[k=>['target','block','guide','enemy','ally'].includes(k),point],
+      measure:[k=>['yaw','scale'].includes(k),Number.isFinite],
       locateBeat:[id=>typeof id==='string'&&id.length<=48],
       rehearse:[Number.isSafeInteger,k=>typeof k==='string'&&k.length<=1024],
       reviseBeat:[Number.isSafeInteger,id=>typeof id==='string',op=>['save','remove','up','down'].includes(op),b=>b&&typeof b.id==='string'&&b.id.length<=48],
