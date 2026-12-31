@@ -64,18 +64,24 @@ async function inspect(id){
      return {names,linked:gl.getProgramParameter(p,gl.LINK_STATUS)}
    })
    const shots=[],rows=[]
-   r.setRenderTarget(null);r.info.autoReset=false
+   // Streaming and compilation can legitimately change the player's
+   // adaptive resolution before both fixtures are ready. Draw the real
+   // scene at exactly one device pixel per CSS pixel in the timed window.
+   const width=r.domElement.clientWidth,height=r.domElement.clientHeight
+   r.setRenderTarget(null);r.setPixelRatio(1);r.setSize(width,height,false)
+   r.setViewport(0,0,width,height)
+   r.info.autoReset=false
    for(let i=-2;i<8;i++){
-     const j=Math.max(i,0)%2
+     const j=Math.abs(i)%2
      cam.position.set(0,j?1.37:1.65,j?4.8:4.95)
-     cam.lookAt(0,1.125,1.8);cam.fov=j?42:78
+     cam.lookAt(0,1.125,1.8);cam.fov=j?42:78;cam.aspect=width/height
      cam.updateProjectionMatrix();cam.updateMatrixWorld()
      r.clear();r.info.reset()
      const start=performance.now()
      r.render(scene,cam)
      gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel)
      const ms=performance.now()-start
-     if(i>=0)rows.push({ms,...r.info.render,...r.info.memory,camera:[...cam.position,...cam.quaternion,cam.fov],error:gl.getError()})
+     if(i>=0)rows.push({ms,width:gl.drawingBufferWidth,height:gl.drawingBufferHeight,...r.info.render,...r.info.memory,camera:[...cam.position,...cam.quaternion,cam.fov],error:gl.getError()})
      if(i===0||i===1)shots.push(r.domElement.toDataURL('image/png'))
    }
    return {meta,programs,rows,shots}
@@ -86,7 +92,7 @@ async function inspect(id){
  await page.close()
  console.log(id,receipt.meta,receipt.rows.map(r=>Math.round(r.ms)))
  assert.deepEqual(errors,[])
- assert.ok(receipt.rows.every(r=>r.error===0))
+ assert.ok(receipt.rows.every(r=>r.error===0&&r.width>0&&r.height>0))
  assert.ok(receipt.programs.length&&receipt.programs.every(p=>p.linked&&p.names.length<=16))
  return receipt
 }
@@ -94,7 +100,7 @@ try{
  const results={}
  for(const id of variants)results[id]=await inspect(id)
  if(results.A&&results.B){
-   for(let i=0;i<8;i++)for(const k of ['calls','triangles','camera'])assert.deepEqual(results.A.rows[i][k],results.B.rows[i][k],k)
+   for(let i=0;i<8;i++)for(const k of ['calls','triangles','camera','width','height'])assert.deepEqual(results.A.rows[i][k],results.B.rows[i][k],k)
    assert.ok(results.B.meta.some(o=>o.side===512)&&results.A.meta.every(o=>o.side===256))
  }
 }finally{await browser.close()}

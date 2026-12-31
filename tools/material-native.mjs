@@ -16,8 +16,18 @@ const percentile=(xs,p)=>xs.toSorted((a,b)=>a-b)[Math.ceil(p*xs.length)-1]
 function compare(a,b){
   assert.deepEqual(a.meta,b.meta,'camera fixture / player / seed / weather / GPU / collisions')
   assert.equal(a.rows.length,n);assert.equal(b.rows.length,n)
-  for(let i=0;i<n;i++)for(const key of ['camera','sun','owner','calls','triangles'])
+  for(let i=0;i<n;i++)for(const key of ['camera','sun','owner','calls','triangles','width','height'])
     assert.deepEqual(a.rows[i][key],b.rows[i][key],game+' '+key+' '+i)
+  // Also check the PNGs when comparing captures made by an older tool
+  // that did not record drawingBufferWidth/Height in its receipt.
+  for(let i=0;i<n;i++){
+    const dims=['A','B'].map(k=>{
+      const png=readFileSync(join(folder,game+'-'+k,String(i).padStart(3,'0')+'.png'))
+      return [png.readUInt32BE(16),png.readUInt32BE(20)]
+    })
+    assert.deepEqual(dims[0],dims[1],'render resolution '+i)
+    if(a.rows[i].width)assert.deepEqual(dims[0],[a.rows[i].width,a.rows[i].height])
+  }
   const summary=[a,b].map(r=>Object.fromEntries(['ms','calls','triangles','textures'].map(k=>[k,[.5,.95,.99].map(q=>percentile(r.rows.map(row=>row[k]),q))])))
   writeFileSync(join(folder,game+'-pairs.json'),JSON.stringify(summary,null,2))
   console.log('Matched pairs',n,summary)
@@ -192,7 +202,7 @@ async function setup(revision,html){
       ctx.readPixels(0,0,1,1,ctx.RGBA,ctx.UNSIGNED_BYTE,pixel)
       const ms=performance.now()-start
       if(ctx.getError()!==ctx.NO_ERROR)throw Error('GL invalid')
-      return {t,ms,camera:[...cam.position,...cam.quaternion,cam.fov],...r.info.render,...r.info.memory,
+      return {t,ms,width:ctx.drawingBufferWidth,height:ctx.drawingBufferHeight,camera:[...cam.position,...cam.quaternion,cam.fov],...r.info.render,...r.info.memory,
         sun:selva?v.animateLevel.daylight.sun.intensity:scene.children.find(o=>o.isDirectionalLight)?.intensity,
         owner:v?.animateLevel.ultraDetail?.receipt,shot:shot?r.domElement.toDataURL('image/png'):null}
     }
