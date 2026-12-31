@@ -1,7 +1,7 @@
 // Silence contact-derived readouts only. Never remove a collider, feedback
 // from the analytical controller, or change the policy activation schedule.
 import {readFileSync,writeFileSync,mkdirSync} from 'node:fs'
-import {initialMotor} from '@travessia/engine/motor-learning'
+import {initialMotor} from './legacy.mjs'
 import {readMotorPolicy} from '@travessia/engine/articulated-body'
 const dir=process.env.OUT??'dist/final'
 mkdirSync(dir,{recursive:true})

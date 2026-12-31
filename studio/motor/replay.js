@@ -43,7 +43,7 @@ function lane(library,take){
       o.quaternion.fromArray(take.poses,offset+3)
       offset+=7
     }
-    const row=take.rows[t],center=v(row.center)
+    const row=take.rows[t],center=row.center?v(row.center):new T.Vector3(row.root[0],0,row.root[1])
     const target=center.clone()
     target.y=ground.field.height(center.x,center.z)+.54+(center.y-ground.field.height(center.x,center.z))*.39+orbit.lift
     const {angle,tilt}=orbit
@@ -54,7 +54,7 @@ function lane(library,take){
     camera.lookAt(target)
     count=0;line.visible=overlay
     if(overlay){
-      mark(center,.057,[1,.7,.21])
+      if(row.center)mark(center,.057,[1,.7,.21])
       if(row.velocity)segment(center,center.clone().addScaledVector(v(row.velocity),.17),[.25,.8,1])
       for(const [point,,depth] of row.contacts)mark(v(point),.018,depth<-.004?[1,.18,.1]:[.7,.86,.92])
       for(const [p,n,ns] of row.patches){

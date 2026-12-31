@@ -27,7 +27,7 @@ export function scenario(lib,c){
   }
   const doc=npcDocument(articulation,{model,action:'free',terrain,slope,stepHeight,obstacle,scale,
     recover:true,bilateralReplant:true,adaptiveReach:true,internalOnly:!!c.internalOnly})
-  const commands=doc.commands=[],tick=terrain==='steps'?96:40
+  const commands=doc.commands=[],tick=terrain==='steps'?96:c.speed>1.55&&walk?72:40
   if(walk)commands.push({tick:1,move:1,turn,speed:c.speed})
   if(terrain==='steps'||c.kind==='brake')commands.push({tick:tick-(terrain==='steps'?44:12),move:0,turn:0})
   if(force>0)commands.push({tick,move:1,turn:0,force,angle:((c.angle+540)%360)-180,site})
@@ -52,7 +52,7 @@ function capture(nodes,buffer,offset){
 }
 // Identical NPC path and fixed-step world as the authored Studio take.
 // Only the optional review records matrices. No replay transforms enter physics.
-export function episode(lib,c,policy,{record=false,limit=900}={}){
+export function episode(lib,c,policy,{record=false,trace=false,limit=900}={}){
   const doc=scenario(lib,c)
   if(policy)doc.npc.motorPolicy=policy
   const spec=compileNpc(doc),sim=previewHost(spec)
@@ -68,6 +68,8 @@ export function episode(lib,c,policy,{record=false,limit=900}={}){
   const head=doc.articulation.segments.find(s=>s.from==='neck_01')?.id
   let mm=0,fullMm=0,fall=null,back=null,post=0,streak=0,headNs=0,slip=0,impulse=0,spin=0,peak=0,peakTick=null
   let assistance=0,effort=0,active=0,dynamic=0,margin=0,finite=true,fallback=false,prevSpin=0,previousReturn=0
+  let airborne=0,strideTicks=0,maxTempo=0
+  const samples=[]
   const start=performance.now()
   try{
     for(let t=0;t<ticks;t++){
@@ -77,7 +79,20 @@ export function episode(lib,c,policy,{record=false,limit=900}={}){
       if(state==='falling')fall??=t
       if(state==='rising'&&depth>mm){mm=depth;peakTick=t}
       fullMm=Math.max(fullMm,depth)
-      if(f?.motor?.active)active++
+      if(model.cadence&&!model.dynamic){
+        strideTicks++
+        maxTempo=Math.max(maxTempo,Math.abs(model.cadence.delta))
+        if(trace&&strideTicks%4===1&&samples.length<160)samples.push({t,...model.cadence})
+      }
+      if(f?.motor?.active){
+        const axes=f.motor.axes
+        // Cover impact densely, then rotate through axes over the longer rise.
+        if(trace&&axes.length&&(active<36||active%5===0)&&samples.length<224){
+          const axis=axes[(active*7+Math.floor(active/5))%axes.length]
+          if(axis.x)samples.push({t,...axis})
+        }
+        active++
+      }
       if(f?.motor?.fallback)fallback=true
       if(model.state.returns!==previousReturn){
         previousReturn=model.state.returns
@@ -103,15 +118,20 @@ export function episode(lib,c,policy,{record=false,limit=900}={}){
       const features=[-Math.min(1,rate/14),-Math.min(1,Math.abs(prevSpin-rate)/4),-Math.min(1,load?shear/load:0),
         -Math.min(1,depth/4),clamp((f?.margin??0)/.12),-Math.min(1,demand/600)]
       prevSpin=rate
-      if(!features.every(Number.isFinite)||!Number.isFinite(f?.center?.y))finite=false
+      // The support solver deliberately has no frame while a KCC is
+      // airborne over a descending tread. It must not earn a support tick.
+      const flying=!f&&!model.dynamic&&owner==='kcc'&&!sim.body.grounded
+      if(flying)airborne++
+      if(!features.every(Number.isFinite)||!(flying?[sim.body.x,sim.body.y,sim.body.z].every(Number.isFinite):
+        [f?.center?.x,f?.center?.y,f?.center?.z].every(Number.isFinite)))finite=false
       const row={features}
       if(record){
         capture(nodes,poses,stride*t)
-        const axis=f?.motor?.axes?.reduce((a,b)=>Math.abs(b.delta)>Math.abs(a?.delta??0)?b:a,null)
+        const axis=f?.motor?.axes?.reduce((a,b)=>Math.abs(b.delta)>Math.abs(a?.delta??0)?b:a,null)??(!model.dynamic?model.cadence:null)
         Object.assign(row,{t,state,stage:f?.control?.stage,owner,depth,load,hand,skull,rate,demand,axis,
-          center:f.center.toArray(),velocity:f.velocity?.toArray?.(),margin:f.margin,contacts:f.contacts.map(p=>[p.point.toArray(),p.normal.toArray(),p.signed]),
-          patches:(f.reactions??[]).filter(r=>r.patch).map(r=>[r.patch.point.toArray(),r.patch.normal.toArray(),r.patch.normalNs]),
-          pair:f.deepest,root:[sim.body.x,sim.body.z],assistance:f.auxiliaryAngularNs??0})
+          center:f?.center?.toArray()??null,velocity:f?.velocity?.toArray?.(),margin:f?.margin,contacts:(f?.contacts??[]).map(p=>[p.point.toArray(),p.normal.toArray(),p.signed]),
+          patches:(f?.reactions??[]).filter(r=>r.patch).map(r=>[r.patch.point.toArray(),r.patch.normal.toArray(),r.patch.normalNs]),
+          pair:f?.deepest,root:[sim.body.x,sim.body.z],assistance:f?.auxiliaryAngularNs??0})
       }
       rows.push(row)
     }
@@ -120,8 +140,9 @@ export function episode(lib,c,policy,{record=false,limit=900}={}){
     const pass=finite&&!fallback&&returned&&requested===impacts&&post>=120&&mm<=4
     const summary={seed:c.seed,kind:c.kind,split:c.split,requested,impacts,dynamic,fall,returnTick:back,post,
       mm,peakTick,fullMm,peak,head:headNs,slip:impulse?slip/impulse:0,spin:spin/Math.max(1,dynamic),
-      effort:effort/Math.max(1,dynamic),margin,assistance,active,finite,fallback,pass,strict:pass&&fullMm<=4,
+      effort:effort/Math.max(1,dynamic),margin,assistance,active,airborne,strideTicks,maxTempo,finite,fallback,pass,strict:pass&&fullMm<=4,
       features:featureMean(rows),ms:performance.now()-start,ticks}
+    if(trace)summary.samples=samples
     return record?{summary,poses,stride,rows,doc}:summary
   }finally{
     model.dispose();sim.dispose()

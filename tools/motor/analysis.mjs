@@ -1,7 +1,7 @@
 import {readFileSync,writeFileSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
 import assert from 'node:assert/strict'
-import {utility,fitPreferences} from '@travessia/engine/motor-learning'
+import {utility,fitPreferences} from './legacy.mjs'
 const get=f=>JSON.parse(readFileSync('dist/'+f+'.json'))
 const out=process.env.REPORT??'dist/final/summary'
 const write=(f,obj)=>writeFileSync(out+'/'+f+'.json',JSON.stringify(obj,null,2)+'\n')

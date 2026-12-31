@@ -37,7 +37,7 @@ export function npcInput(parent,clock,{ticks,save,active}){
   </style>
   <button data-hold="front" title="Avançar">W ↑</button><button data-hold="back" title="Recuar">S ↓</button>
   <button data-hold="left" title="Virar à esquerda">A ↶</button><button data-hold="right" title="Virar à direita">D ↷</button>
-  <label>Ritmo <input id="npc-speed" type="range" min="0.55" max="1.55" step="0.01"><output></output></label>
+  <label>Ritmo <input id="npc-speed" type="range" min="0.55" max="3.6" step="0.01"><output></output></label>
   <label>Alvo <select id="npc-site">${Object.entries(impactSites).map(([id,name])=>'<option value="'+id+'">'+name+'</option>').join('')}</select></label>
   <button id="npc-push" title="Aplicar agora · Espaço">Impulso</button>
   <button id="npc-surprise" title="Sortear força e ângulo agora e gravar os valores">Surpresa</button>

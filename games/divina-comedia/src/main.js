@@ -749,7 +749,7 @@ function options(back) {
     row.className='row'
     file.type='file';file.accept='.json';file.id='motor-policy'
     const label=document.createElement('span')
-    const reset=()=>label.textContent=visitMotor?'Neural v'+visitMotor.generation+' · próxima partida':'Política experimental · requer corpo físico'
+    const reset=()=>label.textContent=visitMotor?'Neural v'+visitMotor.generation+' · R'+visitMotor.contract.schema.split('/').at(-1)+' · próxima partida':'Política experimental · requer corpo físico'
     reset()
     file.onchange=async()=>{
       try{

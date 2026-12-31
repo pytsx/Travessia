@@ -2,7 +2,7 @@
 // as editable training cases. No illustrative or automated votes are shipped.
 import {readFileSync,writeFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
-import {initialMotor,fitPreferences} from '@travessia/engine/motor-learning'
+import {initialMotor,fitPreferences} from './legacy.mjs'
 import {newExperiment,restoreExperiment,fingerprint} from '../../studio/motor/experiment.js'
 import {condition} from '../../studio/motor/conditions.js'
 const read=f=>JSON.parse(readFileSync('dist/'+f+'.json'))

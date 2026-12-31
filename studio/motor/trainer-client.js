@@ -1,0 +1,59 @@
+import {motorOutput,motorCadence,motorCommand,readMotorPolicy,responsiveContract} from '@travessia/engine/articulated-body'
+import {fingerprint} from './experiment.js'
+
+export const trainable=p=>p?.contract?.schema===responsiveContract.schema
+export function parity(policy,probes){
+  const p=readMotorPolicy(policy)
+  if(!trainable(p)||!Array.isArray(probes)||probes.length<3)throw Error('Sem prova de inferência')
+  let error=0
+  for(const {x,base,min,max,action,smooth,target} of probes){
+    const stride=x.length===5?motorCadence(p.weights,x):null
+    const a=stride?.action??motorOutput(p.weights,x),cmd=stride??motorCommand(a,x[40],base,min,max)
+    error=Math.max(error,Math.abs(a-action),Math.abs(cmd.smooth-smooth),Math.abs(cmd.target-target))
+  }
+  if(!Number.isFinite(error)||error>1e-12)throw Error('Paridade Python/JS recusada')
+  return {count:probes.length,error}
+}
+
+export function approvedReviews(reviews){
+  return reviews.filter(r=>r.authorized===true&&r.split==='train'&&r.scenario.split==='train'&&r.vote!=='unsure')
+    .map(({id,authorized,split,scenario,vote,from,to,reason,features,examples=[]})=>
+      ({id,authorized,split,seed:scenario.seed,vote,from,to,reason,features,examples}))
+}
+
+export function trainerClient(){
+  const token=document.querySelector('meta[name=travessia-trainer]')?.content
+  const connected=!!token&&location.protocol==='http:'&&location.hostname==='127.0.0.1'
+  async function send(action,payload){
+    if(!connected)throw Error('Abra o Studio pelo Treinar.cmd')
+    let response
+    try{
+      response=await fetch('/motor/'+action,{method:'POST',mode:'same-origin',redirect:'error',
+        headers:{'Content-Type':'application/json','X-Travessia':token},body:JSON.stringify(payload),
+        signal:AbortSignal.timeout(60000)})
+    }catch{throw Error('Treinador indisponível. Salve o estudo e reabra pelo Treinar.cmd.')}
+    const data=await response.json()
+    if(!response.ok)throw Error(data?.error||'Treinador recusou a solicitação')
+    return data
+  }
+  return {connected,async history(){
+    return (await send('history',{})).versions.map(v=>({...v,policy:readMotorPolicy(v.policy)}))
+  },async start(round,reviews){
+    const {policy,scenarios,seed,objective,episodes,ids}=round
+    const feedback=approvedReviews(reviews).filter(r=>ids.includes(r.id))
+    if(feedback.length!==ids.length||scenarios.some(c=>c.split!=='train'))throw Error('Dados de treino incompatíveis')
+    const plan=await send('start',{policy,scenarios,seed,objective,episodes,parent:fingerprint(policy),
+      references:document.getElementById('studio-motor-references').textContent,reviews:feedback})
+    const options=plan.options.map(readMotorPolicy)
+    if(options.length!==3||fingerprint(options[0])!==fingerprint(policy))throw Error('Versão de entrada divergente')
+    const comparisons=options.map((p,i)=>parity(p,plan.probes[i]))
+    return {ticket:plan.ticket,options,comparisons}
+  },async finish(round){
+    const {ticket,results,options}=round
+    const {probes,...result}=await send('finish',{ticket,results})
+    const policy=readMotorPolicy(result.policy)
+    if(JSON.stringify(policy)!==JSON.stringify(options[result.best])||result.parent!==fingerprint(options[0])||
+      JSON.stringify(result.results)!==JSON.stringify(results))throw Error('Resultado não corresponde à rodada')
+    return {...result,policy,parity:parity(policy,probes)}
+  }}
+}

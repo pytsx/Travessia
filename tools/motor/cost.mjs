@@ -60,7 +60,7 @@ try{
   }
   await test(1,'candidate')
   for(let pass=0;pass<3;pass++)for(const n of [1,8,32]){
-    const keys=[null,'candidate','late','plateau']
+    const keys=process.env.RESPONSIVE?[null,'responsive']:[null,'candidate','late','plateau']
     for(let i=0;i<keys.length;i++){
       const r=await test(n,keys[(i+pass)%keys.length],pass===2)
       results.push({...r,pass})

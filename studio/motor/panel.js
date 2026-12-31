@@ -1,16 +1,16 @@
-import {initialMotor} from '@travessia/engine/motor-learning'
+import {trainerClient,trainable,approvedReviews} from './trainer-client.js'
 import {readMotorPolicy} from '@travessia/engine/articulated-body'
 import {npcDocument,compileNpc} from '../body-npc.js'
 import {condition} from './conditions.js'
 import {replayPair} from './replay.js'
-import {openRound,nextRollout,closeRound,qualify,restoreExperiment,newExperiment,fingerprint,evidence} from './experiment.js'
+import {nextRollout,qualify,restoreExperiment,newExperiment,fingerprint,evidence} from './experiment.js'
 
 const fmt=(n,i=1)=>n==null?'—':Number(n).toFixed(i).replace('.',',')
 const names={walk:'Queda em marcha',oblique:'Impacto oblíquo',rear:'De costas',side:'Lateral',slope:'Rampa',
   steps:'Degraus',double:'Impactos seguidos',barrier:'Obstáculo',balance:'Marcha livre',shoulder:'Ombro',brake:'Frenagem',turn:'Mudança de direção'}
 const phases={brace:'Preparação',press:'Apoio',gather:'Flexão',transfer:'Transferência',extend:'Extensão','settle-up':'Estabilização',
   balance:'Equilíbrio',settle:'Acomodação',yield:'Absorção',protect:'Proteção',rest:'Repouso',falling:'Queda',rising:'Retomada',controlled:'Estável',
-  resting:'Repouso',handoff:'Transição',supported:'Apoio',balancing:'Equilíbrio',stepping:'Passo'}
+  unsupported:'Sem apoio',unbalanced:'Fora da base',resting:'Repouso',handoff:'Transição',supported:'Apoio',balancing:'Equilíbrio',stepping:'Passo'}
 const votes={approve:'Aprovar B',reject:'Reprovar B',A:'Prefiro A',B:'Prefiro B',unsure:'Inconclusivo'}
 const reasons=['Movimento convincente','Perda de equilíbrio','Pé deslizando','Mão sem apoio','Rigidez','Postura estranha','Interpenetração','Retomada pouco natural','Outro']
 const download=(file,data)=>{
@@ -20,7 +20,7 @@ const download=(file,data)=>{
   setTimeout(()=>URL.revokeObjectURL(link.href),10000)
 }
 const number=(k,label,min,max,value,step=1)=>`<label>${label}<input data-m="${k}" type="number" min="${min}" max="${max}" value="${value}" step="${step}"></label>`
-const labelFor=p=>p?'v'+p.generation+' · '+fingerprint(p).slice(0,5):'Físico atual'
+const labelFor=p=>p?'v'+p.generation+' · '+fingerprint(p).slice(0,5)+(trainable(p)?' · R4':''):'Físico atual'
 const path=(values,max)=>values.map((n,i)=>(i?'L':'M')+(i*600/Math.max(1,values.length-1)).toFixed(1)+' '+(60-Math.min(1,n/max)*54).toFixed(1)).join(' ')
 const tag=(title,body)=>`<div class="section">${title}</div>${body}`
 
@@ -61,7 +61,7 @@ export function mountMotor(root,{pause,host,commit,library,read,refresh}){
         <div class="cols">${number('mass','Massa · ×',.6,1.5,1,.05)}${number('friction','Atrito',0,2,.95,.05)}
         ${number('slope','Rampa · °',-25,25,10)}${number('step','Degrau · cm',3,25,10)}
         ${number('block','Barreira · cm',0,120,0)}${number('scale','Escala · ×',.85,1.15,1,.01)}
-        ${number('speed','Marcha · m/s',.55,1.55,1.2,.05)}</div>
+        ${number('speed','Velocidade · m/s',.55,3.6,1.2,.05)}</div>
         <label><input data-m="twice" type="checkbox"> Repetir impacto</label>
         <label><input data-m="internal" type="checkbox"> Só torques internos</label>
         <small>A barreira aparece no plano. A opção interna desliga a assistência angular nos dois corpos.</small>
@@ -70,11 +70,15 @@ export function mountMotor(root,{pause,host,commit,library,read,refresh}){
     <button data-m="compare" class="prime wide">Simular A e B</button>
     <button data-m="pin" class="wide">Guardar caso</button>
     <div class="block">${tag('02   /   Aprendizagem','<h2>Treino local</h2>')}
+    <small data-m="connection"></small>
+    <div class="line"><button data-m="undo">Reverter B</button><button data-m="archive">Versões locais</button></div>
     <label>Currículo<select data-m="curriculum"><option value="current">Caso em exibição</option><option value="mixed">Variado · 4 situações</option><option value="saved">Casos guardados</option><option value="feedback">Qualificações autorizadas</option></select></label>
     <div class="cols"><label>Objetivo<select data-m="objective"><option value="control">Controle</option><option value="contact">Contato</option><option value="smooth">Suavidade</option></select></label>
     ${number('seed','Seed',1,99999,307)}</div>
     <div class="line"><button data-m="train" class="prime wide">Treinar rodada</button><button data-m="pause">Pausar</button></div>
+    <button data-m="discard" class="wide" hidden>Cancelar rodada pausada</button>
     <div class="bar"><i data-m="progress"></i></div><p data-m="status" aria-live="polite"></p>
+    <small data-m="parity"></small>
     <button data-m="validate" class="wide">Validar em 4 casos</button>
     <small data-m="validation">Avaliação independente reservada.</small></div>
     <details><summary>Histórico de rodadas</summary><div data-m="history"></div></details>`)
@@ -116,9 +120,21 @@ export function mountMotor(root,{pause,host,commit,library,read,refresh}){
   Object.entries(names).forEach(([k,v],i)=>ui.scenario.add(new Option(v,'preset-'+i)))
   for(const r of reasons)ui.reason.add(new Option(r))
   const models=JSON.parse(document.getElementById('studio-motor-models')?.textContent??'[]')
-  let exp=newExperiment(initialMotor())
-  for(const p of models)exp.policies.push(readMotorPolicy(p))
-  exp.selected=Math.min(1,models.length)
+  const trainer=trainerClient()
+  let exp=newExperiment(models[0])
+  for(const p of models.slice(1))exp.policies.push(readMotorPolicy(p))
+  const parents=new Map()
+  const parentIndex=()=>{
+    const p=model('b')
+    if(!p)return -1
+    const key=fingerprint(p)
+    const id=exp.rounds.findLast(r=>r.change&&fingerprint(r.policy)===key)?.parent??parents.get(key)
+    return exp.policies.findIndex(q=>fingerprint(q)===id)
+  }
+  function trackParent(child,prior){
+    if(prior&&fingerprint(child)!==fingerprint(prior))parents.set(fingerprint(child),fingerprint(prior))
+  }
+  trackParent(models[0],models[1])
   let visible=false,busy=false,pair,view,worker,pending,serial=0,playing=false,request,position=0,from=0,to=0,vote='',orbit
   const loadPairPolicy=(k,p)=>{
     if(!p){ui[k].value='-1';return}
@@ -153,7 +169,7 @@ export function mountMotor(root,{pause,host,commit,library,read,refresh}){
     delete doc.npc.motorPolicy
     doc.npc.bilateralReplant=true
     if(key==='custom'){
-      const terrain=ui.terrain.value,walk=ui.start.value!=='idle',tick=terrain==='steps'?96:40
+      const terrain=ui.terrain.value,walk=ui.start.value!=='idle',tick=terrain==='steps'?96:walk&&num('speed')>1.55?72:40
       const force=num('force'),angle=num('angle'),mass=num('mass')
       for(const s of doc.articulation.segments){
         s.mass*=mass;s.friction=num('friction')
@@ -184,7 +200,7 @@ export function mountMotor(root,{pause,host,commit,library,read,refresh}){
       ui['live'+key].textContent=[phases[r.stage]??phases[r.state]??r.state??r.owner,fmt(r.depth,2)+' mm',fmt(60*r.load,0)+' N'].join('  ·  ')
     }
     const row=pair.B.rows[position],axis=row.axis
-    ui.detail.textContent=axis?axis.id+'  '+fmt(axis.target,2)+' rad  ['+fmt(axis.min,2)+' … '+fmt(axis.max,2)+']  Δ '+fmt(axis.delta,3):
+    ui.detail.textContent=axis?.role==='stride'?'Período do passo · '+fmt(axis.delta*100,2)+' %':axis?axis.id+'  '+fmt(axis.target,2)+' rad  ['+fmt(axis.min,2)+' … '+fmt(axis.max,2)+']  Δ '+fmt(axis.delta,3):
       'B · '+row.owner.toUpperCase()+' · '+fmt(row.demand,0)+' N·m solicitados'
     const x=position*600/(pair.A.rows.length-1)
     ui.curves.querySelector('line:last-child')?.setAttribute('transform','translate('+x+' 0)')
@@ -219,11 +235,17 @@ export function mountMotor(root,{pause,host,commit,library,read,refresh}){
     for(const k of ['compare','train','validate','load','import','apply','export','scenario','a','b','pin','submit','save'])ui[k].disabled=busy
     for(const b of ui.reviewLog.children)b.disabled=busy
     ui.pause.disabled=!busy||!exp.running
+    ui.discard.hidden=busy||!exp.running
     ui.train.textContent=exp.running?'Retomar':'Treinar rodada'
     if(exp.running&&busy)ui.train.textContent='Treinando…'
+    const ready=trainable(model('b'))||exp.running?.version===2
+    ui.train.disabled=busy||!ready||!trainer.connected
+    ui.undo.disabled=busy||parentIndex()<0
+    ui.archive.disabled=busy||!trainer.connected
+    ui.connection.textContent=trainer.connected?(ready?'Python local · CMU e Rapier · 60 Hz':'Selecione uma versão R4 para treinar.'):'Modo offline · para treinar, abra Treinar.cmd.'
     const training=pair?.scenario.split==='train'
     ui.pin.disabled=busy||!training
-    ui.apply.disabled=busy||!training
+    ui.apply.disabled=busy||!training||fingerprint(model('b'))!==fingerprint(pair.B.doc.npc.motorPolicy)
     ui.consent.disabled=!training
     if(!training)ui.consent.checked=false
     ui.submit.disabled=busy||!pair||!vote
@@ -232,15 +254,17 @@ export function mountMotor(root,{pause,host,commit,library,read,refresh}){
   }
   function charts(){
     const points=exp.rounds.map(r=>r.scores[r.best]),last=exp.rounds.at(-1)
-    ui.count.textContent=points.length+' rodadas'
-    ui.used.textContent=last?last.preference.ids.length+' avaliações usadas · '+last.change+' pesos alterados':'Nenhum treino nesta sessão'
+    ui.count.textContent=points.length+(points.length===1?' rodada':' rodadas')
+    ui.parity.textContent=last?.parity?'Python ↔ JS · '+last.parity.count+' amostras · erro máx. '+last.parity.error+' · '+fmt(last.pythonMs,0)+' ms em Python':''
+
+    ui.used.textContent=last?'Avaliações usadas · '+last.preference.ids.length+'   /   Pesos alterados · '+last.change:'Nenhum treino nesta sessão'
     ui.history.replaceChildren()
     for(const [i,r] of exp.rounds.entries()){
       const line=document.createElement('button')
       line.className='wide'
       line.title='Repetir a primeira situação contra o modelo de entrada'
       line.onclick=()=>job(()=>simulate(r.scenarios[0],exp.policies.find(p=>fingerprint(p)===r.parent)??null,r.policy))
-      line.textContent='#'+(i+1)+' · v'+r.policy.generation+' · '+r.results[r.best].filter(x=>x.pass).length+'/'+r.scenarios.length+' êxitos · '+fmt(r.scores[r.best],2)
+      line.textContent='#'+(i+1)+' · v'+r.policy.generation+' · '+r.results[r.best].filter(x=>x.strict).length+'/'+r.scenarios.length+' integrais · '+fmt(r.scores[r.best],2)
       ui.history.prepend(line)
     }
     ui.chart.replaceChildren()
@@ -261,15 +285,16 @@ export function mountMotor(root,{pause,host,commit,library,read,refresh}){
     ui.metrics.replaceChildren()
     for(const [name,fn] of [['Medição',(_,key)=>key],['Pico na subida',r=>fmt(r.mm,2)+' mm'],['Trajeto completo',r=>fmt(r.fullMm,2)+' mm'],
       ['Retorno KCC',r=>r.returnTick==null?'—':r.returnTick],['Marcha / apoio',r=>r.post+' q.'],['Deslize',r=>fmt(r.slip,2)+' m/s'],
-      ['Giro médio',r=>fmt(r.spin,1)+' rad/s'],['Custo por passo',r=>fmt(r.ms/r.ticks,2)+' ms'],['Critério da subida',r=>r.pass?'Passou':'Falhou']]){
+      ['Giro médio',r=>fmt(r.spin,1)+' rad/s'],['Custo por passo',r=>fmt(r.ms/r.ticks,2)+' ms'],['Critério da subida',r=>r.pass?'Passou':'Falhou'],['Êxito integral',r=>r.strict?'Passou':'Falhou']]){
       for(const value of [name,fn(a,'A'),fn(b,'B')]){
         const span=document.createElement('span');span.textContent=value;ui.metrics.append(span)
       }
     }
-    const peak=pair.B.rows[b.peakTick]?.pair
-    ui.diagnosis.textContent=(peak?'Pico em '+b.peakTick+' · '+peak.a+' × '+(peak.b??'superfície')+'. ':'')+
-      (b.dynamic&&!b.returnTick?'Sem retorno ao KCC. ':'')+'B atuou em '+b.active+' passos. Assistência angular de '+fmt(b.assistance,1)+' N·m·s.'
-    ui.diagnosis.classList.toggle('warn',!b.pass)
+    const peakFrame=pair.B.rows.reduce((a,r)=>r.depth>a.depth?r:a)
+    const peak=peakFrame.pair
+    ui.diagnosis.textContent=(peak?'Pico em '+peakFrame.t+' · '+peak.a+' × '+(peak.b??'superfície')+'. ':'')+
+      (b.dynamic&&!b.returnTick?'Sem retorno ao KCC. ':'')+'B · '+b.active+' passos físicos e '+b.strideTicks+' de marcha. Assistência angular de '+fmt(b.assistance,1)+' N·m·s.'
+    ui.diagnosis.classList.toggle('warn',!b.strict)
     const max=Math.max(5,a.fullMm,b.fullMm)*1.1,y=60-4/max*54
     ui.curves.innerHTML='<path d="M0 '+y+' H600" stroke="#c9826c" stroke-dasharray="5 5"/>'+
       ['A','B'].map((k,i)=>'<path d="'+path(pair[k].rows.map(r=>r.depth),max)+'" fill="none" stroke="'+(i?'#87e0c6':'#e8bd80')+'" stroke-width="1.6" vector-effect="non-scaling-stroke"/>').join('')+
@@ -277,7 +302,7 @@ export function mountMotor(root,{pause,host,commit,library,read,refresh}){
     msg((pair.scenario.split==='train'?'Treino':'Validação')+' · '+pair.scenario.seed+' · '+a.ticks+' passos a 60 Hz')
     controls();draw(t)
   }
-  async function execute(scenario,policy,record=false){
+  async function execute(scenario,policy,record=false,trace=false){
     if(!worker){
       const created=await makeWorker()
       if(!visible){created.terminate();throw Error('Ensaio fechado')}
@@ -295,7 +320,7 @@ export function mountMotor(root,{pause,host,commit,library,read,refresh}){
         if(data.error)reject(Error(data.error))
         else resolve(data.result)
       }
-      worker.postMessage({id,scenario,policy,record})
+      worker.postMessage({id,scenario,policy,record,trace})
     })
   }
   async function job(fn){
@@ -345,28 +370,44 @@ export function mountMotor(root,{pause,host,commit,library,read,refresh}){
   async function train(){
     if(!exp.running){
       const seed=num('seed'),mode=ui.curriculum.value
-      const scenarios=mode==='mixed'?Array.from({length:4},(_,i)=>condition('train',(seed+i)%100000)):
+      const scenarios=mode==='mixed'?Array.from({length:4},(_,i)=>condition('train',(seed+i)%100000,true)):
         mode==='feedback'?exp.reviews.filter(x=>x.authorized&&x.vote!=='unsure').map(x=>x.scenario).slice(-8):
         mode==='saved'?exp.saved.slice(-8):[pair?.scenario].filter(Boolean)
       if(!scenarios.length)throw Error('Simule ou guarde um caso de treino primeiro.')
-      exp.running=openRound({policy:model('b'),scenarios,seed,reviews:exp.reviews,objective:ui.objective.value})
+      const policy=model('b')
+      if(scenarios.some(c=>c.split!=='train'))throw Error('O caso de validação é reservado.')
+      exp.running={version:2,policy,scenarios,seed,ids:approvedReviews(exp.reviews).map(r=>r.id),objective:ui.objective.value,episodes:[]}
     }
-    const round=exp.running,total=round.scenarios.length*round.options.length
+    const round=exp.running,total=round.scenarios.length*3
+    if(round.version!==2)throw Error('Rodada antiga. Selecione uma versão R4 em um novo estudo.')
     pauseRequested=false;controls()
+    const paused=done=>{
+      ui.progress.style.width=(100*done/total)+'%'
+      if(!pauseRequested&&visible)return false
+      ui.status.textContent='Em pausa · '+done+' de '+total+' concluídos'
+      return true
+    }
+    while(round.episodes.length<round.scenarios.length){
+      const i=round.episodes.length
+      ui.status.textContent='Rapier · episódio '+(i+1)+' de '+total+' · entrada'
+      round.episodes.push(await execute(round.scenarios[i],round.policy,false,true))
+      if(paused(i+1))return
+    }
+    if(!round.ticket){
+      ui.status.textContent='Python · ajustando pesos e conferindo a inferência…'
+      Object.assign(round,await trainer.start(round,exp.reviews))
+      round.results=[round.episodes.map(({samples,...row})=>row),[],[]]
+      if(paused(round.episodes.length))return
+    }
     let item
     while((item=nextRollout(round))){
       const done=round.results.flat().length
-      ui.status.textContent='Episódio '+(done+1)+' de '+total+' · '+(names[item.scenario.kind]??'Tomada')+' · '+(item.index?'variação '+item.index:'controle')
-      ui.progress.style.width=(100*done/total)+'%'
-      const row=await execute(item.scenario,item.policy)
-      round.results[item.index].push(row)
-      ui.progress.style.width=(100*(done+1)/total)+'%'
-      if(pauseRequested||!visible){
-        ui.status.textContent='Em pausa · '+(done+1)+' de '+total+' concluídos'
-        return
-      }
+      ui.status.textContent='Rapier · episódio '+(done+1)+' de '+total+' · variação '+item.index
+      round.results[item.index].push(await execute(item.scenario,item.policy))
+      if(paused(done+1))return
     }
-    const result=closeRound(round)
+    let result
+    try{result=await trainer.finish(round)}catch(e){delete round.ticket;throw e}
     exp.rounds.push(result);exp.running=null
     const index=exp.policies.findIndex(p=>fingerprint(p)===fingerprint(result.policy))
     exp.selected=index<0?exp.policies.push(result.policy)-1:index
@@ -374,13 +415,13 @@ export function mountMotor(root,{pause,host,commit,library,read,refresh}){
     refreshPolicies();reviewLog()
     ui.status.textContent=(result.change?'Novo checkpoint · v'+result.policy.generation:'Mantida a versão anterior')+
       ' · '+total+' episódios · '+result.change+' pesos alterados'
-    ui.reviewState.textContent=round.preference.ids.length+' avaliações incorporadas à comparação desta rodada.'
+    ui.reviewState.textContent='Avaliações usadas · '+result.preference.ids.length+'  /  Comandos supervisionados · '+result.preference.labels
     await simulate(round.scenarios[0],model('a'),result.policy)
   }
   async function validate(){
     const rows=[],a=model('a'),b=model('b')
     for(let i=0;i<4;i++){
-      const c=condition('validation',i+24)
+      const c=condition('validation',i+24,true)
       ui.status.textContent='Validando A e B · '+(i+1)+' de 4'
       const metrics=[]
       for(const p of [a,b])metrics.push(await execute(c,p))
@@ -390,17 +431,17 @@ export function mountMotor(root,{pause,host,commit,library,read,refresh}){
     exp.validations.push({a,b,rows})
     showValidation(exp.validations.at(-1))
     ui.status.textContent='Validação concluída · 8 episódios'
-    await simulate(rows.find(r=>!r.metrics[1].pass)?.c??rows[0].c,a,b)
+    await simulate(rows.find(r=>!r.metrics[1].strict)?.c??rows[0].c,a,b)
   }
   function showValidation(last){
     if(!last){ui.validation.textContent='Avaliação independente reservada.';return}
     const {a,b,rows}=last
-    const counts=[0,1].map(k=>rows.filter(r=>r.metrics[k].pass).length)
-    ui.validation.textContent='Validação · A '+counts[0]+'/4 · B '+counts[1]+'/4. Sem promoção.'
+    const counts=[0,1].map(k=>rows.filter(r=>r.metrics[k].strict).length)
+    ui.validation.textContent='Trajeto completo · A '+counts[0]+'/4 · B '+counts[1]+'/4. Sem promoção.'
     for(const r of rows){
       const line=document.createElement('button')
       line.className='wide'
-      line.textContent=names[r.c.kind]+' · '+r.metrics.map(m=>m.pass?'✓':'×').join(' / ')
+      line.textContent=names[r.c.kind]+' · '+r.metrics.map(m=>m.strict?'✓':'×').join(' / ')
       line.title=labelFor(a)+' × '+labelFor(b)
       line.onclick=()=>job(()=>simulate(r.c,a,b))
       ui.validation.append(line)
@@ -412,10 +453,33 @@ export function mountMotor(root,{pause,host,commit,library,read,refresh}){
   }
   ui.compare.onclick=()=>job(()=>simulate(scenario(),model('a'),model('b')))
   ui.scenario.onchange=()=>{ui.custom.hidden=ui.scenario.value!=='custom'}
+  ui.undo.onclick=()=>job(async()=>{
+    const index=parentIndex()
+    if(index<0)return
+    const old=model('b')
+    await simulate(pair?.scenario??scenario(),old,exp.policies[index],position)
+    ui.status.textContent='B restaurada · a versão anterior está em A.'
+  })
+  ui.archive.onclick=()=>job(async()=>{
+    const versions=await trainer.history()
+    for(const {policy,parent} of versions){
+      if(!exp.policies.some(p=>fingerprint(p)===fingerprint(policy)))exp.policies.push(policy)
+      if(fingerprint(policy)!==parent)parents.set(fingerprint(policy),parent)
+    }
+    refreshPolicies()
+    ui.status.textContent=versions.length+' rodadas locais. Escolha a versão em A ou B.'
+  })
+  ui.discard.onclick=()=>{
+    if(busy)return
+    exp.running=null;ui.progress.style.width='0%'
+    ui.status.textContent='Rodada cancelada. Versões e avaliações preservadas.'
+    controls()
+  }
   ui.train.onclick=()=>job(train)
   ui.validate.onclick=()=>job(validate)
   ui.pause.onclick=()=>{pauseRequested=true;ui.status.textContent='Pausa após o episódio atual…';ui.pause.disabled=true}
   ui.a.onchange=ui.b.onchange=()=>{
+    trackParent(model('b'),exp.policies[exp.selected])
     exp.selected=Number(ui.b.value)
     if(pair)job(()=>simulate(pair.scenario,model('a'),model('b'),position))
   }
@@ -435,8 +499,17 @@ export function mountMotor(root,{pause,host,commit,library,read,refresh}){
     mark()
     ui.reviewState.textContent='Registro '+r.id+' · '+(r.authorized&&r.vote!=='unsure'?'aguardando treino':'somente histórico')+'. Salve o estudo para conservar.'
   }
-  ui.save.onclick=()=>{exp.display=pair?{scenario:pair.scenario,a:pair.A.doc.npc.motorPolicy??null}:null;download('Travessia-Estudo.json',exp);msg('Estudo exportado · '+exp.rounds.length+' rodadas')}
-  ui.export.onclick=()=>download('Travessia-Motor-v'+model('b').generation+'.json',model('b'))
+  ui.save.onclick=()=>{
+    exp.display=pair?{scenario:pair.scenario,a:pair.A.doc.npc.motorPolicy??null}:null
+    const r=exp.running
+    const running=r?{version:2,policy:r.policy,seed:r.seed,scenarios:r.scenarios,ids:r.ids,objective:r.objective}:null
+    download('Travessia-Estudo.json',{...exp,running})
+    msg('Estudo exportado · '+exp.rounds.length+' rodadas')
+  }
+  ui.export.onclick=()=>{
+    const p=model('b')
+    download('Travessia-R'+p.contract.schema.split('/').at(-1)+'-v'+p.generation+'-'+fingerprint(p)+'.json',p)
+  }
   let study
   for(const k of ['load','import'])ui[k].onclick=()=>{study=k==='load';ui.file.click()}
   ui.file.onchange=()=>job(async()=>{
@@ -447,17 +520,23 @@ export function mountMotor(root,{pause,host,commit,library,read,refresh}){
     if(study){
       const loaded=restoreExperiment(data)
       for(const c of loaded.saved)if(c.document)compileNpc(c.document)
-      exp=loaded;saveCases();showValidation(exp.validations.at(-1));ui.a.value='-1';reviewLog()
+      exp=loaded
+      if(exp.running?.version===1)exp.running=null
+      parents.clear();saveCases();showValidation(exp.validations.at(-1));ui.a.value='-1';reviewLog()
       ui.status.textContent=exp.running?'Rodada reaberta · retome para repetir os episódios':'Estudo reaberto · '+exp.rounds.length+' rodadas'
       ui.scenario.value='custom';ui.scenario.onchange()
-    }else exp.selected=exp.policies.push(readMotorPolicy(data))-1
+    }else{
+      const policy=readMotorPolicy(data)
+      trackParent(policy,model('b'))
+      exp.selected=exp.policies.push(policy)-1
+    }
     refreshPolicies()
     const c=study?(exp.display?.scenario??exp.rounds.at(-1)?.scenarios[0]??exp.saved[0]??scenario()):pair?.scenario??scenario()
     if(study&&exp.display)loadPairPolicy('a',exp.display.a)
     await simulate(c,model('a'),model('b'))
   })
   ui.apply.onclick=()=>{
-    if(!pair||pair.scenario.split!=='train')return
+    if(!pair||pair.scenario.split!=='train'||fingerprint(model('b'))!==fingerprint(pair.B.doc.npc.motorPolicy))return
     const doc=structuredClone(pair.B.doc)
     close();commit(doc)
   }
@@ -465,7 +544,7 @@ export function mountMotor(root,{pause,host,commit,library,read,refresh}){
   ui.play.onclick=play
   ui.prev.onclick=()=>{stop();draw(position-1)}
   ui.next.onclick=()=>{stop();draw(position+1)}
-  ui.peak.onclick=()=>{stop();draw(pair.B.summary.peakTick??pair.B.summary.fall??0)}
+  ui.peak.onclick=()=>{stop();draw(pair.B.rows.reduce((a,r)=>r.depth>a.depth?r:a).t)}
   ui.curves.onclick=e=>{
     if(!pair)return
     const rect=ui.curves.getBoundingClientRect()

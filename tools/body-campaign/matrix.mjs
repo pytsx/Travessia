@@ -117,6 +117,7 @@ function run(input,index){
     lease.impact(hit[0],v)
     const sums=[]
     let firstFall=null,lastRise=null
+    let highest=0,fullContact=null
     let peakContact=null,rest=0,refused=false,start,extend,controlled,peak=0,maxGap=0,decision,selected
     for(let j=first;j<1020;j++){
       tick=j
@@ -140,6 +141,11 @@ function run(input,index){
       if(f.state==='rising')stages[c.stage]=(stages[c.stage]??0)+1
       rest=f.state==='resting'?rest+1:0
       maxGap=Math.max(maxGap,f.gap)
+      if(f.penetration>highest){
+        highest=f.penetration
+        fullContact={tick:j,stage:c.stage,phase:f.state,...f.deepest}
+      }
+      if(process.env.PEAKS&&j<330&&f.penetration>.003)console.log(index,j,c.stage,(f.penetration*1000).toFixed(2),f.deepest.a,f.deepest.b)
       if(f.state==='rising'&&f.penetration>peak){
         peak=f.penetration
         peakContact={tick:j,stage:c.stage,face:c.face,...f.deepest}
@@ -194,7 +200,7 @@ function run(input,index){
     if(internalOnly)assert.equal(assist,0)
     return {input,...(motorPolicy?{motorTicks,peakDelta,internalOnly}:{}),diagnosis:{stages,seen,blocked,missed,firstReady,firstPin},plan,impulseNs,first,firstFall,lastRise,sums,refused,start:start??null,decision:decision??null,selected:selected??null,decisionForces,phase592,
       extend:extend??null,controlled:controlled??null,finalState,last:tick,marginMm,
-      peakContact,risePenMm:1000*peak,anchorMm:1000*maxGap,assistThrough670:tick>=670?assistCommon:null,
+      fullContact,peakContact,risePenMm:1000*peak,anchorMm:1000*maxGap,assistThrough670:tick>=670?assistCommon:null,
       assistTotal:assist,auxByOrigin,feet,maxPen,peakSelf,headNs,headPeak,peakEffort}
 
   }finally{

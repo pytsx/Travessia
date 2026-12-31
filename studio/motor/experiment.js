@@ -1,5 +1,5 @@
-import {fitPreferences,proposals,selectMotor,featureMean} from '@travessia/engine/motor-learning'
-import {readMotorPolicy} from '@travessia/engine/articulated-body'
+import {featureMean} from '@travessia/engine/motor-learning'
+import {readMotorPolicy,motorOutput,motorCadence,responsiveContract} from '@travessia/engine/articulated-body'
 import {condition} from './conditions.js'
 import {compileNpc} from '../body-npc.js'
 
@@ -20,28 +20,30 @@ export function qualify(pair,{vote,reason,from,to,authorized},number){
   const {A,B,scenario}=pair
   if(!['approve','reject','A','B','unsure'].includes(vote)||A.summary.seed!==scenario.seed||
     B.summary.seed!==scenario.seed||A.summary.split!==scenario.split||B.summary.split!==scenario.split)throw Error('Par incompatível')
-  const record={version:1,vote,reason,from,to,split:scenario.split,scenario,
+  // One actual commanded axis per selected frame. Only an authorized
+  // training interval leaves the editor. A is queried at B's same state.
+  if(!Number.isInteger(from)||!Number.isInteger(to)||from<0||from>to||to>=B.rows.length||to>=A.rows.length)
+    throw Error('Intervalo inválido')
+  const examples=[]
+  if(authorized&&scenario.split==='train'&&vote!=='unsure'){
+    const a=A.doc.npc.motorPolicy
+    const rows=B.rows.slice(from,to+1).filter(r=>r.axis?.x)
+    for(let i=0;i<Math.min(24,rows.length);i++){
+      const {t,axis:{x,action}}=rows[Math.floor(i*rows.length/Math.min(24,rows.length))]
+      const reference=a?.contract.schema===responsiveContract.schema?(x.length===5?motorCadence(a.weights,x).action:motorOutput(a.weights,x)):0
+      examples.push({t,x,action,reference})
+    }
+  }
+  const record={version:1,examples,vote,reason,from,to,split:scenario.split,scenario,
     a:A.doc.npc.motorPolicy??null,b:B.doc.npc.motorPolicy??null,
     features:{A:featureMean(A.rows,from,to),B:featureMean(B.rows,from,to)},
     evidence:{A:evidence(A),B:evidence(B)},authorized:!!authorized&&scenario.split==='train'}
   return {...record,id:number+'-'+fingerprint(record)}
 }
-export function openRound({policy,scenarios,seed,reviews,objective}){
-  if(!scenarios.length||scenarios.some(s=>s.split!=='train'))throw Error('Conjunto reservado')
-  const preference=fitPreferences(reviews)
-  const options=proposals(policy,seed,1)
-  return {version:1,options,seed,scenarios,preference,objective,results:options.map(()=>[])}
-}
 export function nextRollout(round){
   const index=round.results.findIndex(rows=>rows.length<round.scenarios.length)
   if(index<0)return null
   return {index,scenario:round.scenarios[round.results[index].length],policy:round.options[index]}
-}
-export function closeRound(round){
-  const {options,scenarios,results,objective,preference,seed}=round
-  const decision=selectMotor(options,scenarios,results,preference,objective)
-  return {...decision,seed,scenarios,objective,preference,results,parent:fingerprint(options[0]),
-    change:decision.policy.weights.reduce((n,w,i)=>n+Number(w!==options[0].weights[i]),0)}
 }
 export function newExperiment(policy){
   return {schema:'travessia.studio.motor/1',policies:[readMotorPolicy(policy)],reviews:[],rounds:[],saved:[],validations:[],running:null,selected:0}
@@ -52,7 +54,7 @@ export function restoreExperiment(x){
   x.policies=x.policies.map(readMotorPolicy)
   const train=c=>{
     if(c.split!=='train')throw Error('Partição reservada')
-    if(!c.document&&JSON.stringify(c)!==JSON.stringify(condition('train',c.seed-100000)))throw Error('Cenário reservado')
+    if(!c.document&&JSON.stringify(c)!==JSON.stringify(condition('train',c.seed-100000,c.fast)))throw Error('Cenário reservado')
     if(c.document){
       if(c.seed!==400000+parseInt(fingerprint(c.document),16))throw Error('Seed de autoria inválida')
       compileNpc(c.document)
@@ -60,7 +62,7 @@ export function restoreExperiment(x){
   }
   const check=c=>{
     if(c.split==='train')return train(c)
-    if(c.split!=='validation'||JSON.stringify(c)!==JSON.stringify(condition('validation',c.seed-200000)))throw Error('Caso reservado inválido')
+    if(c.split!=='validation'||JSON.stringify(c)!==JSON.stringify(condition('validation',c.seed-200000,c.fast)))throw Error('Caso reservado inválido')
   }
   if(x.display){
     check(x.display.scenario)
@@ -93,15 +95,28 @@ export function restoreExperiment(x){
       check(c)
     }
   }
-  if(x.running){
+  if(x.running?.version===2){
+    const {policy,seed,objective,scenarios,ids:used}=x.running
+    scenarios.forEach(train)
+    const authorized=new Set(x.reviews.filter(r=>r.authorized&&r.vote!=='unsure').map(r=>r.id))
+    if(!scenarios.length||scenarios.length>8||!used.every(id=>authorized.has(id))||
+       !Number.isInteger(seed)||seed<1||seed>99999||!['control','contact','smooth'].includes(objective)||
+       readMotorPolicy(policy).contract!==responsiveContract)
+      throw Error('Rodada inconsistente')
+    // Tickets and partial receipts are process-local. Rebuild the entire
+    // paired round after import, using its frozen set of authorized votes.
+    x.running={version:2,policy,seed,objective,scenarios,ids:used,episodes:[]}
+  }else if(x.running){
     const {options,scenarios,results,preference}=x.running
     scenarios.forEach(train)
     if(!scenarios.length||scenarios.length>8||options.length!==3||results.length!==3||
-       JSON.stringify(options)!==JSON.stringify(proposals(readMotorPolicy(options[0]),x.running.seed,1))||
-       JSON.stringify(preference)!==JSON.stringify(fitPreferences(x.reviews.filter(r=>preference.ids.includes(r.id)))))throw Error('Rodada inconsistente')
+       !preference.ids.every(id=>ids.has(id)))throw Error('Rodada inconsistente')
+    options.forEach(readMotorPolicy)
     // Recompute incomplete rollouts from immutable inputs after disk import.
     x.running.results=options.map(()=>[])
   }
-  fitPreferences(x.reviews)
+  for(const r of x.reviews)for(const v of [r.features.A,r.features.B]){
+    if(!Array.isArray(v)||v.length!==6||v.some(n=>!Number.isFinite(n)||Math.abs(n)>1))throw Error('Avaliação inválida')
+  }
   return x
 }

@@ -350,7 +350,8 @@ test('local shoulder yield leads the chest without renting a ragdoll, at rest or
     assert.deepEqual(compile(JSON.parse(JSON.stringify(take))).commands,take)
     const pending=recordCommand([],22,0,0,{force:8,angle:0,site:'shoulder_r'},.75)
     assert.deepEqual(recordCommand(pending,22,0,0),pending)
-    for(const c of [{site:'foot'},{speed:1.6},{speed:.54},{speed:Infinity},{site:['chest']}]){
+    for(const speed of [1.55,1.6,3.6])assert.equal(compile([{...hit,move:1,speed}]).commands[0].speed,speed)
+    for(const c of [{site:'foot'},{speed:3.61},{speed:.54},{speed:Infinity},{site:['chest']}]){
       assert.throws(()=>compile([{...hit,...c}]))
     }
     assert.throws(()=>compile([{tick:22,move:0,turn:0,site:'chest'}]))

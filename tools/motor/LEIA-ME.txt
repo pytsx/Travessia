@@ -1,0 +1,29 @@
+TRAVESSIA   /   APRENDIZADO MOTOR      R4
+Versão experimental. Extraia o ZIP inteiro antes de abrir os arquivos.
+
+COMPARAR SEM INSTALAR
+Abra Travessia-Studio.html no Edge ou Chrome com WebGL 2. Em Documentos, clique em Aprendizado motor. Use Abrir estudo e selecione Estudo-R4.json. São 18 rodadas reais com 9 versões, incluindo a inicial. Não há votos humanos de produção.
+
+A é a referência física. B é a versão em análise. As duas recebem a mesma situação. Arraste a imagem para girar a câmera e use a roda para aproximar. Reproduza, arraste a linha de tempo ou avance um quadro. Forças e apoios mostra os contatos. O limite laranja é 4 mm. Inspecionar pico de B procura o pior quadro de toda a tentativa.
+
+O QUE AVALIAR
+Assista à ação inteira primeiro. O peso passa para o pé certo? O braço chega antes do choque? A mão sustenta o tronco? Há escorregão, rigidez ou um salto na retomada? Volte ao trecho relevante e marque Início e Fim. Deixe o intervalo completo se o problema for o movimento como um todo.
+
+Escolha Aprovar B, Reprovar B ou uma preferência entre A e B. Inconclusivo apenas arquiva. Escolha o motivo e marque Autorizar uso no treino se quiser usar essa avaliação. Clique em Registrar avaliação. Salvar estudo conserva o histórico e os casos em JSON. Um voto nunca instala uma versão no jogo.
+
+TREINAR NO WINDOWS
+É preciso Python 3.9 ou superior. Não é preciso instalar pacotes. Execute Treinar.cmd e mantenha a janela aberta. Em outros sistemas, na pasta extraída, execute python3 -B trainer.py. O navegador abre o mesmo Studio em 127.0.0.1, no próprio computador. Se necessário, abra o endereço mostrado no terminal.
+
+Se você começou no HTML offline, salve o estudo e abra esse arquivo na janela conectada. Em Aprendizado motor, selecione uma B marcada R4, escolha o currículo e clique em Treinar rodada. A barra acompanha as simulações. Pausar conserva o trabalho na sessão. Se reabrir uma rodada pausada em outro processo, os episódios serão recalculados.
+
+O Studio envia ao Python local os episódios do currículo, as capturas CMU fornecidas no pacote e os votos elegíveis com os trechos autorizados. A pasta Rodadas guarda os dados e resultados locais, inclusive essas avaliações. Versões locais recupera as políticas recentes. Salve também o estudo para levar os casos, os registros e os gráficos a outra sessão.
+
+Validar em 4 casos usa situações reservadas. Testar B no NPC aplica a política ao documento de treino. Para sair de uma validação, selecione um caso de treino e simule outra vez. Reverter B volta à versão de origem de uma rodada e deixa a anterior em A. Você também pode escolher qualquer versão pelos seletores.
+
+JOGAR OFFLINE
+Em Exportar política, salve o JSON da versão escolhida. Pode fechar o treinador. Abra Divina-Comedia.html, entre em Opções, ative Corpo físico dos Dízimos e escolha o JSON no campo da política experimental. Comece uma partida. O piloto é o guarda Dízimo em Aqueronte. Use Usar referência física e inicie outra partida para voltar ao controle original.
+
+Em Politicas, Corpo-R4-v8.json é a candidata de pesquisa. Corpo-R4-v9-voto-de-teste.json é o resultado isolado do teste automatizado de supervisão, usado no vídeo da Divina. O arquivo Estudo-R4.json pertence ao Studio e não é uma política.
+
+LIMITES
+A candidata ainda falha em quedas, degraus e impactos repetidos. A correção de ritmo e as articulações usam o controlador físico e a marcha existentes. As capturas fornecem cadência e velocidades articulares. Não há um conjunto completo de captura de quedas e retomadas. A versão oficial permanece como padrão. O relatório R4.md detalha resultados e restrições.

@@ -3,9 +3,9 @@
 import {prepare,episode} from './episode.js'
 const ready=prepare()
 self.onmessage=async({data})=>{
-  const {id,scenario,policy,record}=data
+  const {id,scenario,policy,record,trace}=data
   try{
-    const result=episode(await ready,scenario,policy,{record})
+    const result=episode(await ready,scenario,policy,{record,trace})
     self.postMessage({id,result},record?[result.poses.buffer]:[])
   }catch(e){self.postMessage({id,error:e.message})}
 }

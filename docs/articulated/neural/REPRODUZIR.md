@@ -1,5 +1,7 @@
 # Reprodução local
 
+> **Atualização R4** — [Treino Python, Studio, resultados e reprodução](R4.md). As seções abaixo preservam o histórico de R1 a R3. Para treinar na edição atual, abra o Studio pelo treinador local.
+
 Use a raiz deste commit, Node 24, as dependências do lockfile e um Chromium compatível com Playwright. Os testes nesta máquina usaram Node 24.24.0 e Chromium 141.0.7390.37. Em uma cópia limpa, informe o caminho do executável em `CHROME_BIN`. O navegador opera offline. Não versionar os binários de distribuição.
 
 ## Montagem e treino

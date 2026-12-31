@@ -103,7 +103,7 @@ export function strideContacts(pads,surfaces){
     // as stride length. A pivot uses shorter, more frequent steps.
     const rate=move.coordinated?Math.abs(move.turnRate):0
     const pace=Math.max(speed,move.cruise)
-    const step=clamp(.54*Math.sqrt(span/Math.max(.1,pace)),.38,.63)/(1+.23*rate)
+    const step=(move.durationScale??1)*clamp(.54*Math.sqrt(span/Math.max(.1,pace)),.38,.63)/(1+.23*rate)
     const exchange=closing?.056:step*clamp(.29-.1*pace,.12,.25)
     const period=move.coordinated?step-exchange:clamp(.52*span/Math.max(.1,speed,move.cruise),.34,.46)
     // Predict the body frame at landing. Leave the loaded foot locked

@@ -1,4 +1,4 @@
-import {motorTier} from './motor-policy.js'
+import {motorTier,motorCadence,readMotorPolicy,responsiveContract} from './motor-policy.js'
 import { createArticulatedBody } from './controller.js'
 import { Vector3 } from 'three'
 import { segmentFrame } from './support.js'
@@ -25,7 +25,26 @@ export function createIntentBody({id,rig,recipe,physics,character,body,place,con
   let coordinated=false,speedX=0,speedZ=0,serial=0,rest=0,attempted=false,disposed=false
   const state={id,intent:'stand',owner:'kcc',lod:'near',event:null,impacts:0,returns:0,
     recovery:null,velocity,acceptedNs:0}
-  let candidate=null
+  let candidate=null,cadence=null,tempo=0
+  let trained
+  if(motorPolicy?.contract?.schema===responsiveContract.schema&&profile.recovery?.bilateralReplant&&
+    profile.recovery.contactTransfer&&profile.supports.length===2){
+    try{trained=readMotorPolicy(motorPolicy)}catch{} // dynamic adapter reports invalid weights
+  }
+  function stride(x,z,turnRate){
+    cadence=null
+    if(!trained||model.dynamic||model.transferring||!body.grounded||!model.frame||model.frame.revision){
+      tempo=0
+      return
+    }
+    const speed=Math.hypot(velocity.x,velocity.z)
+    if(speed<.12){tempo=0;return}
+    const planted=model.frame.contacts.filter(c=>c.planted).length
+    const obs=[speed/4,Math.hypot(x,z)/4,(turnRate??0)/3,Math.min(1,planted/2),tempo]
+    const output=motorCadence(trained.weights,obs)
+    tempo=output.smooth
+    cadence={id:'passo',role:'stride',axis:0,x:obs,base:1,min:.92,max:1.08,...output,delta:output.target-1}
+  }
   function probe(delta){
     let descent=0,ramp=false
     const frame=model.frame
@@ -216,7 +235,7 @@ export function createIntentBody({id,rig,recipe,physics,character,body,place,con
     // Opted-in actors must retain the fixed-step support history even when
     // far away. Resetting this history changes the pose and pre-impact
     // velocity on promotion. The support solver drops volumes/self detail
-    // at distance. Neither inference nor rigid leases run during KCC gait.
+    // at distance. Gait only runs the tiny cadence head, never a rigid lease.
     if(!model.dynamic&&far&&!motorPolicy){
       // Use the host's inexpensive reference at distance. No native
       // segments, detailed IK, reads of skin vertices or delayed impulses.
@@ -230,20 +249,24 @@ export function createIntentBody({id,rig,recipe,physics,character,body,place,con
     // Brake the previous stride before committing weight in reverse.
     const stopping=(x===0&&z===0)||(turnRate!==undefined&&x*speedX+z*speedZ<0)
     if(loadGait&&turnRate!==undefined&&!model.dynamic&&(x||z||turnRate))coordinated=true
-    const travel=planSteps?{coordinated:coordinated&&turnRate!==undefined,returning:loadGait&&(state.returns>0||state.event==='stride'),freeHands,x:speedX,z:speedZ,turnRate,stopping,cruise:Math.hypot(x,z),acceleration:3.4}:null
+    stride(x,z,turnRate)
+    const travel=planSteps?{durationScale:cadence?.target,coordinated:coordinated&&turnRate!==undefined,returning:loadGait&&(state.returns>0||state.event==='stride'),freeHands,x:speedX,z:speedZ,turnRate,stopping,cruise:Math.hypot(x,z),acceleration:3.4}:null
     for(let i=yields.length-1;i>=0;i--){
       const y=yields[i]
       y.age+=dt
       if(y.age*y.frequency>8)yields.splice(i,1)
     }
-    model.sample(()=>reference(body,dt),{dt,distance,grounded:body.grounded,continuous:true,travel,yields,desired:motorPolicy?{x,z}:undefined})
+    const gait=rig.root.userData.gait
+    if(gait&&cadence&&!planSteps)gait.motorPeriod=cadence.target
+    try{model.sample(()=>reference(body,dt),{dt,distance,grounded:body.grounded,continuous:true,travel,yields,desired:motorPolicy?{x,z}:undefined})}
+    finally{if(gait&&cadence&&!planSteps)delete gait.motorPeriod}
     if(edge&&!locked&&!early){
       attemptImpact(impact,x,z,at,wasDynamic)
     }
     state.owner=model.dynamic?'rapier':'kcc'
     return state
   }
-  return {step,state,get frame(){return model.frame},get dynamic(){return model.dynamic},get aquaticReceipt(){return model.aquaticReceipt},
+  return {step,state,get cadence(){return cadence},get frame(){return model.frame},get dynamic(){return model.dynamic},get aquaticReceipt(){return model.aquaticReceipt},
     sectors:model.sectors,rebase:model.rebase,
     dispose(){if(!disposed){disposed=true;model.dispose()}}}
 }

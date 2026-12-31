@@ -94,6 +94,9 @@ for(const [name,seed,x,z,prep,again] of visits){
     assert.ok(rows.some(r=>r.motor?.generation===motorPolicy.generation)&&!rows.some(r=>r.motor?.fallback))
   }
   summary.accepted=!!back&&summary.mm<=4&&summary.patrol>=120
+  summary.fullMm=1000*Math.max(...rows.map(r=>r.penetration??0))
+  summary.strict=summary.accepted&&summary.fullMm<=4
+  summary.strides=rows.filter(r=>r.strideScale!=null&&r.strideScale!==1).length
   summary.maxUnilateral=Math.max(...rows.map(r=>r.control?.unsupported??0))
   console.log(JSON.stringify(summary))
   writeFileSync(root+'/'+name+'.json.gz',gzipSync(JSON.stringify({summary,rows})))

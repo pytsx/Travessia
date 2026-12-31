@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdirSync,writeFileSync } from 'node:fs'
+import { mkdirSync,writeFileSync,readFileSync } from 'node:fs'
 import { resolve,join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { chromium } from 'playwright-core'
@@ -104,6 +104,7 @@ try{
   setup.paid=await page.evaluate(()=>beforeMana-lab.game.p.mana)
   console.log(JSON.stringify(setup))
   assert.ok(!setup.preview&&setup.pilot&&setup.paid===12&&setup.free===!story)
+  if(process.env.MOTOR)assert.deepEqual(await page.evaluate(()=>lab.game.motorPolicy),JSON.parse(readFileSync(process.env.MOTOR)))
   const stride=frames?Number(process.env.STRIDE??4):30
   for(let t=0;t<Number(process.env.TICKS??750);t+=stride){
     const shot=await page.evaluate(({t,stride,frames,withdraw,again,detail,close,dual,sampleCast,metricsOnly})=>{
@@ -128,7 +129,7 @@ try{
           moving:a.moving,depth:g.field.depth(a.x,a.z),relative:Math.acos(Math.cos(a.yaw-g.p.yaw))*180/Math.PI,
           owner:r.owner,phase:r.phase,stage:r.control?.stage,margin:r.margin,plan:r.armPlan,
           soles:r.soles,deepest:r.deepest,pressureY:r.pressureY,braced:r.braced,pen:r.penetration,rise:r.peakRecoveryPenetration,hosts:r.hosts,
-          motor:r.motor,active:r.armActive,impacts:r.impacts,returns:r.returns,joints:r.joints})
+          strideScale:r.strideScale,motor:r.motor,active:r.armActive,impacts:r.impacts,returns:r.returns,joints:r.joints})
       }
       if(sampleCast&&frames&&t<frames){
         v.cast.draw(g.time,v.cam,true,-1,0)
@@ -206,6 +207,15 @@ try{
     active:rows.filter(r=>r.active).length,back:back?.j,walk:rows.find(r=>r.j>back?.j&&r.moving>.1)?.j}
   if(process.env.WITHDRAW){
     summary.patrol=rows.find(r=>r.j>back?.j&&r.patrol==='patrol'&&r.kcc===1&&r.moving>.1)?.j
+  }
+  if(process.env.MOTOR){
+    const policy=JSON.parse(readFileSync(process.env.MOTOR))
+    summary.loadedPolicy=true
+    summary.generation=policy.generation
+    summary.commands=rows.filter(r=>r.motor?.active&&r.motor.maxDelta>0).length
+    summary.strides=rows.filter(r=>r.strideScale!=null&&r.strideScale!==1).length
+    summary.fullMm=1000*Math.max(...rows.map(r=>r.pen??0))
+    assert.ok(!rows.some(r=>r.motor?.fallback))
   }
   console.log(summary)
   writeFileSync(join(dir,'game.json'),JSON.stringify({setup,summary,result,errors,requests}))

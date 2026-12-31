@@ -192,6 +192,7 @@ function createActorPilot(cast,shared){
     last={id:a.id,owner:model.state.owner,phase:model.frame?.state??model.frame?.mode,
       recovery:model.state.recovery,event:model.state.event,acceptedNs:model.state.acceptedNs,center:model.frame?.center?.toArray?.(),velocity:model.frame?.velocity?.toArray?.(),
       mass:model.frame?.mass,spin:model.frame?.spin,tilt:model.frame?.tilt,margin:model.frame?.margin,gap:model.frame?.gap,headingDelta:model.frame?.headingDelta,control:model.frame?.control,
+      ...(model.cadence&&!model.dynamic?{strideScale:model.cadence.target}:{}),
       ...(frame?.motor?{motor:{generation:frame.motor.generation,active:frame.motor.active,steps:frame.motor.steps,
         fallback:frame.motor.fallback,auxiliary:frame.motor.auxiliary,maxDelta:Math.max(0,...frame.motor.axes?.map(m=>Math.abs(m.delta))??[])}}:{}),
       armPlan:model.frame?.armPlan,armActive:model.frame?.armActive,

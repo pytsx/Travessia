@@ -42,7 +42,7 @@ function commandsFor(doc,duration){
     const push=c&&Object.hasOwn(c,'force')
     if(!c||Array.isArray(c)||Object.keys(c).some(k=>!['tick','move','turn','force','angle','speed','site'].includes(k))||
       Object.hasOwn(c,'angle')!==push||
-      (Object.hasOwn(c,'speed')&&(!Number.isFinite(c.speed)||c.speed<.55||c.speed>1.55))||
+      (Object.hasOwn(c,'speed')&&(!Number.isFinite(c.speed)||c.speed<.55||c.speed>3.6))||
       (Object.hasOwn(c,'site')&&(!push||typeof c.site!=='string'||!Object.hasOwn(impactSites,c.site)))||
       !Number.isInteger(c.tick)||c.tick<=previous||c.tick>=Math.round(duration*60)||
       ![c.move,c.turn].every(n=>Number.isInteger(n)&&Math.abs(n)<=1)||
