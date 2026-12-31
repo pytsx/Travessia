@@ -1,4 +1,5 @@
 import { AbilityBook } from '@travessia/engine'
+import {recordBrasaRelease} from './brasa-ready-state.js'
 import { castCameraImpulse } from './cast-camera.js'
 import {vegetationAreaVisibility} from './vegetation-area-visibility.js'
 import { angle, turn, dist, ground } from './mundo.js'
@@ -247,6 +248,7 @@ function castGiftEffect(g,id,heavy){
   let {useful,projectile,ward,cameraTravel}=outcome
   if(projectile){
     projectile.practiceToken=token;projectile.sublevel=sublevel
+    if(id==='fire')recordBrasaRelease(g,projectile)
     // Accepted paid cast, not a VFX or an extra terrain action. The host
     // only consumes this payload where it exposes an editable capability.
     const stimulus=gifts[id]?.physicalStimulus?.[heavy?'hold':'tap']
