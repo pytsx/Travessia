@@ -2,6 +2,7 @@
 // automated fixtures, not owner feedback or physical homologation.
 import assert from 'node:assert/strict'
 import {chromium} from 'playwright-core'
+import {launchNativeAudioBrowser,newNativeAudioPage} from '../native-browser-audio.mjs'
 import {mkdirSync,writeFileSync,readFileSync,createWriteStream} from 'node:fs'
 import {createHash} from 'node:crypto'
 import {spawn} from 'node:child_process'
@@ -18,8 +19,8 @@ trainer.stderr.pipe(createWriteStream(out+'/trainer.log'))
 const lines=createInterface({input:trainer.stdout})
 let url
 try{[url]=await Promise.race([once(lines,'line'),once(trainer,'exit').then(([code])=>{throw Error('Treinador encerrou '+code)})]);assert.match(url,/^http:\/\/127\.0\.0\.1:\d+$/)}catch(error){trainer.kill();throw error}
-const b=await chromium.launch({executablePath:process.env.CHROME_BIN,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-audio-output']})
-const p=await b.newPage({viewport:{width:1500,height:930},acceptDownloads:true})
+const b=await launchNativeAudioBrowser(chromium,{executablePath:process.env.CHROME_BIN,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']})
+const p=await newNativeAudioPage(b,{viewport:{width:1500,height:930},acceptDownloads:true})
 const errors=[],requests=[],outside=[],offlineRequests=[]
 p.on('pageerror',err=>{console.error(err);errors.push(err.message)})
 p.on('request',r=>{if(/^https?:/.test(r.url())){requests.push(new URL(r.url()).pathname);if(new URL(r.url()).origin!==url)outside.push(r.url())}})
@@ -165,8 +166,9 @@ try{
  }
  const chapterBefore=await p.locator('#chapter').inputValue()
  await ui('game').click()
- await p.setViewportSize({width:900,height:570})
+ await p.setViewportSize({width:1100,height:680})
  const game=p.frameLocator('#game-frame')
+ p.on('console',m=>{if(m.type()==='error')console.error('Divina',m.text().slice(0,250))})
  await game.getByRole('button',{name:/Teste neural · Aqueronte/}).click({noWaitAfter:true})
  console.log('Aqueronte iniciado')
  await game.locator('#dizimoPreviewHud').waitFor({state:'visible',timeout:300000})
@@ -194,7 +196,7 @@ try{
  await p.waitForFunction(()=>document.querySelector('[data-m=connection]').textContent.includes('indisponível'))
  assert.equal(await ui('train').isDisabled(),true)
  await snap('08b-trainer-stopped')
- const offline=await b.newPage({offline:true,viewport:{width:900,height:570}})
+ const offline=await newNativeAudioPage(b,{offline:true,viewport:{width:900,height:570}})
  offline.on('pageerror',error=>errors.push(error.message))
  offline.on('request',r=>{if(/^https?:/.test(r.url()))offlineRequests.push(r.url())})
  offline.setDefaultTimeout(300000)
