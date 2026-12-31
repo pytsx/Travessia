@@ -157,7 +157,14 @@ export function* proceduralTerrainMaterialSteps({recipe,quality=1,color=0xffffff
   const count=authoredDeposit?4:3
   const ownedPool=!pool,spatial=regionalWetness?.formationAt!==undefined
   if(spatial&&(!ownedPool||![0,1,2].includes(quality)||keys.some(key=>r.layers[key].morphology?.coat?.kind!=='moss')))throw RangeError('Spatial terrain requires its three owned packed moss layers')
-  const cache=pool??surfacePool({budgetBytes:surfaceBytes(quality)*count,packNormalRoughness:true,workerFactory}),leases=[]
+  // One finite material assembly is the request owner. Preserve the
+  // original worker contract for borrowed pools and synchronous callers.
+  const budgetBytes=ownedPool?surfaceBytes(quality)*count:0
+  const workerBatch=ownedPool&&cooperative&&typeof workerFactory?.beginBatch==='function'?workerFactory.beginBatch():null
+  let cache
+  try{cache=pool??surfacePool({budgetBytes,packNormalRoughness:true,workerFactory:workerBatch??workerFactory})}
+  catch(error){workerBatch?.close();throw error}
+  const leases=[]
   let material,regional,spatialArrays,profiles,closed=false,delivered=false
   const derivedNormals=[],derivedColors=[]
   try{
@@ -167,6 +174,9 @@ export function* proceduralTerrainMaterialSteps({recipe,quality=1,color=0xffffff
     preparationMark?.('terrain-material')
     for(const key of keys)leases.push(yield* acquireTerrainLayer(cache,spatial?uncoatSpatialMossRecipe(r.layers[key]):r.layers[key],quality,'pbr-'+key,preparationMark,cooperative))
     if(authoredDeposit)leases.push(yield* acquireTerrainLayer(cache,surfaceRecipe({...authoredDeposit,scale:1,detail:{...authoredDeposit.detail,meters:1,direction:0}}),quality,'pbr-deposit',preparationMark,cooperative))
+    // All maps are now in main-thread leases. Do not retain an idle worker
+    // through spatial atlas/shader assembly or the material's lifetime.
+    workerBatch?.close()
     const [soil,trail,rock,deposit]=leases.map(layerMaps)
     const rawLayers=[soil,trail,rock,...(deposit?[deposit]:[])]
     let packed=ownedPool
@@ -287,5 +297,5 @@ export function* proceduralTerrainMaterialSteps({recipe,quality=1,color=0xffffff
       ...(regional?{setRegionalMoisture:source=>regional.update(source),regionalMoisture:regional}:{}),
       setWetness(value){if(closed)throw Error('Terrain surface released');if(!Number.isFinite(value)||value<0||value>1)throw RangeError('Invalid wetness');wetness.value=value},
       get wetness(){return wetness.value},release}
-  }finally{if(!delivered){material?.dispose();for(const t of [...derivedNormals,...derivedColors])t.dispose();regional?.dispose();spatialArrays?.dispose();for(const lease of leases)lease.release();if(ownedPool)cache.dispose()}}
+  }finally{try{if(!delivered){material?.dispose();for(const t of [...derivedNormals,...derivedColors])t.dispose();regional?.dispose();spatialArrays?.dispose();for(const lease of leases)lease.release();if(ownedPool)cache.dispose()}}finally{workerBatch?.close()}}
 }
