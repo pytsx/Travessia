@@ -86,6 +86,7 @@ export function* prepareCampaignLinkSteps(game,plan=null){
 // living pilgrim, camera, and private ability token registry across all links.
 export function adoptCampaignLink(g,next,link=campaignLinkFor(g.i)){
   if(!link||g.i!==link.from||next.i!==link.to||!g.mission.finished||g.data.free||g.mount?.rider||g.p.deck||campaignFarewellPending(g,link))throw new Error('Unfinished campaign link')
+  g.saveMossEvolution?.()
   const previousForest=g.forestVisit
   const p=g.p,oldGuide=g.guide,book=g.book,loadout=g.loadout,viewState=g.view
   const guide=oldGuide.face===next.guide.face?oldGuide:next.guide

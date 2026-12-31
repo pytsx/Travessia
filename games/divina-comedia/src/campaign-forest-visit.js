@@ -1,3 +1,4 @@
+import {createCampaignMossEvolution} from './campaign-moss-evolution.js'
 import {createVegetationBranchTable,branchResponseProfile,structuralBranchProfile,structuralRootProfile,structuralBranchResponseMax,structuralRootResponseMax} from '@travessia/engine/vegetation-branch-response'
 import {vegetationDescriptor} from '@travessia/engine/graphics'
 import {campaignForestManifest} from './campaign-forest.js'
@@ -36,7 +37,7 @@ export function createCampaignForestVisit(game){
  let retired=false,borrows=0
  const release=()=>{if(retired&&borrows===0)reaction.state.dispose()}
  const copy=d=>({...d,m:d.m.clone(),bounds:d.bounds.clone()})
- const visit={manifest,reaction,grounding,groundingFallback,
+ const visit={manifest,reaction,grounding,groundingFallback,mossEvolution:createCampaignMossEvolution(game,manifest,{enabled:game.mossEvolutionEnabled}),
   matches:g=>!retired&&g.i===chapter&&g.seed===seed&&g.field===field&&g.scenery===scenery,
   // A retry may reuse a resident render scene only when all authored
   // poses and compact cover rows still match. Native owner references can
