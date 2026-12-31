@@ -1,3 +1,4 @@
+import {campaignSolarDirection} from './campaign-solar.js'
 import {formTerrainSteps,genesisRecipe} from '@travessia/engine/world-genesis'
 import {createRegionalClimatology} from '@travessia/engine'
 
@@ -8,8 +9,15 @@ const history=[
   [16000,.39,.32,.08,0], [1300,.54,.48,.48,0], [420,.81,.78,.57,1],
   [700,.46,.39,.54,0], [8200,.31,.27,.45,0],
 ]
-export function* formChapter(field,i,anchors,landmarks){
-  const [age,rain,humidity,temperature,woodland]=history[i]
+export function formationAge(i,requested){
+  if(requested===undefined)return history[i][0]
+  if(!Number.isInteger(requested)||requested<100||requested>200000)throw RangeError('Idade de formação inválida')
+  return requested
+}
+export const formationId=(i,seed,age,windSeed=seed)=>['divina/2',i,seed,formationAge(i,age),windSeed].join('/')
+export function* formChapter(field,i,anchors,landmarks,{age:requested,windSeed=field.seed,solar,checkpoint}){
+  const age=formationAge(i,requested)
+  const [,rain,humidity,temperature,woodland]=history[i]
   const climate=createRegionalClimatology({version:1,seed:field.seed,scaleM:84,originZ:-260*i,
     humidity:[humidity,.17],precipitation:[rain,.17],temperature:[temperature,.07],exposure:[.5,.35]}).local
   field.climatology=climate
@@ -19,5 +27,6 @@ export function* formChapter(field,i,anchors,landmarks){
   // Preserve native water, stairs and crossing. Geological changes only
   // apply to the unoccupied uplands. Ground cover may still use the banks.
   yield* formTerrainSteps(field,{recipe:genesisRecipe({...genesisRecipe(),age,erosion:field.frozen?0:.7}),
-    woodland,climate,protectedAt:(x,z)=>protectedAt(x,z)||field.bank(x,z)<1.9})
+    woodland,climate,windSeed,solar:campaignSolarDirection(solar),
+    checkpoint,identity:formationId(i,field.seed,requested,windSeed),protectedAt:(x,z)=>protectedAt(x,z)||field.bank(x,z)<1.9})
 }

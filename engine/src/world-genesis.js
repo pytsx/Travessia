@@ -1,3 +1,4 @@
+import {checkpointChecksum} from './checkpoint-storage.js'
 // Deterministic, bounded regional preparation. Positions are metres. The
 // normalized soil, flux and population indices are not SI measurements.
 import {atmosphericAxes,terrainWind} from './spatial-climate.js'
@@ -261,12 +262,31 @@ export function regionalGenesis(options,{capacity=6}={}){
     prepareAt:(x,z)=>prepare(address(x),address(z),true),warm,get resident(){return cache.size}}
 }
 
+// Structured-clone payload for stores that support typed arrays. The
+// host binds it to a version, chapter, recipe and seed, never to a pose.
+export function genesisCheckpoint(frame,identity){
+  if(frame?.stage!=='present'||!identity)throw RangeError('Gênese incompleta')
+  const checks=names.map(name=>checkpointChecksum(new Uint8Array(frame.grid[name].buffer)))
+  return {identity,age:frame.age,cells:frame.cells,grid:frame.grid,checks}
+}
+function restoreFrame(record,identity,cells,extent,age,protectedAt){
+  if(!identity||record?.identity!==identity||record.cells!==cells||record.age!==age)return null
+  for(const [i,name] of names.entries()){
+    const a=record.grid?.[name]
+    if(!(a instanceof Float32Array)||a.length!==(cells+1)**2||a.byteOffset||a.byteLength!==a.buffer.byteLength||
+       !a.every(Number.isFinite)||checkpointChecksum(new Uint8Array(a.buffer))!==record.checks?.[i])return null
+  }
+  return capture(record.grid,cells+1,0,cells,2*extent/cells,-extent,-extent,'present',age,age,protectedAt)
+}
+
 // Run once before mesh/collision construction. Height, bed, foundations
 // and the walking queries of terrainGrid all read this same Float32Array.
-export function* formTerrainSteps(field,{protectedAt=()=>false,...inputs}){
+export function* formTerrainSteps(field,{protectedAt=()=>false,checkpoint,identity,...inputs}){
   const extent=field.step*field.resolution*.5
   const cells=Math.min(96,Math.max(32,Math.round(extent*1.4)))
-  const history=yield* genesisSteps({seed:field.seed,climate:field.climatology,
+  let history=restoreFrame(checkpoint,identity,cells,extent,inputs.recipe?.age,protectedAt)
+  if(history)history.restored=true
+  else history=yield* genesisSteps({seed:field.seed,climate:field.climatology,
     heightAt:field.bed??field.height,waterAt:(x,z)=>field.depth?.(x,z)>0?1:0,
     cells,step:2*extent/cells,x0:-extent,z0:-extent,protectedAt,...inputs})
   const scratch={},channels=['delta'],n=field.resolution+1

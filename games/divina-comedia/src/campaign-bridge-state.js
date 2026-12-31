@@ -155,7 +155,7 @@ export function* planCampaignLinkSteps(game, from=game.i){
   if(destinationWeather?.linkId===link.id)
     data.weatherFieldCheckpoint={chapter:link.to,seed:destinationWeather.weatherSeed,value:destinationWeather.value}
   data.seeds[link.to]??=newSeed()
-  const source=yield* layoutSteps(link.from,data.seeds[link.from],data.genesis),destination=yield* layoutSteps(link.to,data.seeds[link.to],data.genesis)
+  const source=yield* layoutSteps(link.from,data.seeds[link.from],data.genesis,data.genesisAge,data.genesisWindSeed),destination=yield* layoutSteps(link.to,data.seeds[link.to],data.genesis,data.genesisAge,data.genesisWindSeed)
   const next=new Game(data,()=>{},{physicalBrasa:game.physicalBrasa,defeatMastery:game.defeatMastery,mossEvolutionEnabled:game.mossEvolutionEnabled});yield
   const connectionLayout=yield* campaignBridgeLayoutSteps(source.field,destination.field,link,{adaptSource:from===game.i?base=>game.prepareHeightfieldVisit(base)?.field:null})
   adaptMouth(next,connectionLayout.destination)
@@ -166,7 +166,7 @@ export function prepareCampaignLink(game,plan=null){return finishSteps(prepareCa
 export function* prepareCampaignLinkSteps(game,plan=null){
   const link=campaignLinkFor(game.i)
   if(!link||game.data.free||custom||campaign)return null
-  if(!plan||plan.link!==link||plan.sourceSeed!==game.seed||plan.next.data.genesis!==game.data.genesis||(game.data.seeds[link.to]!=null&&game.data.seeds[link.to]!==plan.next.seed))plan=yield* planCampaignLinkSteps(game)
+  if(!plan||plan.link!==link||plan.sourceSeed!==game.seed||plan.next.data.genesis!==game.data.genesis||plan.next.data.genesisAge!==game.data.genesisAge||plan.next.data.genesisWindSeed!==game.data.genesisWindSeed||(game.data.seeds[link.to]!=null&&game.data.seeds[link.to]!==plan.next.seed))plan=yield* planCampaignLinkSteps(game)
   game.data.seeds[link.to]=plan.next.seed
   adaptMouth(game,plan.layout.source)
   return plan
@@ -174,7 +174,7 @@ export function* prepareCampaignLinkSteps(game,plan=null){
 // Atomic gameplay adoption of the prepared actual next chapter. Preserve the
 // living pilgrim, camera, and private ability token registry across all links.
 export function adoptCampaignLink(g,next,link=campaignLinkFor(g.i)){
-  if(!link||g.i!==link.from||next.i!==link.to||next.data.genesis!==g.data.genesis||!g.mission.finished||g.data.free||g.mount?.rider||g.p.deck||campaignFarewellPending(g,link))throw new Error('Unfinished campaign link')
+  if(!link||g.i!==link.from||next.i!==link.to||next.data.genesis!==g.data.genesis||next.data.genesisAge!==g.data.genesisAge||next.data.genesisWindSeed!==g.data.genesisWindSeed||!g.mission.finished||g.data.free||g.mount?.rider||g.p.deck||campaignFarewellPending(g,link))throw new Error('Unfinished campaign link')
   g.saveMossEvolution?.()
   const previousForest=g.forestVisit
   const p=g.p,oldGuide=g.guide,book=g.book,loadout=g.loadout,viewState=g.view
@@ -184,7 +184,7 @@ export function adoptCampaignLink(g,next,link=campaignLinkFor(g.i)){
   // like the ability book and camera. The height callback reads the current
   // field each tick; importing the prepared world's zero phase would snap
   // first-person gait and footstep cadence at the seamless arrival.
-  for(const key of ['region','seed','items','star','spawns','stranger','scenery','crate','level','mission','trial','waves','mount','arrival','quiet','entered','riverLoop','vegetationResponse'])g[key]=next[key]
+  for(const key of ['region','seed','formation','items','star','spawns','stranger','scenery','crate','level','mission','trial','waves','mount','arrival','quiet','entered','riverLoop','vegetationResponse'])g[key]=next[key]
   g.adoptEnvironmentFrom(next)
   g.data.chapter=g.i=link.to;g.data.levels[link.to]=g.level
   g.data.seeds[link.to]=next.seed

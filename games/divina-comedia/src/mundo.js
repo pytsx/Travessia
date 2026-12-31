@@ -1,4 +1,4 @@
-import {formChapter} from './campaign-genesis.js'
+import {formChapter,formationId} from './campaign-genesis.js'
 import { embedded } from '@travessia/engine/scene'
 import { schema } from '../schema.js'
 import { embeddedCampaign } from '../campaign.js'
@@ -234,15 +234,20 @@ export const start = 43
 // Only the latest generation of each chapter stays resident. Dynamic state
 // (items, star and actors) belongs to the new visit, never to the cache.
 const maps = []
-export function layout(i, seed = newSeed(),genesis=0) {return finishSteps(layoutSteps(i,seed,genesis))}
-export function* layoutSteps(i,seed=newSeed(),genesis=0){
+export function layout(i, seed = newSeed(),genesis=0,age,windSeed=seed) {return finishSteps(layoutSteps(i,seed,genesis,age,windSeed))}
+export function* layoutSteps(i,seed=newSeed(),genesis=0,age,windSeed=seed,checkpoint){
   if(genesis!==0&&genesis!==1)throw RangeError('Versão de gênese incompatível')
-  const matches=m=>m?.seed===seed&&Number(!!m.field.genesis)===genesis
+  const identity=genesis?formationId(i,seed,age,windSeed):null
+  const matches=m=>m?.seed===seed&&m.formation===identity
   let map=maps[i]
-  if(!matches(map)){const generated=yield* generateSteps(i,seed,genesis);map=matches(maps[i])?maps[i]:maps[i]=generated}
+  if(!matches(map)){
+    const generated=yield* generateSteps(i,seed,genesis,{age,windSeed,checkpoint,solar:regions[i].sky})
+    generated.formation=identity
+    map=matches(maps[i])?maps[i]:maps[i]=generated
+  }
   return {...map,items:map.items.map(o=>({...o})),star:{...map.star}}
 }
-function* generateSteps(i, seed,genesis) {
+function* generateSteps(i, seed,genesis,options) {
   const rng = random(seed ^ 0x37fa4123),
     field = yield* reliefSteps(i, seed)
   const region = regions[i]
@@ -343,7 +348,7 @@ function* generateSteps(i, seed,genesis) {
       }
   }
   const habitat=random(seed^0x303e1a)
-  if(genesis)yield* formChapter(field,i,anchors,scenery)
+  if(genesis)yield* formChapter(field,i,anchors,scenery,options)
   const forest = !!field.spec.tree
   for (let k = 0; k < field.spec.density; k++) {
     if(k>0&&k%64===0)yield

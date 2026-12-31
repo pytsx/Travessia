@@ -64,3 +64,30 @@ test('campaign bridge preparation keeps version, destination history and schedul
    for(const g of [game,plan?.next]){g?.disposeForestVisit();g?.disposeMotion()}
  }
 })
+
+import {genesisCheckpoint} from '@travessia/engine/world-genesis'
+test('cold save restores completed formation exactly and rejects a changed climate, age or damaged payload',()=>{
+ const first=layout(0,seed,1,100000,seed)
+ const stored=structuredClone(genesisCheckpoint(first.field.genesis,first.formation))
+ const cold=(age,wind=seed)=>{
+   layout(0,seed)
+   const it=layoutSteps(0,seed,1,age,wind,stored),frames=[]
+   for(;;){
+    const row=it.next()
+    if(row.done)return {map:row.value,frames}
+    if(row.value?.grid)frames.push(row.value)
+   }
+ }
+ const {map,frames}=cold(100000)
+ assert.equal(frames.length,0)
+ assert.equal(map.field.genesis.restored,true)
+ assert.deepEqual(map.field.heights,first.field.heights)
+ assert.deepEqual(map.scenery,first.scenery)
+ assert.deepEqual(map.field.genesis.grid,first.field.genesis.grid)
+ assert.equal(cold(200000).frames.at(-1).year,200000)
+ assert.equal(cold(100).frames.at(-1).year,100)
+ assert(cold(100000,seed+1).frames.length)
+ stored.grid.height[0]++
+ assert(cold(100000).frames.length)
+ for(const age of [99,200001,NaN,125.5])assert.throws(()=>layout(0,seed,1,age))
+})

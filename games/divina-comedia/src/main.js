@@ -24,6 +24,8 @@ import pbrWorkerSource from 'pbr-worker-local'
 import {voxelMenuEntries,voxelTouchProfile,ordinaryVoxelEntry,ordinaryFarVoxelEntry,voxelVisitMode} from './voxel-suite.js'
 import {dizimoPreviewCases,dizimoPreviewData,dizimoOrdinaryData,dizimoVisitProfile,ordinaryDizimoEntry,prepareDizimoPreview} from './dizimo-preview.js'
 import { woundOpacity } from './player-impact.js'
+import {loadFormation,cacheFormation} from './formation-cache.js'
+import {formationId} from './campaign-genesis.js'
 import {presentGenesis} from '@travessia/engine/genesis-view'
 import { layoutSteps, custom, campaign, dist, stars, regions, acts, names, clamp, exit } from './mundo.js'
 import { fresh, clean, key, remember, save, saveSettings, memory, count } from './memoria.js'
@@ -393,8 +395,20 @@ function entry(free) {
           .join('') +
         '</select>',
     )
-  if(!custom&&!campaign)$('choices').insertAdjacentHTML('beforebegin',
-    '<label for="worldHistory">Formação do novo mundo</label><select id="worldHistory"><option value="1">Gênese de mundos vivos</option><option value="0">Paisagem clássica</option></select>')
+  if(!custom&&!campaign&&!free){
+    $('choices').insertAdjacentHTML('beforebegin',`
+      <label for="worldHistory">Formação do novo mundo</label>
+      <select id="worldHistory"><option value="1">Gênese de mundos vivos</option><option value="0">Paisagem clássica</option></select>
+      <div id="formationOptions">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+          <label>Semente<input id="worldSeed" type="number" min="0" max="4294967295" step="1" placeholder="Aleatória" style="width:100%"></label>
+          <label>Idade em anos<input id="worldAge" type="number" min="100" max="200000" step="1" placeholder="Por capítulo" style="width:100%"></label>
+        </div>
+        <button type="button" id="genesisProof">Usar semente 234890 · 100 mil anos</button>
+      </div>`)
+    $('worldHistory').onchange=()=>{$('formationOptions').hidden=$('worldHistory').value!=='1'}
+    $('genesisProof').onclick=()=>{$('worldSeed').value='234890';$('worldAge').value='100000'}
+  }
   const field = $('name')
   field.value = profiles[0] || 'Dante'
   for (const name of profiles) $('profiles').append(new Option(name, name))
@@ -421,7 +435,14 @@ function entry(free) {
         free ? 'Escolher destino' : slot ? 'Recomeçar a campanha' : 'Iniciar campanha',
         () => {
           const s = fresh(name, free)
-          if($('worldHistory')?.value==='1')s.genesis=1
+          if($('worldHistory')?.value==='1'){
+            const seed=$('worldSeed'),age=$('worldAge')
+            if(!seed.reportValidity()||!age.reportValidity())return
+            const root=seed.value===''?newSeed():seed.valueAsNumber
+            s.genesis=1;s.genesisWindSeed=root
+            if(age.value!=='')s.genesisAge=age.valueAsNumber
+            s.seeds=Object.fromEntries(regions.map((_,j)=>[j,(root+Math.imul(j,0x9e3779b9))>>>0]))
+          }
           if (!free) s.origin = $('origin').value
           s.difficulty = Number($('diff').value)
           if (slot && !slot.done) {
@@ -1052,6 +1073,10 @@ function dispatch(type, data) {
     )
   }
   if (type === 'nova') view.burst(data)
+  if(type==='save'&&data.genesis===1&&game?.data===data&&game.formation&&game.field.genesis){
+    ;(data.formed??={})[game.i]=game.formation
+    cacheFormation(game.formation,game.field.genesis)
+  }
   if (type === 'save') saved = motorTrainingPreview || custom || studioTest || bridgeMode || voxelMode || dizimoBodyRequested ? true : save(data)
   if (type === 'toast') toast(data)
   if (type === 'say') say(data.line, data.face)
@@ -1170,7 +1195,18 @@ async function begin(data,voxelEntry='surface',dizimoEntry=null) {
       const i=data.chapter
       data.seeds??={}
       const seed=data.seeds[i]??=newSeed()
-      await presentGenesis(layoutSteps(i,seed,1),$('loading'),regions[i].name,seed)
+      const id=formationId(i,seed,data.genesisAge,data.genesisWindSeed)
+      const returning=data.formed?.[i]===id
+      const saved=returning?await loadFormation(id):null
+      const steps=layoutSteps(i,seed,1,data.genesisAge,data.genesisWindSeed,saved)
+      if(returning){
+        // Restore a completed history. A cache miss rederives the immutable
+        // grid, while clocks, positions and edits still come from the save.
+        let start=performance.now()
+        for(const _ of steps)if(performance.now()-start>10){
+          await new Promise(requestAnimationFrame);start=performance.now()
+        }
+      }else await presentGenesis(steps,$('loading'),regions[i].name,seed)
     }
     monitor.reset('divina-comedia')
     game = new Game(data, dispatch, { heightfieldImpact:!voxelMode&&!bridgeMode&&!studioTest&&research.requested('heightfield-impact'), heightfieldMutationAllowed:research.enabled, physicalBrasa:research.requested('brasa-impact'),dizimoPreview:dizimoPreviewMode,dizimoBodyEnabled:dizimoBodyRequested&&!voxelMode,motorSession:motorTrainingPreview&&motorVisit?motorVisit:null,posedWoodContact:!(__TEST__&&new URLSearchParams(location.search).get('posed-wood')==='0'),forestOwnership:!voxelMode&&!bridgeMode&&!studioTest&&!dizimoPreviewMode&&!dizimoBodyRequested&&!(__TEST__&&(new URLSearchParams(location.search).has('proceduralTree')||new URLSearchParams(location.search).has('proceduralWood'))) })
