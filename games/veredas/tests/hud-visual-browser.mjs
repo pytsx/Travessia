@@ -9,7 +9,7 @@ import {chromium} from 'playwright-core'
 import {pathToFileURL} from 'node:url'
 import {mkdirSync,writeFileSync} from 'node:fs'
 import {resolve} from 'node:path'
-import {pressControl,chopTree} from './input.mjs'
+import {pressControl,chopTree,pressResourceSequence} from './input.mjs'
 const A=process.env.HUD_A,B=process.env.HUD_B,output=process.env.HUD_EVIDENCE_DIR
 assert.ok(A&&B&&output,'Provide exact base, candidate test HTML and evidence directory')
 mkdirSync(output,{recursive:true})
@@ -82,7 +82,7 @@ try{
    assert.equal((await state()).seed,4172)
    await capture('jogo',['header','footer','#inventory','#tools'])
    if(viewport.width>=1000){
-    for(const id of ['0:0:0','0:0:1','0:0:2'])await pin(id)
+    await pressResourceSequence(page,['0:0:0','0:0:1','0:0:2'],60000)
     await click('inventory')
     await click('craft-axe')
     await page.keyboard.press('Escape')

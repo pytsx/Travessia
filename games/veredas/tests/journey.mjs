@@ -1,8 +1,9 @@
 // Run against the real offline bundle. Only keyboard and pointer events write
 // game state. The test bridge exposes projection and observation only.
-import {pressControl,pressPin,waitForVoxelFrame,workCell,walkPosition,chopTree} from './input.mjs'
+import {pressControl,pressPin,waitForVoxelFrame,workCell,walkPosition,chopTree,pressResourceSequence} from './input.mjs'
 import {interior} from './interior.mjs'
 import {waitForPredictedCrop} from './crop-timing.mjs'
+import {advanceBed} from '../src/farming.js'
 import {chromium} from 'playwright-core'
 import {pathToFileURL} from 'node:url'
 import {writeFileSync,mkdirSync,readFileSync} from 'node:fs'
@@ -14,7 +15,27 @@ const b=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,
  args:['--enable-unsafe-swiftshader','--enable-webgl','--enable-precise-memory-info']})
 const page=await b.newPage({viewport:{width:1100,height:700},offline:true})
 const cdp=await page.context().newCDPSession(page)
-const errors=[],events=[],video=[]
+const errors=[],events=[],video=[],metricEpochs=[]
+const slot='travessia:veredas:3:4172:regional-v1'
+const persistedKeys=['seed','version','generator','recipe','climatologyKey','climatology','matter','bag','plan','removed','flask','buildings']
+let awayReceipt
+// Observe the actual last storage bytes BEFORE boot or any new frame. The
+// explicit save can be followed by pagehide/visibilitychange persistence.
+// No slot or runtime state is modified by this probe.
+await page.addInitScript(key=>{globalThis.__veredasSaveAtDocumentStart=localStorage.getItem(key)},slot)
+async function bootFromSaved(){
+ const raw=await page.evaluate(()=>globalThis.__veredasSaveAtDocumentStart)
+ assert.equal(typeof raw,'string')
+ const saved=JSON.parse(raw),loaded=await page.evaluate(()=>veredas.loaded())
+ assert.deepEqual(loaded,saved,'Boot snapshot must equal document-start persisted bytes')
+ return {raw,saved}
+}
+function continuousBed(saved,last,seed,climatology){
+ const bed=structuredClone(saved)
+ assert(last>=bed.last)
+ for(let tick=bed.last+60;tick<=last;tick+=60)advanceBed(seed,bed,tick,climatology)
+ return bed
+}
 page.on('pageerror',e=>{errors.push(e.message);console.error(e.stack?.slice(0,500))})
 page.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(0,300))})
 page.setDefaultTimeout(60000)
@@ -62,7 +83,11 @@ function stats(a){
  return {count:r.length,p50:q(.5),p95:q(.95),p99:q(.99)}
 }
 async function report(){
- const {frames,heap,renderer,regions,times}=await page.evaluate(()=>veredas.metrics())
+ const current=await page.evaluate(()=>veredas.metrics()),{heap,renderer}=current
+ const epochs=[...metricEpochs,current]
+ // A reload resets metrics and terrain timing history. Preserve every
+ // previous epoch; retain the original editMesh>=2 and peak budget gates.
+ const frames=epochs.flatMap(e=>e.frames),regions=epochs.flatMap(e=>e.regions),times=epochs.flatMap(e=>e.times)
  const samples=frames.filter(f=>f.dt>0)
  const ms=samples.map(q=>q.dt)
  const memory=await cdp.send('Runtime.getHeapUsage')
@@ -84,7 +109,7 @@ async function report(){
    }
   }catch{}finally{await chrome.detach()}
  }
- const result={stage:5,renderer,heap,memory,browserRss,viewport:page.viewportSize(),
+ const result={stage:5,renderer,heap,memory,browserRss,viewport:page.viewportSize(),metricEpochs:epochs.map(e=>({frames:e.frames.length,regions:e.regions.length})),
   fps:samples.length*1000/ms.reduce((a,b)=>a+b,0),fpsQuantiles:stats(ms.map(n=>1000/n)),
   ...Object.fromEntries(['dt','cpu','triangles','calls','native','active','cache'].map(k=>[k,stats(samples.map(f=>f[k]))])),
   gpu:stats(times),regionMeshMs:stats(regions.filter(q=>!q.edit).map(q=>q.ms)),
@@ -110,7 +135,7 @@ try{
  }
  assert.deepEqual((await log('inicio')).bag,{})
  const generated=await read();assert.equal(generated.version,3);assert.equal(generated.climatologyKey,'regional-v1')
- for(const i of [0,1,2,4,5])await pin('0:0:'+i)
+ await pressResourceSequence(page,[0,1,2,4,5].map(i=>'0:0:'+i),60000)
  await click('inventory')
  for(const k of ['axe','hoe','pick'])await click('craft-'+k)
  await log('oficina')
@@ -165,7 +190,7 @@ try{
  await click('hand')
  await go(.04)
  await log('oeste')
- for(const i of [2,5])await pin('-1:0:'+i)
+ await pressResourceSequence(page,[2,5].map(i=>'-1:0:'+i),60000)
  await click('axe')
  await chopTree(page,'-1:0:0')
  await go(2.87)
@@ -210,26 +235,58 @@ try{
  await log('mapa')
  await page.keyboard.press('Escape')
  await go(18.45,true)
- assert.equal((await log('outro-lado')).home,false)
+ const awayBefore=await log('outro-lado')
+ assert.equal(awayBefore.home,false)
+ assert.equal(await page.evaluate(()=>veredas.height(3,5.25))??null,null)
+ assert(awayBefore.matter.deltas.length>0&&awayBefore.matter.carried.length>0)
+ assert(awayBefore.beds[0].planted&&awayBefore.flask===2)
+ await click('save')
+ const atClick=JSON.parse(await page.evaluate(key=>localStorage.getItem(key),slot))
+ for(const key of ['matter','bag','plan','removed','beds','flask'])assert.deepEqual(atClick[key],awayBefore[key])
+ metricEpochs.push(await page.evaluate(()=>veredas.metrics()))
+ await page.reload()
+ await ready();await page.waitForFunction(()=>!veredas.state().pending)
+ const awayBoot=await bootFromSaved(),away=awayBoot.saved
+ assert(away.tick>=atClick.tick&&away.player.x>=18)
+ for(const key of persistedKeys)assert.deepEqual(away[key],atClick[key])
+ assert.deepEqual(away.beds,atClick.beds)
+ const awayReloaded=await log('reaberto-outro-lado')
+ assert.equal(awayReloaded.home,false)
+ assert.equal(await page.evaluate(()=>veredas.height(3,5.25))??null,null)
+ for(const key of ['matter','bag','plan','removed','beds','flask'])assert.deepEqual(awayReloaded[key],away[key])
  await go(3.64,true)
  const back=await log('retorno')
  assert.ok(back.home&&back.removed.includes('0:0:3')&&back.removed.includes('-1:0:0'))
  assert.equal(back.height,after.height)
  assert.deepEqual(back.plan,built.plan)
+ for(const key of ['matter','bag','plan','removed','flask'])assert.deepEqual(back[key],away[key])
+ assert.deepEqual(back.beds,away.beds.map((bed,i)=>continuousBed(bed,back.beds[i].last,away.seed,away.climatology)))
+ assert(back.beds[0].last>away.beds[0].last&&back.tick>away.tick)
+ awayReceipt={clickedTick:atClick.tick,bootTick:away.tick,bootPlayer:away.player,saveBytes:Buffer.byteLength(awayBoot.raw),
+   homeAbsent:true,returnedTick:back.tick,editedHeight:back.height,bedAway:away.beds[0],bedReturned:back.beds[0],flask:away.flask,
+   exactBoot:true,continuousReplay:true}
+ console.log('Unloaded home save receipt',JSON.stringify(awayReceipt))
+ if(out)writeFileSync(out+'/away-save-receipt.json',JSON.stringify(awayReceipt,null,2)+'\n')
  await waitForPredictedCrop(page,{seed:generated.seed,bed:back.beds[0],climatology:generated.climatology,returnTick:back.tick})
  await page.mouse.move(3,3)
  await log('step-5')
  await click('save')
  const result=await report()
- const saved=await page.evaluate(()=>localStorage.getItem('travessia:veredas:3:4172:regional-v1'))
- result.saveBytes=Buffer.byteLength(saved)
+ const atFinalClick=JSON.parse(await page.evaluate(key=>localStorage.getItem(key),slot))
  await page.reload()
- await ready()
+ await ready();await page.waitForFunction(()=>!veredas.state().pending)
+ const finalBoot=await bootFromSaved(),saved=finalBoot.saved
+ result.saveBytes=Buffer.byteLength(finalBoot.raw)
+ assert(saved.tick>=atFinalClick.tick)
+ for(const key of persistedKeys)assert.deepEqual(saved[key],atFinalClick[key])
+ assert.deepEqual(saved.beds,atFinalClick.beds.map((bed,i)=>continuousBed(bed,saved.beds[i].last,saved.seed,saved.climatology)))
  const reloaded=await log('reaberto')
  assert.deepEqual((await read()).climatology,generated.climatology)
- for(const key of ['bag','matter','plan','removed'])assert.deepEqual(reloaded[key],JSON.parse(saved)[key])
+ for(const key of ['bag','matter','plan','removed','flask'])assert.deepEqual(reloaded[key],saved[key])
+ assert.deepEqual(reloaded.beds,saved.beds.map((bed,i)=>continuousBed(bed,reloaded.beds[i].last,saved.seed,saved.climatology)))
  assert.equal(reloaded.height,after.height)
  assert.equal(reloaded.beds[0].growth,1)
+ result.awayPersistence=awayReceipt
  await pin('bed0','harvest')
  const harvest=await log('colheita')
  assert.ok(harvest.bag.grain>0)

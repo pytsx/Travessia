@@ -1,11 +1,13 @@
 import { climate,spatialClimate,worldClimate,fixedStep,clamp } from '@travessia/engine'
+import {createEnvironmentalScheduler} from '@travessia/engine/environment-scheduler'
 import { regionalClimateSource,createRegionalMaterialState,regionalMaterialCell } from '@travessia/engine/regional-material-state'
 import { gameSpec } from '../game.js'
 import { edition } from './edition.js'
 import { check,uint } from './world.js'
 import { play } from './play.js'
 import {bindVeredasWoodContact} from './tree-wood-contact.js'
-import { water,riverWetAt,distance,region } from './land.js'
+import { riverWetAt,distance,region } from './land.js'
+import {nativeDryFootprint,savedDryElevation} from './dry-footprint.js'
 
 export const wheat={name:'Trigo',seconds:edition?.mission.seconds??9,waterMin:.17,waterIdeal:.6,
   temperature:.56,soil:{'dry-loam':1,'river-sand':.38,'fractured-scree':0},
@@ -66,12 +68,13 @@ export function advanceBed(seed,b,tick,climatology=null) {
     b.age++
   }
 }
-function validateBeds(data) {
+const bedBox=(x,z)=>({x,z,halfX:.62,halfZ:.62})
+function validateBeds(data,land) {
   check(uint(data.flask??0) && (data.flask??0)<=3)
   const positions=new Set()
   for(const b of data.beds) {
     const k=b.x+','+b.z
-    check(!positions.has(k) && [b.x,b.y,b.z].every(Number.isFinite) && b.y>=water && b.y<7 &&
+    check(!positions.has(k) && [b.x,b.y,b.z].every(Number.isFinite) && savedDryElevation(land,bedBox(b.x,b.z),b.y) && b.y<7 &&
       Math.max(Math.abs(b.x),Math.abs(b.z))<=50005 && wheat.soil[b.material]>0 &&
       uint(b.last) && b.last%60===0 && b.last<=data.tick && typeof b.planted==='boolean' &&
       unit(b.moisture) && unit(b.growth) && uint(b.age) && b.age<6000 &&
@@ -84,17 +87,35 @@ function validateBeds(data) {
 export async function farm(save,options) {
   const g=await play(save,options), {world}=g, {data,player}=world
   const climatology=world.land.climatology?.recipe??null
-  try{validateBeds(data)}catch(e){world.dispose();throw e}
+  try{validateBeds(data,world.land)}catch(e){world.dispose();throw e}
+  // Pilot is explicit (test-host switch or an already opted-in save).
+  // The ordinary campaign retains its existing crop cadence by default.
+  const scheduled=options?.environmentalSchedule===true||data.environmentalSchedule!=null
+  let scheduler,environmentReceipt=null,processedEpoch=-1
+  const environmentalInterval=6
+  if(scheduled)try{
+    scheduler=createEnvironmentalScheduler({seed:data.seed,budget:10,intervalTicks:environmentalInterval,residentLimit:4096,catchUpTicks:600,
+      checkpoint:data.environmentalSchedule??null,readTick:b=>b.last,
+      advance:(b,clock)=>advanceBed(data.seed,b,clock.toTick,climatology)})
+    processedEpoch=scheduler.checkpoint().epoch
+    check(processedEpoch<=Math.floor(data.tick/environmentalInterval),'Relógio ambiental incompatível')
+    const nativeSnapshot=world.snapshot
+    world.snapshot=()=>({...nativeSnapshot(),environmentalSchedule:scheduler.checkpoint()})
+  }catch(e){world.dispose();throw e}
   const byRegion=new Map()
+  let rosterDirty=true
   function index(b) {
     const k=region(b.x,b.z)
     if(!byRegion.has(k))byRegion.set(k,[])
     byRegion.get(k).push(b)
+    rosterDirty=true
   }
   let indexed
   function reindex(){byRegion.clear(); data.beds.forEach(index);indexed=data.beds}
   reindex()
   let live,updated=-1,revision=-1
+  const registered=new Map()
+  let rosterRevision=-1
   function weather() {
     if(!live||Math.abs(player.x-live.originX)>28||Math.abs(player.z-live.originZ)>28)
       live=weatherGrid(data.seed,player.x,player.z,16,climatology)
@@ -108,8 +129,27 @@ export async function farm(save,options) {
     if(indexed!==data.beds)reindex()
     return [...world.active.keys()].flatMap(k=>byRegion.get(k)??[])
   }
+  function stepEnvironment(){
+    if(!scheduler)return
+    if(indexed!==data.beds)reindex()
+    if(rosterDirty||rosterRevision!==world.changed){
+      for(const k of registered.keys())if(!world.active.has(k)||!byRegion.get(k)?.length){scheduler.removeChunk(k);registered.delete(k)}
+      for(const k of world.active.keys()){
+        const items=byRegion.get(k)
+        if(!items?.length)continue
+        const prior=registered.get(k)
+        if(prior?.length===items.length&&prior.every((b,i)=>b===items[i]))continue
+        scheduler.replaceChunk(k,items.map(b=>({id:'bed/'+b.x+','+b.z,value:b})))
+        registered.set(k,items.slice())
+      }
+      rosterRevision=world.changed;rosterDirty=false
+    }
+    const epoch=Math.floor(data.tick/environmentalInterval)
+    if(processedEpoch!==epoch){environmentReceipt=scheduler.step(data.tick);processedEpoch=epoch;return environmentReceipt}
+  }
   function update() {
     g.update()
+    if(scheduler)return stepEnvironment()
     if(updated!==boundary(data.tick)||revision!==world.changed) {
       updated=boundary(data.tick)
       revision=world.changed
@@ -120,7 +160,7 @@ export async function farm(save,options) {
     check(data.bag.hoe,'Fabrique a pá / enxada')
     const p=g.target(x,z),item=world.top(x,z)
     g.clear(p,.62)
-    check(p.y>=water+.04 && distance(p,player)>.68,'Escolha uma margem seca e livre')
+    check(savedDryElevation(world.land,bedBox(x,z),p.y)&&nativeDryFootprint(world,bedBox(x,z),.04) && distance(p,player)>.68,'Escolha uma margem seca e livre')
     const b=bedAt(data.seed,x,p.y,z,item.material,data.tick,climatology)
     data.beds.push(b)
     index(b)
@@ -129,13 +169,21 @@ export async function farm(save,options) {
   function tend(b,action) {
     check(data.beds.includes(b),'Canteiro desconhecido')
     g.target(b.x,b.z)
+    // The selected target always catches up exactly before deciding whether
+    // to sow, water or harvest; its display's passive schedule cannot deny
+    // or produce a different paid action at this same native tick.
     advanceBed(data.seed,b,data.tick,climatology)
+    const auto=!!scheduler&&action===undefined
+    if(auto)action=b.growth===1?'harvest':!b.planted?'sow':'water'
     if(action==='sow') {
       check(!b.planted && data.bag.seed,'Colete sementes ou escolha um canteiro vazio')
       if(!--data.bag.seed)delete data.bag.seed
       b.planted=true
     } else if(action==='water') {
       check(data.flask>0 && b.growth<1,'Encha o cantil no rio')
+      // Moisture is normalized, not litres. A saturated bed cannot gain
+      // anything from a second charge until its real climate tick drains it.
+      check(b.moisture<1,'Solo já está totalmente irrigado')
       data.flask--
       b.moisture=1
     } else {
@@ -146,8 +194,9 @@ export async function farm(save,options) {
       data.harvests=(data.harvests??0)+1
       data.grain=(data.grain??0)+n
       Object.assign(b,{planted:false,growth:0,quality:0,age:0})
-      return n
+      return auto?{action,yield:n}:n
     }
+    if(auto)return {action}
   }
   function refill(x,z) {
     const sky=weather().state
@@ -180,5 +229,6 @@ export async function farm(save,options) {
   }
   const preview=(hit,tool,ticket,brush,turn)=>g.select(hit,tool,ticket,brush,turn,moistureAt)
   const sculpt=(shown,current)=>g.sculpt(shown,current,moistureAt)
-  return {...g,preview,sculpt,update,weather,till,tend,refill,dig,residentBeds}
+  return {...g,preview,sculpt,update,weather,till,tend,refill,dig,residentBeds,
+    ...(scheduler?{stepEnvironment,environmentReceipt:()=>environmentReceipt&&structuredClone(environmentReceipt)}:{})}
 }

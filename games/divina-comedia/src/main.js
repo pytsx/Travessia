@@ -1736,6 +1736,7 @@ const application = {
         run: playPad.down(10) || session.down('run'),
         primary: !voxelMode && game.p.equipped === 'sword' && (playPad.down(7) || left),
         secondary: (!voxelMode||game.voxelSelvaFar&&game.voxelPreview?.tool.spell==='fire')&&(playPad.down(4) || right),
+        secondaryHeld: playPad.down(4) || right,
         look: playPad.look + Number(session.down('look-right')) - Number(session.down('look-left')),
         tilt: playPad.tilt + Number(session.down('look-up')) - Number(session.down('look-down')),
       }

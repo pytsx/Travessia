@@ -1,3 +1,5 @@
+import {createBrowserPbrWorkerFactory} from '@travessia/engine/pbr-worker'
+import pbrWorkerSource from 'pbr-worker-local'
 import { fixedStep } from '@travessia/engine'
 import { gameSpec } from '../game.js'
 import { farm } from './farming.js'
@@ -7,6 +9,7 @@ import { controls } from './ui.js'
 import { edition } from './edition.js'
 import {selectWorldSlot} from './world-slot.js'
 import { groundToolAuthority } from './ground-tool-action.js'
+import { pickupAuthority } from './pickup-action.js'
 import {veredasWoodContact} from './tree-wood-contact.js'
 
 const loading=document.getElementById('loading')
@@ -31,11 +34,13 @@ async function boot() {
     }finally{empty.world.dispose()}
   }
   if((dataIn.climatologyKey??null)!==climatologyKey)throw Error('Climatologia do slot incompatível')
-  const work=groundToolAuthority()
-  const game=await farm(dataIn,{mesher:query.get('mesher')??'dual',posedWoodContact:true,authorizeToolFor:(tool,selection)=>tool==='axe'||selection&&work.supports(tool,selection)?work.authorizeTool:undefined})
+  const work=groundToolAuthority(),pickup=pickupAuthority()
+  const game=await farm(dataIn,{mesher:query.get('mesher')??'dual',posedWoodContact:true,environmentalSchedule:__TEST__&&query.get('environmentalSchedule')==='1',authorizePickup:pickup.authorize,authorizeToolFor:(tool,selection)=>tool==='axe'||selection&&work.supports(tool,selection)?work.authorizeTool:undefined})
   const {world}=game,{data,player}=world
   if(data.seed!==seed)throw Error('O save pertence a outra seed')
-  const viewPromise=landscapeView(document.getElementById('world'),game)
+  const structural=query.get('matter')==='2'
+  const viewPromise=landscapeView(document.getElementById('world'),game,{structural,
+    workerFactory:structural?createBrowserPbrWorkerFactory(pbrWorkerSource):null})
   await game.settle()
   const view=await viewPromise
   function save(){
@@ -43,19 +48,20 @@ async function boot() {
     try {localStorage.setItem(slot,JSON.stringify(world.snapshot()))}
     catch {throw Error('Gravação falhou. Ação cancelada.')}
   }
-  const ui=controls(game,view,accessible?save:()=>{},work)
+  const ui=controls(game,view,accessible?save:()=>{},work,pickup)
   const persist=()=>{if(accessible)try{save()}catch(e){ui.message(e.message)}}
-  addEventListener('pagehide',()=>{work?.cancel();persist()})
-  document.addEventListener('visibilitychange',()=>{if(document.hidden){work?.cancel();persist()}})
+  addEventListener('pagehide',e=>{work?.cancel();pickup.cancel();persist();if(!e.persisted){view.disposeFeedback();ui.disposeCursor()}})
+  document.addEventListener('visibilitychange',()=>{if(document.hidden){work?.cancel();pickup.cancel();persist()}})
   let last=performance.now(),pending=0,lastSave=data.tick
   const probe=__TEST__?instrument(view,world):null
   const held=id=>Number(ui.keys.has(id))
+  const environmentalReport=receipt=>{if(receipt?.failures?.length)ui.message('Evolução ambiental suspensa em '+receipt.failures.length+' item(ns)')}
   function frame(now) {
     const elapsed=Math.max(0,now-last)
     last=now
     const dt=Math.min(.15,elapsed/1000)
     probe?.start()
-    game.update()
+    environmentalReport(game.update())
     pending+=dt
     const x=held('KeyD')-held('KeyA'),z=held('KeyS')-held('KeyW')
     const speed=held('ShiftLeft')||held('ShiftRight')?gameSpec.rules.sprint:gameSpec.rules.walk
@@ -64,17 +70,22 @@ async function boot() {
     const [dx,dz]=editor?.flat?[x,z]:view.direction(x,z)
     while(pending>=fixedStep) {
       const moving=!!(dx||dz||held('Space')||editor)
-      if(moving)work?.cancel()
+      if(moving){work?.cancel();pickup.cancel()}
       if(editor){
         editor.panX=Math.max(-4,Math.min(4,editor.panX+scale*dx))
         editor.panZ=Math.max(-4,Math.min(4,editor.panZ+scale*dz))
         world.step(0,0)
-      }else world.step(scale*dx,scale*dz,held('Space'))
-      const reason=work?.advance(ui.tool,moving)
+      }else {
+        const request=pickup.movement()
+        const stepped=world.step(request?.dx??scale*dx,request?.dz??scale*dz,held('Space'))
+        if(!stepped&&pickup.active){pickup.cancel();ui.message('Coleta interrompida: terreno indisponível')}
+      }
+      const reason=work?.advance(ui.tool,moving)??pickup.advance(ui.tool,moving)
       if(reason&&reason!=='complete')ui.message(reason)
+      environmentalReport(game.stepEnvironment?.()) // only opt-in slow work, after native actions
       pending-=fixedStep
     }
-    view.render(dt,ui.tool,ui.aim,editor,work?.frame)
+    view.render(dt,ui.tool,ui.aim,editor,work?.frame??pickup.frame,work?.impact)
     ui.tick()
     probe?.end(elapsed)
     if(data.tick-lastSave>=300){persist();lastSave=data.tick}
@@ -86,10 +97,16 @@ async function boot() {
   if(__TEST__)globalThis.veredas={
     loaded:()=>structuredClone(bootSnapshot),
     visibility:view.visibility,
+    constructionFinishReceipt:view.constructionFinishReceipt,
     estimate:()=>ui.editor?.shown?.cost,
+    environmentSchedule:()=>game.environmentReceipt?.()??null,
     selection:()=>ui.aim?.selection,
     presentedSelection:()=>view.presentedSelection,
     workRecord:()=>work?.record,
+    pickupRecord:()=>pickup.record,pickupActive:()=>pickup.active,
+    pickup:()=>pickup.frame&&{phase:pickup.frame.phase,yaw:pickup.frame.yaw,kind:pickup.frame.kind,rendered:view.workReceipt},
+    workImpact:()=>work.impact,
+    workFeedback:()=>view.impactStats,
     woodPresentation:id=>view.woodPresentation(id),
     vegetationCulling:()=>view.vegetationCullingReceipt(),
     woodContactWitness:()=>veredasWoodContact(world)?.witness?.()??null,

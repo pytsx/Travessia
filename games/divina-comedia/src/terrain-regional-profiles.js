@@ -64,3 +64,22 @@ export function regionalTerrainProfile(chapter,seed){
   return {id:p.id,color:p.tint,bumpScale:p.bumpScale,recipe:{seed,
     ...(p.frequencies?{frequencies:[...p.frequencies],layers:structuredClone(p.layers)}:{})}}
 }
+
+// Material trial only. The immutable habitat may come from the regional
+// normals or the campaign's legacy humidity oracle. Never sample live rain.
+export function forestMaterialProfile(game){
+  const field=game.climate?.fieldFor?.(0)??game.climate?.field
+  const normals=field?.climatology??field?.baseline??game.field?.climatology
+  const site=normals?.sampleAt?.(0,0)
+  const humidity=site?.humidity??field?.habitatHumidity?.(0,0)??.5
+  const habitat={humidity,precipitation:site?.precipitation??humidity,exposure:site?.exposure??.4,shade:.73}
+  const soil=(widthMm,compaction,coarse,coverage)=>({version:2,substrate:'soil',widthMm,compaction,coarse,
+    depthMm:18,coat:{kind:'moss',coverage,thicknessMm:8,habitat}})
+  // One metre per repeat, matching the terrain's native five-metre chart.
+  return {frequencies:[5,5,5],layers:{
+    soil:{morphology:soil(34,.23,.39,.74),relief:.84},
+    trail:{morphology:soil(47,.61,.68,.24),relief:.86},
+    rock:{morphology:{version:2,substrate:'stone',widthMm:175,depthMm:28,
+      coat:{kind:'moss',coverage:.62,thicknessMm:10,habitat}},relief:.75}
+  }}
+}

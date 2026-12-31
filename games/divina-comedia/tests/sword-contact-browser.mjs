@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 // Free mode reserves the exact roster before rendering. Reuse an existing
 // actor (and keep the friend slots) rather than inject an arbitrary kind:
 // chapter 6 has Eco + arautos, no reserved guarda.
-export function prepareContactArena({walled}) {
+export function prepareContactArena({walled,lowCover=false}) {
   const g=globalThis.lab.game
   if(!g.data.free||g.mode!=='play')throw Error('Sword proof requires disposable free mode')
   const target=g.mobs.find(m=>m.kind==='arauto'&&!m.boss)
@@ -22,7 +22,7 @@ export function prepareContactArena({walled}) {
     swing:0,wait:0,cast:0,charge:0,shield:false,guard:0,hurt:0,hp:p.max,combo:0})
   g.shots=[];g.warnings=[]
   for(const friend of g.friends)friend.stun=20
-  g.obstacles=walled?[{x:0,z:42,r:.35,h:2,kind:'rock'}]:[]
+  g.obstacles=walled?[{x:0,z:42,r:.35,h:2,kind:'rock'}]:lowCover?[{x:0,z:41.5,r:.25,h:.2,kind:'rock'}]:[]
   Object.assign(target,{x:0,z:41,y:0,vx:0,vz:0,vy:0,support:0,hp:500,max:500,
     stun:10,wait:10,wind:0,swing:0,hurt:0,fall:0,special:false,firing:false,
     leap:0,pulling:0,push:null})
@@ -37,11 +37,11 @@ export async function checkSwordContact(page) {
   await page.mouse.move(x,y)
   await page.keyboard.press('1')
   await page.waitForFunction(()=>lab.game.p.equipped==='sword'&&!lab.film)
-  const traces={diagonal:[],low:[]}
-  for(const [serial,third,walled] of [[0,false,false],[1,false,false],[2,true,false],[3,true,false],[4,true,true],[5,true,true]]){
+  const traces={diagonal:[],low:[]},coverTraces={diagonal:[],low:[]}
+  for(const [serial,third,walled,lowCover=false] of [[0,false,false],[1,false,false],[2,true,false],[3,true,false],[4,true,true],[5,true,true],[6,false,false,true],[7,false,false,true],[8,true,false,true],[9,true,false,true]]){
     if(await page.evaluate(()=>lab.settings.third)!==third)await page.keyboard.press('v')
     await page.waitForFunction(wanted=>lab.view.outside===wanted&&!lab.film,third)
-    const targetId=await page.evaluate(prepareContactArena,{walled})
+    const targetId=await page.evaluate(prepareContactArena,{walled,lowCover})
     const errors=[]
     const recordError=error=>errors.push(error.message)
     page.on('pageerror',recordError)
@@ -143,12 +143,17 @@ export async function checkSwordContact(page) {
       assert.equal(shared,true,'native particle adapter consumes the authority contact envelope')
       assert.equal(hp,466)
       assert.ok(elapsed>=.39*9/24-1e-8&&elapsed<=.39*15/24+1e-8,'damage inside measured cutting window')
-      assert(['diagonal','low'].includes(result.variant));traces[result.variant].push(elapsed)
+      assert(['diagonal','low'].includes(result.variant));(lowCover?coverTraces:traces)[result.variant].push(elapsed)
     }
-    console.log('Native sword contact:',{third,walled,variant:result.variant,damage:500-result.hp,events:result.events.length,
+    console.log('Native sword contact:',{third,walled,lowCover,variant:result.variant,damage:500-result.hp,events:result.events.length,
       impactMs:result.events.map(e=>Math.round(e.elapsed*1000))})
   }
   // Different displayed cameras must not change the contact result. Allow one
   // fixed tick for discrete sampling, not a wall-clock/render FPS comparison.
-  for(const variant of ['diagonal','low']){assert.equal(traces[variant].length,2);assert.ok(Math.abs(traces[variant][0]-traces[variant][1])<=1/60+1e-8)}
+  for(const variant of ['diagonal','low']){
+    assert.equal(traces[variant].length,2);assert.equal(coverTraces[variant].length,2)
+    assert.ok(Math.abs(traces[variant][0]-traces[variant][1])<=1/60+1e-8)
+    assert.ok(Math.abs(coverTraces[variant][0]-coverTraces[variant][1])<=1/60+1e-8)
+    for(const elapsed of coverTraces[variant])assert.ok(Math.abs(elapsed-traces[variant][0])<=1/60+1e-8)
+  }
 }

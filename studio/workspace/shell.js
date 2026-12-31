@@ -52,16 +52,16 @@ function mount(port,routes){
   const storyMode=on=>{
     story.hidden=!on
     $('ws-inspector-page').classList.toggle('editing-story',on)
-    $('ws-story').setAttribute('aria-pressed',String(on))
     if(on){
       ui.select('inspector')
       $('ws-scroll').scrollTop=0
     }
+    ui.campaign.sync()
     updateContext?.()
   }
   let updateContext
   storyMode(false)
-  $('ws-story').onclick=()=>storyMode(story.hidden)
+  $('ws-story').onclick=()=>storyMode(!ui.campaign.visible())
   lab('chapters').addEventListener('click',()=>storyMode(true))
   $('ws-inspector').addEventListener('click',()=>storyMode(false))
   lab('story').addEventListener('click',e=>{if(e.target.id==='story-back')storyMode(false)})

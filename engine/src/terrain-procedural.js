@@ -91,8 +91,9 @@ export function* proceduralTerrainMaterialSteps({recipe,quality=1,color=0xffffff
       roughnessMap:soil.roughness,roughness:1,metalness:0})
     material.name='Procedural terrain · mineral layers'
     material.normalScale.setScalar(bumpScale*5)
+    const structured=keys.some(key=>r.layers[key].morphology)
     const wetExpression=regional?'terrainSurfaceWetness':'terrainWetness'
-    material.customProgramCacheKey=()=> 'procedural-terrain-mineral-v1'+(ownedPool?':packed-linear':'')+(regional?':regional-moisture-v1':'')+(deposit?':surface-deposit-v1':'')
+    material.customProgramCacheKey=()=> 'procedural-terrain-mineral-v1'+(structured?':structural-ao':'')+(ownedPool?':packed-linear':'')+(regional?':regional-moisture-v1':'')+(deposit?':surface-deposit-v1':'')
     material.onBeforeCompile=(shader,renderer)=>{
       // 3 base PBR maps + 6 layered maps + Three dfgLUT + 2 solar maps
       // + optional regional grid + 3 deposit maps = 15 / 16. On a
@@ -124,7 +125,8 @@ export function* proceduralTerrainMaterialSteps({recipe,quality=1,color=0xffffff
           terrainSurfaceWetness=all(greaterThanEqual(wetUV,vec2(0.)))&&all(lessThanEqual(wetUV,vec2(1.)))?texture2D(terrainMoistureGrid,wetUV).r:terrainMoistureFallback;
         }`:''}
         vec2 tsUV=vMapUv*terrainFrequencies.x,ttUV=vMapUv*terrainFrequencies.y,trUV=vMapUv*terrainFrequencies.z;
-        vec3 soilColor=texture2D(map,tsUV).rgb,trailColor=texture2D(terrainTrailColor,ttUV).rgb,rockColor=texture2D(terrainRockColor,trUV).rgb;
+        vec4 tsBase=texture2D(map,tsUV),ttBase=texture2D(terrainTrailColor,ttUV),trBase=texture2D(terrainRockColor,trUV);
+        vec3 soilColor=tsBase.rgb,trailColor=ttBase.rgb,rockColor=trBase.rgb;
         float edge=smoothstep(.18,.87,vColor.r+rockColor.g*.44-.09);
         float rockWeight=edge*smoothstep(.74,1.,vColor.r);
         vec3 terrainBlend=vec3(1.-edge,edge-rockWeight,rockWeight);
@@ -152,6 +154,17 @@ export function* proceduralTerrainMaterialSteps({recipe,quality=1,color=0xffffff
       `).replace('#include <normal_fragment_maps>',T.ShaderChunk.normal_fragment_maps.replace(
         'vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;',
         'vec3 mapN = normalize((soilN.xyz*2.-1.)*terrainBlend.x+(trailN.xyz*2.-1.)*terrainBlend.y+(rockN.xyz*2.-1.)*terrainBlend.z);').replace('mapN.xy *= normalScale;',activeDeposit?`mapN.xy *= normalScale;\n        if(terrainDepositBlend>0.){vec3 depositN=depositSample.xyz*2.-1.; depositN.xy*=terrainDepositNormalScale; mapN=normalize(mix(mapN,depositN,terrainDepositBlend));}`:'mapN.xy *= normalScale;'))
+      if(structured){
+        // Owned pools carry AO in colour alpha. A borrowed, unpacked
+        // pool already samples the ORM textures for G, reuse their R.
+        const ao=ownedPool?'vec3(tsBase.a,ttBase.a,trBase.a)':
+          'vec3(texture2D(roughnessMap,tsUV).r,texture2D(terrainTrailRoughness,ttUV).r,texture2D(terrainRockRoughness,trUV).r)'
+        shader.fragmentShader=shader.fragmentShader.replace('#include <aomap_fragment>',`#include <aomap_fragment>
+          float visibility=dot(${ao},terrainBlend);
+          ${activeDeposit?'visibility=mix(visibility,1.,terrainDepositBlend);':''}
+          reflectedLight.indirectDiffuse*=visibility;
+        `)
+      }
     }
     const maps=Object.freeze([...[soil,trail,rock,...(deposit?[deposit]:[])].flatMap(m=>Object.values(m)),...(regional?[regional.texture]:[])])
     const release=()=>{if(closed)return;closed=true;material.dispose();regional?.dispose();for(const lease of leases)lease.release();if(ownedPool)cache.dispose()}

@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "items": [
+    {"key":"split-oak","label":"Carvalho em placas","recipe":{
+      "version":1,"preset":"wood","seed":42037,"color":"#43261b","accent":"#dfb99b",
+      "relief":0.79,"roughness":0.78,"variation":0.94,"detail":{"version":1,"meters":1,"bark":1,"barkDensity":1.25,"macro":1.12,"meso":1.18,"micro":1.15,"chips":0.18},
+      "morphology":{"version":2,"substrate":"bark","widthMm":32,"depthMm":17,"fissility":0.83}
+    }},
+    {"key":"ash-ridges","label":"Casca cinza em cristas","recipe":{
+      "version":1,"preset":"wood","seed":80384,"color":"#4b4540","accent":"#dedad4",
+      "relief":0.88,"roughness":0.85,"variation":0.86,"detail":{"version":1,"meters":1,"bark":1,"barkDensity":1.64,"macro":0.77,"meso":0.72,"micro":0.85,"chips":0.09},
+      "morphology":{"version":2,"substrate":"bark","widthMm":44,"depthMm":23,"fissility":0.56,"strata":0.52,"coarse":0.78}
+    }},
+    {"key":"moss-bark","label":"Tronco com musgo","recipe":{
+      "version":1,"preset":"wood","seed":13574,"color":"#463225","accent":"#c8b19a",
+      "relief":0.8,"roughness":0.82,"variation":0.9,"detail":{"version":1,"meters":1,"bark":1,"barkDensity":1.43,"micro":1.22},
+      "morphology":{"version":2,"substrate":"bark","widthMm":29,"depthMm":15,"coat":{"kind":"moss","coverage":0.84,"thicknessMm":7,"habitat":{"humidity":0.82,"precipitation":0.74,"shade":0.91,"exposure":0.14}}}
+    }},
+    {"key":"split-shale","label":"Folhelho fraturado","recipe":{
+      "version":1,"preset":"stone","seed":17113,"color":"#33302e","accent":"#b9b4aa",
+      "relief":0.75,"roughness":0.77,"variation":0.95,"detail":{"version":1,"meters":1,"chips":0.27,"micro":1.12},
+      "morphology":{"version":2,"substrate":"stone","widthMm":231,"depthMm":33,"strata":0.89}
+    }},
+    {"key":"moss-schist","label":"Xisto com musgo","recipe":{
+      "version":1,"preset":"stone","seed":234890,"color":"#372f2b","accent":"#bfbdb3",
+      "relief":0.84,"roughness":0.81,"variation":0.97,"detail":{"version":1,"meters":1,"macro":1.22,"micro":1.13},
+      "morphology":{"version":2,"substrate":"stone","widthMm":284,"depthMm":29,"strata":0.73,"coarse":0.79,"coat":{"kind":"moss","coverage":0.76,"thicknessMm":12,"habitat":{"humidity":0.78,"precipitation":0.75,"shade":0.88,"exposure":0.11}}}
+    }},
+    {"key":"porous-earth","label":"Terra com cascalho","recipe":{
+      "version":1,"preset":"soil","seed":17011,"color":"#392a20","accent":"#bc9b79",
+      "relief":0.88,"roughness":0.79,"variation":0.92,"detail":{"version":1,"meters":1,"micro":1.25},
+      "morphology":{"version":2,"substrate":"soil","widthMm":49,"depthMm":21,"compaction":0.41,"coarse":0.65,"porosity":0.78}
+    }},
+    {"key":"moss-loam","label":"Solo úmido com musgo","recipe":{
+      "version":1,"preset":"soil","seed":17012,"color":"#302921","accent":"#afa291",
+      "relief":0.87,"roughness":0.71,"variation":0.95,"detail":{"version":1,"meters":1,"macro":1.31},
+      "morphology":{"version":2,"substrate":"soil","widthMm":53,"depthMm":18,"compaction":0.57,"coarse":0.79,"coat":{"kind":"moss","coverage":0.73,"thicknessMm":13,"habitat":{"humidity":0.78,"precipitation":0.76,"shade":0.84,"exposure":0.18}}}
+    }}
+  ]
+}

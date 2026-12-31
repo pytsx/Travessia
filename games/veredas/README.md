@@ -199,3 +199,15 @@ superfície, é bloqueado por outro volume ou é cancelado não rende madeira.
 A troca de ferramenta, deslocamento, remoção, streaming ou mudança de
 terreno invalida a ação antes do impacto. As operações de solo mantêm seu
 contrato; não há mudança nas quantidades de madeira ou nas regras de cultivo.
+
+
+### Efeitos de contato das ferramentas
+O gesto físico e o inventário continuam usando a mesma autoridade. Depois de
+um contato nativo **aceito e confirmado atomicamente**, o jogo repassa à
+fábrica VFX da engine um recibo imutável com tick, material e ponto de contato.
+Terra/areia geram poeira e grãos, pedra usa a receita portátil stone-impact
+do catálogo Studio, casca solta pequenas lascas. Não há VFX de contato
+antecipado, em prévias, golpes negados, cancelamentos antes do impacto ou
+reabertura de save. O emitente visual não aplica dano, altera inventário ou
+consulta outra colisão. Uma fábrica por cena, com 4 slots/128 partículas,
+relógio de simulação existente e zero desenhos quando vazia.
