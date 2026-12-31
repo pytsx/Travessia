@@ -7,7 +7,7 @@ import {readMotorPolicy} from '@travessia/engine/articulated-research-v1'
 import {npcDocument,compileNpc} from '../body-npc.js'
 import {condition} from './conditions.js'
 import {replayPair} from './replay.js'
-import {openRound,nextRollout,closeRound,qualify,restoreExperiment,newExperiment,fingerprint,evidence,suggestedEpisode} from './experiment.js'
+import {openRound,nextRollout,closeRound,qualify,restoreExperiment,newExperiment,fingerprint,evidence,suggestedEpisode,resumeMotorStudy,requireMotorSelection} from './experiment.js'
 
 const fmt=(n,i=1)=>n==null?'—':Number(n).toFixed(i).replace('.',',')
 const names={walk:'Queda em marcha',oblique:'Impacto oblíquo',rear:'De costas',side:'Lateral',slope:'Rampa',
@@ -129,7 +129,7 @@ export function mountMotor(root,{pause,host,commit,library,read,refresh,playGame
   const trainer=trainerClient()
   let trainerReady=false
   const storage=trainingStudyStorage(domains.get('motor'))
-  let loadedLocal=false,storageReading=null,autoSaveDisabled=false
+  let loadedLocal=false,storageReading=null,autoSaveDisabled=false,studyOpened=false
   const saveLocal=async()=>{
     if(!loadedLocal||autoSaveDisabled)return
     try{
@@ -140,7 +140,7 @@ export function mountMotor(root,{pause,host,commit,library,read,refresh,playGame
   async function loadLocal(){
     if(loadedLocal)return
     return storageReading??=storage.load().then(saved=>{
-      if(saved){try{exp=restoreExperiment(saved)}catch(error){autoSaveDisabled=true;ui.storage.textContent="Estudo local inválido; não será sobrescrito. Importe um JSON válido.";return}}
+      if(saved){try{exp=restoreExperiment(saved);studyOpened=true}catch(error){autoSaveDisabled=true;ui.storage.textContent="Estudo local inválido; não será sobrescrito. Importe um JSON válido.";return}}
       ui.storage.textContent=saved?'Estudo local reaberto.':'Novo estudo local.'
       saveCases();showValidation(exp.validations.at(-1));reviewLog()
     }).catch(()=>{ui.storage.textContent='Armazenamento local indisponível · salve o estudo JSON.'})
@@ -148,6 +148,7 @@ export function mountMotor(root,{pause,host,commit,library,read,refresh,playGame
   }
   let visible=false,busy=false,pair,view,worker,pending,serial=0,playing=false,request,position=0,from=0,to=0,vote='',orbit
   const loadPairPolicy=(k,p)=>{
+    if(k==='b')requireMotorSelection(exp,p)
     if(!p){ui[k].value='-1';return}
     let i=exp.policies.findIndex(x=>fingerprint(x)===fingerprint(p))
     if(i<0){i=exp.policies.push(readMotorPolicy(p))-1;refreshPolicies()}
@@ -266,6 +267,7 @@ export function mountMotor(root,{pause,host,commit,library,read,refresh,playGame
     ui.cancelRound.hidden=!exp.running;ui.cancelRound.disabled=busy
     ui.revert.disabled=busy||!!exp.running||!previousPolicy()
     ui.b.disabled=busy||!!exp.running
+    ui.import.disabled=ui.trainerImport.disabled=busy||!!exp.running
     const training=pair?.scenario.split==='train'
     ui.pin.disabled=busy||!training
     ui.apply.disabled=busy||!training||fingerprint(model('b'))!==fingerprint(pair?.B?.doc?.npc?.motorPolicy??null)
@@ -357,6 +359,7 @@ export function mountMotor(root,{pause,host,commit,library,read,refresh,playGame
     finally{busy=false;controls()}
   }
   async function simulate(c,a,b,t,prior){
+    requireMotorSelection(exp,b)
     stop()
     msg('Simulando A no Rapier…')
     const A=await execute(c,a,true)
@@ -591,12 +594,13 @@ export function mountMotor(root,{pause,host,commit,library,read,refresh,playGame
     const f=ui.file.files[0];ui.file.value=''
     const study=importKind==='load'
     if(!f)return
+    if(!study&&exp.running)throw Error('Rodada em pausa. Conclua ou descarte antes de importar outra política.')
     if(f.size>(study?32*1024*1024:32768))throw Error('Arquivo grande demais')
     const data=JSON.parse(await f.text())
     if(study){
       const loaded=restoreExperiment(data)
       for(const c of loaded.saved)if(c.document)compileNpc(c.document)
-      exp=loaded;autoSaveDisabled=false;saveCases();showValidation(exp.validations.at(-1));ui.a.value='-1';reviewLog()
+      exp=loaded;autoSaveDisabled=false;studyOpened=true;saveCases();showValidation(exp.validations.at(-1));ui.a.value='-1';reviewLog()
       ui.status.textContent=exp.running?'Rodada reaberta · retome para repetir os episódios':'Estudo reaberto · '+exp.rounds.length+' rodadas'
       ui.scenario.value='custom';ui.scenario.onchange()
     }else if(importKind==='trainerImport'){
@@ -675,16 +679,16 @@ export function mountMotor(root,{pause,host,commit,library,read,refresh,playGame
   async function show(){
     if(visible||!host())return
     pause();toggle(true);await loadLocal();if(!visible)return
+    const applied=read().npc.motorPolicy??null
+    const selected=resumeMotorStudy(exp,applied,studyOpened);studyOpened=true
     refreshPolicies();reviewLog();controls();void checkTrainer()
-    if(read().npc.motorPolicy){
-      ui.scenario.value='doc';ui.scenario.onchange()
-      loadPairPolicy('b',read().npc.motorPolicy)
-    }
-    ui.status.textContent=exp.running?'Em pausa · retome a rodada':'Arraste para girar a câmera. Use a roda para aproximar.'
+    if(applied){ui.scenario.value='doc';ui.scenario.onchange()}
+    const note=applied&&fingerprint(applied)!==fingerprint(selected)?' · B do estudo preservada; NPC mantém '+labelFor(applied):''
+    ui.status.textContent=(exp.running?'Em pausa · retome a rodada':'Arraste para girar a câmera. Use a roda para aproximar.')+note
     screen.parentElement.closest('#ws')?.querySelector('#ws-scroll')?.scrollTo(0,0)
-    if(exp.display&&!read().npc.motorPolicy){
+    if(exp.display){
       loadPairPolicy('a',exp.display.a);job(()=>simulate(exp.display.scenario,model('a'),model('b')))
-    }else if(read().npc.motorPolicy)ui.compare.click()
+    }else if(applied)ui.compare.click()
     else ui.suggest.click()
   }
   ui.exit.onclick=()=>close()

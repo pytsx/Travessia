@@ -16,10 +16,12 @@ Comece com o botão direito no chão. **Adicionar aqui** fixa a posição escolh
 2. Em **Oferecer dois caminhos**, defina as duas respostas. A primeira mantém o encontro opcional e o prêmio principal. A segunda evita o encontro e pode entregar outro item. Aplique a missão. Projetos antigos continuam com aceitar e adiar.
 3. Abra **História** ou pressione **G**. A fala localiza e enquadra o personagem. As respostas e recompensas levam aos controles correspondentes. O último nó permite preparar a passagem. A missão usa a saída espacial e o contrato de transição do projeto.
 4. Acrescente outra cena e um segundo guia. Em **Se já recebeu**, escolha um prêmio anterior e escreva a fala alternativa. O mapa mostra uma ligação tracejada entre cada recompensa anterior e a fala condicionada. Renomear a única origem atualiza suas referências na mesma edição; remover a origem ou reunir recompensas ambiguamente exige corrigir a condição antes. A chave continua sendo o nome do item; projetos antigos abrem e salvam intactos, mas condição sem origem precisa ser corrigida antes de jogar/publicar.
-5. Selecione o objetivo inicial e use **Jogar daqui**. Escolha **1** ou **2** e caminhe até a saída. **Esc** retorna ao estado autoral. Para testar condições de inventário, comece no capítulo que concede o item. Começar no destino não inventa um inventário anterior.
-6. **Salvar** grava o projeto. Reabra pelo menu **Projeto**. **Exportar** gera o HTML independente com o mesmo projeto. Para a rota contínua com rio e ponte, consulte [Campanha](CAMPANHA.md).
+5. Em **Passagem**, escolha os ambientes dos dois destinos. Use **Criar e ligar os caminhos**. Edite cada destino pelo mapa e defina a missão de cada cena. Para voltar a um capítulo comum, ligue as duas rotas ao mesmo destino. **Rotas** mostra a convergência e o tipo de passagem. **Acontecimentos** volta aos detalhes.
+6. Com a missão aplicada, clique com o botão direito no chão e escolha **Criar passagem aqui**. Sobre um personagem, use **Adicionar fala à cena**. Em um adversário sólido, aplique um feitiço na cena para usar **Incluir combate**. Escolha se a etapa vale para as duas respostas ou só para uma. O marcador no mundo e o nó na história abrem o mesmo editor. **Enquadrar** volta ao lugar ou ao ator. Você pode reordenar, editar e remover etapas, além de desfazer e refazer.
+7. Na cena final, escreva o epílogo. **Jogar do início** começa na entrada do jogo. **Jogar daqui** começa com a cena selecionada e inventário vazio. Para testar uma consequência, selecione a cena de chegada e use **Chegar por** e **Ensaiar chegada**. Só aparecem sequências que chegam até ela. O ensaio calcula os itens desse percurso e inicia uma visita nova, sem reproduzir posições, danos ou o tempo das cenas omitidas. **Esc** restaura a edição.
+8. **Salvar** grava o projeto. Reabra pelo menu **Projeto**. **Exportar** gera o HTML independente com o mesmo projeto. O progresso de cada partida fica separado do projeto. Para a travessia contínua, consulte [Campanha](CAMPANHA.md).
 
-O mapa mostra as possibilidades da visita atual. Há até oito capítulos em ordem, uma missão por capítulo, duas respostas por conversa, convergência na saída e condições de inventário sobre falas. Os nós são derivados. Não há ligação livre entre capítulos arbitrários. O tempo da coreografia é o da sequência autoral.
+Cada capítulo tem uma missão de entrada, até 16 etapas antes da saída e até duas respostas na conversa principal. As etapas entram em ordem depois do objetivo de entrada e do duelo opcional. A fala pede proximidade e confirmação com **1**. A passagem exige entrar no raio com os pés apoiados. O combate usa a vida e o feitiço reais. O mesmo adversário não pode ser vencido duas vezes numa cena. O mapa projeta o documento e o executor usa `createObjectiveRun`. A seleção de cenas e o ensaio usam os comandos do próprio Studio.
 
 ## Integração revisada
 
@@ -73,3 +75,29 @@ automática de pontes não são simuladas, e GLB/voxel mantêm as restrições
 já documentadas. O jogo publicado começa na entrada e
 salva a rota efetivamente percorrida, não uma ordem de apresentação;
 o preview do Studio começa na cena escolhida sem inventar recompensas.
+
+## O nome do rio
+
+A integração parte de `ecd0f40` com a composição de grafo e ponte da #497 em `e702f09`. O roteiro cria a campanha no HTML de produção pelo mouse e pelo teclado. A consulta à porta de edição identifica a cena, o ponto de clique e a disponibilidade do host. A partida usa controles comuns e observa o HUD e a telemetria do jogador. A rede fica bloqueada durante o ensaio.
+
+1. Na barca, escolha **1** para seguir o recibo ou **2** para ouvir a tecelã. Confirme a fala seguinte com **1** e siga em frente com **W**.
+2. Na galeria, segure **Q** para enfrentar o cobrador. No pátio, escute Iara com **1** e passe pelo centro. Continue até a saída.
+3. Atravesse o centro da ponte. Compare a fala do barqueiro nas duas rotas, responda com **1** e siga em frente até o epílogo.
+
+Depois de compilar, execute as fases nesta ordem. `RIVER_DIR` muda a pasta de saídas. `RIVER_RESUME=1` até `5` reabre pela interface um projeto intermediário da autoria. `RIVER_RATIO` permite reduzir a densidade em renderização por software.
+
+```sh
+node --import ./tools/test-physics.mjs --test --test-concurrency=1 tests/studio-*.test.mjs studio/workspace/model.test.mjs
+for phase in author debt weave rehearse editor; do
+  node studio/workspace/river-direction-browser.mjs "$phase" || exit 1
+done
+```
+
+Em `author`, o Studio salva, reabre, compara e publica. Em `debt` e `weave`, o jogo exportado precisa concluir cada rota. O ensaio retoma na margem final em uma partida e dentro da fala exclusiva na outra. `rehearse` compara os dois inventários de chegada e testa jogar do início a partir da última cena. `editor` joga pelo segundo caminho e compara o projeto após sair do Play.
+
+Duas verificações opcionais usam o arquivo externo indicado. `LEGACY_JSON` aponta para o projeto anterior *A chave e a folha*. `RIVER_STUDIO` aponta para o Studio com *O nome do rio* incorporado como exemplo. A fase `package` reexporta o jogo pelo Studio com o exemplo aberto e deve preceder as duas partidas quando usada.
+
+```sh
+LEGACY_JSON=/caminho/anterior.json node studio/workspace/river-direction-browser.mjs legacy
+RIVER_STUDIO=/caminho/studio-com-exemplo.html node studio/workspace/river-direction-browser.mjs package
+```
