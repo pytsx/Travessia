@@ -38,9 +38,13 @@ export function runStore(data,storage,worldAt,models=[]){
   const order=data.collection.order
   const revision=checkpointChecksum(checkpointJSON({document:data.document,models}))
   const validate=v=>{
+    const alt=v?.alternates??[]
+    if(!Array.isArray(alt)||new Set(alt).size!==alt.length||!Array.isArray(v?.completed)||
+      !alt.every(id=>order.includes(id)&&worldAt(id).mission.reply&&
+        (v.completed.includes(id)||id===v.scene&&v.objective?.current==='exit')))return false
     if(v?.project!==data.id||v.revision!==revision||!order.includes(v.scene)||
       !same(v.completed,order.slice(0,order.indexOf(v.scene)))||
-      !same(v.inventory,v.completed.map(id=>worldAt(id).mission.reward).filter(Boolean)))return false
+      !same(v.inventory,v.completed.map(id=>{const m=worldAt(id).mission;return alt.includes(id)?m.reply.reward:m.reward}).filter(Boolean)))return false
     const world=worldAt(v.scene),c=world.bridgeCourse
     if(![v.scene,c?.from].filter(Boolean).includes(v.region)||typeof v.deck!=='boolean'||
       v.objective?.visit!==v.scene||!v.objective.current)return false

@@ -22,6 +22,14 @@ export function validateMission(world){
   requireValue(name(m?.title)&&['reach','talk','defeat','operation'].includes(m.when)&&
     [m.x,m.z,m.radius].every(Number.isFinite)&&Math.max(Math.abs(m.x),Math.abs(m.z))<=bound-.36&&
     m.radius>=.5&&m.radius<=10&&typeof m.reward==='string'&&m.reward.length<=50,'confira o objetivo e o raio da saída')
+  if(m.reply!==undefined){
+    const r=m.reply
+    requireValue(m.when==='talk'&&name(r?.first,42)&&name(r.second,42)&&r.first.trim()!==r.second.trim()&&
+      typeof r.reward==='string'&&r.reward.length<=50&&(r.reward!==m.reward||m.opponent),
+      'dê nomes diferentes às respostas e defina consequências distintas')
+  }
+  if(m.echo!==undefined)requireValue(m.when==='talk'&&name(m.echo?.item,50)&&name(m.echo.line,180),
+    'confira o objeto e a fala condicional')
   if(m.opponent!==undefined){
     const e=world.entities.find(e=>e.id===m.opponent)
     requireValue(m.when==='talk'&&m.actor!==m.opponent&&e?.character?.role==='enemy'&&e.solid&&world.spell,
@@ -99,9 +107,11 @@ function direction(body,target){
 export function campaignVisit(data,{storage,restore=false,models=[]}={}){
   const key=storageKey(data),order=data.collection.order
   const store=storage&&runStore(data,storage,id=>sceneDoc(data.document,id).world,models)
+  let alternates=[]
   let id=data.active,rewards=[],completed=[],notice='',resume
   if(restore&&store?.entry.status==='ok'){
     resume=store.entry.value
+    alternates=resume.alternates??[]
     id=resume.scene;completed=resume.completed;rewards=resume.inventory
     notice='Partida retomada'
   }else if(restore&&store&&store.entry.status!=='missing'){
@@ -121,8 +131,14 @@ export function campaignVisit(data,{storage,restore=false,models=[]}={}){
     mission=world.mission
     region=scene;deck=false
     dialogue='';choice='';prompt='';deferred=false;waiting=false
+    buildRun(resume?.objective)
+    if(resume){region=resume.region;deck=resume.deck}
+  }
+  // Both choices meet at the same physical exit. Only the first requires
+  // the optional duel. Keep progress in the engine objective authority.
+  function buildRun(saved){
     const quests=[{id:'exit',next:null}],handlers={exit:ctx=>ctx.inside}
-    if(mission.opponent){
+    if(mission.opponent&&!alternates.includes(id)){
       quests.unshift({id:'duel',next:'exit'})
       handlers.duel=ctx=>ctx.event
     }
@@ -130,20 +146,19 @@ export function campaignVisit(data,{storage,restore=false,models=[]}={}){
       quests.unshift({id:'event',next:quests[0].id})
       handlers.event=ctx=>ctx.event
     }
-    run=createObjectiveRun({id:'chapter',quests},handlers,{visit:id,saved:resume?.objective})
-    if(resume){region=resume.region;deck=resume.deck}
+    run=createObjectiveRun({id:'chapter',quests},handlers,{visit:id,saved})
   }
   open(id)
   function save(runtime){
     if(!store||done||waiting)return false
-    const status=store.write({scene:id,region,deck,completed,inventory:rewards,objective:run.snapshot(),runtime})
+    const status=store.write({scene:id,region,deck,completed,alternates,inventory:rewards,objective:run.snapshot(),runtime})
     notice=status==='ok'?'Partida salva':status==='conflict'?'Outra janela já salvou. Reabra o jogo.':'Não foi possível salvar · '+status
     return status==='ok'
   }
   return {
     get resume(){return resume?.runtime},save,
     warn(text){notice=text},
-    dormant:actor=>run.current==='event'&&actor===mission.opponent,
+    dormant:actor=>(run.current==='event'||alternates.includes(id))&&actor===mission.opponent,
     get stage(){return run.current},get id(){return id},get region(){return region},get world(){return world},get done(){return done},
     get items(){return [...rewards]},get title(){return title},
     get next(){const link=data.collection.successor(id);return link?.mode==='discrete'?link.to.scene:undefined},
@@ -173,11 +188,16 @@ export function campaignVisit(data,{storage,restore=false,models=[]}={}){
             : actorPosition(actor.id)
           const present=at&&Number.isFinite(at.x)&&Number.isFinite(at.z)
           const near=present&&Math.hypot(body.x-at.x,body.z-at.z)<=4
-          dialogue=near?actor.character.name+' · '+actor.character.line+'\n1  Aceitar  /  2  Adiar':''
+          const line=m.echo&&rewards.includes(m.echo.item)?m.echo.line:actor.character.line
+          const answers=m.reply?'1  '+m.reply.first+'  /  2  '+m.reply.second:'1  Aceitar  /  2  Adiar'
+          dialogue=near?actor.character.name+' · '+line+'\n'+answers:''
           prompt=near?m.title:present?m.title+' · Aproxime-se de '+actor.character.name+' '+direction(body,at):m.title+' · '+actor.character.name+' indisponível'
           event=near&&choice==='1'
           if(!near)deferred=false
-          if(choice==='2')deferred=true
+          if(near&&choice==='2'){
+            if(m.reply){alternates.push(id);buildRun();event=true}
+            else deferred=true
+          }
           if(deferred)dialogue='Conversa adiada · 1  Aceitar quando quiser'
           choice=''
         }else if(m.when==='defeat')event=combat?.health(m.actor)===0
@@ -194,7 +214,8 @@ export function campaignVisit(data,{storage,restore=false,models=[]}={}){
       if(receipt?.from==='event'||receipt?.from==='duel'){dialogue='';prompt=run.current==='duel'?'Prepare o feitiço':'Alcance a saída'}
       if(!run.finished)return
       waiting=true
-      if(m.reward)rewards.push(m.reward)
+      const reward=alternates.includes(id)?m.reply.reward:m.reward
+      if(reward)rewards.push(reward)
       completed.push(id)
       const target=data.collection.successor(id)?.to.scene
       if(!target){
