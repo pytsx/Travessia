@@ -8,7 +8,7 @@ import {cpus} from 'node:os'
 const count=21,seed=4172
 const land=landscape(seed,'regional-v1')
 const rows=[]
-for(const age of [0,240,100000]){
+for(const age of [0,240,100000,200000]){
  const options={seed,climate:land.climatology,step:1.5,cells:64,x0:-48,z0:-48,
    heightAt:land.heightAt,protectedAt:(x,z)=>Math.hypot(x-3,z-3)<7,
    waterAt:(x,z)=>land.margin(x,z)<1&&land.heightAt(x,z)<water?1:0,recipe:{...genesisRecipe(),age}}
