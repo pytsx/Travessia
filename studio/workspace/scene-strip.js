@@ -122,7 +122,7 @@ export function sceneStrip({api,root,button,view,graph}){
   }
   function tools(dock,e){
     if(e.kind==='target'||e.kind==='block')button(dock,'Interação','flag',()=>operation(),'interaction')
-    
+
     if(e.kind==='actor'){
       const source=lab('actor-outfit'),outfit=source.cloneNode(true)
       outfit.id='ws-outfit';outfit.value=source.value;outfit.setAttribute('aria-label','Vestimenta')

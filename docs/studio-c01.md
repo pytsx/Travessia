@@ -121,3 +121,21 @@ preparada por ligação. O percurso lógico usa o viajante e a passagem de
 capítulo da simulação. A retomada final usa o save antes da última interação.
 Veja [o procedimento da referência anterior à extração](studio-campanha.md)
 para repetir a comparação com a main em árvore separada.
+
+## Conferência do ciclo a partir dos registros
+
+A medição pertence a 781f78c. A compilação b4526c2 reproduziu o mesmo HTML e
+foi testada também nos dois solos restaurados. A sincronização b06ca6d com a
+main eaa5e15 (#509) mudou a apresentação da casca na Selva. O projeto manteve os
+mesmos bytes e foi publicado de novo pela interface. Mantenha os resultados
+de cada revisão em pastas distintas. Os 51 IDs medidos incluem os 40 da
+base e mais 11 IDs em 21 ações. O roteiro não atribui zero às tarefas bloqueadas.
+
+Depois dos comandos acima, execute `node tools/studio/c01-check.mjs` para
+recalcular os custos, verificar os resultados de cada sessão e cotejar os
+dois HTMLs com seus projetos. O verificador espera as capturas e os JSONs
+gerados pelas sessões indicadas. Com o pacote de evidências extraído,
+execute na raiz do repositório
+`node tools/studio/c01-check.mjs /caminho/das/provas c509 c509`.
+O segundo e terceiro argumentos indicam as pastas, relativas à primeira,
+dos resultados da oferta e das publicações. Nenhum arquivo é alterado.
