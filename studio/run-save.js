@@ -1,6 +1,8 @@
+import {chapterRun} from './story-beats.js'
 import {checkpointStorage,checkpointJSON,checkpointChecksum} from '@travessia/engine'
 import {terrainDocumentBounds} from './terrain-profile.js'
 import {campaignOrder,isGraph,graphCheckpoint} from './campaign-graph.js'
+import {validStudioWeatherCheckpoint} from './environment.js'
 
 const same=(a,b)=>checkpointJSON(a)===checkpointJSON(b)
 const indexMatches=(map,ids)=>map&&typeof map==='object'&&!Array.isArray(map)&&
@@ -10,10 +12,12 @@ const finite=(...values)=>values.every(Number.isFinite)
 const attributes=(value,ids)=>value?.version===1&&Array.isArray(value.entities)&&
   same(value.entities.map(row=>row.id).sort(),ids.sort())&&!value.paused
 function compatible(scene,state){
+  if(!!scene.ecology!==!!state.ecology||scene.ecology&&(state.ecology?.version!==1||state.sky?.version!==1||!Number.isFinite(state.elapsed)))return false
+  if(!scene.ecology&&state.sky!==undefined&&!validStudioWeatherCheckpoint(scene,state.time,state.sky))return false
   const {player:p,combat,patrol,observers,objects,actions}=state
   const limit=terrainDocumentBounds(scene).playable
   const inside=({x,z})=>Math.max(Math.abs(x),Math.abs(z))<=limit-.36
-  if(!finite(state.time,p.x,p.z,p.pitch,p.yaw,p.y)||state.time<0||Math.abs(p.pitch)>1.6||!inside(p))return false
+  if(!finite(state.time,p.x,p.z,p.pitch,p.yaw,p.y)||state.time<0||Math.abs(p.y)>.3||Math.abs(p.pitch)>1.6||!inside(p))return false
   const actors=scene.entities.filter(e=>e.character).map(e=>'actor-'+e.id)
   if(actors.length?!(natural(combat?.serial)&&Array.isArray(combat.cooldowns)&&
     combat.cooldowns.every(([id,t])=>actors.includes('actor-'+id)&&natural(t))&&
@@ -42,7 +46,7 @@ export function runStore(data,storage,worldAt,models=[]){
     const alt=v?.alternates??[]
     if(!Array.isArray(alt)||new Set(alt).size!==alt.length||!Array.isArray(v?.completed)||
       !alt.every(id=>order.includes(id)&&worldAt(id).mission.reply&&
-        (v.completed.includes(id)||id===v.scene&&v.objective?.current==='exit')))return false
+        (v.completed.includes(id)||id===v.scene&&v.objective?.current!=='event')))return false
     if(v?.project!==data.id||v.revision!==revision||!order.includes(v.scene))return false
     if(graph){
       const expected=graphCheckpoint(data,worldAt,v)
@@ -52,6 +56,9 @@ export function runStore(data,storage,worldAt,models=[]){
     const world=worldAt(v.scene),c=world.bridgeCourse
     if(![v.scene,c?.from].filter(Boolean).includes(v.region)||typeof v.deck!=='boolean'||
       v.objective?.visit!==v.scene||!v.objective.current)return false
+    if(world.mission.beats){
+      try{chapterRun(world.mission,v.scene,alt.includes(v.scene),v.objective)}catch{return false}
+    }
     if(v.runtime===null)return v.objective.completed.length===0&&v.region===v.scene&&!v.deck
     return compatible(world,v.runtime)
   }

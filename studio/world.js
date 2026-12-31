@@ -1,4 +1,5 @@
-import {checkCourse} from './bridge-course.js'
+import {validateTerritory,regionalOrigin,livingEnvironment,exposedSurface} from '@travessia/engine/living-environment'
+import {checkCourse,courseEcologySpawns} from './bridge-course.js'
 import {validateSequence} from './sequence.js'
 import {validateMission,campaignData} from './campaign.js'
 import {validateEncounter} from './encounter.js'
@@ -9,7 +10,7 @@ import {compileStorm} from './authoring/storm.js'
 import {validatePrefabs} from './authoring/assemblies.js'
 import {constructionPlan} from './authoring/construction.js'
 import {compileLibrary} from './authoring/library.js'
-import {validateRiverCrossing} from '@travessia/engine/river-crossing'
+import {validateRiverCrossing,crossingGeometryPlan} from '@travessia/engine/river-crossing'
 import {validateStudioBoundaryTopology} from './boundary-authoring.js'
 import {terrainDocumentBounds,terrainEntityLimit,terrainProfileField} from './terrain-profile.js'
 import {validatePlayerSpawn} from './player-spawn.js'
@@ -107,7 +108,7 @@ function validateBasinDocument(doc){
     throw Error('Água inválida. Use uma bacia rasa alinhada no exterior (4–16 m).')
 }
 const number = (n, min, max) => typeof n === 'number' && n >= min && n <= max
-export function validate(doc) {
+export function validate(doc,assets) {
   const voxel=validateStudioVoxelDocument(doc)
   validatePlayProfile(doc?.playProfile)
   validateStudioSegments(doc)
@@ -178,14 +179,36 @@ export function validate(doc) {
   validatePrefabs(doc)
   validateStudioOperations(doc)
   if(doc.audio!==undefined)validateStudioAudioBindings(doc.audio,studioAudioBindings(doc))
-  if(doc.water!==undefined)makeWorld(doc) // reject actual deep/breached terrain before history commit
+  if(doc.ecology!==undefined){
+    validateTerritory(doc.ecology,worldExtent(doc))
+    if(voxel&&doc.ecology.strokes.some(s=>s.kind==='river'))throw Error('O volume exige escavação nativa. Abra um terreno de superfície para esculpir um rio.')
+    if(!voxel&&(environmentValues(doc).mode!=='outdoor'||environmentValues(doc).surface!=='procedural'))throw Error('A região pintada precisa do exterior com superfície procedural. Retire a região antes de trocar o modo.')
+  }
+  if(doc.water!==undefined||doc.ecology?.strokes.some(s=>s.kind==='river'))makeWorld(doc,null,null,{assets}) // reject actual deep/breached terrain before history commit
   if(voxel)doc.voxelTerrain=voxel
   return doc
 }
 
-export function makeWorld(doc) {
+// The ecology footprint and the physical body use the same admitted model
+// descriptor. Keep the original radius for ordinary catalogue objects and
+// conservatively enclose a larger imported box in its circumcircle.
+const entityAssetCollider=(entity,assets)=>entity.kind==='glb'?assets?.get(entity.asset)?.model.userData.collider:null
+const colliderRadius=collider=>collider?.shape==='box'?Math.hypot(collider.halfX,collider.halfZ):collider?.radius
+const ecologyProtectionRadius=(entity,assets)=>Math.max(.9,entity.scale*(entity.kind==='platform'?1.6:1),entity.scale*(colliderRadius(entityAssetCollider(entity,assets))??0))
+export function makeWorld(doc,ecologySnapshot=null,weather=null,{assets,collection}={}) {
   const voxel=validateStudioVoxelDocument(doc)
-  if(voxel)return {field:voxelPreviewDatum(voxel),foundations:new Map(),voxel,climate:studioClimate(doc,studioSpec)}
+  const origin=doc.ecology?regionalOrigin(doc.ecology):null
+  const climate=studioClimate(doc,studioSpec,origin,weather)
+  if(voxel){
+    const field=voxelPreviewDatum(voxel),extent=worldExtent(doc)
+    if(origin)field.bindHabitat=(triangles,spawn)=>{
+      // Native surface first. Leave the zero reference of the voxel KCC untouched.
+      field.ecology=livingEnvironment({field:exposedSurface(triangles,extent),recipe:doc.ecology,extent,
+        climatology:origin,readOnlyBed:true,snapshot:ecologySnapshot,
+        protectedSites:spawn?[{x:spawn.x,z:spawn.z,radius:1.55}]:[]})
+    }
+    return {field,foundations:new Map(),voxel,climate}
+  }
   const native=doc.terrainProfile===undefined?null:terrainProfileField(doc.terrainProfile)
   const river=validateRiverCrossing(doc.riverCrossing)
   if(river&&!native?.spec.valley)throw Error('Travessia requer campo de vale nativo.')
@@ -213,7 +236,46 @@ export function makeWorld(doc) {
     foundations.set(e.id, field.foundation(e.x, e.z, width, width, level))
   }
   water?.seal()
-  return { field, foundations, water, river, climate:studioClimate(doc,studioSpec) }
+  if(origin){
+    const extent=worldExtent(doc),structure=constructionPlan(doc,extent)
+    const spawns=courseEcologySpawns(doc,collection),oldSpawn=spawn=>({...spawn,radius:1.55})
+    const protections=[
+      ...doc.entities.map(e=>({x:e.x,z:e.z,radius:ecologyProtectionRadius(e,assets)})),
+      ...(structure?.colliders??[]).map(c=>({x:c.x,z:c.z,radius:Math.hypot(c.halfX,c.halfZ)+.4})),
+    ]
+    const sites=spawns?spawns.map(({x,z})=>({x,z,radius:1.55})):[oldSpawn(doc.playerSpawn??{x:0,z:7})]
+    const crossing=river?crossingGeometryPlan(field):null
+    const corridor=crossing?{shape:'box',x:0,z:(crossing.span[0]+crossing.span[1])/2,
+      halfX:Math.max(crossing.halfWidth,...crossing.strips.map(s=>s.width/2)),halfZ:(crossing.span[1]-crossing.span[0])/2}:null
+    const create=(entries,snapshot=ecologySnapshot,reserve=true)=>livingEnvironment({field,extent,recipe:doc.ecology,climatology:origin,
+      protectedSites:[...entries,...protections,...(reserve&&corridor?[corridor]:[])],
+      paths:field.spec.paths??[],readOnlyBed:!!water||!!native?.spec.valley,snapshot})
+    try{field.ecology=create(sites)}catch(error){
+      // The native valley bed is read-only. Verify exact former authority
+      // first (two spawns or either original single-margin layout), then
+      // migrate only the identity of a checkpoint whose carried/deposited
+      // ecological objects still exist unchanged in the reserved world.
+      // No silent restart, deletion, or reclassification on disagreement.
+      if(!ecologySnapshot||!corridor||!native?.spec.valley||!(error instanceof RangeError)||error.message!=='Memória ecológica incompatível com este território.')throw error
+      let previous
+      for(const entries of [sites,...(spawns??[]).map(spawn=>[oldSpawn(spawn)])]){
+        try{previous=create(entries,ecologySnapshot,false);break}catch(e){
+          if(!(e instanceof RangeError)||e.message!==error.message)throw e
+        }
+      }
+      if(!previous)throw error
+      const target=create(sites,null),oldById=new Map(previous.points.map(p=>[p.id,p])),newById=new Map(target.points.map(p=>[p.id,p]))
+      if(ecologySnapshot.removed.some(id=>{
+        const a=oldById.get(id),b=newById.get(id)
+        return !a||!b||a.kind!==b.kind||a.x!==b.x||a.y!==b.y||a.z!==b.z||a.scale!==b.scale||a.yaw!==b.yaw||a.tint!==b.tint
+      }))throw RangeError('Memória ecológica incompatível com o corredor reservado da ponte. O progresso anterior foi preservado.')
+      // The solver revalidates deposited coordinates, all parcels and clock;
+      // if a deposited object lies inside the new reserve, it must refuse.
+      field.ecology=create(sites,{...ecologySnapshot,identity:target.checkpoint().identity})
+    }
+    field.surfaceMaterialAt??=field.ecology.materialAt
+  }
+  return { field, foundations, water, river, climate }
 }
 
 // A new Play/reset simulation copies authored transforms into one Rapier
@@ -273,8 +335,8 @@ export function simulate(doc, { field, foundations, river, voxel }, assets, save
     for (const entity of doc.entities) {
       const { id, kind, x, z, y, scale, solid } = entity
       const dynamic = kind === 'ball' || (kind === 'block' && entity.dynamic === true)
-      const collider = kind === 'glb' ? assets?.get(entity.asset)?.model.userData.collider : null
-      const radius = collider?.shape === 'box' ? Math.hypot(collider.halfX, collider.halfZ) : collider?.radius
+      const collider = entityAssetCollider(entity,assets)
+      const radius = colliderRadius(collider)
       const r = scale * (entity.trunk ?? radius ?? (kind === 'actor' ? (patrolIds.has(id)?studioSpec.character.radius:.32) : kind === 'platform' ? 1 : 0.5))
       const halfX = collider?.halfX ? collider.halfX * scale : r
       const halfZ = collider?.halfZ ? collider.halfZ * scale : r

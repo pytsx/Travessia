@@ -36,3 +36,7 @@ export {chapterPanel} from './chapter-panel.js'
 export {sequencePanel} from './sequence-panel.js'
 export {sceneTools} from './authoring/scene-tools.js'
 export {groupTransform} from './transform.js'
+export {mountEcologyPanel} from './ecology-panel.js'
+
+export {approaches} from './authoring/rehearsal.js'
+export {editBeat} from './authoring/story-beats.js'

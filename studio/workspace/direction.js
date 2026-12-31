@@ -1,3 +1,4 @@
+import {beatEditor} from './story-beats.js'
 import {$,lab} from './adapter.js'
 import {icon} from './icons.js'
 import {revealControl} from './context.js'
@@ -48,7 +49,8 @@ export function direction({root,api,ui,browse,storyMode,requestRemoval,routes}){
   for(const id of ['ws-inspector','ws-world','ws-story','ws-hide-right','ws-panels','ws-layout','ws-context','lab-chapters','ws-property','ws-projects'])
     $(id).addEventListener('click',clear,true)
   $('ws-property').addEventListener('focus',clear)
-  const graph=storyMap({api,ui,storyMode,inspect,clear})
+  const editBeat=beatEditor(root,api)
+  const graph=storyMap({api,ui,storyMode,inspect,clear,editBeat})
   const catalogue=(category='',at)=>{
     clear();ui.open('content');browse(category,at)
   }
@@ -110,6 +112,7 @@ export function direction({root,api,ui,browse,storyMode,requestRemoval,routes}){
         add('land','Modelar paisagem','hill',landscape)
         if(at){
           const paint=tool=>api.command('landscapeAt',tool,at,'mixed')
+          if(hitInfo.mission)add('visit','Criar passagem aqui','flag',()=>editBeat({kind:'visit',at,x,y}))
           add('brush','Plantar bosque aqui','grass',()=>paint('brush'))
           if(api.state.profile)add('path','Começar trilha aqui','path',()=>paint('path'))
           add('arch','Construir arco aqui','cube',()=>paint('arch'))
@@ -132,6 +135,10 @@ export function direction({root,api,ui,browse,storyMode,requestRemoval,routes}){
       add('transform','Ajustar medidas','scale',()=>inspect('lab-x','Transformação'))
       line()
       if(entity.kind==='actor'){
+        if(entity.character&&api.command('outline').find(c=>c.active)?.mission){
+          add('say','Adicionar fala à cena','actor',()=>editBeat({kind:'say',actor:entity.id,x,y}))
+          if(entity.role==='enemy')add('fight','Incluir combate','flag',()=>editBeat({kind:'fight',actor:entity.id,x,y}))
+        }
         add('talk','Diálogo e reação','actor',person)
         add('pose','Aparência e movimento','marks',()=>inspect('lab-actor-action','Personagem'))
         add('patrol','Traçar patrulha','path',()=>inspect('lab-npc-patrol','Patrulha'))

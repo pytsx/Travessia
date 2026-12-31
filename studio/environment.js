@@ -1,6 +1,7 @@
 import * as T from '@travessia/engine/three'
+import {surfaceBakeCache} from '@travessia/engine/pbr-surfaces'
 import {proceduralTerrainMaterial} from '@travessia/engine/procedural-terrain'
-import { worldClimate } from '@travessia/engine'
+import { worldClimate,environment } from '@travessia/engine'
 import { atmosphereDome, volume, sceneLighting, terrainBlendMaterial, wetFinish, defineCloudProfile, defineStormAppearance, defineRainFogDensity } from '@travessia/engine/graphics'
 
 // Authored data only; old v1 documents retain the lab grid.
@@ -10,11 +11,12 @@ export const weatherModes=Object.freeze(['auto','clear','rain','storm','fog'])
 export function validateEnvironment(value){
   if(value===undefined)return
   if(!value||typeof value!=='object'||Array.isArray(value)||
-    Object.keys(value).some(k=>!Object.hasOwn(environmentDefaults,k)&&!['cloudProfile','stormAppearance','rainFogDensity'].includes(k))||
+    Object.keys(value).some(k=>!Object.hasOwn(environmentDefaults,k)&&!['cloudProfile','stormAppearance','rainFogDensity','materialResponse'].includes(k))||
     !environmentModes.includes(value.mode)||!weatherModes.includes(value.weather)||
     !Number.isFinite(value.hour)||value.hour<0||value.hour>=24||
     !Number.isInteger(value.ground)||value.ground<0||value.ground>0xffffff||
     typeof value.hdr!=='boolean'||
+    (value.materialResponse!==undefined&&typeof value.materialResponse!=='boolean')||
     (value.surface!==undefined&&!['plain','forest','rocky','procedural'].includes(value.surface))||
     (value.surfaceFinish!==undefined&&!['legacy','mapped'].includes(value.surfaceFinish))||
     (value.surfaceScale!==undefined&&(!Number.isFinite(value.surfaceScale)||value.surfaceScale<1||value.surfaceScale>12))||
@@ -26,22 +28,95 @@ export function validateEnvironment(value){
   }catch{throw Error('Confira cobertura, densidade, escala e luz do perfil de nuvens.')}
 }
 export function environmentValues(doc){return {...environmentDefaults,...doc.environment}}
+// Delegate retention and drying to the same receiver used by gameplay.
+// Preserve the original facade (including spatial queries and checkpoints).
+export function studioSurfaceWeather(clock,enabled){
+  if(!enabled||!clock)return clock
+  const receiver=environment()
+  receiver.update(2.4,clock.state.rain)
+  const view=Object.create(clock)
+  Object.defineProperty(view,'wet',{get:()=>receiver.wet})
+  view.advance=time=>{
+    const prev=clock.state.time,state=clock.advance(time)
+    receiver.update(state.time-prev,state.rain)
+    return state
+  }
+  return view
+}
 const outdoorProfile=Object.freeze({
   quality:1,span:48,range:34,
   fog:{color:0xa1bdce,density:.016,layer:{height:34,variation:.10,frequency:.035,strength:.82}},
   sunlight:{color:0xffebc8,intensity:2.7,fill:0xbad8fa,ground:0x50514a,ambient:1.15,strength:.22},
   rim:{color:0xc4dffc,intensity:.25,position:[-8,14,6]},
 })
+const settledTime=2.4
+// A non-spatial clock is a native checkpoint, distinct from the spatial
+// envelope used by ecology. Validate it at the same boundary as the saved
+// player pose; the engine deliberately falls back on malformed checkpoints.
+export function validStudioWeatherCheckpoint(doc,time,sky){
+  const values=environmentValues(doc),finiteTime=v=>Number.isFinite(v)&&v>=0&&v<=1e9
+  return values.mode==='outdoor'&&!doc.ecology&&finiteTime(time)&&sky?.version===1&&
+    finiteTime(sky.time)&&sky.time===time+settledTime&&finiteTime(sky.windTravel)&&sky.mode===values.weather&&
+    (sky.transition===null||finiteTime(sky.transition)&&sky.transition<=sky.time)&&
+    (sky.skip===null||finiteTime(sky.skip)&&sky.skip<=sky.time)&&
+    [sky.from,sky.to].every(v=>Number.isFinite(v)&&Math.abs(v)<=1e9)&&
+    (sky.source===null||Array.isArray(sky.source)&&sky.source.length===3&&sky.source.every(v=>Number.isFinite(v)&&v>=0&&v<=1))
+}
 // The fixed-tick host owns this clock; weather, water and movement merely
 // consume its state. Initial settled weather matches the original Lab.
-export function studioClimate(doc,spec){
+export function studioClimate(doc,spec,origin,weather){
   const values=environmentValues(doc)
   if(values.mode!=='outdoor')return undefined
-  const clock=worldClimate({...spec.world,seed:doc.voxelTerrain?.recipe.seed??doc.terrainProfile?.seed??doc.seed,hour:values.hour,weather:values.weather,daySeconds:3600})
-  clock.update(2.4)
-  return {get state(){return clock.state},advance(time){return clock.update(time+2.4)}}
+  const resume=origin&&weather?.sky,offset=resume?weather.elapsed:0
+  const native=!origin&&weather?.sky!==undefined?weather.sky:undefined
+  if(resume&&(!Number.isFinite(offset)||offset<0||!Number.isFinite(resume.base?.time)))throw Error('Relógio do ambiente inválido.')
+  if(native!==undefined&&!validStudioWeatherCheckpoint(doc,weather.time,native))throw Error('Relógio do ambiente inválido.')
+  const clock=worldClimate({...spec.world,seed:doc.voxelTerrain?.recipe.seed??doc.terrainProfile?.seed??doc.seed,hour:values.hour,weather:values.weather,daySeconds:3600,
+    ...(native!==undefined?{checkpoint:native}:{}),
+    ...(origin?{climatology:origin.recipe}:{})},origin?{spatial:{seed:origin.recipe.seed,size:32,cell:10,frontProfile:'coherent-v1',...(resume?{checkpoint:resume,phaseTime:offset}:{})}}:{})
+  if(!resume&&native===undefined){
+    clock.update(settledTime)
+    // Older campaign saves contain the clock time but not its accumulated
+    // wind. Replay ordinary short visits at the original fixed step. For
+    // longer imports, sample a bounded set across their missing history
+    // instead of a giant final-wind jump or an unbounded catch-up.
+    if(!origin&&Number.isFinite(weather?.time)&&weather.time>0){
+      const dt=1/60,maxSteps=10000,steps=Math.round(weather.time/dt)
+      if(steps<=maxSteps){
+        let t=0
+        for(let i=0;i<steps;i++){
+          t+=dt
+          if(t>=weather.time)break
+          clock.update(t+settledTime)
+        }
+      }else for(let i=1;i<maxSteps;i++)clock.update(weather.time*i/maxSteps+settledTime)
+      clock.update(weather.time+settledTime)
+    }
+  }
+  return {get state(){return clock.state},sampleAt:clock.sampleAt,checkpoint:clock.checkpoint,
+    get elapsed(){return clock.fieldTime},advance(time){return clock.update(resume?Math.max(0,time-(weather.time??0)):time+settledTime)}}
 }
-export function createOutdoorEnvironment(scene,spec,doc,textures){
+let terrainCache
+function livingMaterial(doc,extent,uvMeters){
+  const layer=(substrate,color,accent,widthMm,depthMm,porosity)=>({
+    color,accent,relief:.74,morphology:{version:2,substrate,widthMm,depthMm,porosity,
+      coat:{kind:'moss',coverage:.96,thicknessMm:11}}})
+  const recipe={seed:doc.ecology.seed,frequencies:[.71,.83,.68].map(k=>Math.min(8,k*uvMeters)),layers:{
+    soil:layer('soil','#696039','#c6b578',39,16,.74),
+    trail:layer('soil','#806142','#dac394',48,12,.59),
+    rock:layer('stone','#69645b','#b6b5a3',210,30,.32)}}
+  const cellM=Math.max(1,Math.ceil(extent/29))
+  return {recipe,bakeCache:terrainCache??=surfaceBakeCache(),regionalWetness:{cellM,uvMeters,living:true,formationAt:()=>0,
+    bounds:{minX:-extent,minZ:-extent,maxX:extent,maxZ:extent}}}
+}
+function livingProjection(env,cell){
+  return {get tick(){return env.revision*15},sampleAt(x,z){
+    return {ix:Math.floor(x/cell),iz:Math.floor(z/cell),tick:this.tick,
+      moisture:env.sample('moisture',x,z),colonization:env.sample('moss',x,z),
+      cover:env.sample('cover',x,z),sediment:env.sample('sediment',x,z)}
+  }}
+}
+export function createOutdoorEnvironment(scene,spec,doc,textures,extent){
   const values=environmentValues(doc)
   const clouds=volume()
   const sky=atmosphereDome(scene,{clouds,cloudProfile:values.cloudProfile,
@@ -52,21 +127,28 @@ export function createOutdoorEnvironment(scene,spec,doc,textures){
   // Owned additions only; never dispose authored scene objects.
   const owned=scene.children.filter(o=>!previousChildren.has(o)&&o!==rig.sun&&o!==rig.hemisphere)
   const mapped=['forest','rocky'].includes(values.surface)&&values.surfaceFinish==='mapped'
+  let projected,port
+  const living=doc.ecology&&!doc.voxelTerrain?livingMaterial(doc,extent,values.surfaceScale):null
   const procedural=values.surface==='procedural'?proceduralTerrainMaterial({
-    recipe:{seed:(doc.terrainProfile?.seed??doc.seed)>>>0},quality:spec.visuals.quality,
+    recipe:{seed:(doc.terrainProfile?.seed??doc.seed)>>>0},...living,quality:spec.visuals.quality,
     color:values.ground,bumpScale:values.surfaceBump}):null
   const material=procedural?.material??(values.surface==='plain'?new T.MeshStandardMaterial({color:values.ground,roughness:.92}):
     terrainBlendMaterial({tile:textures?.[values.surface],rock:textures?.moss,trail:textures?.rocky,
       bumpScale:values.surfaceBump,color:values.ground,detail:mapped?{normal:true,roughness:true}:null}))
   const wet=mapped?wetFinish(material):null
+  procedural?.setMaterialResponse?.(values.materialResponse===true)
   return {
     material, sky:sky.uniforms,
     get procedural(){return procedural?{maps:procedural.maps.length,bytes:procedural.bytes,wetness:procedural.wetness}:null},
-    update(time,state){
+    update(time,state,env){
       if(!state)throw Error('Missing Studio simulation climate')
       applyWeather(state)
       wet?.(state.rain)
       if(procedural)procedural.setWetness(state.rain)
+      if(living&&env){
+        if(projected!==env){projected=env;port=livingProjection(env,living.regionalWetness.cellM)}
+        procedural.setRegionalMoisture(port)
+      }
       rig.update(time)
       return state
     },

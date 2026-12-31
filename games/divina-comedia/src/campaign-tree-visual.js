@@ -31,8 +31,8 @@ export function campaignTreeMode(testKey,experimentalPlacement=false){
 // Raw model data has no GPU resources. One copy per selected catalogue key
 // across chapter visits; the existing scene owns/disposes native geometry.
 const models=new Map()
-export function campaignTreeModel(key,canopy=campaignCanopy,woodStyle=campaignWoodStyle,articulated=false,{ownerGrounding=false}={}){
-  if(typeof ownerGrounding!=='boolean')throw TypeError('Invalid terrain-owning tree model')
+export function campaignTreeModel(key,canopy=campaignCanopy,woodStyle=campaignWoodStyle,articulated=false,{ownerGrounding=false,approvedBark=false,barkPeel,barkRim,barkEdge,rootChart}={}){
+  if(typeof ownerGrounding!=='boolean'||typeof approvedBark!=='boolean')throw TypeError('Invalid terrain-owning tree model')
   if(!campaignTreeVariants.includes(key))throw TypeError('Invalid campaign tree variant')
   if(canopy!=='classic'&&canopy!=='directional')throw TypeError('Invalid campaign canopy')
   if(!['legacy','rounded','plated','weathered'].includes(woodStyle))throw TypeError('Invalid campaign wood style')
@@ -40,13 +40,23 @@ export function campaignTreeModel(key,canopy=campaignCanopy,woodStyle=campaignWo
   // only legal when Game owns the complete, preflighted forest visit;
   // unowned render/voxel/free/custom scenes cannot borrow its pose table.
   const query=typeof __TEST__!=='undefined'&&__TEST__?new URLSearchParams(globalThis.location?.search):null
+  if(barkPeel!==undefined&&![false,true,'subtle','natural'].includes(barkPeel))throw TypeError('Invalid bark peel')
+  // The host may explicitly select the approved bark only for a compatible
+  // owned forest visit. Unowned/custom geometry keeps its previous default.
+  const approved=approvedBark&&ownerGrounding&&articulated&&canopy==='directional'&&woodStyle==='weathered'
+  const peel=woodStyle==='weathered'&&(barkPeel??(query?.has('barkPeel')?(query.get('barkPeel')==='v1'?'subtle':query.get('barkPeel')==='v3'?'natural':query.get('barkPeel')==='1'):approved?'natural':false))
+  if(barkRim!==undefined&&typeof barkRim!=='boolean'||barkEdge!==undefined&&typeof barkEdge!=='boolean')throw TypeError('Invalid bark edge detail')
+  const rim=woodStyle==='weathered'&&(barkRim??(query?.has('barkRim')?query.get('barkRim')==='1':approved))
+  const edge=!!peel&&(barkEdge??(query?.has('barkEdge')?query.get('barkEdge')==='1':approved))
   const barkUV=woodStyle==='weathered'&&query?.get('barkUV')!=='original'?'metric':'original'
   const barkJunction=barkUV==='metric'&&query?.get('barkJunction')!=='original'?'fillet':'original'
   const rootGrounding=ownerGrounding&&articulated&&canopy==='directional'&&woodStyle==='weathered'&&query?.get('rootGround')!=='0'&&query?.get('proceduralBarkMaterial')!=='original'
   const rootUnion=rootGrounding&&barkJunction==='fillet'&&query?.get('rootUnion')!=='0'
- const cacheKey=key+':'+canopy+':'+woodStyle+':'+Number(articulated)+':'+barkUV+':'+barkJunction+':'+Number(rootGrounding)+':'+Number(rootUnion)
+  if(rootChart!==undefined&&!['legacy','continuous'].includes(rootChart))throw TypeError('Invalid root chart')
+  const chart=rootUnion?(rootChart??(query?.has('rootChart')?(query.get('rootChart')==='continuous'?'continuous':'legacy'):approved?'continuous':'legacy')):'legacy'
+ const cacheKey=key+':'+canopy+':'+woodStyle+':'+Number(articulated)+':'+barkUV+':'+barkJunction+':'+Number(rootGrounding)+':'+Number(rootUnion)+':'+String(peel)+':'+chart+':'+Number(rim)+':'+Number(edge)
   if(models.has(cacheKey))return models.get(cacheKey)
-  const model=generateProceduralTree(proceduralTreeVariants[key],{directional:canopy==='directional',woodStyle,articulated,barkUV,barkJunction,rootGrounding,rootUnion}),factor=4.5/model.height
+  const model=generateProceduralTree(proceduralTreeVariants[key],{directional:canopy==='directional',woodStyle,articulated,barkUV,barkJunction,rootGrounding,rootUnion,barkPeel:peel,barkRim:rim,barkEdge:edge,rootChart:chart}),factor=4.5/model.height
   const box=new T.Box3(),point=new T.Vector3();let padding=0,radial2=0
   const foliage=model.sectors?[model.leaf[0],...model.sectors]:model.leaf
   for(const [kind,lods] of [['wood',model.wood],['leaf',foliage]])for(const [data,,profile] of lods){
@@ -66,6 +76,12 @@ export function campaignTreeModel(key,canopy=campaignCanopy,woodStyle=campaignWo
   const coherentWindGeometry=Object.freeze({radius:model.radius*factor,radial:actualRadial,maxHeight})
   const result={coherentWindGeometry,...(rootGrounding?{rootGroundAnchors:scaleRootGroundAnchors(model.wood[0][2].rootGroundAnchors,factor)}:{}),...(model.articulation?{articulation:Object.freeze(model.articulation.map(r=>Object.freeze({...r,length:r.length*factor,radius:r.radius*factor,gain:Math.max(.02,Math.min(20,r.gain/factor))})))}:{}),wood:model.wood,leaf:model.leaf,sectors:model.sectors,radial:Math.sqrt(radial2),baseRadius:model.radius*factor,box,padding,stats:model.stats}
   models.set(cacheKey,result);return result
+}
+// Structural bark recipe is local to the approved material/geometry pair.
+ // It does not select the matter terrain, climate, moss or genesis flags.
+export function campaignApprovedBarkMaterial(model){
+ const profile=model?.wood?.[0]?.[2]
+ return !!profile?.barkRimChart&&Object.hasOwn(profile.bark??{},'edgeExtraTriangles')
 }
 export function campaignTreeScale(model,{r,h}){
   // Use the actual authored collision trunk radius instead of inferring it

@@ -89,6 +89,8 @@ function actor(kind, x, z, r = 0.39) {
 }
 export class Game {
   #interactions
+  #saveScope
+  #environmentSurface
   constructor(data, dispatch = () => {}, {physicalBrasa=false,defeatMastery=true,stormHazard=true,dizimoPreview=false,dizimoBodyEnabled=false,motorSession=null,forestOwnership=true,posedWoodContact=true,heightfieldImpact=false,heightfieldMutationAllowed=true,mossEvolutionEnabled=!(typeof __TEST__!=='undefined'&&__TEST__&&new URLSearchParams(globalThis.location?.search).get('mossEvolution')==='0')}={}) {
     if(motorSession!==null){if(dizimoBodyEnabled!==true)throw Error('Sessão neural exige corpo experimental');this.motorSession=motorSession}
     this.dizimoPreview=dizimoPreview===true
@@ -184,6 +186,19 @@ export class Game {
     this.character.sync(this.obstacles.map(o=>this.motionSolid(o)))
     this.motionSolids = this.obstacles
   }
+  // The material/mark receiver owns regional-local coordinates even while
+  // the pilgrim's collision field is a streaming bridge proxy. Rebind the
+  // actual authored field and living physical clock without recreating
+  // the environment (objects, marks, moisture port and elapsed time).
+  bindEnvironmentSurface(field=this.field,owner=this){
+    this.#environmentSurface.field=field
+    this.#environmentSurface.owner=owner
+  }
+  adoptEnvironmentFrom(next){
+    this.environment=next.environment
+    this.#environmentSurface=next.#environmentSurface
+    this.bindEnvironmentSurface(next.field)
+  }
   load(i) {
     if(this.i===5&&this.mossHabitat)this.saveMossEvolution()
     this.heightfieldVisit=null
@@ -245,13 +260,14 @@ export class Game {
     } : {})
     this.climate.fieldChapter=i
     if (edit) this.climate.set(edit.terrain.weather)
-    const f = this.field
+    const regionalSurface=this.#environmentSurface={field:this.field,owner:this}
     this.environment = environment({
       saved: level.propSeed === this.seed ? level.props : null,
       surface: ({ x, z }) => {
+        const {field:f,owner}=regionalSurface
         if (f.bridge(x, z)) return 'stone'
         if (i === 3) return 'ice'
-        if (f.submerged({ x, z }, this.time, this.climate.state.swell) > 0.02) return 'water'
+        if (f.submerged({ x, z }, owner.time, owner.climate.state.swell) > 0.02) return 'water'
         return f.surfaceMaterialAt?.(x,z)??([0, 4, 5].includes(i) ? 'soil' : 'stone')
       },
     })
@@ -424,6 +440,31 @@ export class Game {
   // after the paid cast has actually been accepted and its useful result is
   // known, so the most recent actual action wins, not the previous spell.
   withDefeatResolution(resolve,suppressed=false){
+    // Resolving a paid effect can complete a mission or defeat an actor
+    // before the ability book returns its accepted receipt. Save requests
+    // belong to that synchronous action, including its resource debit,
+    // cooldown and mastery outcome, not an intermediate effect frame.
+    // Keep the same boundary when legacy mastery is off, and for nested
+    // resolution/earned effects. Ordinary saves outside it stay immediate.
+    const parent=this.#saveScope,scope={requested:false}
+    this.#saveScope=scope
+    let completed=false
+    try{
+      const result=this.#resolveDefeats(resolve,suppressed)
+      completed=true
+      return result
+    }finally{
+      this.#saveScope=parent
+      // An exception does not publish a partially resolved action. Restore
+      // the scope before dispatch so a later ordinary retry uses the existing
+      // storage recovery/persistence contract and never replays the effect.
+      if(completed&&scope.requested){
+        if(parent)parent.requested=true
+        else this.save()
+      }
+    }
+  }
+  #resolveDefeats(resolve,suppressed){
     if(!this.book.mastery)return resolve()
     const previous=this.defeatResolution,context={suppressed:suppressed||!!previous?.suppressed,deaths:[]}
     this.defeatResolution=context
@@ -587,6 +628,7 @@ export class Game {
   }
   save() {
     if(this.voxelMode||this.dizimoBodyEnabled)return
+    if(this.#saveScope){this.#saveScope.requested=true;return}
     if(this.climate.state.spatial){
       if(this.materialRegion&&this.materialState)this.data.regionalMaterialState=this.materialState.checkpoint()
       this.data.weatherFieldTime=this.weatherEpoch+this.time

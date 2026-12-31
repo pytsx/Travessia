@@ -79,7 +79,8 @@ export function authorChapter(doc,command){
     const graph=isGraph(data),from=graph?data.active:data.collection.order.at(-1)
     const previous=sceneDoc(data.document,from)
     const continuous=command.location==='bridge'
-    if(graph&&(continuous||data.collection.outgoing(from).length||!previous.world.mission))throw Error('Abra uma cena final com missão para continuar o caminho.')
+    if(graph&&(data.collection.outgoing(from).length||!previous.world.mission))throw Error('Abra uma cena final com missão para continuar o caminho.')
+    if(continuous&&previous.world.bridgeCourse)throw Error('Uma margem já pertence a outra ponte contínua.')
     const next=blankChapter(doc,data,from,command.location)
     const {collection,id}=append(data.document,command.chapter,next)
     if(continuous)bindCourse(sceneDoc(collection,from).world,sceneDoc(collection,id).world,from,id,command.course)
@@ -89,17 +90,17 @@ export function authorChapter(doc,command){
   }else if(command.type==='fork'){
     const from=data.active,m=sceneDoc(data.document,from).world.mission,links=data.collection.outgoing(from)
     if(!m?.reply||m.routes||links.length>1)throw Error('Escolha um diálogo com duas respostas e sem rotas definidas.')
-    if(data.document.transitions.some(l=>l.mode==='continuous'))throw Error('A ramificação discreta ainda não converte campanhas com ponte contínua.')
+    if(links.some(l=>l.mode==='continuous'))throw Error('Uma ponte contínua tem saída física única. Crie os dois destinos em outra cena.')
     // The entire new topology, doors and mission route IDs are one history
     // transaction. Existing successor remains the first path, if present.
     data.document=edit(data.document,{type:'topology',value:'graph'}).draft
-    const destination=name=>{
-      const next=blankChapter(doc,data,from,null),{collection,id}=append(data.document,name,next)
+    const destination=(name,location)=>{
+      const next=blankChapter(doc,data,from,location),{collection,id}=append(data.document,name,next)
       data.document=collection
       return linkScenes(data,from,id)
     }
-    const first=links[0]?.id??destination(command.first)
-    const second=destination(command.second)
+    const first=links[0]?.id??destination(command.first,command.firstLocation)
+    const second=destination(command.second,command.secondLocation)
     const item=sceneDoc(data.document,from)
     item.world.mission={...item.world.mission,routes:{version:1,first,second}}
   }else if(command.type==='connect'){
@@ -115,7 +116,7 @@ export function authorChapter(doc,command){
     data.title=command.title
     const start=sceneDoc(data.document,data.document.entry).world
     start.sessionMenu={...defaultStudioSessionMenu,...start.sessionMenu,title:data.title,subtitle:command.subtitle,
-      help:start.sessionMenu?.help??{label:'Como jogar',text:'WASD para andar. Shift para correr. V troca a câmera. Q carrega o feitiço quando disponível. Escolha 1 para aceitar uma conversa ou 2 para adiar.',backLabel:'Voltar'}}
+      help:start.sessionMenu?.help??{label:'Como jogar',text:'WASD para andar. Shift para correr. V troca a câmera. Q carrega o feitiço quando disponível. Durante um diálogo, pressione 1 ou 2 conforme as opções exibidas.',backLabel:'Voltar'}}
     start.publicationProfile={...defaultStudioPublicationProfile,...start.publicationProfile,title:data.title}
     for(const {world} of data.document.documents){
       const profile=world.playProfile??=structuredClone(defaultPlayProfile)
@@ -133,6 +134,7 @@ export function authorChapter(doc,command){
       if(!mission.reply)throw Error('Este diálogo liga dois destinos. Preserve as duas respostas.')
       mission.routes=structuredClone(item.world.mission.routes)
     }
+    if(item.world.mission?.beats)mission.beats=structuredClone(item.world.mission.beats)
     const changes=rewardRenamePlan(campaignRewardChapters(data),data.active,mission)
     item.title=command.chapter
     data.title=command.title

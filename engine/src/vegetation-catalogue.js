@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {applyBarkRimCharts} from './bark-rim-charts.js'
 import {generateProceduralTree,proceduralTreeVariants} from './procedural-trees.js'
 import {attachCutoutAOConfidence} from './cutout-ao.js'
 import {canopyAttributes,attachCanopyMaterial} from './canopy-material.js'
@@ -61,6 +62,16 @@ export function vegetationPartGeometry(kind,lod,shared){
     return geometry
   }
   const geometry=vegetationGeometry(lod,{bendHeight:part.bendHeight})
+  if(kind==='wood'&&lod[2]?.rootOpticalV){
+    const uv=geometry.getAttribute('uv'),chart=lod[2].rootOpticalV
+    if(chart.length%2)throw TypeError('Invalid root optical chart')
+    let last=-1
+    for(let k=0;k<chart.length;k+=2){
+      const [id,v]=[chart[k],chart[k+1]]
+      if(!Number.isInteger(id)||id<=last||id>=uv.count||!Number.isFinite(v))throw TypeError('Invalid root optical vertex')
+      uv.setY(id,v);last=id
+    }
+  }
   if(kind==='wood'&&lod[2]?.barkExposure){
     const exposure=lod[2].barkExposure
     if(exposure.length!==geometry.attributes.position.count||!exposure.every(x=>Number.isFinite(x)&&x>=0&&x<=1))throw TypeError('Invalid bark exposure')
@@ -89,6 +100,7 @@ export function vegetationPartGeometry(kind,lod,shared){
       n.setXYZ(one,a.x,a.y,a.z);n.setXYZ(two,a.x,a.y,a.z)
     }
   }
+  if(kind==='wood'&&lod[2]?.barkRimChart)applyBarkRimCharts(geometry,lod[2].bark)
   return kind==='leaf'&&lod[2]?canopyAttributes(geometry,lod[2]):geometry
 }
 export function vegetationPartMaterial(kind,texture,clock,{tint=vegetationParts[kind]?.tint,space='world',windProfile=null}={}){
@@ -141,7 +153,7 @@ export function vegetationWorldSphere(geometry,matrix,padding,out=new T.Sphere()
 }
 export function createVegetationCatalogue(assets,clock,{conservativeCulling=false}={}){
   if(typeof conservativeCulling!=='boolean')throw TypeError('Invalid vegetation culling policy')
-  const templates=new Map(),procedural=new Map(),cullSphere=conservativeCulling?new T.Sphere():null
+  const templates=new Map(),procedural=new Map(),templateBounds=new Map(),cullSphere=conservativeCulling?new T.Sphere():null
   let disposed=false
   function template(kind){
     if(disposed)throw Error('Vegetation catalogue disposed')
@@ -166,6 +178,32 @@ export function createVegetationCatalogue(assets,clock,{conservativeCulling=fals
     }
     procedural.set(id,parts);return parts
   }
+  // LOD geometry belongs to the catalogue, not to each instance. Reuse
+  // the computed definition bounds until a marked position edit, a changed
+  // attribute, a replaced/modified boundingBox or morph data requires refresh.
+  // Each returned sphere is independent of the catalogue's private snapshot.
+  function boundsFor(id,definition,parts){
+    const previous=templateBounds.get(id)
+    let at=0,valid=!!previous
+    if(valid)for(const part of parts)for(const g of part.geometry){
+      const row=previous.rows[at++],p=g.attributes.position
+      if(!row||row.g!==g||row.p!==p||row.array!==p.array||row.version!==p.version||row.count!==p.count||
+        !g.boundingBox?.equals(row.box)||g.morphAttributes.position?.length)valid=false
+    }
+    if(valid&&at===previous.rows.length)return previous.base.clone()
+    const bounds=new T.Box3(),matrix=new T.Matrix4().makeScale(...definition.scale),rows=[]
+    let cacheable=true
+    for(const part of parts)for(const g of part.geometry){
+      g.computeBoundingBox()
+      const p=g.attributes.position,box=g.boundingBox.clone()
+      bounds.union(box.clone().applyMatrix4(matrix))
+      if(g.morphAttributes.position?.length)cacheable=false
+      rows.push({g,p,array:p.array,version:p.version,count:p.count,box})
+    }
+    const base=bounds.getBoundingSphere(new T.Sphere())
+    if(cacheable)templateBounds.set(id,{base,rows});else templateBounds.delete(id)
+    return base.clone()
+  }
   return Object.freeze({
     instantiate(id){
       if(!Object.hasOwn(vegetationCatalogue,id))throw TypeError('Unknown vegetation asset')
@@ -188,12 +226,7 @@ export function createVegetationCatalogue(assets,clock,{conservativeCulling=fals
         container.add(mesh)
         return {...t,mesh}
       })
-      const bounds=new T.Box3()
-      for(const p of parts)for(const g of p.geometry){
-        g.computeBoundingBox()
-        bounds.union(g.boundingBox.clone().applyMatrix4(new T.Matrix4().makeScale(...definition.scale)))
-      }
-      const base=bounds.getBoundingSphere(new T.Sphere()),padding=Math.max(...parts.map(p=>p.padding))
+      const base=boundsFor(id,definition,parts),padding=Math.max(...parts.map(p=>p.padding))
       let selected=0
       return Object.freeze({root,base,padding,definition,get lod(){return selected},levels:Math.max(...parts.map(p=>p.geometry.length)),weighted:parts.filter(p=>p.padding>0).length,
         select(lod){
@@ -205,7 +238,7 @@ export function createVegetationCatalogue(assets,clock,{conservativeCulling=fals
     dispose(){
       if(disposed)return;disposed=true
       for(const parts of procedural.values())for(const t of Object.values(parts))t.geometry.forEach(g=>g.dispose())
-      procedural.clear()
+      procedural.clear();templateBounds.clear()
       for(const t of templates.values()){
         t.geometry.forEach(g=>g.dispose());t.material.dispose();t.depth?.dispose()
       }

@@ -73,3 +73,35 @@ test('stale passively displayed plant cannot delay or duplicate actual harvest a
   assert.equal(pilot.world.data.grain,expected)
  }finally{baseline.world.dispose();pilot.world.dispose()}
 })
+
+// A browser frame advances native fixed ticks after its passive garden update.
+// The click at the exact maturity boundary must use the live bed, not the
+// operation implied by its previous rendered growth. No scheduler is needed.
+test('ordinary garden click catches up before choosing harvest and preserves paid state on reopen',async()=>{
+ const initial=await prepareEnvironmentalGarden({single:true}),g=await farm(initial),w=g.world
+ try{
+  await g.settle();g.update()
+  const b=w.data.beds[0],forecast=expectedCropMaturity(seed,b,initial.climatology)
+  while(w.data.tick<forecast.tick-1){assert(w.step(0,0));g.update()}
+  assert(b.growth<1&&forecast.bed.growth===1)
+  // No presentation update between this tick and the click.
+  assert(w.step(0,0));assert.equal(w.data.tick,forecast.tick)
+  const before=w.snapshot();assert.equal(b.last,forecast.tick-60)
+  assert.throws(()=>w.atomic(()=>g.tend(b),()=>{throw Error('disk failure')}),/disk failure/)
+  assert.deepEqual(w.snapshot(),before)
+  const result=w.atomic(()=>g.tend(b))
+  assert.equal(result.action,'harvest');assert(result.yield>0)
+  assert.equal(w.data.bag.seed,before.bag.seed+2)
+  assert.equal(w.data.bag.grain,result.yield);assert.equal(w.data.harvests,1)
+  const after=w.snapshot()
+  assert.throws(()=>w.atomic(()=>g.tend(b,'harvest')),/Aguarde/)
+  assert.deepEqual(w.snapshot(),after)
+  const fresh=await farm(after)
+  try{
+   await fresh.settle();assert.deepEqual(fresh.world.snapshot(),after)
+   assert.deepEqual(fresh.world.atomic(()=>fresh.tend(fresh.world.data.beds[0])),{action:'sow'})
+   assert.equal(fresh.world.data.bag.seed,before.bag.seed+1)
+   assert.equal(fresh.world.data.harvests,1)
+  }finally{fresh.world.dispose()}
+ }finally{w.dispose()}
+})

@@ -18,7 +18,7 @@ export function createCampaignForestVisit(game){
  // instanced variant groups. Extreme unsupported owners select a single
  // previous non-grounded presentation for the whole visit, explicitly.
  const prepare=(row,ownerGrounding)=>{
-  const model=campaignTreeModel(row.variant,campaignCanopy,campaignWoodStyle,campaignArticulated,{ownerGrounding}),[sx,sy,sz]=campaignTreeScale(model,row.source),{x,y,z,h,spin}=row.source
+  const model=campaignTreeModel(row.variant,campaignCanopy,campaignWoodStyle,campaignArticulated,{ownerGrounding,approvedBark:chapter===0&&ownerGrounding}),[sx,sy,sz]=campaignTreeScale(model,row.source),{x,y,z,h,spin}=row.source
   const d=campaignTreeBounds(model,make(x,y,z,sx,sy,sz,spin,h*.86)),solved=model.rootGroundAnchors?solveRootGrounding(model.rootGroundAnchors,d.m.elements,(x,z)=>field.height(x,z)):null
   return {row,model,d,solved}
  }

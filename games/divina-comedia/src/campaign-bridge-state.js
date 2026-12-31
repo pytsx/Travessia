@@ -1,8 +1,8 @@
-import {indexObstacles,finishSteps} from '@travessia/engine'
+import {indexObstacles,finishSteps,climate,spatialClimate} from '@travessia/engine'
 import {Game} from './jogo.js'
 import {campaignBridgeLayoutSteps,FIRST_LINK,campaignLinkFor} from './campaign-bridge-layout.js'
 import {newSeed} from './relevo.js'
-import {progression} from './dons.js'
+import {progression,gifts} from './dons.js'
 import {custom,campaign,layoutSteps} from './mundo.js'
 import {gameRiverLoop} from './river-loop.js'
 export function readCampaignLink(data) {
@@ -16,7 +16,88 @@ export function readCampaignLink(data) {
     (link.farewell&&data.levels?.[link.from]?.farewell!==true))return null
   if(c.checkpoint==='cleared'&&ids.some(id=>!c.defeated.includes(id)))return null
   const v=c.player, player=v&&[v.hp,v.mana,v.energy,v.yaw,v.pitch].every(Number.isFinite)&&v.hp>=0&&v.hp<=200&&v.mana>=0&&v.mana<=100&&v.energy>=0&&v.energy<=100&&Math.abs(v.pitch)<=1.49&&typeof v.equipped==='string'&&Array.isArray(v.cooldowns)&&v.cooldowns.length<=9&&v.cooldowns.every(e=>Array.isArray(e)&&e.length===2&&typeof e[0]==='string'&&Number.isFinite(e[1])&&e[1]>=0&&e[1]<=60)?v:null
-  return {id:c.id,version:1,seeds:[...c.seeds],checkpoint:c.checkpoint,defeated:[...new Set(c.defeated)],player}
+  // Invalid optional effect data cannot retire an otherwise valid v1
+  // checkpoint. Legacy profiles simply have no accepted protection to restore.
+  let normalized=player
+  if(player&&Object.hasOwn(player,'ward')){
+    normalized={...player};delete normalized.ward
+    const ward=readWard(player.ward)
+    if(ward&&player.hp>0)normalized.ward=ward
+  }
+  const destinationWeather=normalized?.hp>0?readDestinationWeather(data,link,c.destinationWeather):null
+  return {id:c.id,version:1,seeds:[...c.seeds],checkpoint:c.checkpoint,defeated:[...new Set(c.defeated)],player:normalized,...(destinationWeather?{destinationWeather}:{})}
+}
+// The two regional clocks intentionally retain their distinct authored
+// solar profiles. While travelling, G/H explicitly affect both; a living
+// checkpoint must not restore just the source and silently reset the
+// destination. Keep only the existing bounded clock receipt, never grids.
+const sameClock=(a,b)=>{
+  if(a===b)return true
+  if(!a||!b||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b))return false
+  const keys=Object.keys(a)
+  return keys.length===Object.keys(b).length&&keys.every(k=>Object.hasOwn(b,k)&&sameClock(a[k],b[k]))
+}
+function readDestinationWeather(data,link,record){
+  if(record?.version!==1||record.linkId!==link.id||record.chapter!==link.to||
+    !Number.isSafeInteger(record.seed)||record.seed!==data.seeds?.[link.to]||
+    !Number.isSafeInteger(record.weatherSeed)||record.weatherSeed!==data.seeds?.[0]||
+    !Number.isFinite(record.fieldTime)||record.fieldTime<0||record.fieldTime>1e9||
+    !Number.isFinite(data.weatherFieldTime)||Math.abs(record.fieldTime-data.weatherFieldTime)>1e-7||
+    !Number.isFinite(record.value?.base?.time)||record.value.base.time<0||record.value.base.time>record.fieldTime+1e-7)return null
+  // Reuse the engine's clock/checkpoint validation. A tiny temporary field
+  // is only a canonical validation probe; it is not installed in the game
+  // and no regional state or time is advanced. Reject partial fallback
+  // (valid base but malformed spatial envelope, or vice versa).
+  try{
+    const base=climate({checkpoint:record.value.base})
+    const canonical=spatialClimate(base,{seed:record.weatherSeed,size:4,cell:1,phaseTime:record.fieldTime,checkpoint:record.value}).checkpoint()
+    if(!sameClock(canonical,record.value))return null
+    return {version:1,linkId:record.linkId,chapter:record.chapter,seed:record.seed,weatherSeed:record.weatherSeed,fieldTime:record.fieldTime,value:canonical}
+  }catch{return null}
+}
+export function recordCampaignDestinationWeather(g,next,checkpoint,link=campaignLinkFor(g.i)){
+  if(!link||!(g.p.hp>0)){
+    delete checkpoint.destinationWeather
+    return
+  }
+  // Game.save has already recorded the global time. A prepared field from
+  // an earlier tick cannot be relabelled as a current observation.
+  const observation=next.climate?.state.spatial?readDestinationWeather(g.data,link,{
+    version:1,linkId:link.id,chapter:next.i,seed:next.seed,weatherSeed:g.data.seeds[0],fieldTime:next.climate.fieldTime,value:next.climate.checkpoint(),
+  }):null
+  if(observation)checkpoint.destinationWeather=observation
+  else if(!readDestinationWeather(g.data,link,checkpoint.destinationWeather))delete checkpoint.destinationWeather
+}
+// A bridge's live checkpoint already conserves paid mana and cooldowns.
+// Preserve the remaining accepted persistent-on-actor effect as well, not
+// its gesture, original duration, input, practice token or release event.
+function readWard(value){
+  const spec=Number.isInteger(value?.rank)&&gifts.ward.ranks[value.rank-1]
+  // Heavy Ward follows the existing +2 s cast rule.
+  const duration=spec&&(spec.seconds+(value.mirror===true?2:0))
+  return spec&&Number.isFinite(value.left)&&value.left>0&&value.left<=duration+1e-8&&typeof value.mirror==='boolean'
+    ?{rank:value.rank,left:Math.min(value.left,duration),mirror:value.mirror}:null
+}
+export function captureCampaignPlayer(g){
+  const p=g.p
+  const snapshot={hp:p.hp,mana:p.mana,energy:p.energy,yaw:p.yaw,pitch:p.pitch,equipped:p.equipped,cooldowns:[...g.book.cooldowns].map(([id,at])=>[id,Math.max(0,at-g.time)]).filter(([,left])=>left>0)}
+  const ward=readWard({rank:p.wardRank,left:(p.wardUntil??0)-g.time,mirror:p.mirror})
+  if(p.hp>0&&ward&&g.book.rank('ward')>=ward.rank)snapshot.ward=ward
+  return snapshot
+}
+export function restoreCampaignPlayer(g,v){
+  // Death preserves the established canonical restart; old v1 saves retain
+  // exactly the existing HP, mana, energy, equipment and cooldown semantics.
+  if(!v||!(v.hp>0))return false
+  Object.assign(g.p,{hp:Math.min(g.p.max,v.hp),mana:v.mana,energy:v.energy,yaw:v.yaw,pitch:v.pitch})
+  g.equip(v.equipped)
+  for(const [id,left] of v.cooldowns)if(g.book.rank(id))g.book.cooldowns.set(id,g.time+left)
+  const ward=readWard(v.ward)
+  if(ward&&g.book.rank('ward')>=ward.rank)
+    // Render and combat query the same authoritative deadline. No synthetic
+    // ability use, particle burst, refund, mastery credit, or replayed token.
+    Object.assign(g.p,{wardUntil:g.time+ward.left,wardRank:ward.rank,mirror:ward.mirror,wardPractice:null,wardBonus:false})
+  return true
 }
 function adaptMouth(g,field){
   // The authored mouth changes field/scenery identity and source IDs. An
@@ -29,6 +110,7 @@ function adaptMouth(g,field){
   }
   const changed=g.field!==field
   g.field=field
+  g.bindEnvironmentSurface(field)
   if(changed||!g.riverLoop)g.riverLoop=gameRiverLoop(g)
   g.connectionMouth=campaignLinkFor(g.i)?-1:1
   const sides=[...(g.i>0?[1]:[]),...(campaignLinkFor(g.i)?[-1]:[])]
@@ -64,8 +146,14 @@ export function planCampaignLink(game,from=game.i){return finishSteps(planCampai
 export function* planCampaignLinkSteps(game, from=game.i){
   const link=campaignLinkFor(from)
   if(!link||game.data.free||custom||campaign)return null
+  const destinationWeather=from===game.i?readCampaignLink(game.data)?.destinationWeather:null
   const data=structuredClone(game.data)
   data.chapter=link.to;delete data.connection
+  // The prepared Game's ordinary climate restore gate expects its own
+  // chapter and the shared weather seed; keep the actual destination's
+  // terrain/solar recipe and restore only the saved local clock.
+  if(destinationWeather?.linkId===link.id)
+    data.weatherFieldCheckpoint={chapter:link.to,seed:destinationWeather.weatherSeed,value:destinationWeather.value}
   data.seeds[link.to]??=newSeed()
   const source=yield* layoutSteps(link.from,data.seeds[link.from]),destination=yield* layoutSteps(link.to,data.seeds[link.to])
   const next=new Game(data,()=>{},{physicalBrasa:game.physicalBrasa,defeatMastery:game.defeatMastery,mossEvolutionEnabled:game.mossEvolutionEnabled});yield
@@ -96,7 +184,8 @@ export function adoptCampaignLink(g,next,link=campaignLinkFor(g.i)){
   // like the ability book and camera. The height callback reads the current
   // field each tick; importing the prepared world's zero phase would snap
   // first-person gait and footstep cadence at the seamless arrival.
-  for(const key of ['region','seed','items','star','spawns','stranger','scenery','environment','crate','level','mission','trial','waves','mount','arrival','quiet','entered','riverLoop','vegetationResponse'])g[key]=next[key]
+  for(const key of ['region','seed','items','star','spawns','stranger','scenery','crate','level','mission','trial','waves','mount','arrival','quiet','entered','riverLoop','vegetationResponse'])g[key]=next[key]
+  g.adoptEnvironmentFrom(next)
   g.data.chapter=g.i=link.to;g.data.levels[link.to]=g.level
   g.data.seeds[link.to]=next.seed
   g.mission.game=g;g.trial.g=g;g.mission.refresh()

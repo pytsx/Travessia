@@ -32,7 +32,9 @@ function mount(port,routes){
   panels(root,snapSteps)
   document.body.classList.remove('ws-boot')
   document.body.classList.add('ws-ready')
-  const ui=layout(root);mountEditorTabs(root,api,routes,ui)
+  const ecologyContextChanged=()=>panel.ecologyPanel?.contextChanged()
+  const ui=layout(root);mountEditorTabs(root,api,routes,ui,ecologyContextChanged)
+  panel.ecologyPanel?.connect(root,ui)
   // A diagnostic transport control, not a playable action. Pause is explicit
   // through the existing authority; opening the drawer never changes time.
   const behaviorButton=document.createElement('button')
@@ -192,6 +194,7 @@ function mount(port,routes){
     if(wasPosing&&!posing)returnFocus?.focus()
     wasPosing=posing
     root.toggleAttribute('data-play',playing)
+    ecologyContextChanged()
     const active=playing||posing||running
     $('ws-transport').classList.toggle('is-running',active)
     $('ws-pause').disabled=!active&&!api.state.elapsed||posing

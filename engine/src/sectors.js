@@ -20,22 +20,45 @@ export function sectors(
     point = new T.Vector3()
   if (lights) mesh.material = [mesh.material, unlitByPoints(mesh.material)]
   const positions = geo.attributes.position
-  for (let z = 0; z < rows; z += dz)
-    for (let x = 0; x < columns; x += dx) {
-      const bounds = new T.Box3(),
-        tri = []
-      for (let j = z; j < Math.min(rows, z + dz); j++)
-        for (let k = x; k < Math.min(columns, x + dx); k++) {
-          const index = (columnMajor ? k * rows + j : j * columns + k) * 6
-          for (let t = 0; t < 6; t++) {
-            const id = src[index + t]
-            bounds.expandByPoint(point.fromBufferAttribute(positions, id))
-            tri.push(id)
+  // A tile's bounds are the union of its distinct indexed vertices. Triangle
+  // corners frequently reference the same vertex (including noncanonical
+  // topology). Track the complete input index identity, never infer topology
+  // or skip a vertex based on position. This scratch exists only during build.
+  {
+    // Cap dense scratch at 1 MiB. Very large or sparsely indexed meshes
+    // use one reusable sparse set for small tiles; very large tiles fall
+    // back to reading repeated corners rather than growing scratch unbounded.
+    const seen = positions.count <= 262144 ? new Uint32Array(positions.count) : null
+    const sparse = seen ? null : new Set()
+    let epoch = 0
+    for (let z = 0; z < rows; z += dz)
+      for (let x = 0; x < columns; x += dx) {
+        const endZ = Math.min(rows, z + dz), endX = Math.min(columns, x + dx)
+        const bounds = new T.Box3(), ids = new src.constructor(Math.ceil(endZ-z)*Math.ceil(endX-x)*6)
+        const stamp = ++epoch
+        const sparseTile = sparse && ids.length <= 16384
+        if (sparseTile) sparse.clear()
+        let at = 0
+        for (let j = z; j < endZ; j++)
+          for (let k = x; k < endX; k++) {
+            const index = (columnMajor ? k * rows + j : j * columns + k) * 6
+            for (let t = 0; t < 6; t++) {
+              const id = src[index + t]
+              ids[at++] = id
+              if (seen) {
+                if (seen[id] === stamp) continue
+                seen[id] = stamp
+              } else if (sparseTile) {
+                if (sparse.has(id)) continue
+                sparse.add(id)
+              }
+              bounds.expandByPoint(point.fromBufferAttribute(positions, id))
+            }
           }
-        }
-      bounds.expandByScalar(padding)
-      tiles.push({ bounds, ids: new src.constructor(tri), visible: null })
-    }
+        bounds.expandByScalar(padding)
+        tiles.push({ bounds, ids, visible: null })
+      }
+  }
   const frustum = new T.Frustum(),
     vp = new T.Matrix4()
   geo.index.setUsage(T.DynamicDrawUsage)

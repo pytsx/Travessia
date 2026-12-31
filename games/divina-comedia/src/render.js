@@ -1,3 +1,5 @@
+import {reserveCampaignIncomingPadding} from './campaign-bridge-lights.js'
+import {campaignLinkFor} from './campaign-bridge-layout.js'
 import {campaignOpticalProfile} from './settings.js'
 import { monitor, sweepCamera, createCameraChargeTension } from '@travessia/engine'
 import {chargeCameraProfiles,chargeCameraState} from './charge-camera.js'
@@ -88,7 +90,7 @@ export class View {
       this.builtQuality === this.settings.quality &&
       this.builtCloudDetail === (this.settings.cloudDetail??DEFAULT_CLOUD_PREFERENCE) &&
       (this.builtMossHabitat??null)===(g.mossHabitat??null) &&
-      ((this.builtForestVisit??null)===(g.forestVisit??null)||!!(g.forestVisit&&this.animateLevel?.rebindForest?.(g.forestVisit)))
+      ((this.builtForestVisit??null)===(g.forestVisit??null)||!!(g.forestVisit&&this.animateLevel?.rebindForest?.(g.forestVisit,g.environment)))
     ) {
       invalidateReflections(this.scene)
       this.builtForestVisit=g.forestVisit??null
@@ -126,6 +128,13 @@ export class View {
       art = (this.art = new Art(this.tex))
     if(g.voxelMode&&!g.researchRuntime)throw Error('Visita voxel sem capacidade de pesquisa.')
     this.animateLevel = g.voxelMode?g.researchRuntime.makeVoxelPreview(scene, art, g, this.settings.quality, {mountSelvaArt:g.researchRuntime.mountSelvaVoxelArt}):makeLevel(scene, art, g, this.settings.quality,this.settings.cloudDetail??DEFAULT_CLOUD_PREFERENCE)
+    // Directly opened chapter: if the staged destination has its own
+    // outgoing reserve, match that real light census in the current prime.
+    // Do not add a second pair to the staged destination; its live incoming
+    // bridge already supplies those lights upon rebase.
+    const outgoing=campaignLinkFor(g.i)
+    if(!g.voxelMode&&g.connectionMouth===-1&&!g.data.free&&outgoing&&campaignLinkFor(outgoing.to))
+      reserveCampaignIncomingPadding(scene)
     enableLayeredAtmosphere(scene)
     this.follow.reset()
     this.cast = new Cast(scene, art, g)

@@ -52,3 +52,12 @@ test('cultivation is a separately fenced opt-in preview with a distinct save slo
  assert.throws(()=>assertWaterPreviewFence(good,slot),/Slot de cultivo/)
  assert.throws(()=>assertResearchReleaseFence(good),/Pesquisa de água/)
 })
+
+test('network of basins is a separate release-fenced preview with a different physical save',()=>{
+ const paths=['engine/src/surface-basin.js','engine/src/surface-basin-view.js','games/veredas/src/conserved-basin-runtime.js','games/veredas/src/conserved-basin-vessel.js','games/veredas/src/conserved-basin-vessel-ui.js','games/veredas/src/conserved-basin-soil.js','games/veredas/src/conserved-basin-network.js','games/veredas/src/conserved-basin-domain.js']
+ const good=meta(paths.map(p=>[p,1])),slot='research:water-network:v1:'
+ assert.equal(assertWaterPreviewFence(good,slot,{network:true}).size,paths.length)
+ assert.throws(()=>assertWaterPreviewFence(good,'',{network:true}),/sem contrato/)
+ assert.throws(()=>assertWaterPreviewFence(good,slot),/Rede de água/)
+ assert.throws(()=>assertResearchReleaseFence(good),/Pesquisa de água/)
+})
