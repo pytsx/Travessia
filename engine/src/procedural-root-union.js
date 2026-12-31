@@ -2,6 +2,19 @@
 // triangulation and same vertical soil pose. There is no hidden cone,
 // overlapping tube or per-owner remesh.
 import {Vector3} from 'three'
+// The structural chart remains the plate/contact identity authority. This
+// sparse render-only V projection removes the reflected normal-map seam
+// without regenerating any plate, triangle, root pose or collision surface.
+// The detached outer bark plates retain their own original texture chart;
+// only the continuous woody substrate gets this corrected grain direction.
+export function rootOpticalChart(out){
+ const [data,indices,profile]=out,union=profile.rootUnion
+ if(!union)throw Error('Missing root union')
+ const join=data[union.inner[0]*5+4],vertices=new Set()
+ for(let k=union.firstTriangle*3;k<(union.firstTriangle+union.triangleCount)*3;k++)vertices.add(indices[k])
+ profile.rootOpticalV=Object.freeze([...vertices].sort((a,b)=>a-b).flatMap(i=>[i,2*join-data[i*5+4]]))
+}
+
 const tau=2*Math.PI,clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),mix=(a,b,t)=>a+(b-a)*t
 export function graftRootButtresses(w,tubes){
  const [data,indices,profile]=w,trunk=tubes[0],roots=tubes.filter(t=>t.id>=1&&t.id<=5),sides=trunk.sides,step=3,n=sides*step,read=i=>new Vector3().fromArray(data,i*5)

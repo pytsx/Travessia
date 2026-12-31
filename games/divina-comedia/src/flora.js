@@ -22,7 +22,7 @@ import {campaignTreeHabitat} from './tree-habitat.js'
 import {campaignWoodSurfaceFor} from './campaign-wood-contact.js'
 import {createSurfaceDetailSelector,createWoodUltraDetailView} from '@travessia/engine/surface-ultra-detail'
 import {vegetationPoseSnapshot} from '@travessia/engine/graphics'
-import {campaignTreeVariant,campaignTreeMode,campaignTreeModel,campaignTreeScale,campaignTreeBounds,campaignCanopy,campaignWoodStyle,campaignLimbAmplitude,campaignTreeWindProfile} from './campaign-tree-visual.js'
+import {campaignTreeVariant,campaignTreeMode,campaignTreeModel,campaignTreeScale,campaignTreeBounds,campaignCanopy,campaignWoodStyle,campaignLimbAmplitude,campaignTreeWindProfile,campaignApprovedBarkMaterial} from './campaign-tree-visual.js'
 
 export const plants=()=>decodeVegetationPack(pack)
 
@@ -210,7 +210,7 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
     // tree variants and all LODs. Original atlas geometry is untouched.
     const windProfile=campaignTreeWindProfile(articulated?(branchView?(reaction?.branchPose?.responseMax>branchResponseMax?structuralWinds[kind]:impactWinds[kind]):articulatedWinds[kind]):winds[kind],model),bark=wood&&!!id&&!barkOriginal,materialKey=(bark?'procedural-wood:'+JSON.stringify(barkProfile??{}):kind)+(articulated?(branchView?':articulated-impact':':articulated'):'')+(windProfile?.coherentTree?':coherent:'+id:'')
     if(!materials.has(materialKey)){
-      const source=bark?campaignBarkMaterial(scene,windClock,windProfile,barkProfile??{},woodStyle==='weathered',!!model?.wood[0][2]?.graftBlendEntries,ultraView,mossView,structural):vegetationPartMaterial(kind,asset.tex,windClock,{tint,space:'batch',windProfile})
+      const source=bark?campaignBarkMaterial(scene,windClock,windProfile,barkProfile??{},woodStyle==='weathered',!!model?.wood[0][2]?.graftBlendEntries,ultraView,mossView,structural||i===0&&campaignApprovedBarkMaterial(model)):vegetationPartMaterial(kind,asset.tex,windClock,{tint,space:'batch',windProfile})
       materials.set(materialKey,sectors?attachCanopyMaterial(source,leafRanges):source)
     }
     const mat=materials.get(materialKey)
