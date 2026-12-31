@@ -1,3 +1,4 @@
+import {mossFormationOpportunity} from '@travessia/engine/spatial-material'
 // Game-authored surface recipes; generator, masks, geometry, climate and
 // renderer remain shared. The approved Selva input is unchanged.
 const soil=(color,accent,roughness,relief,detail={})=>({preset:'soil',color,accent,roughness,relief,detail:{gravel:0,deposits:0,...detail}})
@@ -67,19 +68,45 @@ export function regionalTerrainProfile(chapter,seed){
 
 // Material trial only. The immutable habitat may come from the regional
 // normals or the campaign's legacy humidity oracle. Never sample live rain.
-export function forestMaterialProfile(game){
+export function forestMaterialProfile(game,{spatial=false}={}){
   const field=game.climate?.fieldFor?.(0)??game.climate?.field
   const normals=field?.climatology??field?.baseline??game.field?.climatology
-  const site=normals?.sampleAt?.(0,0)
-  const humidity=site?.humidity??field?.habitatHumidity?.(0,0)??.5
-  const habitat={humidity,precipitation:site?.precipitation??humidity,exposure:site?.exposure??.4,shade:.73}
+  let habitat
+  if(!spatial){
+    const site=normals?.sampleAt?.(0,0),humidity=site?.humidity??field?.habitatHumidity?.(0,0)??.5
+    habitat={humidity,precipitation:site?.precipitation??humidity,exposure:site?.exposure??.4,shade:.73}
+  }
   const soil=(widthMm,compaction,coarse,coverage)=>({version:2,substrate:'soil',widthMm,compaction,coarse,
-    depthMm:18,coat:{kind:'moss',coverage,thicknessMm:8,habitat}})
+    depthMm:18,coat:{kind:'moss',coverage,thicknessMm:8,...(habitat?{habitat}:{})}})
   // One metre per repeat, matching the terrain's native five-metre chart.
   return {frequencies:[5,5,5],layers:{
     soil:{morphology:soil(34,.23,.39,.74),relief:.84},
     trail:{morphology:soil(47,.61,.68,.24),relief:.86},
     rock:{morphology:{version:2,substrate:'stone',widthMm:175,depthMm:28,
-      coat:{kind:'moss',coverage:.62,thicknessMm:10,habitat}},relief:.75}
+      coat:{kind:'moss',coverage:.62,thicknessMm:10,...(habitat?{habitat}:{})}},relief:.75}
   }}
+}
+
+// Capture the scene owner's original climate facade, just like its soil
+// projection. Never consult the mutable player/bridge climate after mount.
+export function forestMaterialFormation(region){
+  const field=region?.climate?.field
+  if(!field||![field.originX,field.originZ].every(Number.isFinite))return null
+  const baseline=field.climatology??field.baseline
+  const local=typeof baseline?.sampleWorldAt==='function'?(x,z)=>baseline.sampleWorldAt(x,z):
+    typeof baseline?.sampleAt==='function'?(x,z)=>baseline.sampleAt(x-field.originX,z-field.originZ):
+    typeof field.habitatHumidity==='function'?(x,z)=>{
+      const lx=x-field.originX,lz=z-field.originZ
+      if(lx<field.min||lx>field.max||lz<field.min||lz>field.max)return null
+      const humidity=field.habitatHumidity(lx,lz)
+      // Same authored legacy fallback as the baked material. It is the
+      // pre-existing deterministic habitat approximation, not live rain.
+      return {humidity,precipitation:humidity,exposure:.4}
+    }:null
+  if(!local)return null
+  return (x,z)=>{
+    const h=local(x,z)
+    if(!h)return 0
+    return mossFormationOpportunity({humidity:h.humidity,precipitation:h.precipitation??h.humidity,exposure:h.exposure??.4,shade:.73})
+  }
 }

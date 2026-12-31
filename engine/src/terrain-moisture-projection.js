@@ -6,9 +6,9 @@ import {regionalMaterialLimits as L} from './regional-material-state.js'
 const cell=L.cellM,limit=64,maxTexels=4096
 const valid01=n=>Number.isFinite(n)&&n>=0&&n<=1
 const byte=n=>Math.round(n*255)
-export function terrainMoistureProjection({bounds,originX=0,originZ=0,uvMeters=5,baseline=.12}={}){
+export function terrainMoistureProjection({bounds,originX=0,originZ=0,uvMeters=5,baseline=.12,formationAt}={}){
  if(!bounds||![bounds.minX,bounds.maxX,bounds.minZ,bounds.maxZ,originX,originZ].every(n=>Number.isFinite(n)&&Math.abs(n)<=L.coordinateM-cell*2)||
-    bounds.maxX<=bounds.minX||bounds.maxZ<=bounds.minZ||!Number.isFinite(uvMeters)||uvMeters<=0||uvMeters>100||!valid01(baseline))
+    bounds.maxX<=bounds.minX||bounds.maxZ<=bounds.minZ||!Number.isFinite(uvMeters)||uvMeters<=0||uvMeters>100||!valid01(baseline)||(formationAt!==undefined&&typeof formationAt!=='function'))
   throw RangeError('Invalid terrain moisture projection bounds')
  // Bounds cover the actual visual geometry, including a continuation. One
  // cell beyond each edge supplies linear sampling. If that halo is active in
@@ -16,10 +16,20 @@ export function terrainMoistureProjection({bounds,originX=0,originZ=0,uvMeters=5
  const ix0=Math.floor(bounds.minX/cell)-1,iz0=Math.floor(bounds.minZ/cell)-1,
   width=Math.ceil(bounds.maxX/cell)-ix0+1,height=Math.ceil(bounds.maxZ/cell)-iz0+1
  if(width>limit||height>limit||width*height>maxTexels)throw RangeError('Terrain moisture projection budget')
- const size=width*height,data=new Uint8Array(size),staging=new Uint8Array(size),initial=byte(baseline)
- data.fill(initial);staging.fill(initial)
- const texture=new T.DataTexture(data,width,height,T.RedFormat,T.UnsignedByteType)
- texture.name='Terrain · regional physical moisture'
+ const size=width*height,stride=formationAt?2:1,data=new Uint8Array(size*stride),staging=new Uint8Array(data.length),initial=byte(baseline)
+ // Preserve the legacy R8 map exactly. The optional G channel belongs
+ // solely to immutable world formation, never to the live soil store.
+ for(let i=0;i<size;i++){
+  data[i*stride]=initial
+  if(formationAt){
+   const x=(ix0+i%width+.5)*cell,z=(iz0+Math.floor(i/width)+.5)*cell,v=formationAt(x,z)
+   if(!valid01(v))throw RangeError('Invalid material formation sample')
+   data[i*stride+1]=byte(v)
+  }
+ }
+ staging.set(data)
+ const texture=new T.DataTexture(data,width,height,formationAt?T.RGFormat:T.RedFormat,T.UnsignedByteType)
+ texture.name=formationAt?'Terrain · regional moisture and material formation':'Terrain · regional physical moisture'
  texture.colorSpace=T.NoColorSpace;texture.wrapS=texture.wrapT=T.ClampToEdgeWrapping
  texture.minFilter=texture.magFilter=T.LinearFilter;texture.generateMipmaps=false;texture.flipY=false;texture.unpackAlignment=1
  texture.needsUpdate=true
@@ -42,8 +52,8 @@ export function terrainMoistureProjection({bounds,originX=0,originZ=0,uvMeters=5
     const ix=ix0+i,iz=iz0+j,row=source.sampleAt((ix+.5)*cell,(iz+.5)*cell)
     reads++
     if(row!==undefined&&(!row||row.ix!==ix||row.iz!==iz||row.tick!==tick||!valid01(row.moisture)))return disable()
-    const value=row===undefined?initial:byte(row.moisture);staging[k]=value
-    changed||=data[k]!==value
+    const value=row===undefined?initial:byte(row.moisture);staging[k*stride]=value
+    changed||=data[k*stride]!==value
    }
    if(source.tick!==tick||(source.revision??0)!==revision)return disable()
    if(changed){data.set(staging);texture.needsUpdate=true;uploads++}
@@ -53,16 +63,18 @@ export function terrainMoistureProjection({bounds,originX=0,originZ=0,uvMeters=5
  }
  // CPU diagnostic matches GPU R8 linear filtering at global cell centers.
  // Outside the texture envelope there is no authority: authored baseline.
- function sampleAtGlobal(x,z){
+ function sampleChannel(x,z,channel,fallbackValue){
   if(!Number.isFinite(x)||!Number.isFinite(z))throw RangeError('Invalid terrain moisture sample')
   const u=x/cell-ix0,v=z/cell-iz0
-  if(u<0||u>width||v<0||v>height)return baseline
+  if(u<0||u>width||v<0||v>height)return fallbackValue
   const px=Math.max(0,Math.min(width-1,u-.5)),pz=Math.max(0,Math.min(height-1,v-.5))
   const ix=Math.floor(px),iz=Math.floor(pz),nx=Math.min(width-1,ix+1),nz=Math.min(height-1,iz+1),tx=px-ix,tz=pz-iz
-  const a=data[iz*width+ix]*(1-tx)+data[iz*width+nx]*tx,b=data[nz*width+ix]*(1-tx)+data[nz*width+nx]*tx
+  const at=(i,j)=>data[(j*width+i)*stride+channel],a=at(ix,iz)*(1-tx)+at(nx,iz)*tx,b=at(ix,nz)*(1-tx)+at(nx,nz)*tx
   return (a*(1-tz)+b*tz)/255
  }
- return {texture,transform,enabled,fallback,update,sampleAtGlobal,bytes:size,
-  get stats(){return Object.freeze({width,height,bytes:size,cpuBytes:size*2,uploads,reads,tick:lastTick,regional:!!enabled.value})},
+ const sampleAtGlobal=(x,z)=>sampleChannel(x,z,0,baseline)
+ return {texture,transform,enabled,fallback,update,sampleAtGlobal,bytes:data.byteLength,
+  ...(formationAt?{sampleFormationAtGlobal:(x,z)=>sampleChannel(x,z,1,0)}:{}),
+  get stats(){return Object.freeze({width,height,bytes:data.byteLength,cpuBytes:data.byteLength*2,uploads,reads,tick:lastTick,regional:!!enabled.value})},
   dispose(){if(closed)return;closed=true;disable();texture.dispose()}}
 }

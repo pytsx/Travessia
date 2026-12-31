@@ -8,7 +8,7 @@ import { extent, resolution } from './relevo.js'
 import {finishSteps,cacheRiverBankColumns} from '@travessia/engine'
 import { clamp } from './mundo.js'
 import { terrainPresentation } from './terrain-presentation.js'
-import {regionalTerrainProfile,forestMaterialProfile} from './terrain-regional-profiles.js'
+import {regionalTerrainProfile,forestMaterialProfile,forestMaterialFormation} from './terrain-regional-profiles.js'
 import { riverMode } from './river-loop.js'
 import {waterBedDepthAttribute,waterBedLight} from '@travessia/engine/water-bed-light'
 import {campaignWaterBedOptics} from './water-presentation.js'
@@ -59,7 +59,11 @@ export function* soilSteps(scene, a, game, lights, quality=1,bedLight=null,prepa
       ...(preparation?{preparationMark:preparation.mark}:{}),
       ...(binding?{regionalWetness:binding.projection}:{}),
       ...(f.terrainDeposit?{depositMaterial:f.terrainDeposit.material}:{})}
-    if(i===0&&params.get('matter')==='2')Object.assign(options.recipe,forestMaterialProfile(game))
+    if(i===0&&params.get('matter')==='2'){
+      const formationAt=binding&&forestMaterialFormation(game.materialRegion)
+      Object.assign(options.recipe,forestMaterialProfile(game,{spatial:!!formationAt}))
+      if(formationAt)options.regionalWetness={...binding.projection,formationAt}
+    }
     // Only progressive next-link pixel production is off-thread.
     // Initial loading, Studio and other callers retain the synchronous API.
     procedural=pbrWorkerFactory?(yield* proceduralTerrainMaterialSteps({...options,workerFactory:pbrWorkerFactory,...(preparation?{onTextureUpload:preparation.upload}:{})})):proceduralTerrainMaterial(options)
