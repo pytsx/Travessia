@@ -94,13 +94,13 @@ export function authorChapter(doc,command){
     // The entire new topology, doors and mission route IDs are one history
     // transaction. Existing successor remains the first path, if present.
     data.document=edit(data.document,{type:'topology',value:'graph'}).draft
-    const destination=name=>{
-      const next=blankChapter(doc,data,from,null),{collection,id}=append(data.document,name,next)
+    const destination=(name,location)=>{
+      const next=blankChapter(doc,data,from,location),{collection,id}=append(data.document,name,next)
       data.document=collection
       return linkScenes(data,from,id)
     }
-    const first=links[0]?.id??destination(command.first)
-    const second=destination(command.second)
+    const first=links[0]?.id??destination(command.first,command.firstLocation)
+    const second=destination(command.second,command.secondLocation)
     const item=sceneDoc(data.document,from)
     item.world.mission={...item.world.mission,routes:{version:1,first,second}}
   }else if(command.type==='connect'){
@@ -134,6 +134,7 @@ export function authorChapter(doc,command){
       if(!mission.reply)throw Error('Este diálogo liga dois destinos. Preserve as duas respostas.')
       mission.routes=structuredClone(item.world.mission.routes)
     }
+    if(item.world.mission?.beats)mission.beats=structuredClone(item.world.mission.beats)
     const changes=rewardRenamePlan(campaignRewardChapters(data),data.active,mission)
     item.title=command.chapter
     data.title=command.title
