@@ -1,21 +1,38 @@
 // Native bounded basin lifecycle shared by controlled research and the
 // explicit playable vessel preview. No specific external source here.
 import {createSurfaceWaterBed,createSurfaceBasin,triangleLevelAt,validateSurfaceBasinLedger} from '@travessia/engine/surface-basin'
+import {basinDomainKeys,basinDomainResident,surveyBasinBed,basinSafeRim} from './conserved-basin-domain.js'
 export const pilotBounds=Object.freeze([1,5,1,6])
 export const basinRequire=(ok,message)=>{if(!ok)throw Error('Bacia de pesquisa: '+message)}
-export function createBasinRuntime(world,record,{source,capacity=0,validateRecord,protectBoundary=false,soilEnabled=false,soilReceivers=()=>[],surfaceEvaporation=()=>undefined}){
- const w=world,bounds=pilotBounds,req=basinRequire
- req(w.data.seed===4172&&w.data.climatologyKey==='regional-v1','seed/clima')
- const resident=()=>[[1,1],[5,1],[1,6],[5,6]].every(([x,z])=>w.editable(x,z))
- const bed=()=>createSurfaceWaterBed({bounds,revision:w.pages.revision,meshes:[...w.active.values()].filter(p=>!p.lod).map(p=>p.mesh)})
+export function createBasinRuntime(world,record,{source,capacity=0,validateRecord,protectBoundary=false,soilEnabled=false,soilReceivers=()=>[],surfaceEvaporation=()=>undefined,boundaryEnabled=false,bounds=pilotBounds,initialBed=null}){
+ const w=world,req=basinRequire
+ if(!boundaryEnabled)req(w.data.seed===4172&&w.data.climatologyKey==='regional-v1','seed/clima')
+ const domainKeys=boundaryEnabled?new Set(basinDomainKeys(bounds)):null
+ const resident=()=>boundaryEnabled?basinDomainResident(w,bounds):[[1,1],[5,1],[1,6],[5,6]].every(([x,z])=>w.editable(x,z))
+ let first=initialBed
+ function bed(){
+  if(boundaryEnabled){
+   if(first&&first.revision===w.pages.revision&&JSON.stringify(first.bounds)===JSON.stringify(bounds)){const surveyed=first;first=null;return surveyed}
+   first=null;return surveyBasinBed(w,bounds)
+  }
+  return createSurfaceWaterBed({bounds,revision:w.pages.revision,meshes:[...w.active.values()].filter(p=>!p.lod).map(p=>p.mesh)})
+ }
  let basin=null,stored=record,paused=true,revision=-1,charged=!!record,rim=Infinity
- const safeLevel=bed=>{if(!protectBoundary)return Infinity;const value=Math.min(...bed.cells.flatMap(c=>c.points.filter(p=>bounds.some((v,k)=>Math.abs(p[k<2?0:2]-v)<1e-6)).map(p=>p[1])))-.01;req(Number.isFinite(value),'limite de escoamento');return value}
- if(stored)req(stored.version===1&&stored.source===source&&stored.water?.poured>0&&stored.water.tick<=w.data.tick&&validateRecord(stored)&&validateSurfaceBasinLedger(stored.water,{cargoCapacityM3:capacity,soilEnabled}),'save')
+ const safeLevel=bed=>protectBoundary?basinSafeRim(bed):Infinity
+ if(stored)req(stored.version===1&&stored.source===source&&stored.water?.poured>0&&stored.water.tick<=w.data.tick&&validateRecord(stored)&&validateSurfaceBasinLedger(stored.water,{cargoCapacityM3:capacity,soilEnabled,boundaryEnabled}),'save')
  const snapshot=()=>basin?{version:1,source,water:basin.checkpoint()}:stored
- const open=(bed,checkpoint=null)=>createSurfaceBasin({bed,checkpoint,cargoCapacityM3:capacity,soilEnabled})
+ const open=(bed,checkpoint=null)=>createSurfaceBasin({bed,checkpoint,cargoCapacityM3:capacity,soilEnabled,boundaryEnabled})
+ function park(){
+  // Dynamic domains retain their exact checkpoint but release native
+  // triangles/solver while the host region is not resident.
+  if(boundaryEnabled&&basin){stored=snapshot();basin=null}
+  paused=true
+ }
  function acquire(){
-  if(!resident()){paused=true;return false}
-  if(!paused&&revision===w.pages.revision)return true
+  if(!resident()){park();return false}
+  // A terrain edit elsewhere need not republish an identical local
+  // native domain. A touching edit is handled synchronously by edited().
+  if(!paused&&(boundaryEnabled||revision===w.pages.revision))return true
   const next=bed(),nextRim=safeLevel(next),candidate=snapshot(),s=candidate?.water?.poured?candidate:null
   if(s){
    req(s.water.bedKey===next.key&&s.water.revision<=next.revision&&s.water.volumes.length===next.cells.length,'geometria de retomada incompatível')
@@ -24,15 +41,26 @@ export function createBasinRuntime(world,record,{source,capacity=0,validateRecor
   }else{basin=open(next);basin.resume(w.data.tick,next)}
   revision=next.revision;rim=nextRim;paused=false;return true
  }
+ // Interactive admission can reacquire a previously paused domain.
+ // Roll that clock/geometry adoption back as part of the same host
+ // atomic write, not just the staged water exchange.
+ function acquireForAction(){
+  if(!boundaryEnabled)return acquire()
+  const prior={basin,stored,paused,revision,charged,rim,first}
+  w.onRollback(()=>{({basin,stored,paused,revision,charged,rim,first}=prior)})
+  return acquire()
+ }
  function edited(tx){
+  const intersects=Array.from(tx.keys).some(k=>boundaryEnabled?domainKeys.has(k):k==='0,0'||k==='0,1')
+  if(boundaryEnabled&&!intersects)return
   if(!charged){
    // The playable preview cannot persist an unsupported editable bed
    // before its first source and discover it only on the next frame.
-   if(protectBoundary&&Array.from(tx.keys).some(k=>k==='0,0'||k==='0,1')){req(resident(),'terreno da bacia não residente');bed()}
+   if(protectBoundary&&intersects){req(resident(),'terreno da bacia não residente');bed()}
    return
   }
   if(!resident()){
-   req(!Array.from(tx.keys).some(k=>k==='0,0'||k==='0,1'),'terreno da bacia não residente')
+   req(!intersects,'terreno da bacia não residente')
    return
   }
   if(!basin||paused){req(!snapshot(),'retome a bacia antes de editar');return}
@@ -40,9 +68,17 @@ export function createBasinRuntime(world,record,{source,capacity=0,validateRecor
   w.onRollback(()=>{stage.rollback();revision=prior;rim=oldRim})
   stage.commit();revision=next.revision;rim=nextRim
  }
+ function due(){
+  if(!resident()){park();return false}
+  return paused||!basin||w.data.tick-basin.tick>=6
+ }
  function tick(){
-  if(!acquire())return
-  if(w.data.tick-basin.tick>=6)basin.step(basin.tick+6,...(soilEnabled?[charged?soilReceivers():[],charged?surfaceEvaporation():undefined]:[]))
+  if(!acquire())return false
+  if(w.data.tick-basin.tick>=6){
+   basin.step(basin.tick+6,...(soilEnabled?[charged?soilReceivers():[],charged?surfaceEvaporation():undefined]:[]))
+   return true
+  }
+  return false
  }
  function controlledSource(admit,store){
   req(acquire()&&!charged,'carga única')
@@ -55,19 +91,21 @@ export function createBasinRuntime(world,record,{source,capacity=0,validateRecor
  }
  // Called only within the host's existing world.atomic(callback, save).
  // A duplicate/denied stage is not accepted and cannot produce feedback.
- function moveCargo(request){
-  req(capacity>0&&acquire(),'bacia não residente')
-  const stage=basin.stageCargo({...request,revision,atTick:basin.tick,maxLevel:rim})
-  req(stage.status==='ready',({dry:'Não há água neste ponto',outside:'Fora da bacia de pesquisa',empty:'Recipiente vazio',capacity:'Sem capacidade disponível',duplicate:'Operação já registrada',saturated:'Solo já está totalmente irrigado'})[stage.status]??stage.status)
+ function moveTransfer(request,boundary){
+  req(boundary===boundaryEnabled&&(boundary||capacity>0)&&(boundary?acquireForAction():acquire()),'bacia não residente')
+  const stage=(boundary?basin.stageBoundary:basin.stageCargo)({...request,revision,atTick:basin.tick,maxLevel:rim})
+  req(stage.status==='ready',({dry:'Não há água neste ponto',outside:'Fora da bacia de pesquisa',empty:'Recipiente vazio',capacity:'Sem capacidade disponível',duplicate:'Operação já registrada',saturated:'Solo já está totalmente irrigado',precision:'Volume inferior à medida mínima'})[stage.status]??stage.status)
   const prior=charged
   w.onRollback(()=>{stage.rollback();charged=prior})
   const result=stage.commit();charged=true;return result
  }
- return {edited,tick,acquire,...((typeof __TEST__==='undefined'||__TEST__)&&(typeof __WATER_PREVIEW__==='undefined'||!__WATER_PREVIEW__)?{controlledSource}:{}),moveCargo,snapshot:()=>{const s=snapshot();return s?.water?.poured?s:null},
+ const moveCargo=request=>moveTransfer(request,false)
+ const moveBoundary=request=>moveTransfer(request,true)
+ return {edited,tick,due,acquire,acquireForAction,...((typeof __TEST__==='undefined'||__TEST__)&&(typeof __WATER_PREVIEW__==='undefined'||!__WATER_PREVIEW__)?{controlledSource}:{}),moveCargo,...(boundaryEnabled?{moveBoundary,bounds,domainKeys}:{}),snapshot:()=>{const s=snapshot();return s?.water?.poured?s:null},
   soilAt:id=>basin?.soilAt?.(id)??stored?.water?.soil?.find(row=>row[0]===id)?.[2]??0,
   get charged(){return charged},get basin(){return basin},get paused(){return paused},
   get cargoM3(){return (basin?.cargoM3??stored?.water?.cargoM3)??0},get transferCount(){return (basin?.transferCount??stored?.water?.transfers?.length)??0},get rim(){return rim},
   receipt(){const s=snapshot();return {paused,revision,water:s?.water??null,stats:basin?.stats??null,
-     samples:!paused&&basin?[basin.sample(3,4.5),basin.sample(3.75,4.5),basin.sample(3,3.75)]:null}}
+     samples:!boundaryEnabled&&!paused&&basin?[basin.sample(3,4.5),basin.sample(3.75,4.5),basin.sample(3,3.75)]:null}}
  }
 }

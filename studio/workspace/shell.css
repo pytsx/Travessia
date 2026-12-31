@@ -527,3 +527,38 @@ body.ws-ready:has(#lab-panel:not([hidden])) #studio-bar,
 
 /* A research visit is a disposable game, not a second authoring project. */
 #ws[data-motor-training-visit] .scene-view-controls > :not(#motor-return){display:none!important}
+
+/* Territory replaces the inspector while leaving the official transport, undo and export live. */
+#ws[data-ecology]:not([data-document]):not([data-play]) :is(#ws-right,#ws-right-split,#ws-show-right,#ws-panels){display:none}
+#ws:is([data-play],[data-document]) :is(#eco-chart,#eco-panel,#ws-ecology),#ws #eco-panel [hidden],#ws #eco-chart [hidden],#ws #eco-panel[hidden],#ws #eco-chart[hidden]{display:none}
+#ws #eco-panel{width:min(284px,38vw);background:var(--panel);border-left:1px solid var(--line);padding:13px 15px 20px;overflow:auto;flex:none;box-sizing:border-box}
+#ws #eco-panel header,#ws #eco-chart :is(header,footer),#ws .eco-line{display:flex;align-items:center;justify-content:space-between;gap:6px}
+#ws #eco-panel strong{font-size:16px}
+#ws #eco-panel h4{color:#b8c6c3;font-size:10px;letter-spacing:.13em;text-transform:uppercase;margin:13px 0 6px;padding-top:9px;border-top:1px solid var(--line)}
+#ws #eco-panel select{width:100%;margin:0}
+#ws #eco-panel button{border:1px solid var(--line);font-size:12px;padding:4px 7px}
+#ws .eco-line:not(:has([hidden])){margin-top:6px}
+#ws .eco-line>*{flex:1}
+#ws #eco-panel :is(#eco-advance,[aria-pressed=true]),#ws #ws-ecology[aria-pressed=true]{background:#21483e;border-color:#448771;color:#c0f4d6}
+#ws #eco-palette{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+#ws #eco-palette button{justify-content:start}
+#ws #eco-palette i{width:10px;height:10px;border-radius:50%}
+#ws #eco-summary{color:#e8ece7;font-weight:600;margin:12px 0 1px}
+#ws #eco-panel label{display:grid;grid-template-columns:1fr auto;gap:2px;color:var(--fg);font-size:12px;margin:8px 0 0}
+#ws #eco-panel input{width:100%;grid-column:1/-1;accent-color:#78caa2;height:12px;padding:0;margin:0}
+#ws #eco-message{display:block;color:#e9bf92;margin-top:10px;line-height:1.4}
+#ws #eco-panel details{font-size:12px;margin:12px 0;border-top:1px solid var(--line)}
+#ws #eco-panel summary{cursor:pointer;padding:8px 0}
+#ws #eco-panel small{display:block;font-size:11px}
+#ws #eco-panel[aria-busy=true]{cursor:progress}
+#ws #eco-chart{position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:#131d20;container-type:size}
+#ws #eco-chart :is(header,footer){width:min(94cqw,calc(100cqh - 105px));color:#bfd5d1;font-size:12px}
+#ws #eco-chart b{font-size:15px;color:#fbf8ea}
+#ws #eco-map{width:min(94cqw,calc(100cqh - 105px));height:auto;aspect-ratio:1;cursor:crosshair;touch-action:none;box-shadow:0 0 0 1px #64716b}
+#ws #eco-ramp{display:flex;gap:7px;color:#b7ceca;align-items:center;font-size:11px}
+#ws #eco-gradient{width:150px;height:6px;border-radius:4px}
+@media(max-width:1100px){#ws[data-ecology]:not([data-document]) :is(#ws-left,#ws-left-split){display:none}}
+#ws #eco-chart{flex-wrap:nowrap;padding:0}
+#ws #eco-chart :is(header,footer),#ws #eco-panel header{padding:0;border:0;background:none;flex-wrap:nowrap}
+#ws #eco-panel strong{font:600 16px system-ui;letter-spacing:0}
+#ws[data-ecology] #ws-director{display:none}

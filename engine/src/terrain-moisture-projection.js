@@ -3,10 +3,12 @@
 // cell plus a sampling halo; unknown cells contain the authored baseline.
 import * as T from 'three'
 import {regionalMaterialLimits as L} from './regional-material-state.js'
-const cell=L.cellM,limit=64,maxTexels=4096
+const limit=64,maxTexels=4096
 const valid01=n=>Number.isFinite(n)&&n>=0&&n<=1
 const byte=n=>Math.round(n*255)
-export function terrainMoistureProjection({bounds,originX=0,originZ=0,uvMeters=5,baseline=.12,formationAt}={}){
+export function terrainMoistureProjection({bounds,originX=0,originZ=0,uvMeters=5,baseline=.12,formationAt,cellM:cell=L.cellM,living=false}={}){
+ if(!Number.isFinite(cell)||cell<1||cell>100||typeof living!=='boolean'||living&&!formationAt)
+  throw RangeError('Invalid terrain projection grid')
  if(!bounds||![bounds.minX,bounds.maxX,bounds.minZ,bounds.maxZ,originX,originZ].every(n=>Number.isFinite(n)&&Math.abs(n)<=L.coordinateM-cell*2)||
     bounds.maxX<=bounds.minX||bounds.maxZ<=bounds.minZ||!Number.isFinite(uvMeters)||uvMeters<=0||uvMeters>100||!valid01(baseline)||(formationAt!==undefined&&typeof formationAt!=='function'))
   throw RangeError('Invalid terrain moisture projection bounds')
@@ -16,9 +18,9 @@ export function terrainMoistureProjection({bounds,originX=0,originZ=0,uvMeters=5
  const ix0=Math.floor(bounds.minX/cell)-1,iz0=Math.floor(bounds.minZ/cell)-1,
   width=Math.ceil(bounds.maxX/cell)-ix0+1,height=Math.ceil(bounds.maxZ/cell)-iz0+1
  if(width>limit||height>limit||width*height>maxTexels)throw RangeError('Terrain moisture projection budget')
- const size=width*height,stride=formationAt?2:1,data=new Uint8Array(size*stride),staging=new Uint8Array(data.length),initial=byte(baseline)
- // Preserve the legacy R8 map exactly. The optional G channel belongs
- // solely to immutable world formation, never to the live soil store.
+ const size=width*height,stride=living?4:formationAt?2:1,data=new Uint8Array(size*stride),staging=new Uint8Array(data.length),initial=byte(baseline)
+ // Static formation remains immutable unless the host explicitly supplies
+ // living colonization, cover and sediment. Commit all channels atomically.
  for(let i=0;i<size;i++){
   data[i*stride]=initial
   if(formationAt){
@@ -28,7 +30,7 @@ export function terrainMoistureProjection({bounds,originX=0,originZ=0,uvMeters=5
   }
  }
  staging.set(data)
- const texture=new T.DataTexture(data,width,height,formationAt?T.RGFormat:T.RedFormat,T.UnsignedByteType)
+ const texture=new T.DataTexture(data,width,height,living?T.RGBAFormat:formationAt?T.RGFormat:T.RedFormat,T.UnsignedByteType)
  texture.name=formationAt?'Terrain · regional moisture and material formation':'Terrain · regional physical moisture'
  texture.colorSpace=T.NoColorSpace;texture.wrapS=texture.wrapT=T.ClampToEdgeWrapping
  texture.minFilter=texture.magFilter=T.LinearFilter;texture.generateMipmaps=false;texture.flipY=false;texture.unpackAlignment=1
@@ -54,6 +56,13 @@ export function terrainMoistureProjection({bounds,originX=0,originZ=0,uvMeters=5
     if(row!==undefined&&(!row||row.ix!==ix||row.iz!==iz||row.tick!==tick||!valid01(row.moisture)))return disable()
     const value=row===undefined?initial:byte(row.moisture);staging[k*stride]=value
     changed||=data[k*stride]!==value
+    if(living){
+     if(!valid01(row?.colonization)||!valid01(row.cover)||!valid01(row.sediment))return disable()
+     staging[k*stride+1]=byte(row.colonization)
+     staging[k*stride+2]=byte(row.cover)
+     staging[k*stride+3]=byte(row.sediment)
+     for(let c=1;c<4;c++)changed||=data[k*stride+c]!==staging[k*stride+c]
+    }
    }
    if(source.tick!==tick||(source.revision??0)!==revision)return disable()
    if(changed){data.set(staging);texture.needsUpdate=true;uploads++}

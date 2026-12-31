@@ -75,6 +75,9 @@ A cena nativa permanece a aba fixa. A árvore Projeto expõe as receitas salvas 
 A prova `node studio/workspace/editor-tabs-browser.mjs` verifica dois rascunhos independentes, histórico e seleção da cena, a receita facial realmente consumida pelo player, o VFX com partículas, documentos de capítulos independentes e o capítulo jogável no viewport. O mesmo arquivo salva capturas reais em `dist/editor-tabs-*.png`.
 
 
+### Campanhas ramificadas e pontes contínuas
+No mapa de acontecimentos, a escolha de dois destinos usa passagens discretas. Um caminho já escolhido pode continuar em uma cena final com rio e ligar a outra margem por uma ponte contínua, sem novo carregamento nem duplicação do mundo. Cada margem pertence a um único par físico; uma mesma saída de ponte não permite dois destinos concorrentes. O Studio mostra esse limite, preserva os modos das ligações existentes e recusa combinações incompatíveis. O jogo exportado conserva o caminho, o inventário e a posição da partida em solo firme.
+
 ### Autoria de comportamento contextual
 Em **Projeto → + Comportamento**, ou **Receitas do projeto → Editar** de um perfil existente, abra o documento no mesmo workspace. O editor permite criar/remover estados, renomear IDs preservando suas referências, escolher estado inicial, percepção e memória, comandos estacionários e posturas, ligar transições com prioridade, permanência, atraso, recarga e condições tipadas. O compilador nativo `compileBehavior` valida cada edição, inclusive estados inalcançáveis, referências, ciclos e tipos; o histórico não registra operações recusadas. O preset anterior de repouso/alerta permanece válido. Salve no projeto, vincule a um ou mais humanos pelo inspetor e jogue: o HUD mostra decisão, modo, postura e última transição com o tick real. O mesmo documento é reaberto e exportado offline sem estado dinâmico no JSON.
 

@@ -136,3 +136,23 @@ desenroladas em relação ao centro, inclusive nas emendas. Repita/escale/
 rotacione o domínio de UV conforme a matriz da receita; `forest-bark` usa
 1 repetição por UV e direção 0. O gerador geométrico continua responsável pela
 espessura física, escala, colisão e recorte pela superfície real do objeto.
+
+### Sessão de worker para material multicamada
+
+`createBrowserPbrWorkerFactory(...)` mantém o comportamento de uma requisição
+por worker quando chamada diretamente. Um consumidor que possui um lote finito
+pode abrir `factory.beginBatch()`, que devolve uma função com o mesmo contrato
+de requisição, as mesmas estatísticas e um `close()` idempotente (ou `null` se a
+fábrica estiver ocupada/indisponível). Apenas uma requisição está ativa e um
+worker físico pode existir por vez. Cada resposta continua validada pelo ID,
+versão e tamanho/independência dos três buffers transferidos. Cancelamento e
+erro aposentam o worker; uma sessão fechada não aceita novas requisições.
+
+A aquisição cooperativa dos materiais de terreno em pool próprio abre esse
+lote apenas para as camadas (solo, trilha, rocha e depósito opcional). Encerra
+o worker tão logo elas estejam em leases na thread principal, e sempre
+encerra o lote no `finally` (inclusive cancelamento, geração interrompida ou
+falha). Não há worker vivo durante a residência do material; não muda os
+mapas, a fábrica PBR, o cache, a qualidade, a textura ou a apresentação. As
+contagens de workers criados/reutilizados/encerrados distinguem chamadas
+lógicas de inicializações reais; tempos de CPU/worker não são FPS nem VRAM.

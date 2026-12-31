@@ -1,6 +1,7 @@
 import {checkpointStorage,checkpointJSON,checkpointChecksum} from '@travessia/engine'
 import {terrainDocumentBounds} from './terrain-profile.js'
 import {campaignOrder,isGraph,graphCheckpoint} from './campaign-graph.js'
+import {validStudioWeatherCheckpoint} from './environment.js'
 
 const same=(a,b)=>checkpointJSON(a)===checkpointJSON(b)
 const indexMatches=(map,ids)=>map&&typeof map==='object'&&!Array.isArray(map)&&
@@ -10,10 +11,12 @@ const finite=(...values)=>values.every(Number.isFinite)
 const attributes=(value,ids)=>value?.version===1&&Array.isArray(value.entities)&&
   same(value.entities.map(row=>row.id).sort(),ids.sort())&&!value.paused
 function compatible(scene,state){
+  if(!!scene.ecology!==!!state.ecology||scene.ecology&&(state.ecology?.version!==1||state.sky?.version!==1||!Number.isFinite(state.elapsed)))return false
+  if(!scene.ecology&&state.sky!==undefined&&!validStudioWeatherCheckpoint(scene,state.time,state.sky))return false
   const {player:p,combat,patrol,observers,objects,actions}=state
   const limit=terrainDocumentBounds(scene).playable
   const inside=({x,z})=>Math.max(Math.abs(x),Math.abs(z))<=limit-.36
-  if(!finite(state.time,p.x,p.z,p.pitch,p.yaw,p.y)||state.time<0||Math.abs(p.pitch)>1.6||!inside(p))return false
+  if(!finite(state.time,p.x,p.z,p.pitch,p.yaw,p.y)||state.time<0||Math.abs(p.y)>.3||Math.abs(p.pitch)>1.6||!inside(p))return false
   const actors=scene.entities.filter(e=>e.character).map(e=>'actor-'+e.id)
   if(actors.length?!(natural(combat?.serial)&&Array.isArray(combat.cooldowns)&&
     combat.cooldowns.every(([id,t])=>actors.includes('actor-'+id)&&natural(t))&&

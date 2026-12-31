@@ -21,7 +21,7 @@ export function mountVesselUI({pilot,world,selectHand,action,denied,turn}){
   label.textContent='Recipiente '+formatVesselVolume(pilot.cargoM3)+' / 1 L'
   if(balanceLabel){
    const s=pilot.balance()
-   if(s)balanceLabel.textContent='Superfície '+formatVesselVolume(s.freeM3)+' · Solo '+formatVesselVolume(s.retainedM3)+' · Saídas '+formatVesselVolume(s.evaporatedM3+s.drainedM3+s.uptakeM3)
+   if(s)balanceLabel.textContent='Superfície '+formatVesselVolume(s.freeM3)+' · Solo '+formatVesselVolume(s.retainedM3)+' · Saídas '+formatVesselVolume(s.evaporatedM3+s.drainedM3+s.uptakeM3)+(pilot.network?' · Bacias '+s.basinCount+' ('+s.activeCount+' ativas)':'')
    lastBalance=Math.floor(world.data.tick/60)
   }
   for(const [kind,b] of buttons){b.classList.toggle('active',mode===kind);b.setAttribute('aria-pressed',String(mode===kind))}
@@ -49,5 +49,5 @@ export function mountVesselUI({pilot,world,selectHand,action,denied,turn}){
   return action(()=>{const r=pilot.transfer('deposit',b.x,b.z,b);return formatVesselVolume(r.amountM3)+' · retido no solo'})
  }
  refresh()
- return {refresh,cancel,present,use,irrigateBed,get handlesBed(){return pilot.cultivation&&!!mode},get active(){return !!mode},get context(){return mode==='collect'?'Captação: clique na água do rio ou da bacia':mode==='deposit'?(pilot.cultivation?'Depósito: clique no canteiro ou no fundo da bacia':'Depósito: clique no fundo da bacia escavada'):null}}
+ return {refresh,cancel,present,use,irrigateBed,...(typeof __TEST__!=='undefined'&&__TEST__?{presented:()=>shown&&{...shown}}:{}),get handlesBed(){return pilot.cultivation&&!!mode},get active(){return !!mode},get context(){return mode==='collect'?'Captação: clique na água do rio ou da bacia':mode==='deposit'?(pilot.cultivation?'Depósito: clique no canteiro ou no fundo da bacia':'Depósito: clique no fundo da bacia escavada'):null}}
 }

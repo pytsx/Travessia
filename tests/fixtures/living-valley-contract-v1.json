@@ -1,0 +1,186 @@
+{
+  "schema": "travessia.living-valley-contract",
+  "version": 1,
+  "baselineTree": "6b52619a66cffaa74cfb9365d88cce7477cde5fd",
+  "world": {
+    "version": 1,
+    "world": "travessia-studio",
+    "relief": "flat",
+    "movementProfile": "action",
+    "seed": 42,
+    "amplitude": 3,
+    "entities": [
+      {
+        "id": 1,
+        "kind": "vegetation",
+        "asset": "forest_oak_spreading",
+        "x": 5,
+        "y": 0,
+        "z": 10,
+        "yaw": 0,
+        "scale": 1.12,
+        "trunk": 0.23,
+        "solid": true
+      }
+    ],
+    "environment": {
+      "mode": "outdoor",
+      "weather": "auto",
+      "hour": 10,
+      "ground": 6650185,
+      "hdr": false,
+      "surface": "procedural",
+      "surfaceScale": 5,
+      "surfaceBump": 0.19,
+      "surfaceFinish": "legacy"
+    },
+    "ecology": {
+      "version": 1,
+      "seed": 42,
+      "biome": "temperate",
+      "density": 1,
+      "strokes": [
+        {
+          "kind": "forest",
+          "points": [
+            [
+              -16,
+              2
+            ],
+            [
+              0,
+              4
+            ],
+            [
+              16,
+              8
+            ]
+          ],
+          "radius": 11,
+          "strength": 1,
+          "softness": 0.4,
+          "erase": false
+        },
+        {
+          "kind": "river",
+          "points": [
+            [
+              -29,
+              -6
+            ],
+            [
+              2,
+              -8
+            ],
+            [
+              22,
+              -4
+            ]
+          ],
+          "radius": 2.5,
+          "strength": 1,
+          "softness": 0.4,
+          "erase": false
+        },
+        {
+          "kind": "stone",
+          "points": [
+            [
+              16,
+              17
+            ]
+          ],
+          "radius": 8,
+          "strength": 1,
+          "softness": 0.4,
+          "erase": false
+        },
+        {
+          "kind": "marsh",
+          "points": [
+            [
+              2,
+              -3
+            ]
+          ],
+          "radius": 6,
+          "strength": 1,
+          "softness": 0.4,
+          "erase": false
+        }
+      ],
+      "history": []
+    }
+  },
+  "expected": {
+    "identity": "territory/1/d6c1e5cf",
+    "points": 752,
+    "trees": 34,
+    "riverPathCells": 41,
+    "stoneId": 1000642,
+    "expandedIdentity": "territory/1/175619ec",
+    "projectionBytes": 4624,
+    "stages": [
+      {
+        "label": "initial",
+        "day": 0,
+        "slots": 0,
+        "frames": 0,
+        "revision": 0,
+        "opticalToken": 0,
+        "checkpointSHA256": "2cc6909f7431eb1076df393276979bce3c6d50574f3f6696469985332e6f3367",
+        "projectionSHA256": "3c08955c7f2760bdf1c9dc1bf564aaee299b005a62cf2bc5c0f64ebfb2319073"
+      },
+      {
+        "label": "dry_30days",
+        "day": 30,
+        "slots": 480,
+        "frames": 0,
+        "revision": 480,
+        "opticalToken": 7200,
+        "checkpointSHA256": "60777467c99ebd214f4634a1b1617e5e2fce874f7f5ada99921dd558d96f9eb0",
+        "projectionSHA256": "2614218959ab8bfa8a8eaeebcd7a3b5b137e6b4a5429a82598d0d74f85c8eb05"
+      },
+      {
+        "label": "rain_15days",
+        "day": 45,
+        "slots": 720,
+        "frames": 0,
+        "revision": 720,
+        "opticalToken": 10800,
+        "checkpointSHA256": "0d079cacb58f0fad7b3be8a9a02c85095d562f36589b5a4d3d3a9153ff0e1290",
+        "projectionSHA256": "446932840203fdc47777ebf9453e5573a9141a922f10f93228ae8971e7a06f09"
+      },
+      {
+        "label": "stone_taken",
+        "day": 45,
+        "slots": 720,
+        "frames": 0,
+        "revision": 721,
+        "opticalToken": 10815,
+        "checkpointSHA256": "2be57d3ef021305dd074327bbfaf77483a2425f0e0bf406d6678edfc2d34f9a3",
+        "projectionSHA256": "446932840203fdc47777ebf9453e5573a9141a922f10f93228ae8971e7a06f09"
+      },
+      {
+        "label": "live_137_frames",
+        "day": 45,
+        "slots": 721,
+        "frames": 17,
+        "revision": 722,
+        "opticalToken": 10830,
+        "checkpointSHA256": "69e4b9e3d43b0547e316bcc9d7513d0391d341f48f46609716527b956e240e8b",
+        "projectionSHA256": "5daa070f287a4e73962bbb2eca1458ab0f144b100a041da17d93d1ddf9abe5e9"
+      },
+      {
+        "label": "restored_new_owner_same_payload",
+        "day": 45,
+        "slots": 721,
+        "frames": 17,
+        "revision": 0,
+        "opticalToken": 0,
+        "checkpointSHA256": "69e4b9e3d43b0547e316bcc9d7513d0391d341f48f46609716527b956e240e8b",
+        "projectionSHA256": "5daa070f287a4e73962bbb2eca1458ab0f144b100a041da17d93d1ddf9abe5e9"
+      }
+    ]
+  }
+}
