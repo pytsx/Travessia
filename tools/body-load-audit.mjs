@@ -19,7 +19,7 @@ function run({name,terrain,ticks,commands,slopeDegrees}){
   const profile=fitNpcProfile(humanoidBody(rig),rig,source)
   const doc=npcDocument(profile,{terrain,action:'free'})
   doc.commands=commands
-  if(process.argv.includes('--reach'))doc.npc.adaptiveReach=true
+  if(process.argv.includes('--reach'))doc.npc.adaptiveReach=doc.npc.bilateralReplant=true
   const spec=compileNpc(doc)
   const observer=createArticulatedContacts({rig,mesh})
   function overlap(contacts=observer.measure().contacts){

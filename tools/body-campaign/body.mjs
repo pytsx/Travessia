@@ -37,7 +37,7 @@ function take([name,force,angle,site='pelvis',terrain='flat',walk=false],mode){
   doc.commands=[...((walk||stairs)?[{tick:1,move:1,turn:0,speed:1.55}]:[]),
     ...(stairs?[{tick:52,move:0,turn:0}]:[]),{tick:stairs?97:40,move:0,turn:0,force,angle,site}]
   if(stairs)delete doc.commands[0].speed
-  if(mode==='integrated'||mode==='steps')doc.npc.adaptiveReach=true
+  if(mode==='integrated'||mode==='steps')doc.npc.adaptiveReach=doc.npc.bilateralReplant=true
   const source=reference?.find(v=>v.name===name)
   if(source)doc.commands=source.commands
   const spec=compileNpc(doc),sim=previewHost(spec,{slopeDegrees:source?.slopeDegrees??(name==='slantWalk'?19.615133305549055:10)})

@@ -51,3 +51,19 @@ test('reject mixed hosts and invalid anatomical or impulse settings before the l
     assert.deepEqual([0,.8,2].map(z=>host.floor(0,z)),[0,.1,.2])
   }finally{host.dispose()}
 })
+
+test('protective reach and loaded recovery are independent portable NPC settings',()=>{
+  const fixture=world.studioRecipes.items[0].data
+  for(const adaptiveReach of [false,true])for(const bilateralReplant of [false,true]){
+    const doc=structuredClone(fixture)
+    Object.assign(doc.npc,{adaptiveReach,bilateralReplant})
+    const project=blank()
+    saveRecipe(project,'body','guard',doc)
+    const {npc}=compileLibrary(JSON.parse(JSON.stringify(project))).byKey.get('guard').plan
+    assert.equal(npc.bilateralReplant,bilateralReplant)
+    assert.equal(npc.adaptiveReach,adaptiveReach)
+  }
+  for(const bad of [{bilateralReplant:1},{adaptiveReach:1},{automaticStand:true}]){
+    assert.throws(()=>compileNpc({...fixture,npc:{...fixture.npc,...bad}}),/NPC/)
+  }
+})
