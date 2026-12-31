@@ -1,14 +1,13 @@
 // Real loopback trainer + Studio UX + disposable Divina. All votes here are
 // automated fixtures, not owner feedback or physical homologation.
 import assert from 'node:assert/strict'
-import {chromium} from 'playwright-core'
-import {launchNativeAudioBrowser,newNativeAudioPage} from '../native-browser-audio.mjs'
+import {openMotorBrowser,verifyOffline} from './offline-divina.mjs'
+import {newNativeAudioPage} from '../native-browser-audio.mjs'
 import {mkdirSync,writeFileSync,readFileSync,createWriteStream} from 'node:fs'
 import {createHash} from 'node:crypto'
 import {spawn} from 'node:child_process'
 import {createInterface} from 'node:readline'
 import {once} from 'node:events'
-import {pathToFileURL} from 'node:url'
 import {trainingFingerprint as fingerprint} from '@travessia/engine/training-domain'
 const r6=process.env.R6==='1',specialist=r6||process.env.R5==='1',version=r6?'R6':specialist?'R5':'R4'
 const gameName='Divina-teste-'+version+'.html'
@@ -19,16 +18,16 @@ trainer.stderr.pipe(createWriteStream(out+'/trainer.log'))
 const lines=createInterface({input:trainer.stdout})
 let url
 try{[url]=await Promise.race([once(lines,'line'),once(trainer,'exit').then(([code])=>{throw Error('Treinador encerrou '+code)})]);assert.match(url,/^http:\/\/127\.0\.0\.1:\d+$/)}catch(error){trainer.kill();throw error}
-const b=await launchNativeAudioBrowser(chromium,{executablePath:process.env.CHROME_BIN,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']})
-const p=await newNativeAudioPage(b,{viewport:{width:1500,height:930},acceptDownloads:true})
-const errors=[],requests=[],outside=[],offlineRequests=[]
+const b=await openMotorBrowser()
+const p=await newNativeAudioPage(b,{viewport:{width:1500,height:930},acceptDownloads:true,deviceScaleFactor:process.env.BODY_GPU==='software' ? .65 : 1})
+const errors=[],requests=[],outside=[]
 p.on('pageerror',err=>{console.error(err);errors.push(err.message)})
 p.on('request',r=>{if(/^https?:/.test(r.url())){requests.push(new URL(r.url()).pathname);if(new URL(r.url()).origin!==url)outside.push(r.url())}})
 p.setDefaultTimeout(300000)
 const ui=k=>p.locator('[data-m="'+k+'"]')
 const snap=async(k,page=p)=>{
  console.log(new Date().toISOString(),k)
- await page.screenshot({path:out+'/'+k+'.png',timeout:60000})
+ await page.screenshot({path:out+'/'+k+'.png',timeout:180000})
 }
 const ready=()=>p.waitForFunction(()=>document.querySelector('#ws')?.dataset.document==='body'&&!!document.querySelector('[data-m=compare]')?.offsetParent&&!document.querySelector('[data-m=compare]').disabled&&document.querySelector('[data-m=info]').textContent.includes('passos a'))
 async function openLab(){
@@ -166,17 +165,20 @@ try{
  }
  const chapterBefore=await p.locator('#chapter').inputValue()
  await ui('game').click()
- await p.setViewportSize({width:1100,height:680})
- const game=p.frameLocator('#game-frame')
+ await p.setViewportSize({width:960,height:620})
+ // On narrow screens the inspector and document tree float over the stage.
+ // Check the actual hit target, with the game tab live, before entering it.
+ await p.locator('#motor-return').click({trial:true,timeout:30000})
+ const game=await (await p.locator('#game-frame').elementHandle()).contentFrame()
  p.on('console',m=>{if(m.type()==='error')console.error('Divina',m.text().slice(0,250))})
- await game.getByRole('button',{name:/Teste neural · Aqueronte/}).click({noWaitAfter:true})
+ await game.getByRole('button',{name:/Teste neural · Aqueronte/}).press('Enter',{noWaitAfter:true})
  console.log('Aqueronte iniciado')
- await game.locator('#dizimoPreviewHud').waitFor({state:'visible',timeout:300000})
+ await game.waitForFunction(()=>{const n=document.querySelector('#dizimoPreviewHud');return n&&!n.hidden&&!!n.dataset.rows})
  await game.locator('#dizimoPreviewState').filter({hasText:'Neural v'+selected.generation+' · '+session.fingerprint+' · '+version}).waitFor()
  await snap('06-divina-studio')
  await filmStart('game');await p.waitForTimeout(3000);await filmStop()
- await p.setViewportSize({width:1500,height:930})
- await p.keyboard.press('Escape');await p.locator('#motor-return').click();await ready()
+ await p.keyboard.press('Escape');await p.locator('#motor-return').click()
+ await p.setViewportSize({width:1500,height:930});await ready()
  assert.equal(await p.locator('#ws-documents button',{hasText:'Divina · teste neural'}).count(),0)
  assert.equal(await p.locator('#chapter').inputValue(),chapterBefore)
  assert.deepEqual(await download('export','after-game.json'),selected)
@@ -196,47 +198,17 @@ try{
  await p.waitForFunction(()=>document.querySelector('[data-m=connection]').textContent.includes('indisponível'))
  assert.equal(await ui('train').isDisabled(),true)
  await snap('08b-trainer-stopped')
- const offline=await newNativeAudioPage(b,{offline:true,viewport:{width:900,height:570}})
- offline.on('pageerror',error=>errors.push(error.message))
- offline.on('request',r=>{if(/^https?:/.test(r.url()))offlineRequests.push(r.url())})
- offline.setDefaultTimeout(300000)
- await offline.goto(pathToFileURL(out+'/'+gameName).href,{waitUntil:'load'})
- let firstImpactFrame=null
- await offline.exposeBinding('nativeDizimoShot',async(_source,observed)=>{
-   if(firstImpactFrame)return
-   firstImpactFrame=observed
-   await offline.mouse.down();await offline.mouse.up()
- })
- await offline.evaluate(()=>{
-   const n=document.querySelector('#dizimoPreviewHud'),frames=[];let armed=false
-   const obs=new MutationObserver(()=>{
-     if(n.hidden||!n.dataset.rows)return
-     const raw=n.dataset,r={...raw,tick:+raw.tick,rows:JSON.parse(raw.rows),stats:JSON.parse(raw.stats)}
-     if(frames.length<4096&&r.tick!==frames.at(-1)?.tick)frames.push(r)
-     if(!armed&&document.getElementById('loading').hidden&&!document.getElementById('hud').hidden&&!document.getElementById('enemy').hidden&&document.querySelector('#enemy span')?.textContent.includes('guarda')&&r.owner==='kcc'&&r.tick>=16&&+r.guardHp===90&&r.stats.resident===r.stats.eligible&&r.stats.eligible>=1){armed=true;window.nativeDizimoShot(r)}
-   });obs.observe(n,{attributes:true,attributeFilter:['data-tick','data-rows','data-stats']});window.dizimoRenderedProof={frames,dispose(){obs.disconnect()}}
- })
- await offline.getByRole('button',{name:/Ensaio seco · Dízimos/}).click({noWaitAfter:true})
- await offline.locator('#dizimoPreviewHud').waitFor({state:'visible'})
- await offline.locator('#dizimoPreviewState').filter({hasText:session.fingerprint+' · '+version}).waitFor()
- await snap('09-offline-'+version,offline)
- // Aim is the authored dry encounter's real initial view. Click the actual
- // canvas with Brasa equipped, never inject a game command or force.
- await offline.waitForFunction(()=>window.dizimoRenderedProof.frames.some(f=>f.rows.some(r=>r.body?.impacts>0)),null,{timeout:300000})
- assert.ok(firstImpactFrame&&firstImpactFrame.tick<=36,'trusted shot from first eligible frame')
- const actual=await offline.evaluate(()=>window.dizimoRenderedProof.frames.find(f=>f.rows.some(r=>r.body?.impacts>0)).rows)
- assert.ok(actual.some(r=>r.body?.policy===session.fingerprint&&r.body?.impacts>0))
- await snap('10-offline-impact',offline)
+ await p.close()
+ const {offlineRequests,offlineImpact:actual,firstImpactFrame}=await verifyOffline(b,out+'/'+gameName,out,session)
  const result={source:'automated-test-only',first,second,review:reviewed.reviews[0].id,samples:reviewed.reviews[0].examples.length,
    episodes:round.results.flat().length,change:round.change,selected:session.fingerprint,generation:selected.generation,
    parity:round.parity,tiers:round.tiers,validation:after.validations.at(-1).rows.map(v=>v.metrics.map(m=>m.pass)),
    localReopened:true,returnRestored:true,trainerStopped:true,offlineImpact:actual,firstImpactFrame,requests,outside,offlineRequests,errors}
  writeFileSync(out+'/receipt.json',JSON.stringify(result,null,2));console.log(JSON.stringify(result))
  assert.deepEqual(outside,[]);assert.deepEqual(offlineRequests,[]);assert.deepEqual(errors,[])
- await offline.close()
 }finally{
  await filmStop().catch(()=>{})
- await snap('last').catch(()=>{})
+ if(!p.isClosed())await snap('last').catch(()=>{})
  await b.close()
  if(!stopped){const event=once(trainer,'exit');trainer.kill('SIGTERM');await event.catch(()=>{})}
  console.log('browser proof finished',errors)

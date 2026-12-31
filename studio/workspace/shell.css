@@ -527,3 +527,10 @@ body.ws-ready:has(#lab-panel:not([hidden])) #studio-bar,
 
 /* A research visit is a disposable game, not a second authoring project. */
 #ws[data-motor-training-visit] .scene-view-controls > :not(#motor-return){display:none!important}
+/* At this breakpoint the two editor panels float above the game. A motor
+   visit must leave the return button and the playable viewport reachable.
+   Keep the pane state untouched so it is restored with the study. */
+@media(max-width:990px){
+  #ws[data-document=game][data-motor-training-visit] :is(#ws-left,#ws-right){display:none!important}
+  #ws[data-document=game][data-motor-training-visit] #motor-return{max-width:100%;white-space:normal;height:auto}
+}
