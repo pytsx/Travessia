@@ -3,8 +3,12 @@ import { random } from './physics.js'
 import { defineCloudProfile,defineStormAppearance,defineRainFogDensity } from './cloud-profile.js'
 import {registerAtmosphereUniforms} from './atmosphere-visibility.js'
 import {defineSpatialSky,createSpatialSkyMap,DEFAULT_CLOUD_PREFERENCE} from './spatial-sky.js'
-import {spatialSkyGLSL} from './spatial-sky-glsl.js'
+import {atmosphere} from './sky-radiance-glsl.js'
+export {atmosphere} from './sky-radiance-glsl.js'
+const fogProofBuild=typeof __TEST__!=='undefined'&&__TEST__
 import {ownSceneLease} from './meshes.js'
+import {layerFogUniforms,layerFogGLSL,usesAngularAirlight,syncAngularAtmosphereVariant,withLegacyAtmosphereFallback} from './layered-fog.js'
+import {registerFogSkyRadiance,fogSkyVisibleUniforms,copyFogSkyVisibleUniforms,fogSkyVisibleSamplingGLSL,fogSkyUniforms,copyFogSkyUniforms,fogSkySamplingGLSL,fogSkyTransferGLSL} from './fog-sky-radiance.js'
 // The river and sky sample the same continuous direction field. No longitude,
 // UV seam or pole. The periodic noise volume is shared across all chapters.
 export function volume() {
@@ -18,49 +22,7 @@ export function volume() {
   tex.needsUpdate = true
   return tex
 }
-export const atmosphere = `
-uniform highp sampler3D clouds;
-uniform vec3 pole,horizon,glow,cloudLight,cloudDark,starDir;
-uniform float drift,night,cloudCover,overcast,cloudDensityBias,cloudFormationScale;
-float mistNoise(vec3 x){return textureLod(clouds,x,0.).r;}
-// Direct stellar radiance is extinguished through the actual cloud column.
-// The diffuse colour blend intentionally stays soft; it is not the clear
-// line-of-sight fraction for distant point sources. Reuse its optical alpha
-// before artistic layer/disk multipliers, with bounded optical extinction.
-float stellarCloudTransmission(float lowOpacity,float highOpacity){
- float t=(1.-clamp(lowOpacity,0.,1.))*(1.-clamp(highOpacity,0.,1.));
- t*=t;t*=t;return t*t;
-}
-${spatialSkyGLSL}
-vec3 heavens(vec3 d,vec3 origin){
- #ifdef SPATIAL_SKY
- if(spatialSkyEnabled>.5)return spatialHeavens(d,origin);
- #endif
- if(d.y<=-.04)return horizon;
- float h=max(0.,d.y);
- float mu=max(0.,dot(d,starDir));
- vec3 sky=mix(horizon,pole,1.-exp(-h*3.1));
- sky+=glow*(.28*pow(mu,7.)+.76*pow(mu,70.));
- float disk=smoothstep(.99855,.99883,mu);
- if(disk>0.)sky+=disk*glow*(1.55+.7*mistNoise(d*2.9));
- // Scale changes the angular formation, not the fixed-clock wind offset.
- // Fallback 1 supports older sky uniform consumers with no cloud profile.
- float formation=cloudFormationScale>0.?cloudFormationScale:1.;
- vec3 p=d*vec3(.091,.052,.091)/(h+.27)*formation+vec3(drift,.24,drift*.4);
- float layer=mistNoise(p)*.52+mistNoise(p*2.13)*.255+mistNoise(p*4.5)*.13+mistNoise(p*9.8)*.065+mistNoise(p*21.)*.03;
- layer+=cloudDensityBias;
- float cover=smoothstep(.37,.67,layer+.23*overcast);
- float rim=smoothstep(.34,.56,layer)*(1.-smoothstep(.5,.77,layer));
- vec3 color=mix(cloudLight,cloudDark,smoothstep(.36,.74,layer));
- color+=glow*rim*(.12+pow(mu,4.)*.83);
- sky=mix(sky,color,cloudCover*cover*(.95-.38*disk));
- float stars=night*stellarCloudTransmission(cloudCover*cover,0.);
- if(stars>0.){
- float dots=mistNoise(d*3.7);
- sky+=vec3(.72,.88,1.)*smoothstep(.891,.994,dots)*stars;
- }
- return mix(horizon,sky,smoothstep(-.04,.23,d.y));
-}`
+
 
 export function atmosphereDome(
   scene,
@@ -92,7 +54,9 @@ export function atmosphereDome(
   if(!Number.isInteger(cloudDetail)||cloudDetail<0||cloudDetail>3)throw RangeError('Invalid cloud detail')
   const cumulusActive=spatialProfile?.cumulus&&cloudDetail>0,compositionActive=spatialProfile?.composition&&cumulusActive
   const color = (value) => ({ value: new T.Color(value) })
+  const visible=fogSkyVisibleUniforms(),diagnostic=fogSkyUniforms()
   const uniforms = {
+    ...visible,...diagnostic,...layerFogUniforms,
     clouds: { value: clouds },
     pole: color(pole),
     horizon: color(horizon),
@@ -111,6 +75,7 @@ export function atmosphereDome(
     cloudFormationScale: { value: profile?.clear.formationScale??1 },
     transitionMist: {value:0},
     transitionTint: color(horizon),
+    ...(fogProofBuild?{fogProofDiffuseOnly:{value:0}}:{}),
   }
   if(spatial){
     const values=mode=>{const p=profile?.[mode];return new T.Vector4(p?.coverage??cover,p?.densityBias??0,p?.formationScale??1,p?.skyOvercast??0)}
@@ -141,15 +106,29 @@ export function atmosphereDome(
    gl_Position=vec4(position.xy,1.,1.);
  }`,
       fragmentShader:
-        atmosphere +
+        atmosphere + '\n#ifdef ANGULAR_ATMOSPHERE\n' + fogSkySamplingGLSL + fogSkyTransferGLSL + layerFogGLSL + '\n#endif\n' +
         `
  varying vec3 ray;
  uniform float transitionMist;uniform vec3 transitionTint;
- void main(){gl_FragColor=vec4(mix(heavens(normalize(ray),cameraPosition),transitionTint,transitionMist),1.);
+ ${fogProofBuild?'uniform float fogProofDiffuseOnly;':''}
+ void main(){
+ vec3 d=normalize(ray),visible=heavens(d,cameraPosition);
+ ${fogProofBuild?'if(fogProofDiffuseOnly>.5)visible=heavensDiffuse(d,cameraPosition);':''}
+ #ifdef ANGULAR_ATMOSPHERE
+ if(fogSkyEnabled>.5)visible=mix(visible,fogSkySample(),infiniteFogFactor(cameraPosition,d));
+ #endif
+ gl_FragColor=vec4(mix(visible,transitionTint,transitionMist),1.);
  #include <colorspace_fragment>
  }`,
     }),
   )
+  const beforeVisible=sky.material.onBeforeRender
+  sky.material.onBeforeRender=function(renderer,renderScene,...args){
+    beforeVisible.call(this,renderer,renderScene,...args)
+    syncAngularAtmosphereVariant(this,renderScene)
+    copyFogSkyVisibleUniforms(visible,renderScene)
+    if(diagnostic)copyFogSkyUniforms(diagnostic,renderScene)
+  }
   sky.material.userData.sky = true
   if(spatialProfile?.cumulus)sky.material.userData.spatialSkyCloudCapability={composition:!!spatialProfile.composition}
   sky.material.userData.transitionMist = true
@@ -159,6 +138,10 @@ export function atmosphereDome(
   sky.renderOrder = 100
   scene.add(sky)
   const unregister=registerAtmosphereUniforms(scene,{mist:uniforms.transitionMist,tint:uniforms.transitionTint})
+  const fogRadiance=registerFogSkyRadiance(scene,sky.material,atmosphere,
+    ()=>layerFogUniforms.layerFogShape.value.x>0&&layerFogUniforms.layerFogOptics.value.y>0,
+    ()=>usesAngularAirlight(scene),
+    withLegacyAtmosphereFallback)
 
   return {
     uniforms,
@@ -166,7 +149,7 @@ export function atmosphereDome(
     stormAppearance:stormProfile,
     rainFogDensity:rainDensity,
     updateSpatialWeather:spatial?.update,
-    dispose(){spatial?.dispose();unregister();scene.remove(sky);sky.geometry.dispose();sky.material.dispose()},
+    dispose(){fogRadiance.dispose();spatial?.dispose();unregister();scene.remove(sky);sky.geometry.dispose();sky.material.dispose()},
     animate(t) {
       uniforms.drift.value = offset + t * speed
     },

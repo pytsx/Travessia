@@ -69,7 +69,7 @@ export function* soilSteps(scene, a, game, lights, quality=1,bedLight=null,prepa
     procedural=pbrWorkerFactory?(yield* proceduralTerrainMaterialSteps({...options,workerFactory:pbrWorkerFactory,...(preparation?{onTextureUpload:preparation.upload}:{})})):proceduralTerrainMaterial(options)
   }
   if(procedural){
-    try{ownSceneLease(scene,[procedural.material,...procedural.maps],procedural.release);owned=true}
+    try{ownSceneLease(scene,()=>procedural.ownedResources,procedural.release);owned=true}
     catch(error){procedural.release();throw error}
   }
   material=procedural?.material??terrainBlendMaterial({detail,tile,rock:a.tex.tiles[i === 3 ? 1 : 5],trail:a.tex.tiles[i >= 6 ? 3 : 4],

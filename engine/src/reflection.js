@@ -3,6 +3,7 @@ import { monitor } from './diagnostics.js'
 import {captureNativeDrawSubmissions} from './render-submissions.js'
 import { selectScenery, hasScenery } from './scenery.js'
 import { daylightFor } from './daylight.js'
+import {hasFogSkyRadiance,withFogSkyRadiance} from './fog-sky-radiance.js'
 import * as T from 'three'
 import { Reflector } from 'three/addons/objects/Reflector.js'
 
@@ -18,7 +19,7 @@ function planarCapture(plane, clip) {
   const input = new T.PerspectiveCamera()
   const camera = reflector.getReflectionCamera(input)
   const forward = new T.Vector3(0, 0, 1)
-  const shiftEye = new T.Vector3()
+  const shiftEye = new T.Vector3(),physicalEye=new T.Vector3()
   const color = new T.Color(),
     frustum = new T.Frustum(),
     matrix = new T.Matrix4()
@@ -35,7 +36,8 @@ function planarCapture(plane, clip) {
     reflector.quaternion.setFromUnitVectors(forward, plane.normal)
     reflector.updateMatrixWorld()
     input.matrixWorld.copy(eye.matrixWorld)
-    shiftEye.setFromMatrixPosition(eye.matrixWorld).addScaledVector(plane.normal, -2 * clip)
+    physicalEye.setFromMatrixPosition(eye.matrixWorld)
+    shiftEye.copy(physicalEye).addScaledVector(plane.normal, -2 * clip)
     input.matrixWorld.setPosition(shiftEye)
     input.projectionMatrix.copy(eye.projectionMatrix)
     input.far = eye.far
@@ -114,7 +116,7 @@ function planarCapture(plane, clip) {
         if (o.count && o.userData.mirrorCull) restores.push(o.userData.mirrorCull(frustum))
         if (o.userData.mirrorSectors) restores.push(o.userData.mirrorSectors(frustum))
       }
-      gl.render(scene, camera)
+      withFogSkyRadiance(scene,gl,camera,()=>gl.render(scene,camera),{role:'mirror',origin:physicalEye})
       captured = true
       monitor.event('reflexo')
     },
@@ -138,7 +140,8 @@ function renderWorldNative(scene, gl, camera, quality, mainView, gpu) {
     monitor.mark('render: entrada')
     camera.updateMatrixWorld()
     monitor.mark('matrizes: câmera')
-    if (mirrors || light || hasScenery(scene)) {
+    const fogSky=!!scene.fog&&hasFogSkyRadiance(scene)
+    if (mirrors || light || fogSky || hasScenery(scene)) {
       if (auto) {
         scene.updateMatrixWorld()
         scene.matrixWorldAutoUpdate = false
@@ -146,7 +149,10 @@ function renderWorldNative(scene, gl, camera, quality, mainView, gpu) {
       // Only the CPU tree call belongs here, not HDR allocation/GL binding.
       monitor.mark('matrizes')
       monitor.event('matrizes: árvore atualizada',auto)
-      if(light){if(gpu)gpu.pass('lighting',()=>light.prepare(gl,camera));else light.prepare(gl,camera)}
+      if(light){
+        const lighting=()=>light.prepare(gl,camera)
+        if(gpu)gpu.pass('lighting',lighting);else lighting()
+      }
       monitor.mark('iluminação')
       if (mirrors) {
         if (gpu) gpu.pass('reflection', () => mirrors.plan(gl, camera, quality), Boolean)
@@ -161,7 +167,8 @@ function renderWorldNative(scene, gl, camera, quality, mainView, gpu) {
     monitor.mark('visibilidade: restante')
     if (mainView) mainView()
     else {
-      if(gpu)gpu.pass('world',()=>gl.render(scene,camera));else gl.render(scene, camera)
+      const draw=()=>withFogSkyRadiance(scene,gl,camera,()=>gl.render(scene,camera))
+      if(gpu)gpu.pass('world',draw);else draw()
       if (monitor.active && gl.info?.autoReset) {
         monitor.event('triângulosCena', gl.info.render.triangles)
         monitor.event('desenhosCena', gl.info.render.calls)

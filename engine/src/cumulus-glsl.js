@@ -29,7 +29,7 @@ vec4 cumulusClimate(vec2 local,out float convection){
  vec2 uv=(local-spatialSkyBounds.x)*spatialSkyBounds.y+spatialSkyBounds.z;
  vec2 interior=min(uv-vec2(spatialSkyBounds.z),vec2(1.-spatialSkyBounds.z)-uv);
  float edge=smoothstep(0.,2.*spatialSkyBounds.z*spatialSkyEdgeCells,min(interior.x,interior.y));
- vec4 packedWeather=texture2D(spatialSkyField,uv);
+ vec4 packedWeather=textureLod(spatialSkyField,uv,0.);
  vec2 raw=mix(packedWeather.rg,packedWeather.ba,spatialSkyBlend);
  vec4 weather=spatialWeather(raw,spatialSkyEnvelopeA,edge);
  if(spatialSkyEnvelopeMix>0.)weather=mix(weather,spatialWeather(raw,spatialSkyEnvelopeB,edge),spatialSkyEnvelopeMix);
