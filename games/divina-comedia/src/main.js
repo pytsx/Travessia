@@ -404,7 +404,7 @@ function entry(free) {
           <label>Semente<input id="worldSeed" type="number" min="0" max="4294967295" step="1" placeholder="Aleatória" style="width:100%"></label>
           <label>Idade em anos<input id="worldAge" type="number" min="100" max="200000" step="1" placeholder="Por capítulo" style="width:100%"></label>
         </div>
-        <button type="button" id="genesisProof">Usar semente 234890 · 100 mil anos</button>
+        <button type="button" class="btn" id="genesisProof">Usar semente 234890 · 100 mil anos</button>
       </div>`)
     $('worldHistory').onchange=()=>{$('formationOptions').hidden=$('worldHistory').value!=='1'}
     $('genesisProof').onclick=()=>{$('worldSeed').value='234890';$('worldAge').value='100000'}
