@@ -16,7 +16,7 @@ function compatible(scene,state){
   const {player:p,combat,patrol,observers,objects,actions}=state
   const limit=terrainDocumentBounds(scene).playable
   const inside=({x,z})=>Math.max(Math.abs(x),Math.abs(z))<=limit-.36
-  if(!finite(state.time,p.x,p.z,p.pitch,p.yaw,p.y)||state.time<0||Math.abs(p.pitch)>1.6||!inside(p))return false
+  if(!finite(state.time,p.x,p.z,p.pitch,p.yaw,p.y)||state.time<0||Math.abs(p.y)>.3||Math.abs(p.pitch)>1.6||!inside(p))return false
   const actors=scene.entities.filter(e=>e.character).map(e=>'actor-'+e.id)
   if(actors.length?!(natural(combat?.serial)&&Array.isArray(combat.cooldowns)&&
     combat.cooldowns.every(([id,t])=>actors.includes('actor-'+id)&&natural(t))&&

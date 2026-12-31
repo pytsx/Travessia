@@ -53,6 +53,9 @@ export function createBedWaterPort(game,{bounds=pilotBounds,halfOpen=false}={}){
   if(!w.data.beds.includes(b)||!eligible(b))return null
   const sky=game.weather()
   if(riverWetAt(w.land,b.x,b.z,b.y,sky.state))return null
+  // Only an explicit, atomic irrigation action catches this bed up here.
+  // The passive receivers() path must remain a read-only climate/soil view.
+  game.prepareIrrigation(b)
   return receiverFor(b,sky.source.sampleAt(b.x,b.z),bounds,halfOpen)
  }
  function receivers(){

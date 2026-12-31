@@ -100,14 +100,14 @@ export async function laboratory(published) {
   }
   function saveGame(automatic=false){
     if(editor||!trip||trip.done||!player.body||crossing||travelTo)return
-    const {x,y,z,yaw,pitch,grounded}=player.body
-    if(!grounded||Math.abs(y)>.3||sim.shots.length||actions?.inspect().active||player.interaction?.active){
-      if(!automatic)trip.warn('Para salvar, pise no chão e termine a ação.')
+    const pose=!sim.shots.length&&!actions?.inspect().active&&!player.interaction?.active?player.campaignCheckpoint():null
+    if(!pose){
+      if(!automatic)trip.warn('Para salvar, procure apoio seguro e termine a ação.')
       return
     }
     savePending=false
     try{
-      trip.save({time,...(climate?{sky:climate.checkpoint()}:{}),...(field.ecology?{ecology:field.ecology.checkpoint(),elapsed:climate.elapsed}:{}),player:{x,y,z,yaw,pitch},objects:sim.saveObjects(),
+      trip.save({time,...(climate?{sky:climate.checkpoint()}:{}),...(field.ecology?{ecology:field.ecology.checkpoint(),elapsed:climate.elapsed}:{}),player:pose,objects:sim.saveObjects(),
         combat:combat?.checkpoint(),actions:actions?.checkpoint(),operations:player.saveOperations(),
         observers:agents?.checkpoint()??{},patrol:patrols?.checkpoint()??{}})
     }catch(e){trip.warn('Falha ao salvar · '+e.message)}

@@ -1,5 +1,5 @@
 import {createStudioControlProfile,validatePlayProfile,resolvePlayFeedback} from './play-profile.js'
-import {resolvePlayerSpawn} from "./player-spawn.js"
+import {resolvePlayerSpawn,resolveCampaignCheckpoint} from "./player-spawn.js"
 import { studioSpec, movementProfile, worldExtent } from './world.js'
 import { createContactCameraImpact } from '@travessia/engine/camera-effects'
 import { studioMotion } from './player-motion.js'
@@ -83,6 +83,18 @@ export function studioPlayer(canvas, { fire, leave, camera, operationPresentatio
     get cameraSupport(){return binding?.support??null},
     get boundary(){const topology=binding?.topology;return topology?{revision:topology.revision,mist:topology.mist(body),last:topology.last}:null},
     saveOperations(){return binding?.interactions?.checkpoint()},
+    campaignCheckpoint(){
+      if(!body?.grounded||!binding)return null
+      const ecology=binding.field.ecology?.colliders(body.x,body.z)??[],obstacles=binding.sim.colliders(true).concat(ecology)
+      // The resume host initially has no sector terrain. Do not create a
+      // save on a sector object whose support cannot be checked on reopen.
+      try{
+        // A dynamic support may have moved during this tick's rigid step.
+        // Revalidate the save against exactly the colliders it will restore.
+        if(!binding.residency)binding.physics.sync(binding.sim.colliders().concat(ecology))
+        return resolveCampaignCheckpoint(body,{field:binding.field,obstacles,physics:binding.physics,resident:!binding.residency,radius:studioSpec.character.radius,height:studioSpec.character.height,maxStep:studioSpec.character.maxStep})
+      }catch{return null}
+    },
     get interaction(){return binding?.interactions?.status},
     async prepare() { await prepareCharacters() },
     enter(sim, field, profileId, saved = null, sectors=null, document=null) {
@@ -102,14 +114,18 @@ export function studioPlayer(canvas, { fire, leave, camera, operationPresentatio
         const at=saved??requested??{x:0,z:7}
         obstacles.push(...field.ecology.colliders(at.x,at.z))
       }
-      const spawn=voxelMode?{position:voxelSpawn,legacy:false}:resolvePlayerSpawn(requested,{field,obstacles,radius:studioSpec.character.radius,maxStep:studioSpec.character.maxStep})
+      const spawn=voxelMode?{position:voxelSpawn,legacy:false}:saved?.campaign?{position:requested,legacy:false}:resolvePlayerSpawn(requested,{field,obstacles,radius:studioSpec.character.radius,maxStep:studioSpec.character.maxStep})
       const previous=binding
       previous?.releasePhysics()
       binding=createStudioPlayerSceneBinding({sim,field,document,sectors,topology})
       body = Object.assign(spawnCharacter(studioSpec, spawn.position), { pitch: -0.04 },voxelMode?{grounded:true,support:voxelSpawn.support}:{})
       let restored=false
-      if(saved){
-        const candidate=Object.assign(spawnCharacter(studioSpec,{x:saved.x,z:saved.z,yaw:saved.yaw}),{pitch:saved.pitch,...saved.campaign?{y:saved.y}: {}})
+      if(saved?.campaign){
+        binding.physics.sync(sim.colliders().concat(field.ecology?.colliders(saved.x,saved.z)??[]))
+        const pose=resolveCampaignCheckpoint(saved,{field,obstacles,physics:binding.physics,resident:!binding.residency,radius:studioSpec.character.radius,height:studioSpec.character.height,maxStep:studioSpec.character.maxStep})
+        body=Object.assign(spawnCharacter(studioSpec,pose),{...pose,grounded:true,support:pose.y});restored=true
+      }else if(saved){
+        const candidate=Object.assign(spawnCharacter(studioSpec,{x:saved.x,z:saved.z,yaw:saved.yaw}),{pitch:saved.pitch})
         if(!blocked(obstacles,candidate,candidate,candidate.r)){body=candidate;restored=true}
       }
       // The outer strip is clear of authored objects, even in a crowded test.

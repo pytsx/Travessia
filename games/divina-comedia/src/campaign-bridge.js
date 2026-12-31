@@ -18,7 +18,7 @@ import {pieces} from './bridge-prototype.js'
 import {bridgeTerrainMesh,bridgeDestinationTerrainGuard,campaignLinkFor,campaignRoutePlan} from './campaign-bridge-layout.js'
 import {extent} from './relevo.js'
 
-import {readCampaignLink as readSavedCampaignLink,planCampaignLinkSteps,adoptCampaignLink,campaignEntryAllowed,campaignFarewellApproach,campaignFarewellPending,campaignEntranceSolids,captureCampaignPlayer,restoreCampaignPlayer} from './campaign-bridge-state.js'
+import {readCampaignLink as readSavedCampaignLink,planCampaignLinkSteps,adoptCampaignLink,campaignEntryAllowed,campaignFarewellApproach,campaignFarewellPending,campaignEntranceSolids,captureCampaignPlayer,restoreCampaignPlayer,recordCampaignDestinationWeather} from './campaign-bridge-state.js'
 import {regions} from './mundo.js'
 export {prepareCampaignLink,prepareCampaignLinkSteps,readCampaignLink,completeCampaignFarewell,prepareFirstLink,readFirstLink} from './campaign-bridge-state.js'
 const ease=t=>T.MathUtils.smoothstep(t,0,1)
@@ -504,6 +504,7 @@ export function* attachCampaignLinkSteps(view,g,prepared){
     if(!session.active||!checkpoint)return
     if(g.materialRegion&&next.materialRegion)storeMaterialRegion(next.materialRegion)
     checkpoint.player=captureCampaignPlayer(g)
+    recordCampaignDestinationWeather(g,next,checkpoint,link)
     session.writeCheckpoint(checkpoint)
   },onDefeat(m){if(!session.active||!IDS.includes(m.id)||checkpoint.defeated.includes(m.id))return;checkpoint.defeated.push(m.id);session.writeCheckpoint(checkpoint)},get active(){return session.active},get committed(){return session.committed},get progress(){return progress},get origin(){return session.origin.z},
     get target(){if(progress>=route.length)return {x:0,z:link.arrival};const s=route.stationAt(Math.min(route.length,Math.max(0,progress+8))).point;return {x:s.x,z:s.z-origin}},

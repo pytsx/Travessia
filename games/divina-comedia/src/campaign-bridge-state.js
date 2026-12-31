@@ -1,4 +1,4 @@
-import {indexObstacles,finishSteps} from '@travessia/engine'
+import {indexObstacles,finishSteps,climate,spatialClimate} from '@travessia/engine'
 import {Game} from './jogo.js'
 import {campaignBridgeLayoutSteps,FIRST_LINK,campaignLinkFor} from './campaign-bridge-layout.js'
 import {newSeed} from './relevo.js'
@@ -24,7 +24,49 @@ export function readCampaignLink(data) {
     const ward=readWard(player.ward)
     if(ward&&player.hp>0)normalized.ward=ward
   }
-  return {id:c.id,version:1,seeds:[...c.seeds],checkpoint:c.checkpoint,defeated:[...new Set(c.defeated)],player:normalized}
+  const destinationWeather=normalized?.hp>0?readDestinationWeather(data,link,c.destinationWeather):null
+  return {id:c.id,version:1,seeds:[...c.seeds],checkpoint:c.checkpoint,defeated:[...new Set(c.defeated)],player:normalized,...(destinationWeather?{destinationWeather}:{})}
+}
+// The two regional clocks intentionally retain their distinct authored
+// solar profiles. While travelling, G/H explicitly affect both; a living
+// checkpoint must not restore just the source and silently reset the
+// destination. Keep only the existing bounded clock receipt, never grids.
+const sameClock=(a,b)=>{
+  if(a===b)return true
+  if(!a||!b||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b))return false
+  const keys=Object.keys(a)
+  return keys.length===Object.keys(b).length&&keys.every(k=>Object.hasOwn(b,k)&&sameClock(a[k],b[k]))
+}
+function readDestinationWeather(data,link,record){
+  if(record?.version!==1||record.linkId!==link.id||record.chapter!==link.to||
+    !Number.isSafeInteger(record.seed)||record.seed!==data.seeds?.[link.to]||
+    !Number.isSafeInteger(record.weatherSeed)||record.weatherSeed!==data.seeds?.[0]||
+    !Number.isFinite(record.fieldTime)||record.fieldTime<0||record.fieldTime>1e9||
+    !Number.isFinite(data.weatherFieldTime)||Math.abs(record.fieldTime-data.weatherFieldTime)>1e-7||
+    !Number.isFinite(record.value?.base?.time)||record.value.base.time<0||record.value.base.time>record.fieldTime+1e-7)return null
+  // Reuse the engine's clock/checkpoint validation. A tiny temporary field
+  // is only a canonical validation probe; it is not installed in the game
+  // and no regional state or time is advanced. Reject partial fallback
+  // (valid base but malformed spatial envelope, or vice versa).
+  try{
+    const base=climate({checkpoint:record.value.base})
+    const canonical=spatialClimate(base,{seed:record.weatherSeed,size:4,cell:1,phaseTime:record.fieldTime,checkpoint:record.value}).checkpoint()
+    if(!sameClock(canonical,record.value))return null
+    return {version:1,linkId:record.linkId,chapter:record.chapter,seed:record.seed,weatherSeed:record.weatherSeed,fieldTime:record.fieldTime,value:canonical}
+  }catch{return null}
+}
+export function recordCampaignDestinationWeather(g,next,checkpoint,link=campaignLinkFor(g.i)){
+  if(!link||!(g.p.hp>0)){
+    delete checkpoint.destinationWeather
+    return
+  }
+  // Game.save has already recorded the global time. A prepared field from
+  // an earlier tick cannot be relabelled as a current observation.
+  const observation=next.climate?.state.spatial?readDestinationWeather(g.data,link,{
+    version:1,linkId:link.id,chapter:next.i,seed:next.seed,weatherSeed:g.data.seeds[0],fieldTime:next.climate.fieldTime,value:next.climate.checkpoint(),
+  }):null
+  if(observation)checkpoint.destinationWeather=observation
+  else if(!readDestinationWeather(g.data,link,checkpoint.destinationWeather))delete checkpoint.destinationWeather
 }
 // A bridge's live checkpoint already conserves paid mana and cooldowns.
 // Preserve the remaining accepted persistent-on-actor effect as well, not
@@ -104,8 +146,14 @@ export function planCampaignLink(game,from=game.i){return finishSteps(planCampai
 export function* planCampaignLinkSteps(game, from=game.i){
   const link=campaignLinkFor(from)
   if(!link||game.data.free||custom||campaign)return null
+  const destinationWeather=from===game.i?readCampaignLink(game.data)?.destinationWeather:null
   const data=structuredClone(game.data)
   data.chapter=link.to;delete data.connection
+  // The prepared Game's ordinary climate restore gate expects its own
+  // chapter and the shared weather seed; keep the actual destination's
+  // terrain/solar recipe and restore only the saved local clock.
+  if(destinationWeather?.linkId===link.id)
+    data.weatherFieldCheckpoint={chapter:link.to,seed:destinationWeather.weatherSeed,value:destinationWeather.value}
   data.seeds[link.to]??=newSeed()
   const source=yield* layoutSteps(link.from,data.seeds[link.from]),destination=yield* layoutSteps(link.to,data.seeds[link.to])
   const next=new Game(data,()=>{},{physicalBrasa:game.physicalBrasa,defeatMastery:game.defeatMastery,mossEvolutionEnabled:game.mossEvolutionEnabled});yield
