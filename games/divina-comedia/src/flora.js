@@ -1,3 +1,5 @@
+import {solveCrownGrowth} from '@travessia/engine/crown-growth'
+import {crownView,applyCrownGrowth} from '@travessia/engine/crown-view'
 import {branchResponseMax,structuralBranchResponseMax} from '@travessia/engine/vegetation-branch-response'
 import {rockVegetationPose} from '@travessia/engine/vegetation-contact'
 import { worldStream } from '@travessia/engine'
@@ -95,6 +97,9 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
           wood=campaignTreeBounds(model,descriptor(x,y,z,sx,sy,sz,spin,h*.86))
           if(reactive){if(!modelHeights.has(id))modelHeights.set(id,reactionLocalHeight(model.wood,model.leaf,model.sectors));bindReactionDescriptor(wood,authored?.id??'t:'+sceneryIndex,'tree',modelHeights.get(id));const obstacle=authored?authored.obstacle:nativeTree(source);if(obstacle)reactiveTrees.push({source:obstacle,descriptor:wood})}
         }
+        if(!wood.crown&&!placement&&!resident&&!chapterEdit(i)&&mode==='campaign')
+          wood.crown=solveCrownGrowth(model,wood.m.elements,f)
+        if(wood.crown)wood.bounds.radius+=wood.crown.padding
         batch.wood.push(wood)
         // Preserve the original RNG consumption, including bare trees and
         // every later shrub/grass placement in the native campaign.
@@ -147,7 +152,7 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
    const surface=campaignWoodSurfaceFor(id,model),x=Math.fround(o.m.elements[12]),z=Math.fround(o.m.elements[14]),radius=Math.min(60,model.radial*Math.hypot(o.m.elements[0],o.m.elements[2])+model.padding+.8)
    ultraOwners.push({id:o.reactionId??x+':'+z,x,z,radius,descriptor:o,nearest(point,limit){
     const m=reaction&&!reaction.state.disposed?reactionMatrix(o,reaction.state,ultraSample,ultraMatrix):o.m,limb=reaction?.branchPose?.owner(o.reactionId)
-    return surface.prepare({snapshot:ultraPose(),instanceMatrix:Array.from(m.elements,Math.fround),modelMatrix:ultraIdentity,limbResponses:limb?.values??null,rootOffsets:o.rootGrounding?.offsets??null}).nearest(point,limit)?.distance??null
+    return surface.prepare({snapshot:ultraPose(),instanceMatrix:Array.from(m.elements,Math.fround),modelMatrix:ultraIdentity,limbResponses:limb?.values??null,rootOffsets:o.rootGrounding?.offsets??null,crown:o.crown}).nearest(point,limit)?.distance??null
    }})
   }
   const ultraSelector=ultraOwners.length?createSurfaceDetailSelector(ultraOwners):null
@@ -184,6 +189,8 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
   // Compact only during an issued oblique pass. Keep an explicit diagnostic bypass.
   const mirrorCull = new URLSearchParams(globalThis.location?.search).get('mirrorCull') !== '0'
   const bendPlant = brushTransform(),reactionSample=new Float64Array(3),bendMatrix=new T.Matrix4()
+  const crowns=crownView([...treeSets.values()].flatMap(set=>set.wood),visit?.reaction.branchPose)
+  if(crowns)ownSceneLease(scene,[crowns.texture],()=>crowns.texture.dispose())
   const batches = [],materials=new Map()
   const parts=Object.entries(sets).map(([kind,objects])=>({kind,objects,lods:variant?.[kind]}))
   for(const [id,{model,wood,leaf}] of treeSets)for(const [kind,objects] of [['wood',wood],['leaf',leaf]])parts.push({kind,objects,lods:model[kind],id,model,articulated:!!model.articulation,barkProfile:kind==='wood'?model.wood[0][2]?.bark?.morphology:null,sectors:kind==='leaf'?model.sectors:null})
@@ -211,6 +218,7 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
     const windProfile=campaignTreeWindProfile(articulated?(branchView?(reaction?.branchPose?.responseMax>branchResponseMax?structuralWinds[kind]:impactWinds[kind]):articulatedWinds[kind]):winds[kind],model),bark=wood&&!!id&&!barkOriginal,materialKey=(bark?'procedural-wood:'+JSON.stringify(barkProfile??{}):kind)+(articulated?(branchView?':articulated-impact':':articulated'):'')+(windProfile?.coherentTree?':coherent:'+id:'')
     if(!materials.has(materialKey)){
       const source=bark?campaignBarkMaterial(scene,windClock,windProfile,barkProfile??{},woodStyle==='weathered',!!model?.wood[0][2]?.graftBlendEntries,ultraView,mossView,structural||i===0&&campaignApprovedBarkMaterial(model)):vegetationPartMaterial(kind,asset.tex,windClock,{tint,space:'batch',windProfile})
+      if(id&&crowns)applyCrownGrowth(source,crowns)
       materials.set(materialKey,sectors?attachCanopyMaterial(source,leafRanges):source)
     }
     const mat=materials.get(materialKey)
@@ -254,6 +262,7 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
       })
       if(sectors)attachCanopyMaterial(depth,leafRanges)
       if(wood&&id&&groundView)applyVegetationRootGrounding(depth,groundView,{wind:false})
+      if(id&&crowns)applyCrownGrowth(depth,crowns,{depth:true})
       // The cached silhouette uses the neutral pose. The visible branches still sway.
       const lod = meshes[Math.min(meshes.length - 1, high && kind !== 'bush' ? 1 : 2)]
       const caster = new T.InstancedMesh(lod.geometry, depth, objects.length)
@@ -291,7 +300,7 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
       ? meshes.map((mesh) => {
           const peak=inspectVegetationBend(mesh.geometry)
           const profile=grass?'grass':kind==='bush'?'bush':'tree'
-          const padding=vegetationWindPadding(peak,windProfile)+(wood&&id?visit?.grounding?.maxAbs??0:0)+(reaction?(profile==='tree'?reaction.rootResponseMax??vegetationProfiles.tree.maxDeflectionM:vegetationProfiles[profile].maxDeflectionM):0)
+          const padding=vegetationWindPadding(peak,windProfile)+(id?Math.max(0,...objects.map(o=>o.crown?.padding??0)):0)+(wood&&id?visit?.grounding?.maxAbs??0:0)+(reaction?(profile==='tree'?reaction.rootResponseMax??vegetationProfiles.tree.maxDeflectionM:vegetationProfiles[profile].maxDeflectionM):0)
           const pair=splitInstances(mesh,volumes,padding)
           if(id){pair.outside.name=mesh.name+' outside local lights';pair.outside.userData.campaignTree=mesh.userData.campaignTree}
           if (mirrorCull && !grass)

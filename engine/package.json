@@ -42,6 +42,8 @@
     "./terrain-revision-queue": "./src/terrain-revision-queue.js",
     "./environment-scheduler": "./src/environment-scheduler.js",
     "./world-genesis": "./src/world-genesis.js",
+    "./crown-growth": "./src/crown-growth.js",
+    "./crown-view": "./src/crown-view.js",
     "./genesis-view": "./src/genesis-view.js",
     "./living-environment": "./src/living-environment.js",
     "./regional-material-state": "./src/regional-material-state.js",

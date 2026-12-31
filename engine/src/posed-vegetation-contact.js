@@ -15,12 +15,12 @@ function buildBVH(positions,indices,bend,limbFlex,profile,rootGround,rootExtra){
 }
 
 function worldBounds(node,frame,radius=0){
- const {combined,absolute,modelGain,removedResponse,groundFor,groundScale}=frame,c=node.center,e=node.extent,pad=node.basePad-removedResponse*node.limbPeak,groundPad=groundFor(node.groundMask),lo=[0,0,0],hi=[0,0,0]
+ const {combined,absolute,modelGain,removedResponse,groundFor,groundScale}=frame,c=node.center,e=node.extent,pad=node.basePad-removedResponse*node.limbPeak+frame.growthPad,groundPad=groundFor(node.groundMask),lo=[0,0,0],hi=[0,0,0]
  for(let i=0;i<3;i++){const center=combined[i]*c[0]+combined[i+4]*c[1]+combined[i+8]*c[2]+combined[i+12],extent=absolute[i]*e[0]+absolute[i+4]*e[1]+absolute[i+8]*e[2]+modelGain[i]*pad+groundPad*groundScale[i]+radius+.001;lo[i]=center-extent;hi[i]=center+extent}
  return{lo,hi}
 }
 function overlapsNode(node,frame,a,b,radius){
- const {combined,absolute,modelGain,removedResponse,groundFor,groundScale}=frame,c=node.center,e=node.extent,pad=node.basePad-removedResponse*node.limbPeak,groundPad=groundFor(node.groundMask);let lo=0,hi=1
+ const {combined,absolute,modelGain,removedResponse,groundFor,groundScale}=frame,c=node.center,e=node.extent,pad=node.basePad-removedResponse*node.limbPeak+frame.growthPad,groundPad=groundFor(node.groundMask);let lo=0,hi=1
  for(let i=0;i<3;i++){const center=combined[i]*c[0]+combined[i+4]*c[1]+combined[i+8]*c[2]+combined[i+12],extent=absolute[i]*e[0]+absolute[i+4]*e[1]+absolute[i+8]*e[2]+modelGain[i]*pad+groundPad*groundScale[i]+radius+.001,d=b[i]-a[i],mn=center-extent,mx=center+extent
  if(!d){if(a[i]<mn||a[i]>mx)return false;continue}const x=(mn-a[i])/d,y=(mx-a[i])/d;lo=Math.max(lo,Math.min(x,y));hi=Math.min(hi,Math.max(x,y));if(lo>hi)return false}
  return true
@@ -60,7 +60,9 @@ export function createPosedVegetationSurface({positions,indices,bend,faceMateria
  if(profile.limbAmplitude||profile.limbResponseMax){if(!limbFlex||limbFlex.length!==4*bend.length)throw TypeError('Missing limb pose');limbFlex=Float32Array.from(limbFlex);if(!limbFlex.every(Number.isFinite))throw TypeError('Invalid limb pose');for(let i=0;i<limbFlex.length;i+=4)if(limbFlex[i+3]<0||limbFlex[i+3]>1||Math.hypot(limbFlex[i],limbFlex[i+1],limbFlex[i+2])>20.00001)throw TypeError('Invalid limb pose')}else limbFlex=null;if(profile.limbResponseMax){if(!limbGroups||limbGroups.length!==bend.length||!Array.from(limbGroups).every(i=>Number.isInteger(i)&&i>=0&&i<32))throw TypeError('Invalid limb groups');limbGroups=Uint16Array.from(limbGroups)}else limbGroups=null;const maxGroup=limbGroups?Math.max(...limbGroups):0,root=buildBVH(positions,indices,bend,limbFlex,profile,rootGround,rootGroundExtra),all=Array.from({length:indices.length/3},(_,i)=>i)
 
  const mapping=new Int32Array(bend.length),marks=new Uint32Array(bend.length);let epoch=0,compacting=false
- function prepare({snapshot,instanceMatrix,modelMatrix,limbResponses=null,rootOffsets=null}){
+ function prepare({snapshot,instanceMatrix,modelMatrix,limbResponses=null,rootOffsets=null,crown=null}){
+  const growthPad=crown?.padding??0
+  if(!finite(growthPad)||growthPad<0)throw TypeError('Invalid crown extent')
   if(rootOffsets){if(!rootGround||!(rootOffsets instanceof Float32Array)||rootOffsets.length!==rootGroundingCount||!rootOffsets.every(x=>finite(x)&&Math.abs(x)<=8)||rootOffsets.slice(21).some(Boolean))throw TypeError('Invalid native root offsets');rootOffsets=rootOffsets.slice()}
   if(!snapshot||!matrix(instanceMatrix)||!matrix(modelMatrix))throw TypeError('Invalid posed woody sweep')
   instanceMatrix=Array.from(instanceMatrix);modelMatrix=Array.from(modelMatrix)
@@ -71,7 +73,7 @@ export function createPosedVegetationSurface({positions,indices,bend,faceMateria
   // use. Convex barycentric four-site pose cannot exceed their max
   // magnitudes; excluding unused anchors is exact conservative culling.
   const groundCache=new Map(),groundFor=mask=>{if(!rootOffsets||!mask||mask===(1<<21))return 0;let v=groundCache.get(mask);if(v!==undefined)return v;v=0;for(let k=0;k<rootGroundingCount;k++)if(mask&(1<<k))v=Math.max(v,Math.abs(rootOffsets[k]));groundCache.set(mask,v);return v}
-  const combined=new Matrix4().fromArray(modelMatrix).multiply(new Matrix4().fromArray(instanceMatrix)).elements,absolute=combined.map(Math.abs),modelGain=axis.map(i=>profile.space==='batch'?Math.abs(modelMatrix[i])+Math.abs(modelMatrix[i+4])+Math.abs(modelMatrix[i+8]):1),frame={combined,absolute,modelGain,removedResponse:(profile.limbResponseMax??0)-responsePeak,groundFor,groundScale:[Math.abs(modelMatrix[4]),Math.abs(modelMatrix[5]),Math.abs(modelMatrix[6])]},rootBox=worldBounds(root,frame),center=rootBox.lo.map((v,i)=>mid(v,rootBox.hi[i])),evaluate=prepareVegetationPoseFrame(snapshot,{...profile,instanceMatrix,modelMatrix})
+  const combined=new Matrix4().fromArray(modelMatrix).multiply(new Matrix4().fromArray(instanceMatrix)).elements,absolute=combined.map(Math.abs),modelGain=axis.map(i=>profile.space==='batch'?Math.abs(modelMatrix[i])+Math.abs(modelMatrix[i+4])+Math.abs(modelMatrix[i+8]):1),frame={combined,absolute,modelGain,growthPad,removedResponse:(profile.limbResponseMax??0)-responsePeak,groundFor,groundScale:[Math.abs(modelMatrix[4]),Math.abs(modelMatrix[5]),Math.abs(modelMatrix[6])]},rootBox=worldBounds(root,frame),center=rootBox.lo.map((v,i)=>mid(v,rootBox.hi[i])),evaluate=prepareVegetationPoseFrame(snapshot,{...profile,instanceMatrix,modelMatrix,crown})
   function describe({from,to,radius,maxFraction=1,full=false}){let a=vec(from),b=vec(to);if(![...a,...b,radius,maxFraction].every(finite)||radius<0||radius>4||maxFraction<0||maxFraction>1||typeof full!=='boolean')throw TypeError('Invalid posed woody sweep')
    b=b.map((v,i)=>a[i]+(v-a[i])*maxFraction);const ids=full?all:[];if(!full)select(root,frame,a,b,radius,ids);if(!ids.length)return null;if(!full)ids.sort((a,b)=>a-b)
    if(compacting)throw Error('Reentrant canonical pose');compacting=true;let mesh;try{epoch=(epoch+1)>>>0;if(!epoch){marks.fill(0);epoch=1}mesh=compact(positions,indices,bend,limbFlex,limbGroups,limbResponses,rootGround,rootGroundExtra,rootOffsets,ids,evaluate,center,mapping,marks,epoch)}finally{compacting=false}
