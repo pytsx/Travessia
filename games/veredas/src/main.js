@@ -83,6 +83,7 @@ async function boot() {
       const reason=work?.advance(ui.tool,moving)??pickup.advance(ui.tool,moving)
       if(reason&&reason!=='complete')ui.message(reason)
       environmentalReport(game.stepEnvironment?.()) // only opt-in slow work, after native actions
+      view.stepMaterial() // bounded optical read-only field, after simulation
       pending-=fixedStep
     }
     view.render(dt,ui.tool,ui.aim,editor,work?.frame??pickup.frame,work?.impact)
@@ -100,6 +101,7 @@ async function boot() {
     constructionFinishReceipt:view.constructionFinishReceipt,
     estimate:()=>ui.editor?.shown?.cost,
     environmentSchedule:()=>game.environmentReceipt?.()??null,
+    materialHabitat:(x,z)=>view.materialHabitat(x,z),
     selection:()=>ui.aim?.selection,
     presentedSelection:()=>view.presentedSelection,
     workRecord:()=>work?.record,

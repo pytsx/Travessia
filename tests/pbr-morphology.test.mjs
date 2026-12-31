@@ -120,19 +120,22 @@ test('asynchronous admission coalesces, abort drains reservations and fallback n
 
 import {groundRecipe,structuredGround} from '../games/veredas/src/ground-material.js'
 import {landscape} from '../games/veredas/src/land.js'
+import {spatialMaterialProjection} from '../engine/src/spatial-material.js'
 import {materialCatalogue} from '../engine/src/material-catalogue.js'
-test('Veredas keeps mechanical IDs while material parameters follow the long-term habitat',()=>{
+test('Veredas keeps mechanical IDs and shared recipe bytes; climate formation is separate',async()=>{
   const dry=landscape(4172,'dry-v1'),wet=landscape(4172,'wet-v1')
   assert.deepEqual(dry.materials,wet.materials)
   const inputs=dry.materials.map(key=>surfaceRecipe(groundRecipe(dry,key)))
   const other=wet.materials.map(key=>surfaceRecipe(groundRecipe(wet,key)))
-  assert.deepEqual(inputs[0],other[0])
-  for(const i of [1,2]){
-    assert.notDeepEqual(inputs[i].morphology.coat,other[i].morphology.coat)
-    assert.equal(inputs[i].seed,other[i].seed)
-    assert.deepEqual(inputs[i].detail,other[i].detail)
-    assert.notDeepEqual(paint(inputs[i],128)[1],paint(other[i],128)[1])
-  }
+  assert.deepEqual(inputs,other)
+  const A=spatialMaterialProjection({climatology:dry.climatology,moistureAt:()=>.12})
+  const B=spatialMaterialProjection({climatology:wet.climatology,moistureAt:()=>.12})
+  try{
+    await A.initialize(0,5,5);await B.initialize(0,5,5)
+    assert.equal(A.sampleAtGlobal(5,5).opportunity,0)
+    assert(B.sampleAtGlobal(5,5).opportunity>.5)
+    assert.equal(A.sampleAtGlobal(5,5).moisture,B.sampleAtGlobal(5,5).moisture)
+  }finally{A.dispose();B.dispose()}
 })
 test('catalogue grain and relief are stable across resolutions and independent of albedo',()=>{
   for(const key of ['split-oak','split-shale','porous-earth']){
@@ -156,16 +159,22 @@ test('Veredas tangent shader uses the packed three-way normal without a fourth n
   const pool=surfacePool({packNormalRoughness:true})
   try{
     // The shader source is independent of texture size.
-    const materials=await structuredGround({acquireAsync:r=>pool.acquire(r,0)},landscape(4172,'wet-v1'))
+    const land=landscape(4172,'wet-v1'),projection=spatialMaterialProjection({climatology:land.climatology,moistureAt:()=>.3})
+    await projection.initialize(0,5,5)
+    const ground=await structuredGround({acquireAsync:r=>pool.acquire(r,0)},land,{projection,signalSize:128}),{materials}=ground
     assert.equal(materials.length,3)
     for(const m of materials){
       const shader={uniforms:{},vertexShader:'#include <begin_vertex>',
-        fragmentShader:'#include <map_fragment>\n#include <normal_fragment_maps>'}
+        fragmentShader:'#include <map_fragment>\n#include <roughnessmap_fragment>\n#include <normal_fragment_maps>\n#include <clearcoat_normal_fragment_begin>'}
       m.onBeforeCompile(shader)
       assert.match(shader.fragmentShader,/vec3 mapN = packedN.xyz/)
       assert.doesNotMatch(shader.fragmentShader,/texture2D\(\s*normalMap,/)
       for(const k of ['sandN','rockN','loamN'])assert.ok(shader.uniforms[k].value.isDataTexture)
-      m.dispose()
+      assert.equal(shader.uniforms.spatialMossSignals.value,ground.atlas.texture)
+      assert.equal(shader.uniforms.groundClimate.value,projection.texture)
+      assert.match(shader.fragmentShader,/spatialCoatHeight/)
+      assert.match(shader.vertexShader,/vGroundClimateXZ=position.xz/)
     }
+    ground.release();projection.dispose();assert.equal(pool.stats.bytes,0)
   }finally{pool.dispose()}
 })

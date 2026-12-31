@@ -220,15 +220,23 @@ export async function farm(save,options) {
   }
   const samples=new Map()
   let sampled=-1
-  function moistureAt(x,z) {
+  function groundMoistureAt(x,z,tick=boundary(data.tick)) {
     const now=boundary(data.tick)
+    check(Number.isSafeInteger(tick)&&tick>=0&&tick<=now&&tick%60===0,'Relógio de umidade incompatível')
+    // The optical projection reads the same physical soil oracle at its
+    // captured publication tick. This does not create a new moisture
+    // inventory, alter crop saves or replay a separate climate history.
+    if(tick!==now)return bedAt(data.seed,x,0,z,'dry-loam',tick,climatology).moisture
     if(now!==sampled){sampled=now;samples.clear()}
     const k=x+','+z
     if(!samples.has(k))samples.set(k,bedAt(data.seed,x,0,z,'dry-loam',now,climatology).moisture)
     return samples.get(k)
   }
+  // The legacy resolver supplies material ID as its third argument;
+  // it always reads current physical moisture, never a projection tick.
+  const moistureAt=(x,z)=>groundMoistureAt(x,z)
   const preview=(hit,tool,ticket,brush,turn)=>g.select(hit,tool,ticket,brush,turn,moistureAt)
   const sculpt=(shown,current)=>g.sculpt(shown,current,moistureAt)
-  return {...g,preview,sculpt,update,weather,till,tend,refill,dig,residentBeds,
+  return {...g,preview,sculpt,update,weather,till,tend,refill,dig,residentBeds,groundMoistureAt,
     ...(scheduler?{stepEnvironment,environmentReceipt:()=>environmentReceipt&&structuredClone(environmentReceipt)}:{})}
 }
