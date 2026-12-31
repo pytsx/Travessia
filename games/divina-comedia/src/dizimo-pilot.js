@@ -1,7 +1,7 @@
 // Opt-in Dízimo host; the shared articulated controller owns all
 // constraints and recovery. The chapter remains the owner of selection and combat.
-import { createIntentBody, humanoidBody, fitHumanoidIntentProfile,
-  prepareHumanoidIntentProfile, createArticulatedContacts } from '@travessia/engine/articulated-body'
+import * as standard from '@travessia/engine/articulated-body'
+import * as research from '@travessia/engine/articulated-research-v1'
 import { rigidWorld, rigidStep } from '@travessia/engine/rigid-bodies'
 import { Quaternion } from '@travessia/engine/three'
 import { gameSpec } from '../game.js'
@@ -39,9 +39,11 @@ function createActorPilot(cast,shared){
     const {rig,source,mesh}=slot.run.articulated
     if(!mesh)return null
     const character=g.character,field=g.field
+    const {createIntentBody,humanoidBody,fitHumanoidIntentProfile,prepareHumanoidIntentProfile,createArticulatedContacts}=g.motorSession?research:standard
     const authored=fitHumanoidIntentProfile(humanoidBody(rig),rig,source)
     const contacts=createArticulatedContacts({rig,mesh})
     const recipe=prepareHumanoidIntentProfile(authored,rig,mesh,{rocker:true,contacts})
+    if(g.motorSession)Object.assign(recipe.recovery,{bilateralReplant:true,loadFeedback:true})
     const physics=shared.physics
     if(!physics||!shared.covers(a))return null
     const physical={...a}
@@ -51,7 +53,7 @@ function createActorPilot(cast,shared){
         const local=bind(foot).clone().multiply(bind(toe).clone().invert())
         return {toe,q:new Quaternion().setFromRotationMatrix(local.extractRotation(local))}
       })
-      const model=createIntentBody({id:a.id+1,rig,recipe,character,physics,body:physical,
+      const model=createIntentBody({id:a.id+1,rig,recipe,character,physics,body:physical,...(g.motorSession?{motorPolicy:g.motorSession.policy,adaptiveReach:true}:{}),
         place:slot.run.articulated.place,contacts,planSteps:false,impactFirst:true,
         resolveMove:(b,{x,z,dt,impactDisposition})=>{
           let dx=x*dt,dz=z*dt
@@ -186,7 +188,7 @@ function createActorPilot(cast,shared){
       recovery:model.state.recovery,event:model.state.event,acceptedNs:model.state.acceptedNs,center:model.frame?.center?.toArray?.(),velocity:model.frame?.velocity?.toArray?.(),
       mass:model.frame?.mass,spin:model.frame?.spin,tilt:model.frame?.tilt,margin:model.frame?.margin,gap:model.frame?.gap,headingDelta:model.frame?.headingDelta,control:model.frame?.control,
       contacts:model.frame?.contacts?.length??0,contactRows:model.frame?.contacts?.map(c=>({id:c.id,planted:c.planted,error:c.error,signed:c.signed,point:c.point?.toArray?.(),sole:c.sole?.toArray?.(),target:c.target?.toArray?.()})),impacts:track.impacts,returns:track.returns,
-      headRiseTicks:track.headRiseTicks,peakRecoveryPenetration:track.peakRecoveryPenetration,joints:model.dynamic?recipe.segments.length-1:0,ticks:track.ticks,hosts:track.hosts,creationMs:live.creationMs,stepMs:performance.now()-started,x:a.x,z:a.z,
+      ...(g.motorSession?{motor:model.frame?.motor,cadence:model.cadence,policy:g.motorSession.fingerprint}:{}),headRiseTicks:track.headRiseTicks,peakRecoveryPenetration:track.peakRecoveryPenetration,joints:model.dynamic?recipe.segments.length-1:0,ticks:track.ticks,hosts:track.hosts,creationMs:live.creationMs,stepMs:performance.now()-started,x:a.x,z:a.z,
       poseClock:poseBefore===null?null:{before:poseBefore,after:poseAfter,slotLast:slot.last,loads:{...loads}}}
     })
     return true
@@ -198,7 +200,9 @@ function createActorPilot(cast,shared){
 // character world retains authoritative ordinary sweeps; dynamic actors
 // use native articulated leases, all sampled before the one shared step.
 export function createDizimoPilot(cast){
-  const g=cast.game,actors=new Map(),pending=[],blocks=new Map(),releases=new Map()
+  const g=cast.game
+  if(g.motorSession)g.motorSession=research.motorTrainingDomain.readPreview(g.motorSession)
+  const actors=new Map(),pending=[],blocks=new Map(),releases=new Map()
   let physics=null,field=null,character=null,obstacleRef=null,solids=new Map(),anchors=new Map(),worldSteps=0,worldBuilds=0
   const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)
   const stamp=o=>[o.x,o.z,o.r,o.stepHeight||o.h||1.2,g.field.height(o.x,o.z)].join(',')
@@ -229,7 +233,7 @@ export function createDizimoPilot(cast){
     closeWorld(true)
     const extent=Math.max(...gameSpec.world.size)/2+(gameSpec.world.margin??0)
     const resolution=gameSpec.rules.collisionResolution
-    const next=rigidWorld({resolution,step:2*extent/resolution,height:(x,z)=>g.field.height(x,z)},{extent,contactHz:120,bodyLimit:120,jointLimit:115})
+    const next=(g.motorSession?research.motorResearchWorld:rigidWorld)({resolution,step:2*extent/resolution,height:(x,z)=>g.field.height(x,z)},{extent,contactHz:120,bodyLimit:120,jointLimit:115})
     try{
       for(const [i,o] of wanted.entries())next.add({id:i+1,shape:'cylinder',x:o.x,z:o.z,y:g.field.height(o.x,o.z),height:o.stepHeight||o.h||1.2,r:o.r})
     }catch(error){next.dispose();throw error}

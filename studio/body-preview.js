@@ -2,8 +2,9 @@
 import { clamp, TimedSequence, worldInteractions, defineInteractionActions } from '@travessia/engine'
 import { characterWorld } from '@travessia/engine/character-controller'
 import { rigidWorld, rigidStep } from '@travessia/engine/rigid-bodies'
+import {motorResearchWorld} from '@travessia/engine/articulated-research-v1'
 import { bodyFrame, compileBodyRecipe } from '@travessia/engine/body-catalog'
-import { compileNpc, npcGround } from './body-npc.js'
+import { compileNpc, npcGround, researchNpc } from './body-npc.js'
 
 const seat = {target:'seat'}, load = {target:'case'}
 const doc = (steps,walk=[]) => ({version:'1.0.0',steps,walk})
@@ -49,14 +50,14 @@ export const chair={id:'seat',x:0,z:-.42,bottom:0,top:.415,halfX:.34,halfZ:.17}
 export const plinths=[.33,1.28].map((z,i)=>({id:'stand-'+i,x:-.34,z,bottom:0,top:1.01,halfX:.115,halfZ:.135}))
 const grasp=p=>({x:p.x,y:p.y+.16,z:p.z})
 export function previewHost({recipe,walk,npc},{slopeDegrees}={}) {
-  const ground=npc&&npcGround(npc.terrain,slopeDegrees)
+  const ground=npc&&npcGround(npc.terrain,slopeDegrees??npc.slope,npc)
   const field=ground?.field??flat
   const clock=new TimedSequence({duration:recipe.duration,capacity:1})
   clock.enqueue(recipe)
   clock.begin()
   const body={x:0,y:0,z:0,r:.21,yaw:Math.PI,grounded:true,moving:0,vy:0}
   const character=characterWorld(field,{splitSupport:true})
-  const physics=rigidWorld(field,npc?{contactHz:120}:undefined)
+  const physics=(researchNpc(npc)?motorResearchWorld:rigidWorld)(field,npc?{contactHz:120}:undefined)
   const contacts=recipe.steps.filter(s=>s.def.target==='required')
   const item=recipe.steps.find(s=>s.target==='case'), hasSeat=recipe.steps.some(s=>s.target==='seat')
   const sign=item?.side==='l'?1:-1
