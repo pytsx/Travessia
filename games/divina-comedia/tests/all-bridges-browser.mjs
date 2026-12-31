@@ -114,10 +114,11 @@ async function run(c){
   page.on('pageerror',e=>errors.push(e.message))
   page.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(0,450))})
   page.on('request',r=>{if(/^https?:/.test(r.url()))errors.push('Unexpected network request')})
-  page.setDefaultTimeout(180000)
+  page.setDefaultTimeout(process.env.BRIDGE_SAVE_PREFIX?420000:180000)
   const data=completedCampaignFixture(c.from)
   let last=null
-  const saved=()=>page.evaluate(name=>JSON.parse(localStorage.getItem('comedia.1.campanha.'+name.toLocaleLowerCase('pt-BR'))),data.name)
+  const prefix=process.env.BRIDGE_SAVE_PREFIX??''
+  const saved=()=>page.evaluate(([name,prefix])=>JSON.parse(localStorage.getItem(prefix+'comedia.1.campanha.'+name.toLocaleLowerCase('pt-BR'))),[data.name,prefix])
   const snap=async stage=>{
     if(!out)return
     const png=await page.evaluate(()=>{lab.view.draw(.016,null);return document.querySelector('#world').toDataURL('image/png')})
@@ -125,17 +126,17 @@ async function run(c){
     writeFileSync(join(out,c.id+'-'+stage+'.png'),bytes)
   }
   try{
-    await page.addInitScript(profile=>{
+    await page.addInitScript(([profile,prefix])=>{
       // Normal persisted profile and menu entry, no bridge checkpoint or test URL.
-      localStorage.setItem('comedia.names',JSON.stringify([profile.name]))
-      localStorage.setItem('comedia.1.campanha.'+profile.name.toLocaleLowerCase('pt-BR'),JSON.stringify(profile))
+      localStorage.setItem(prefix+'comedia.names',JSON.stringify([profile.name]))
+      localStorage.setItem(prefix+'comedia.1.campanha.'+profile.name.toLocaleLowerCase('pt-BR'),JSON.stringify(profile))
       localStorage.setItem('comedia.settings',JSON.stringify({quality:0,vol:0,music:0,voices:false,motion:false}))
       Object.defineProperty(HTMLCanvasElement.prototype,'requestPointerLock',{value:undefined,configurable:true})
       const raf=window.requestAnimationFrame.bind(window)
       // Preserve pending callbacks so actual loop/async staging can resume on
       // arrival; never manually invoke application rendering from a fake clock.
       window.requestAnimationFrame=fn=>raf(function pending(t){if(window.bridgeFixtureFrozen)raf(pending);else fn(t)})
-    },data)
+    },[data,prefix])
     console.log('Opening native campaign',c.id)
     await page.goto(url,{waitUntil:'domcontentloaded'})
     console.log('Document loaded',c.id)
@@ -350,7 +351,7 @@ async function run(c){
         const prior=p.stagingTrace.at(-1)
         if(done||performance.now()-prior.wall>=5000)p.sampleStaging(done?'next-link-ready':'waiting')
         return done
-      },next.id,{polling:100}) // existing default 180s unchanged
+      },next.id,{polling:100}) // release suite keeps its 180 s limit
     }
     if(await page.evaluate(()=>!!window.bridgeProof.bridge.lifecycle))await page.waitForFunction(()=>window.bridgeProof.bridge.lifecycle.pending.length===0,null,{polling:100})
     if(profile)console.log('STAGING PROFILE',JSON.stringify(await page.evaluate(()=>({old:window.bridgeProof.bridge.lifecycle?.metrics,next:lab.view.campaignBridge?.timing,renderMemory:lab.view.display.gl.info.memory,evicted:window.bridgeProof.bridge.sourceEvicted,upcoming:!!window.bridgeProof.bridge.upcoming}))))

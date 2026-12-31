@@ -527,6 +527,11 @@ body.ws-ready:has(#lab-panel:not([hidden])) #studio-bar,
 
 /* A research visit is a disposable game, not a second authoring project. */
 #ws[data-motor-training-visit] .scene-view-controls > :not(#motor-return){display:none!important}
+/* Narrow windows normally float authoring panels over the viewport.
+   A disposable visit has no editable objects. Keep its menu reachable. */
+@media(max-width:990px) {
+  #ws[data-document=game][data-motor-training-visit] :is(#ws-left,#ws-right){display:none!important}
+}
 
 /* Territory replaces the inspector while leaving the official transport, undo and export live. */
 #ws[data-ecology]:not([data-document]):not([data-play]) :is(#ws-right,#ws-right-split,#ws-show-right,#ws-panels){display:none}
@@ -595,3 +600,28 @@ body.ws-ready:has(#lab-panel:not([hidden])) #studio-bar,
 #ws #map-track [data-route-scene]:hover,#ws #map-track [data-route-scene][aria-current]{background:#30404c;border-color:#f6bc77;box-shadow:0 0 0 2px #f6bc7736}
 #map-track>svg .continuous{stroke:#efbc87;stroke-width:3;stroke-dasharray:6 3}
 #map-track>svg .second{stroke:#b4a7e7}
+/* Direction in the viewport */
+#ws :is(#ws-sequence,#ws-next){position:absolute;z-index:5;top:14px;left:14px;display:grid;gap:6px;max-width:calc(100% - 28px);padding:6px;background:#151e27ed;border:1px solid #ffffff22;box-shadow:0 5px 22px #0003;border-radius:12px;color:#e5ecf4}
+#ws #ws-next{z-index:6;top:102px;padding:14px;width:min(395px,95%);gap:12px;max-height:calc(100% - 170px);overflow:auto}
+#ws #ws-next:is(.surface,.operation){top:auto;bottom:86px;left:50%;transform:translateX(-50%)}
+#ws :is(#ws-sequence,#ws-next)[hidden],#ws:is([data-adventure],[data-document],[data-play],[data-ecology]) :is(#ws-sequence,#ws-next),#ws:has(#ws-map:not([hidden])) :is(#ws-sequence,#ws-next),#ws #ws-sequence :is(nav,output):empty{display:none}
+#ws #ws-sequence :is(nav,div),#ws #ws-next :is(header,div):not(.ws-places),#ws #ws-director label{display:flex;gap:5px;align-items:center;justify-content:space-between}
+#ws #ws-sequence nav{overflow:auto;max-width:min(430px,74vw);scrollbar-width:thin;justify-content:start}
+#ws #ws-sequence nav button{max-width:155px;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:none}
+#ws #ws-sequence nav [aria-pressed=true],#ws #ws-next button[data-action]:not([data-action=routes]),#ws #ws-character [data-action=choice]{background:#f7bf79;color:#201a11}
+#ws #ws-sequence button,#ws #ws-next button{padding:7px 9px;font-size:12px;border-radius:7px}
+#ws #ws-sequence output{color:#ffd1a0;padding:5px;max-width:400px}
+#ws #ws-sequence input{width:175px}
+#ws #ws-successor{width:142px!important}
+#ws #ws-next small{color:#b2c5d7;line-height:1.4}
+#ws #ws-next label{white-space:nowrap}
+#ws #ws-depth{max-width:85px}
+#ws #ws-next .ws-places,#ws #ws-character .ws-answers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+#ws #ws-next .ws-places button,#ws #ws-popup .ws-quick button{background:#ffffff0b;text-align:left;white-space:normal;justify-content:flex-start}
+#ws #ws-next .ws-places button:hover,#ws #ws-popup .ws-quick button:hover{background:#ffffff23}
+#ws #ws-next img{width:34px;height:34px;border-radius:6px}
+#ws #ws-director label{font-size:11px;color:#ccd9e3;padding-inline:5px;white-space:nowrap}
+#ws #ws-director input{width:64px}
+#ws #ws-outfit{max-width:130px}
+#ws #ws-popup .ws-quick{display:flex;gap:3px}
+#ws #ws-popup .ws-quick button{padding:7px;flex-direction:column;font-size:11px;align-items:center}

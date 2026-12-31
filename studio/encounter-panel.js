@@ -70,7 +70,9 @@ export function encounterPanel(edit,hands){
       <button id="cast-apply">Criar feitiço</button>
       <small>Segure Q para lançar. Edite o gesto e o efeito em Projeto.</small>
     </div><output role="alert" id="cast-error"></output>`
-  const get=k=>panel.querySelector('#cast-'+k),num=k=>get(k).valueAsNumber
+  // The same actor form can float beside the selected character.
+  const controls=new Map(Array.from(panel.querySelectorAll('[id^="cast-"]'),el=>[el.id.slice(5),el]))
+  const get=k=>controls.get(k),num=k=>get(k).valueAsNumber
   const safe=fn=>()=>{try{fn();get('error').value=''}catch(e){get('error').value=e.message}}
   get('actor').onclick=safe(()=>edit((doc,id)=>characterPreset(doc,doc.entities.find(e=>e.id===id),get('role').value,{
     name:get('name').value,line:get('line').value,life:num('life'),strike:num('strike'),response:get('response').value,range:num('sight'),memory:num('memory')})))

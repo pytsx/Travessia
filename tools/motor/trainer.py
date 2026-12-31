@@ -57,7 +57,8 @@ class Trainer:
             temp.write_text(json.dumps(receipt, ensure_ascii=False, allow_nan=False, separators=(",", ":")), encoding="utf-8")
             os.replace(temp, self.store / (key + ".json"))
             del self.pending[ticket]
-            return result
+            # Only the stored round, never the transport ticket or HTTP token.
+            return dict(result, receipt=receipt)
 
 
 class Studio(BaseHTTPRequestHandler):

@@ -66,7 +66,7 @@ export async function checkRankVignette(page,out='dist/rank-vignette',{id='ice',
     p.mana=100;p.wait=0
     if(!g.equip(id))throw Error('cannot equip real '+id+' gift')
     g.loadout.reset();p.charge=0
-    const view=lab.view,send=g.send,draw=view.draw,drawRank=view.drawRankVignette,releaseRank=g.releaseRank,beginRankEntry=g.beginRankEntry,tick=g.tick,aim=g.aim,projectileEvent=g.onProjectileEvent,events=[],captures=[],releases=[],pulses=[],noise=[],trustedTimeline=[],heldTicks=[],releaseTrace={aim:[],ticks:[],terminal:[]};let saves=0,finished=false,clicks=0,captureHeld=false,captureRelease=false,captureReleaseAim=false,heldStart=null,heldDelivered=null,heldEmitted=false
+    const view=lab.view,send=g.send,draw=view.draw,drawRank=view.drawRankVignette,releaseRank=g.releaseRank,beginRankEntry=g.beginRankEntry,tick=g.tick,aim=g.aim,projectileEvent=g.onProjectileEvent,events=[],captures=[],releases=[],pulses=[],noise=[],trustedTimeline=[],heldTicks=[],releaseTrace={aim:[],ticks:[],terminal:[]};let saves=0,finished=false,clicks=0,captureHeld=false,captureRelease=false,captureReleaseAim=false,heldStart=null,heldDelivered=null,heldEmitted=false,rearmObserver=null
     const canvas=document.querySelector('#world'), spells=g.data.spells,kills=g.data.kills
     const trustedAt=e=>{if(trustedTimeline.length<64){const event={type:e.type,button:e.button??null,key:e.code??null,wall:performance.now(),eventAt:e.timeStamp,gameTime:g.time,queued:lab.rankQueued,elapsed:lab.rankVignette?.elapsed??null};trustedTimeline.push(event);console.info('rank-preview-input:'+id+':'+JSON.stringify(event))}}
     const trusted=e=>{if(e.isTrusted){trustedAt(e);if(e.button===0)clicks++;if(lab.rankQueued)noise.push({mouse:e.button,time:g.time})}};canvas.addEventListener('mousedown',trusted,true)
@@ -96,6 +96,7 @@ export async function checkRankVignette(page,out='dist/rank-vignette',{id='ice',
         }
       }
       if(captureRelease&&this.time>before&&releaseTrace.ticks.length<240)releaseTrace.ticks.push(traceState())
+      rearmObserver?.()
       return result
     }
     const mobSnapshot=m=>{const slot=view.cast.slots.find(s=>s.actor===m);return {id:m.id,hp:m.hp,d:Math.hypot(m.x-p.x,m.z-p.z),x:m.x,y:m.y,z:m.z,timers:[m.vx,m.vz,m.stun,m.wait,m.wind,m.hurt],visible:!!slot?.group.parent,poseHurt:slot?.pose.hurt??0,poseWind:slot?.pose.wind??0,pulse:g.rankPulseVisuals.get(m)?.displaced??0}}
@@ -166,7 +167,7 @@ export async function checkRankVignette(page,out='dist/rank-vignette',{id='ice',
       if(finished&&captures.length===6&&!lab.rankQueued&&g.data.spells===spells+2&&view.cast.hero.pose.castRank===2&&view.cast.hero.pose.cast>0)capture('07-rank2-gameplay')
       return result
     }
-    window.__rankProof={captures,flush:()=>window.__rankFrameBuffer.flush(),timings:()=>window.__rankFrameBuffer.timings(),trustedTimeline,releases,pulses,noise,target,releaseTrace,traceState,beginHeld(){heldTicks.length=0;heldStart=g.time;heldDelivered=null;heldEmitted=false;captureHeld=true},finishHeld(){captureHeld=false;return heldTicks.slice()},restore(){g.tick=tick;g.aim=aim;g.onProjectileEvent=projectileEvent;window.removeEventListener('keydown',trustedKey,true);canvas.removeEventListener('mousedown',trusted,true);g.send=send;g.releaseRank=releaseRank;g.beginRankEntry=beginRankEntry;view.draw=draw;view.drawRankVignette=drawRank;window.__rankFrameBuffer.dispose();delete window.__rankProof}}
+    window.__rankProof={captures,flush:()=>window.__rankFrameBuffer.flush(),timings:()=>window.__rankFrameBuffer.timings(),trustedTimeline,releases,pulses,noise,target,releaseTrace,traceState,setRearmObserver(observer){rearmObserver=observer},beginHeld(){heldTicks.length=0;heldStart=g.time;heldDelivered=null;heldEmitted=false;captureHeld=true},finishHeld(){captureHeld=false;return heldTicks.slice()},restore(){rearmObserver=null;g.tick=tick;g.aim=aim;g.onProjectileEvent=projectileEvent;window.removeEventListener('keydown',trustedKey,true);canvas.removeEventListener('mousedown',trusted,true);g.send=send;g.releaseRank=releaseRank;g.beginRankEntry=beginRankEntry;view.draw=draw;view.drawRankVignette=drawRank;window.__rankFrameBuffer.dispose();delete window.__rankProof}}
     return {rank:g.book.rank(id),practice:g.book.progress(id).earned,targetId:target.id,targetHp:target.hp,third:lab.settings.third,spells,kills,victimId:victim.id,sublevel:g.book.sublevel(id)}
   },{id,binding,heldBinding})
   assert.equal(setup.rank,1);assert.equal(setup.sublevel,3);assert.equal(setup.practice,7)
@@ -307,7 +308,7 @@ export async function checkRankVignette(page,out='dist/rank-vignette',{id='ice',
     assert.equal(await page.evaluate(id=>lab.game.book.progress(id).earned,id),0,'demonstration damage cannot earn practice')
     // Wait for the actual game cooldown with no extra frame stepping, then
     // use a second trusted cast. Its real rig must select the learned rank.
-    const rearm=await waitForRankRearm(page,id,setup.spells+1,release.after)
+    const rearm=await waitForRankRearm(page,id,setup.spells+1,release.after,binding+'_rearm')
     console.log('Rank rearm native progress '+JSON.stringify(rearm))
     await page.mouse.click(430,260)
     await receipts.waitForStage('07-rank2-gameplay')

@@ -2,68 +2,8 @@ import { Duel } from './duelo.js'
 import { angle, dist, turn } from './mundo.js'
 
 // Original personifications of the trials, separate from the speaking cast.
-export const guardians = {
-  'Fome da Loba': {
-    stats: [570, 3.65, 13],
-    tint: 'fire',
-    cue: 'Saia da trilha do bote',
-    phases: [
-      ['O faro', 'Ela fareja seus passos. Mude de direção quando ela baixar a cabeça.'],
-      ['Caçada', 'O bote se alonga. Saia da trilha e ataque pelo flanco.'],
-      ['Fome sem fim', 'As brasas ficam na trilha. Salte ou recue.'],
-    ],
-  },
-  'Remo de Caronte': {
-    stats: [690, 2.1, 15],
-    tint: 'ice',
-    cue: 'Apare o disparo com a espada',
-    phases: [
-      ['Óbolo', 'O barqueiro ficou na margem. É a sombra do remo que cobra passagem.'],
-      ['Contracorrente', 'Erga a espada antes que o remo toque a água.'],
-      ['Última margem', 'As duas margens avançam. Apare um disparo para romper o casco.'],
-    ],
-  },
-  Minos: {
-    stats: [840, 2.5, 16],
-    tint: 'pull',
-    cue: 'Laço + espada interrompe a sentença',
-    phases: [
-      ['Confissão', 'Conte as voltas da cauda. Cada uma anuncia um golpe.'],
-      ['Sentença', 'Prenda a cauda com Laço e corte o nó com a espada.'],
-      ['Espiral', 'Ele fechou a saída. Salte a última volta.'],
-    ],
-  },
-  'Peso da Soberba': {
-    stats: [1050, 1.95, 20],
-    tint: 'bolt',
-    cue: 'Salte o impacto ou use Laço + Raio',
-    phases: [
-      ['Pedra', 'O peso que dobrou os orgulhosos se ergueu. Salte quando ele cair.'],
-      ['Fardo', 'A pedra conduz o raio. Faça do laço um fio.'],
-      ['Desmoronamento', 'A montanha responde duas vezes. Observe o chão.'],
-    ],
-  },
-  'Dragão do Lete': {
-    stats: [1140, 2.8, 17],
-    tint: 'drain',
-    cue: 'Use Alento durante a inspiração',
-    phases: [
-      ['A fenda', 'A antiga fera sob o carro voltou. Saia do rastro do veneno.'],
-      ['Esquecimento', 'Ele bebe suas forças. Use Alento quando abrir as asas.'],
-      ['Eunoé', 'Lembre-se do bem. A cura também fere a fera.'],
-    ],
-  },
-  'Véu do Indizível': {
-    stats: [1350, 2.25, 18],
-    tint: 'holy',
-    cue: 'Mantenha Z e a mira no centro',
-    phases: [
-      ['O primeiro arco', 'O que o impede de ver está em você. Fixe a luz como fez nos círculos.'],
-      ['As pétalas', 'O olhar firme desfaz as pétalas antes que se fechem.'],
-      ['O rosto', 'Agora sustente o olhar. É seu rosto que a luz devolve.'],
-    ],
-  },
-}
+import {guardians} from './adventure-content.js'
+export {guardians}
 export class Guardian extends Duel {
   constructor(kind) {
     super(kind)

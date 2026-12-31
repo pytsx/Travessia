@@ -33,6 +33,30 @@ export function defineInteractionActions(definitions) {
   return Object.freeze(result)
 }
 
+// Pure reach query shared by the authoring probe and the fixed-tick resolver.
+// Visibility, authorization and reservations remain with the live host.
+export function interactionGeometry(source,position,def){
+  if(!pose(source)||!pose(position)||!finite(source.yaw))return null
+  const distance=Math.hypot(position.x-source.x,position.z-source.z)
+  if(distance>def.range||Math.abs(position.y-source.y)>def.height)return null
+  const bearing=distance>1e-7?Math.abs(turn(source.yaw,angle(source,position))):0
+  return bearing<=def.halfAngle?{distance,bearing}:null
+}
+
+// Nearest point on a solid upright box or cylinder, in world coordinates.
+// Callers pass the registered collision dimensions, never render bounds.
+export function interactionSurface(from,body){
+  const dx=from.x-body.x,dz=from.z-body.z
+  const y=Math.max(body.bottom,Math.min(body.top,from.y))
+  if(body.halfX){
+    const c=Math.cos(body.yaw||0),s=Math.sin(body.yaw||0)
+    const x=Math.max(-body.halfX,Math.min(body.halfX,dx*c-dz*s))
+    const z=Math.max(-body.halfZ,Math.min(body.halfZ,dz*c+dx*s))
+    return {x:body.x+x*c+z*s,y,z:body.z+z*c-x*s}
+  }
+  const ratio=Math.min(1,body.r/(Math.hypot(dx,dz)||1))
+  return {x:body.x+dx*ratio,y,z:body.z+dz*ratio}
+}
 export function worldInteractions({ actions, actor, candidates, authorize, visible, commit,
   actorCapacity = 128, targetCapacity = 256, eventCapacity = 256 }) {
   if (!actions || Object.values(actions).length === 0 ||
@@ -66,11 +90,9 @@ export function worldInteractions({ actions, actor, candidates, authorize, visib
       if (seen.has(pair)) throw new TypeError('Duplicate interaction target/action')
       seen.add(pair)
       const position = target.position
-      const dx = position.x - source.x, dz = position.z - source.z
-      const distance = Math.hypot(dx, dz)
-      if (distance > def.range || Math.abs(position.y - source.y) > def.height) continue
-      const bearing = distance > 1e-7 ? Math.abs(turn(source.yaw, angle(source, position))) : 0
-      if (bearing > def.halfAngle) continue
+      const geometry=interactionGeometry(source,position,def)
+      if(!geometry)continue
+      const {distance,bearing}=geometry
       const owner = reservations.get(target.id)
       if (owner != null && owner !== sourceId) continue
       const self = active.get(sourceId)?.targetId === target.id ? 1 : 0

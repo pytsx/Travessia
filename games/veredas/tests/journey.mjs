@@ -1,6 +1,7 @@
 // Run against the real offline bundle. Only keyboard and pointer events write
 // game state. The test bridge exposes projection and observation only.
 import {pressControl,pressPin,waitForVoxelFrame,workCell,walkPosition,chopTree,pressResourceSequence} from './input.mjs'
+import {installStorageDiagnostic} from './storage-diagnostic.mjs'
 import {interior} from './interior.mjs'
 import {waitForPredictedCrop} from './crop-timing.mjs'
 import {advanceBed} from '../src/farming.js'
@@ -22,7 +23,7 @@ let awayReceipt
 // Observe the actual last storage bytes BEFORE boot or any new frame. The
 // explicit save can be followed by pagehide/visibilitychange persistence.
 // No slot or runtime state is modified by this probe.
-await page.addInitScript(key=>{globalThis.__veredasSaveAtDocumentStart=localStorage.getItem(key)},slot)
+const storageDiagnostic=await installStorageDiagnostic(page,cdp,slot)
 async function bootFromSaved(){
  const raw=await page.evaluate(()=>globalThis.__veredasSaveAtDocumentStart)
  assert.equal(typeof raw,'string')
@@ -123,6 +124,7 @@ try{
  if(out)mkdirSync(out,{recursive:true})
  await page.goto(pathToFileURL('dist/test-veredas.html').href)
  await ready()
+ await storageDiagnostic.late()
  if(capture){
   mkdirSync(out+'/frames',{recursive:true})
   cdp.on('Page.screencastFrame',({data,metadata,sessionId})=>{
@@ -240,12 +242,16 @@ try{
  assert.equal(await page.evaluate(()=>veredas.height(3,5.25))??null,null)
  assert(awayBefore.matter.deltas.length>0&&awayBefore.matter.carried.length>0)
  assert(awayBefore.beds[0].planted&&awayBefore.flask===2)
+ await storageDiagnostic.sample('pre-explicit-save')
+ await storageDiagnostic.frame('before-reload')
  await click('save')
  const atClick=JSON.parse(await page.evaluate(key=>localStorage.getItem(key),slot))
+ await storageDiagnostic.sample('post-explicit-save')
  for(const key of ['matter','bag','plan','removed','beds','flask'])assert.deepEqual(atClick[key],awayBefore[key])
  metricEpochs.push(await page.evaluate(()=>veredas.metrics()))
  await page.reload()
  await ready();await page.waitForFunction(()=>!veredas.state().pending)
+ await storageDiagnostic.late()
  const awayBoot=await bootFromSaved(),away=awayBoot.saved
  assert(away.tick>=atClick.tick&&away.player.x>=18)
  for(const key of persistedKeys)assert.deepEqual(away[key],atClick[key])
@@ -270,11 +276,15 @@ try{
  await waitForPredictedCrop(page,{seed:generated.seed,bed:back.beds[0],climatology:generated.climatology,returnTick:back.tick})
  await page.mouse.move(3,3)
  await log('step-5')
+ await storageDiagnostic.sample('pre-final-save')
+ await storageDiagnostic.frame('before-final-reload')
  await click('save')
  const result=await report()
  const atFinalClick=JSON.parse(await page.evaluate(key=>localStorage.getItem(key),slot))
+ await storageDiagnostic.sample('post-final-save')
  await page.reload()
  await ready();await page.waitForFunction(()=>!veredas.state().pending)
+ await storageDiagnostic.late()
  const finalBoot=await bootFromSaved(),saved=finalBoot.saved
  result.saveBytes=Buffer.byteLength(finalBoot.raw)
  assert(saved.tick>=atFinalClick.tick)

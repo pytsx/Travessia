@@ -8,7 +8,7 @@ export function writeStudioInteractionHint(hint,interaction,updateOperations,ope
  }
  if(interaction.operations){
   const action=interaction.active?.actionId??interaction.targetAction
-  const name=operationActionLabels[action]??'Interagir'
+  const name=interaction.turn?'Virar e interagir · '+interaction.targetLabel:operationActionLabels[action]??'Interagir'
   hint.value=interaction.active
     ? (interaction.active.committed?'Ação aceita':'Executando')+' · '+name+(diagnosticIds?' · #'+interaction.active.entityId:'')
     : interaction.target!=null?'E · '+name+(diagnosticIds?' · #'+interaction.target:''):'Nenhuma interação ao alcance'
