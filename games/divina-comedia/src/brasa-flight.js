@@ -25,14 +25,14 @@ export function brasaFlightPresenter(parent,quality=1,{formationOnly=false}={}){
   }
   function start(at,level,gain,heavy){
     const sockets=Object.fromEntries(['launch','tail','l','r','tip','tip2'].map(k=>[k,v().copy(at)]))
-    const values={level,heavy:Number(!!heavy),gain,flight:1,charge:1,projection:1,headScale:1,whiteScale:1,cinderScale:1}
+    const values={level,heavy:Number(!!heavy),gain,flight:1,charge:1,projection:1,headScale:1,whiteScale:1,cinderScale:1,coreGain:1}
     const id=fx.play(brasaFlightRecipe,{sockets,values})
     if(!id){rejected++;return null}
     return {id,sockets,values}
   }
   // The visible palm points are already in the live world camera basis. This
   // is a rendering sample, not a request to execute a spell or consume mana.
-  function charge({focus,l,r,tip,tip2,level,gain,phase,projection}){
+  function charge({focus,l,r,tip,tip2,level,gain,phase,projection,externalCore=false}){
     if(closed)return false
     charging=true
     if(chargeRejected)return false
@@ -42,12 +42,12 @@ export function brasaFlightPresenter(parent,quality=1,{formationOnly=false}={}){
     sockets.l.copy(l);sockets.r.copy(r);sockets.tip.copy(tip);sockets.tip2.copy(tip2)
     projection=Math.max(.05,Math.min(8,projection))
     Object.assign(values,{level,gain,charge:clamp(phase),flight:0,projection,
-      headScale:(.119/1.16)*projection*mix(.608,1,clamp(phase)),
-      whiteScale:(.022/.145)*projection*mix(.608,1,clamp(phase)),cinderScale:.22*projection})
+      headScale:externalCore?0:(.119/1.16)*projection*mix(.608,1,clamp(phase)),
+      whiteScale:externalCore?0:(.022/.145)*projection*mix(.608,1,clamp(phase)),cinderScale:.22*projection,coreGain:externalCore?0:1})
     held.lastChargeTime=lastTime
     return true
   }
-  function sample(shot,launch,tail,level,gain){
+  function sample(shot,launch,tail,level,gain,{externalCore=false}={}){
     if(closed||formationOnly||refused.has(shot))return false
     seen.add(shot)
     let slot=active.get(shot)
@@ -72,10 +72,10 @@ export function brasaFlightPresenter(parent,quality=1,{formationOnly=false}={}){
       if(!slot.from||blend>=1)sockets[k].copy(sockets.launch)
       else if(releasePalms)sockets[k].copy(releasePalms[k])
     }
-    const initial=slot.initial??{gain,headScale:1,whiteScale:1,cinderScale:1,projection:1,charge:1}
+    const initial=slot.initial??{gain,headScale:1,whiteScale:1,cinderScale:1,coreGain:1,projection:1,charge:1}
     Object.assign(values,{level,heavy:Number(!!shot.heavy),gain:mix(initial.gain,gain,blend),charge:mix(initial.charge,1,blend),
-      flight:blend,headScale:mix(initial.headScale,1,blend),whiteScale:mix(initial.whiteScale,1,blend),
-      cinderScale:mix(initial.cinderScale,1,blend),projection:mix(initial.projection,1,blend)})
+      flight:blend,headScale:externalCore?0:mix(initial.headScale,1,blend),whiteScale:externalCore?0:mix(initial.whiteScale,1,blend),
+      cinderScale:mix(initial.cinderScale,1,blend),coreGain:externalCore?0:1,projection:mix(initial.projection,1,blend)})
     if(blend===1){slot.from=null;slot.initial=null}
     return true
   }

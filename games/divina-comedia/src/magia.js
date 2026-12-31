@@ -1,6 +1,8 @@
+import {brasaReadyOrb} from './brasa-ready-orb.js'
+import {brasaReadyGain,sampleBrasaReady} from './brasa-ready-state.js'
 import {masteryVisualScale} from './gifts.js'
 import { handInteractionPhase, handInteractionAnchor } from '@travessia/engine/spell-hands'
-import { spellPresentation, spellActionHands } from './spell-presentation.js'
+import { spellPresentation, spellActionHands,brasaGameplayInteraction } from './spell-presentation.js'
 import { spellState } from './spell-state.js'
 import {rankReleaseActor} from './rank-vignette.js'
 import { spellHandEffects, pullLinkEndpoint } from './spell-hand-effects.js'
@@ -107,6 +109,9 @@ export function magicEffects(scene, hero, quality, viewmodel, {historicalFlight=
   // One moving light for the nearest bolt or impact, independent of population.
   const light = new T.PointLight(0xffffff, 0, 5)
   scene.add(light)
+  const heldLight=adopted?new T.PointLight(0xffa34c,0,4.5,2):null
+  if(heldLight){heldLight.name='Brasa · luz portátil';batch.mesh.add(heldLight)}
+  const readyOrb=heldLight?brasaReadyOrb(batch.mesh,overlay?.mesh??batch.mesh,heldLight,overlayMagicLight):null
   const center = vector(),
     a = vector(),
     b = vector(),
@@ -287,6 +292,7 @@ export function magicEffects(scene, hero, quality, viewmodel, {historicalFlight=
   function weapon(g, camera, t, dt, palm, blade, supportPalm, liveCamera,suppressHand=false,preview=false) {
     const player = rankReleaseActor(g.p,g.time)
     if (!player.hp || !hero.parent) {
+      readyOrb?.hide()
       if(liveCamera&&adopted){elemental.sampleHands(player,{kind:null});contextWorld.clearHand();contextEye?.clearHand()}
       for (const sample of trail) sample.age = 1
       return
@@ -303,7 +309,7 @@ export function magicEffects(scene, hero, quality, viewmodel, {historicalFlight=
     hand.setFromMatrixPosition(chosenPalm.matrixWorld)
     center.copy(hand)
     const kind=casting?player.castKind:player.equipped
-    const profile=spellPresentation(...spellState(player))
+    const profile=readyOrb&&liveCamera?brasaGameplayInteraction(...spellState(player)):spellPresentation(...spellState(player))
     const interaction=handInteractionPhase({handInteraction:profile,
       magic:player.equipped!=='sword',armed:player.equipped==='sword',charge:player.charge||0,
       castPhase:u,casting,heavy:!!player.heavy})
@@ -325,6 +331,29 @@ export function magicEffects(scene, hero, quality, viewmodel, {historicalFlight=
     }
     // A custom profile owns the whole hand effect. The generic shared
     // effect below is exclusively for abilities that have no custom profile.
+    if(readyOrb&&liveCamera){
+      const gain=kind==='fire'&&player.equipped==='fire'&&!casting&&!suppressHand?brasaReadyGain(g.p):0
+      if(gain>0){
+        const level=masteryVisualScale(player.equippedRank,player.equippedSublevel)
+        const held=readyOrb.palm({socket:chosenPalm,support:otherPalm,camera,worldCamera:liveCamera,gain,charge:player.charge||0,level,t})
+        if(held&&player.charge>0&&interaction?.charging&&otherPalm){
+          secondHand.setFromMatrixPosition(otherPalm.matrixWorld)
+          const palms=primary==='r'?{r:hand,l:secondHand}:{l:hand,r:secondHand}
+          center.fromArray(readyOrb.held.local)
+          // Preserve the existing heavy formation graph and its accepted
+          // handoff, but the shared spherical core is the only visible core.
+          brasaFlight.charge({...sampleBrasaPalms(palms,center,camera,liveCamera),level,gain:interaction.gain,phase:interaction.phase/interaction.profile.markers.prepared,externalCore:true})
+        }
+      }else readyOrb.hide()
+      if(kind==='fire'&&casting&&player.castVariant==='hold'&&otherPalm&&!player.rankReleaseVisual){
+        secondHand.setFromMatrixPosition(otherPalm.matrixWorld)
+        const palms=primary==='r'?{r:hand,l:secondHand}:{l:hand,r:secondHand}
+        brasaFlight.release(sampleBrasaPalms(palms,hand,camera,liveCamera))
+      }
+      // Only the sustained single orb owns Brasa hand visuals. Accepted
+      // projectile and terminal graph keep all non-core effects.
+      if(kind==='fire')return
+    }
     if(profile && otherPalm && player.equipped!=='sword'){
       secondHand.setFromMatrixPosition(otherPalm.matrixWorld)
       const palms=primary==='r'?{r:hand,l:secondHand}:{l:hand,r:secondHand}
@@ -435,7 +464,7 @@ export function magicEffects(scene, hero, quality, viewmodel, {historicalFlight=
     if (own && age < 0.15) tail.copy(hand)
     // Exclusive replacement of the accepted player fire projectile in flight.
     // Charge, terminal impact and all other projectile families are unchanged.
-    if(own&&brasaFlight){brasaFlight.sample(shot,center,tail,size,energy);return}
+    if(own&&brasaFlight){const core=readyOrb?.sample(shot,a.copy(shot),t)??false;if(core){center.copy(a);if(age<.15)tail.copy(center)}brasaFlight.sample(shot,center,tail,size,energy,{externalCore:core});return}
     if(projectiles){projectiles.sample(shot,center,tail,shot.kind==='enemy'?(shot.tint||shot.from?.tint||'enemy'):shot.kind,energy);return}
     point(center, (shot.heavy ? 1.16 : 0.45)*size, c, 0.63 * energy)
     point(center, 0.145*size, white, energy)
@@ -508,10 +537,11 @@ export function magicEffects(scene, hero, quality, viewmodel, {historicalFlight=
     endRankPreview(){rankHands?.reset();rankPulse?.reset();rankFire?.reset();rankFireTime=null},
     get bloodStats(){return feedback?.bloodStats??bloodBatch?.stats??{count:0,capacity:0}},
     worldLight: light,
-    rebaseZ(offset) { for (const s of sparks) s.p.z+=offset; for(const p of pulses)p.p.z+=offset; for(const t of trail){t.outer.z+=offset;t.inner.z+=offset} nova.z+=offset;light.position.z+=offset;brasaFlight?.rebaseZ(offset);elemental?.rebaseZ(offset);adornment?.rebaseZ(offset);contextWorld?.rebaseZ(offset);worldFeedback?.rebaseZ(offset);feedback?.rebaseZ(offset);receipts?.rebaseZ(offset);terminal?.rebaseZ(offset);projectiles?.rebaseZ(offset);liveLinks?.rebaseZ(offset);worldFx?.rebase({x:0,y:0,z:offset}) },
-    dispose() { rankFire?.dispose();rankHands?.dispose();rankPulse?.dispose();novaPulse?.dispose();brasaFlight?.dispose();elemental?.dispose();adornment?.dispose();contextWorld?.dispose();contextEye?.dispose();worldFeedback?.dispose();feedback?.dispose();terminal?.dispose();receipts?.dispose();projectiles?.dispose();liveLinks?.dispose();worldFx?.dispose();handFx?.dispose();worldRoot?.removeFromParent();handRoot?.removeFromParent();overlayMagicLight?.removeFromParent(); if (overlay) {overlay.mesh.removeFromParent(); overlay.mesh.geometry?.dispose(); overlay.mesh.material?.dispose()} },
+    inspectBrasaReady(){return readyOrb?.held??null},inspectBrasaOrb(shot){return readyOrb?.inspect(shot)??null},get brasaReadyLight(){return heldLight},
+    rebaseZ(offset) { for (const s of sparks) s.p.z+=offset; for(const p of pulses)p.p.z+=offset; for(const t of trail){t.outer.z+=offset;t.inner.z+=offset} nova.z+=offset;light.position.z+=offset;if(heldLight)heldLight.position.z+=offset;readyOrb?.rebaseZ(offset);brasaFlight?.rebaseZ(offset);elemental?.rebaseZ(offset);adornment?.rebaseZ(offset);contextWorld?.rebaseZ(offset);worldFeedback?.rebaseZ(offset);feedback?.rebaseZ(offset);receipts?.rebaseZ(offset);terminal?.rebaseZ(offset);projectiles?.rebaseZ(offset);liveLinks?.rebaseZ(offset);worldFx?.rebase({x:0,y:0,z:offset}) },
+    dispose() { readyOrb?.dispose();heldLight?.removeFromParent();heldLight?.dispose();rankFire?.dispose();rankHands?.dispose();rankPulse?.dispose();novaPulse?.dispose();brasaFlight?.dispose();elemental?.dispose();adornment?.dispose();contextWorld?.dispose();contextEye?.dispose();worldFeedback?.dispose();feedback?.dispose();terminal?.dispose();receipts?.dispose();projectiles?.dispose();liveLinks?.dispose();worldFx?.dispose();handFx?.dispose();worldRoot?.removeFromParent();handRoot?.removeFromParent();overlayMagicLight?.removeFromParent(); if (overlay) {overlay.mesh.removeFromParent(); overlay.mesh.geometry?.dispose(); overlay.mesh.material?.dispose()} },
     reset() {
-      rankFire?.reset();rankFireTime=null;rankHands?.reset();rankPulse?.reset();novaPulse?.reset();brasaFlight?.reset()
+      readyOrb?.reset();rankFire?.reset();rankFireTime=null;rankHands?.reset();rankPulse?.reset();novaPulse?.reset();brasaFlight?.reset()
       elemental?.reset();adornment?.reset();contextWorld?.reset();contextEye?.reset();worldFeedback?.reset();feedback?.reset();terminal?.reset();receipts?.reset();projectiles?.reset();liveLinks?.reset();worldFx?.reset();handFx?.reset();factoryTime=null;factoryElapsed=0
       for (const s of sparks) s.life = 0
       for (const p of pulses) p.life = 0
@@ -594,7 +624,7 @@ export function magicEffects(scene, hero, quality, viewmodel, {historicalFlight=
         for (const sample of trail) sample.age = 1
         eyeMode = first
       }
-      brasaFlight?.begin(g.time)
+      if(readyOrb)sampleBrasaReady(g);readyOrb?.begin(g,!ceremony);if(ceremony)readyOrb?.hide();brasaFlight?.begin(g.time)
       if(adopted){
         factoryElapsed=factoryTime===null?0:Math.max(0,Math.min(1,g.time-factoryTime));factoryTime=g.time
         elemental.begin(g.time);adornment.begin();contextWorld.begin(g.time);contextEye?.begin(g.time);feedback.begin(g.time,first,motion);feedback.sampleBlade(g.p,first?eyeBlade:blade);projectiles.begin();liveLinks.begin()
@@ -717,7 +747,7 @@ export function magicEffects(scene, hero, quality, viewmodel, {historicalFlight=
       }
       let nearest = Infinity
       light.intensity = 0
-      if (g.p.charge > 0) {
+      if (g.p.charge > 0&&!readyOrb?.held) {
         const primary=actionHands.magic==='r'&&supportPalm?'r':'l'
         light.position.setFromMatrixPosition((primary==='r'?supportPalm:palm).matrixWorld)
         const profile=spellPresentation(g.p.equipped,g.p.equippedRank,'hold')

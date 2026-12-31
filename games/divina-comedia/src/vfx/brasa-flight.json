@@ -393,6 +393,15 @@
             8
           ],
           "ease": "linear"
+        },
+        {
+          "field": "opacity",
+          "input": "coreGain",
+          "curve": [
+            0,
+            1
+          ],
+          "ease": "linear"
         }
       ]
     },
@@ -860,6 +869,11 @@
     "cinderScale": {
       "min": 0,
       "max": 8,
+      "default": 1
+    },
+    "coreGain": {
+      "min": 0,
+      "max": 1,
       "default": 1
     }
   },

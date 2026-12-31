@@ -1,5 +1,8 @@
 import * as T from 'three'
 import { upperBody } from './upper-body.js'
+export {palmOffset} from './upper-body.js'
+import {isSphericalGrasp,sphericalGraspSolver} from './spherical-grasp.js'
+export {defineSphericalGrasp,sphericalGraspSample,sphericalGraspSolver} from './spherical-grasp.js'
 
 const { clamp, smoothstep } = T.MathUtils
 const digitPattern = /^(index|middle|ring|pinky|thumb)_0[123]_[lr]$/
@@ -21,14 +24,17 @@ const quaternion = () => new T.Quaternion()
 // An interaction frame rooted at the actual shoulder line. The game declares
 // time-normalized palm targets in this frame, in model metres relative to
 // shoulder midpoint; the engine has no knowledge of any spell/ability name.
-export function defineHandInteraction({ activeHands, phases, fingerWeights, markers={prepared:.25,released:.48,recover:.76}, prepareClip = 'prepare', releaseClip = 'cast', castFromPrepared = false }) {
+export function defineHandInteraction({ activeHands, phases, fingerWeights, markers={prepared:.25,released:.48,recover:.76}, prepareClip = 'prepare', releaseClip = 'cast', castFromPrepared = false, prepareDigitPhase,sphereGrasps }) {
   if(!Number.isFinite(markers.prepared)||!Number.isFinite(markers.released)||!Number.isFinite(markers.recover)||!(0<markers.prepared&&markers.prepared<markers.released&&markers.released<markers.recover&&markers.recover<1)) throw new TypeError('Invalid hand phase markers')
+  if(prepareDigitPhase!==undefined&&(!Number.isFinite(prepareDigitPhase)||prepareDigitPhase<0||prepareDigitPhase>1))throw new RangeError('Invalid authored preparation digit sample')
   if(typeof castFromPrepared!=='boolean')throw new TypeError('Invalid cast phase mapping')
   if(typeof prepareClip!=='string'||!prepareClip||typeof releaseClip!=='string'||!releaseClip) throw new TypeError('Invalid authored clip name')
   if (!Array.isArray(activeHands) || !activeHands.length || new Set(activeHands).size !== activeHands.length ||
     activeHands.some(side => !sides.includes(side))) throw new TypeError('Invalid hand slots')
   if(fingerWeights!=null && (typeof fingerWeights!=='object'||Array.isArray(fingerWeights)||
     Object.keys(fingerWeights).some(side=>!activeHands.includes(side))))throw new TypeError('Invalid finger slots')
+  if(sphereGrasps!=null&&(typeof sphereGrasps!=='object'||Array.isArray(sphereGrasps)||Object.entries(sphereGrasps).some(([side,p])=>!activeHands.includes(side)||!isSphericalGrasp(p))))throw new TypeError('Invalid sphere grasp slots')
+  const grasps=Object.freeze({...sphereGrasps})
   const fingers=Object.freeze(Object.fromEntries(activeHands.map(side=>{
     const weights=fingerWeights?.[side]??{}
     if(typeof weights!=='object'||Array.isArray(weights)||Object.entries(weights).some(([name,value])=>!fingerNames.includes(name)||!Number.isFinite(value)||value<0||value>1))
@@ -56,7 +62,7 @@ export function defineHandInteraction({ activeHands, phases, fingerWeights, mark
     for(const side of activeHands)weights[side]/=sum
     return Object.freeze({ at, hands: Object.freeze(slots), anchor:Object.freeze(weights) })
   })
-  return Object.freeze({ activeHands: Object.freeze([...activeHands]), fingerWeights:fingers, phases: Object.freeze(clean), markers:Object.freeze({...markers}), prepareClip, releaseClip, castFromPrepared })
+  return Object.freeze({ activeHands: Object.freeze([...activeHands]), fingerWeights:fingers,...(Object.keys(grasps).length?{sphereGrasps:grasps}:{}), phases: Object.freeze(clean), markers:Object.freeze({...markers}), prepareClip, releaseClip, castFromPrepared, ...(prepareDigitPhase===undefined?{}:{prepareDigitPhase}) })
 }
 
 // Mirror the data contract rather than fabricating new bones or clips.
@@ -65,7 +71,8 @@ export function mirrorHandInteraction(profile){
   return defineHandInteraction({
     activeHands:profile.activeHands.map(oppositeHand),markers:profile.markers,
     fingerWeights:Object.fromEntries(profile.activeHands.map(side=>[oppositeHand(side),profile.fingerWeights?.[side]??{}])),
-    prepareClip:profile.prepareClip,releaseClip:profile.releaseClip,castFromPrepared:profile.castFromPrepared,
+    sphereGrasps:Object.fromEntries(Object.entries(profile.sphereGrasps??{}).map(([side,p])=>[oppositeHand(side),p])),
+    prepareClip:profile.prepareClip,releaseClip:profile.releaseClip,castFromPrepared:profile.castFromPrepared,prepareDigitPhase:profile.prepareDigitPhase,
     phases:profile.phases.map(({at,hands,anchor})=>({at,
       hands:Object.fromEntries(profile.activeHands.map(side=>[oppositeHand(side),{
         position:mirror(hands[side].position),normal:mirror(hands[side].normal),
@@ -85,7 +92,10 @@ export function resolveRankInteraction(profiles,rank=1,variant='tap'){
   return entry?.[variant==='hold'?'hold':'tap']??entry?.tap??entry?.hold
 }
 export function handInteractionPhase(input = {}) {
-  const profile = input.handInteraction
+  const resting=!(input.charge>0||input.casting||input.castPhase>0)
+  const profile=resting?input.readyHandInteraction:input.handInteraction
+  if(resting&&profile&&input.magic&&!input.armed&&input.readyHandGain>0)
+    return {profile,phase:profile.markers.prepared,gain:clamp(input.readyHandGain,0,1),charging:false,resting:true,stage:'ready'}
   if (!profile || !input.magic || input.armed || !(input.charge > 0 || input.casting || input.castPhase > 0)) return null
   const charging = input.charge > 0
   // Existing charge/cast clock is the only source of phase. Held charge
@@ -134,7 +144,8 @@ export function handInteractionSampler(bones, clips) {
   const correction = quaternion(), result = quaternion(), current = quaternion(), frame=quaternion(), authoredQ=quaternion()
   const euler=new T.Euler(0,0,0,'YXZ')
   const target = vector()
-  const curves = new WeakMap()
+  const curves = new WeakMap(),graspCache=new WeakMap(),graspQ=quaternion()
+  const contactStatus=Object.fromEntries(sides.map(side=>[side,{active:false,valid:false,penetration:0,crossing:0,adjusted:false}]))
   const continuity=Object.fromEntries(sides.map(side=>[side,{state:null,initialized:false,chain:['upperarm_','lowerarm_','hand_'].map(name=>({bone:bones[name+side],last:quaternion()}))}]))
   // Smooth only consecutive realtime poses. A seek to a different action
   // phase (e.g. a replay/preview) samples the exact requested pose, not stale
@@ -144,6 +155,7 @@ export function handInteractionSampler(bones, clips) {
     const entry=continuity[side],last=entry.state
     const continuous=entry.initialized&&dt<=.10&&(
       state&&last&&state.profile===last.profile&&(last.heavy===state.heavy&&Math.abs(state.phase-last.phase)<=.12||last.charging&&!state.charging)
+      ||state&&last&&(state.resting||last.resting)&&starting
       ||state&&!last&&starting||!state&&last)
     if(continuous){
       const amount=dt*32
@@ -155,6 +167,12 @@ export function handInteractionSampler(bones, clips) {
   const digits = Object.entries(bones).filter(([name]) => digitPattern.test(name)).map(([name,bone]) => ({
     name, bone, side: name.at(-1), finger:name.slice(0,name.indexOf('_')), rest: bone.quaternion.clone(),
   }))
+  const restByName=new Map(digits.map(d=>[d.name,d.rest]))
+  function grasp(profile,side){
+    const sphere=profile.sphereGrasps?.[side];if(!sphere)return null
+    let sides=graspCache.get(sphere);if(!sides){sides={};graspCache.set(sphere,sides)}
+    return sides[side]??=sphericalGraspSolver(bones,side,sphere,restByName)
+  }
   function tracks(profile){
     if(!curves.has(profile)){
       if(!clips[profile.prepareClip]||!clips[profile.releaseClip]) throw new RangeError('Missing authored hand clip')
@@ -164,7 +182,8 @@ export function handInteractionSampler(bones, clips) {
     }
     return curves.get(profile)
   }
-  return function apply(input,dt) {
+  function apply(input,dt) {
+    for(const side of sides){contactStatus[side].active=false;contactStatus[side].valid=false}
     const state = handInteractionPhase(input)
     if (!state || state.gain <= 0) {
       for(const side of sides){
@@ -177,7 +196,7 @@ export function handInteractionSampler(bones, clips) {
     const {profile,phase,charging} = state
     // The immediate tap retains its existing accepted phase/anchor contract;
     // visually ease into the constrained joint pose over the first frames.
-    const gain=!charging&&!input.heavy&&profile.castFromPrepared
+    const gain=!state.resting&&!charging&&!input.heavy&&profile.castFromPrepared
       ? Math.min(state.gain,smoothstep(input.castPhase??0,0,.18)) : state.gain
     const [a,b,t]=phasePair(state)
     root.updateWorldMatrix(true,true)
@@ -208,27 +227,47 @@ export function handInteractionSampler(bones, clips) {
       correction.setFromUnitVectors(palmAxis.normalize(),normal)
       // Limit roll from the actual sampled/gesture wrist in each pose.
       // The arm-contact solver enforces a stable anatomical hinge plane.
-      result.identity().slerp(correction,Math.min(1,.82/Math.max(.0001,correction.angleTo(world.identity()))))
+      result.identity().slerp(correction,Math.min(1,(state.resting?2.15:.82)/Math.max(.0001,correction.angleTo(world.identity()))))
         .multiply(current)
-      upper.articulate(side,target,result,gain)
-      smoothPose(side,{...state,heavy:!!input.heavy},dt,charging?input.charge<.12:(input.castPhase??0)<.10)
+      const sideGain=charging&&input.readyHandInteraction?.activeHands.includes(side)?Math.max(gain,input.readyHandGain??0):gain
+      upper.articulate(side,target,result,sideGain)
+      smoothPose(side,{...state,heavy:!!input.heavy},dt,state.resting|| (charging?input.charge<.12:(input.castPhase??0)<.10))
       hand.updateWorldMatrix(true,true)
     }
     const authored=tracks(profile)
     for(let i=0;i<digits.length;i++){
-      const {bone,side,rest,finger}=digits[i]
+      const {bone,side,rest,finger,name}=digits[i]
       if(!profile.activeHands.includes(side))continue
       const ready=profile.markers.prepared
       const clip=charging||phase<=ready?authored[i].prepare:authored[i].release
-      const normalized=charging||phase<=ready?clamp(phase/ready,0,1):clamp((phase-ready)/(1-ready),0,1)
+      const normalized=charging||phase<=ready?(profile.prepareDigitPhase??clamp(phase/ready,0,1)):clamp((phase-ready)/(1-ready),0,1)
       // Open rest mixed with the existing authored finger shape: the
       // interaction uses actual captured curves and deterministic phase.
       const q=clip?authoredQ.fromArray(clip.sample.evaluate(normalized*clip.duration)).normalize():rest
       const weight=profile.fingerWeights?.[side]?.[finger]??.50
       result.copy(rest).slerp(q,weight)
-      bone.quaternion.slerp(result,gain)
+      let sideGain=charging&&input.readyHandInteraction?.activeHands.includes(side)?Math.max(gain,input.readyHandGain??0):gain
+      const sphere=grasp(profile,side)
+      if(sphere){
+        const held=state.resting||charging?1:1-smoothstep(input.castPhase??0,0,.18)
+        if(held>0){sphere.quaternion(finger,Number(name.split('_')[1])-1,charging?input.charge:input.heavy?1:0,graspQ);result.slerp(graspQ,held);if(!state.resting&&!charging)sideGain=Math.max(sideGain,held)}
+      }
+      bone.quaternion.slerp(result,sideGain)
+    }
+    if(state.resting||charging){
+      for(const side of profile.activeHands){
+        const sphere=grasp(profile,side)
+        if(sphere){
+          const contact=sphere.enforce(charging?input.charge:0,charging?Math.max(gain,input.readyHandGain??0):gain)
+          const status=contactStatus[side]
+          Object.assign(status,{active:true,valid:!contact.unresolved&&contact.penetration<=.00002&&contact.crossing<=.00002,penetration:contact.penetration,crossing:contact.crossing,tipGap:contact.tipGap,adjusted:contact.adjusted})
+          bones['hand_'+side].userData.sphereGraspContact=status
+        }
+      }
     }
     root.updateWorldMatrix(true,true)
     return true
   }
+  apply.prepare=profile=>{tracks(profile);for(const side of profile.activeHands)grasp(profile,side)}
+  return apply
 }

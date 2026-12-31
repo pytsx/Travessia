@@ -1,3 +1,4 @@
+import {sampleBrasaReady,brasaReadyGain} from './brasa-ready-state.js'
 import { supportHeight, ActorPool, actorPoseInterval } from '@travessia/engine'
 import * as T from '@travessia/engine/three'
 import { guideIntent } from './guide-behavior.js'
@@ -158,6 +159,7 @@ export class Cast {
     }
   }
   draw(t, camera, outside, speaker, jaw, rankFrame=null) {
+    sampleBrasaReady(this.game)
     const g = this.game
     this.frustum.setFromProjectionMatrix(
       this.vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
@@ -244,6 +246,7 @@ export class Cast {
   show(slot, m, t, full, speaking = false, jaw = 0, cinematicActor=m, cinematicElapsed=0) {
     if (!slot.group.parent) this.scene.add(slot.group)
     Object.assign(slot.pose, m===this.game.p?rankReleaseActor(m,this.game.time):cinematicActor)
+    if(m===this.game.p)slot.pose.brasaReadyGain=brasaReadyGain(m)
     const p = this.game.p,
       pose = slot.pose,
       attention = guideIntent(this.game, m)

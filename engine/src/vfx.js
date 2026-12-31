@@ -8,6 +8,7 @@ import { vfxBatches } from './vfx-batches.js'
 import {validateVfxTextures} from './vfx-halos.js'
 export {createVfxHalo} from './vfx-halos.js'
 export {createVfxMotes,createVfxFlames} from './vfx-ambient.js'
+export {createVfxEmberOrb} from './vfx-ember-orb.js'
 export {ambientFlameWeatherProfile,resolveAmbientFlameWeather} from './ambient-flame-weather.js'
 export { compileVfx, vfxCatalog } from './vfx-recipe.js'
 

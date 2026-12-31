@@ -107,14 +107,14 @@ export function playerGestures(bones, clips) {
     bone.quaternion.premultiply(rotation.premultiply(parent).multiply(parent.invert()))
   }
 
-  return function pose(
+  function pose(
     dt,
     gait,
     {
       camera,
       first = !!camera,
       presentation,
-      handInteraction, actionHands, casting = false, heavy = false,
+      handInteraction, readyHandInteraction,readyHandGain, actionHands, casting = false, heavy = false,
       armed = false,
       guard = false,
       magic = false,
@@ -133,7 +133,7 @@ export function playerGestures(bones, clips) {
     const strike = clamp(shared&&!armed?0:attackPhase, 0, 1)
     const spell = clamp(shared&&armed?0:charge > 0 ? 0.03 + 0.24 * charge : castPhase, 0, 1)
     if (!first && !strike && !spell && block < 0.001 && !(handInteraction && casting && magic && !armed)) {
-      interactHands({handInteraction,armed,magic,charge,casting,heavy,castPhase,pitch,yaw},dt)
+      interactHands({handInteraction,readyHandInteraction,readyHandGain,armed,magic,charge,casting,heavy,castPhase,pitch,yaw},dt)
       return
     }
     const cutTime = cut.evaluate(strike)[0]
@@ -279,6 +279,8 @@ export function playerGestures(bones, clips) {
         rotateTorso(arm,.84*carry+(lag?.pitch ?? 0),-.88*carry+(lag?.yaw ?? 0))
       }
     }
-    interactHands({handInteraction,armed,magic,charge,casting,heavy,castPhase,pitch,yaw},dt)
+    interactHands({handInteraction,readyHandInteraction,readyHandGain,armed,magic,charge,casting,heavy,castPhase,pitch,yaw},dt)
   }
+  pose.prepareHandInteraction=profile=>interactHands.prepare(profile)
+  return pose
 }
