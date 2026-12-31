@@ -26,6 +26,8 @@
     "./surface-basin-view": "./src/surface-basin-view.js",
     "./spatial-material": "./src/spatial-material.js",
     "./material-relations": "./src/material-relations.js",
+    "./rock-formation": "./src/rock-formation.js",
+    "./rock-surface": "./src/rock-surface.js",
     "./spatial-sky": "./src/spatial-sky.js",
     "./vfx": "./src/vfx.js",
     "./vfx/stone-impact": "./examples/vfx/stone-impact.json",
