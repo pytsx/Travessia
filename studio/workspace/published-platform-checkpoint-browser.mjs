@@ -1,0 +1,37 @@
+// A/B actual Studio export. A saves a grounded native low platform and
+// demonstrates the previous restore failure; B consumes those exact bytes,
+// revalidates the same support, saves again and continues the campaign.
+import {chromium} from 'playwright-core'
+import assert from 'node:assert/strict'
+import {mkdir,readFile,writeFile} from 'node:fs/promises'
+import {join,resolve} from 'node:path'
+import {pathToFileURL} from 'node:url'
+import {blank,validate} from '../world.js'
+import {authorChapter} from '../authoring/chapters.js'
+import {publishedSnapshot} from '../../tools/studio-published-test.mjs'
+const arm=process.env.ARM??'B',out=resolve(process.env.PLATFORM_DIR??'dist/platform-'+arm);assert.ok(['A','B'].includes(arm));await mkdir(out,{recursive:true})
+const doc=blank();doc.entities.push({id:1,kind:'platform',x:0,z:3,y:0,scale:1,yaw:0,solid:true});doc.movementProfile='explore';const mission={when:'reach',title:'Saída',x:0,z:-3,radius:1,reward:'Luz'},edit=(type,extra={})=>authorChapter(doc,{type,id:'platform-checkpoint',title:'Apoio',chapter:'Primeira',mission,...extra})
+edit('start');edit('mission');const first=doc.campaign.active;edit('append',{chapter:'Segunda'});edit('mission',{chapter:'Segunda',mission:{...mission,reward:'Fim'}});const second=doc.campaign.active;edit('open',{scene:first});edit('menu',{subtitle:'Salvar sobre apoio físico',hud:'',still:false});validate(doc)
+const browser=await chromium.launch({executablePath:process.env.CHROME_BIN,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage','--disable-audio-output'],timeout:180000})
+const errors=[],requests=[],receipt={arm,first,second};let p,stage='setup'
+async function open(file){p=await browser.newPage({offline:true,viewport:{width:1280,height:800},acceptDownloads:true});p.setDefaultTimeout(120000);p.on('pageerror',e=>errors.push(e.message));p.on('console',m=>{if(m.type()==='error'||/GL_INVALID|GL_OUT_OF_MEMORY|CONTEXT_LOST_WEBGL/.test(m.text()))errors.push(m.text())});p.on('request',r=>{if(/^https?:/.test(r.url()))requests.push(r.url())});await p.goto(pathToFileURL(resolve(file)).href)}
+const click=s=>p.locator(s).click(),shot=name=>p.screenshot({path:join(out,name+'.png'),timeout:120000}),hud=t=>p.waitForFunction(t=>document.querySelector('#journey-hud')?.textContent.includes(t),t),chapter=id=>p.waitForFunction(id=>document.querySelector('#journey-hud')?.dataset.chapter===id,id)
+const motion=()=>p.evaluate(()=>{const n=document.querySelector('#lab-player-motion'),h=document.querySelector('#journey-hud');return n&&!n.hidden?{tick:+n.dataset.tick,x:+n.dataset.x,z:+n.dataset.z,grounded:n.dataset.grounded==='true',speed:+n.dataset.speed,y:+n.dataset.feetHeight- +n.dataset.groundHeight,scene:h?.dataset.chapter,hud:h?.textContent}:null})
+const saves=()=>p.evaluate(()=>Object.keys(localStorage).filter(k=>k.includes('campaign-')).map(k=>[k,localStorage.getItem(k)]))
+async function start(){await click('#lab-session-action-play');await p.waitForSelector('#lab-player-motion:not([hidden])',{state:'attached'});await p.focus('#lab-canvas')}
+async function save(){await p.waitForFunction(()=>document.querySelector('#lab-player-motion')?.dataset.grounded==='true'&&+document.querySelector('#lab-player-motion').dataset.speed<.05);await click('#journey-save');await hud('Partida salva');const raw=await saves();assert.equal(raw.length,1);return JSON.parse(raw[0][1]).payload}
+try{
+ stage='author-export';await open(process.env.STUDIO_HTML??'dist/studio.html');await p.waitForSelector('#ws:not([inert])');await click('#ws-panels');await p.setInputFiles('#lab-file',{name:'platform.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({...doc,models:{}}))});await p.waitForFunction(()=>document.querySelector('#lab-status')?.textContent==='Mundo carregado.');const [df]=await Promise.all([p.waitForEvent('download'),click('#lab-save')]);await df.saveAs(join(out,'projeto.json'));const authored=JSON.parse(await readFile(join(out,'projeto.json'),'utf8'));const [f]=await Promise.all([p.waitForEvent('download'),click('#lab-publish')]);const file=join(out,'jogo.html');await f.saveAs(file);await p.close()
+ stage='native';await open(file);const embedded=await publishedSnapshot(p,authored)
+ if(arm==='A'){
+  await start();await chapter(first);await p.keyboard.down('w');try{await p.waitForFunction(()=>{const n=document.querySelector('#lab-player-motion');return n?.dataset.grounded==='true'&&+n.dataset.z<3.55&&+n.dataset.feetHeight- +n.dataset.groundHeight>.15})}finally{await p.keyboard.up('w')};await shot('01-sobre-plataforma');const saved=await save();receipt.saved=saved;assert.equal(saved.scene,first);assert.ok(saved.runtime.player.y>.15&&saved.runtime.player.y<.25);await shot('02-save-aceito');const raw=await saves();await writeFile(join(out,'native-save.json'),JSON.stringify(raw));
+  stage='reopen-old';await p.reload();await p.waitForSelector('#lab-session-action-play:visible');await click('#lab-session-action-play');await p.waitForFunction(()=>document.querySelector('#lab-status[data-error]')?.textContent.includes('Ponto inicial bloqueado por objeto físico.'));assert.deepEqual(await saves(),raw);assert.equal(await motion(),null);await shot('03-reabertura-bloqueada');receipt.expectedFailureObserved=true
+ }else{
+  const a=JSON.parse(await readFile(resolve(process.env.A_DIR,'receipt.json'),'utf8')),legacy=JSON.parse(await readFile(resolve(process.env.A_DIR,'native-save.json'),'utf8'));assert.ok(a.passed&&a.expectedFailureObserved);assert.deepEqual(authored,JSON.parse(await readFile(resolve(process.env.A_DIR,'projeto.json'),'utf8')))
+  await p.evaluate(rows=>rows.forEach(([k,v])=>localStorage.setItem(k,v)),legacy);await p.reload();await start();await hud('Partida retomada');await chapter(first);const before=await motion(),target=a.saved.runtime.player;receipt.reopened=before;assert.ok(before.grounded&&Math.hypot(before.x-target.x,before.z-target.z)<.035&&Math.abs(before.y-target.y)<.035&&before.y>.15);assert.deepEqual(await saves(),legacy);await shot('01-reabertura-apoio');const saved=await save();receipt.saved=saved;assert.ok(Math.abs(saved.runtime.player.y-target.y)<.035);await shot('02-save-confirmado');
+  stage='repeat-reopen';await p.reload();await start();await hud('Partida retomada');await chapter(first);const again=await motion();receipt.repeated=again;assert.ok(again.grounded&&Math.abs(again.y-target.y)<.035&&Math.hypot(again.x-target.x,again.z-target.z)<.035);await shot('03-segunda-reabertura');
+  stage='continue';await p.focus('#lab-canvas');await p.keyboard.down('w');try{await chapter(second)}finally{await p.keyboard.up('w')};await hud('Inventário · Luz');await shot('04-campanha-continuou');const next=await save();receipt.next=next;assert.equal(next.scene,second);assert.deepEqual(next.inventory,['Luz']);await publishedSnapshot(p,authored,embedded)
+ }
+ assert.deepEqual(errors,[]);assert.deepEqual(requests,[]);receipt.passed=true;console.log(`${arm} PASS: ${arm==='A'?'native save accepted on platform previously failed on reload; bytes preserved':'native platform save reopened twice; continued campaign with one reward'}`)
+}catch(e){receipt.passed=false;receipt.stage=stage;receipt.error=String(e);receipt.motion=await motion().catch(()=>null);await shot('failure').catch(()=>{});throw e}
+finally{await writeFile(join(out,'receipt.json'),JSON.stringify({...receipt,errors,requests},null,2));await browser.close()}

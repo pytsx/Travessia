@@ -61,7 +61,6 @@ export function campaignData(world){
   requireValue(current.world===null,'cena ativa duplicada')
   const {campaign,models,...scene}=world
   current.world=scene
-  if(raw.topology==='graph')requireValue(raw.transitions.every(l=>l.mode==='discrete'),'caminhos ramificados não convertem pontes contínuas')
   expandCourse(raw,c.active,sceneDoc)
   for(const d of raw.documents){
     requireValue(d.world&&d.world.voxelTerrain===undefined,'use cenas de superfície para ligar capítulos')
@@ -103,7 +102,7 @@ export function checkCampaign(data){
     requireValue(world.mission,'defina uma missão em '+title)
     let sim
     try{
-      const terrain=makeWorld(world)
+      const terrain=makeWorld(world,null,null,{collection:data.document})
       if(world.bridgeCourse)requireValue(terrain.field.crossing===world.bridgeCourse.center,'a ponte mudou de posição')
       sim=simulate(world,terrain)
       const obstacles=sim.colliders(true)

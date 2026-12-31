@@ -169,31 +169,43 @@ const tolerance=v=>Math.max(1e-9,v*1e-8)
 const locate=(bed,x,z)=>bed.cells.findIndex(c=>c.points.every((p,i)=>cross(p,c.points[(i+1)%3],[x,0,z])>=-EPS))
 // Validate the complete source/cargo ledger even if the native bed is not
 // resident yet. Geometry/capacity witnesses still require the actual bed.
-function readSurfaceLedger(s,cargoCapacityM3,soilEnabled=false){
+function readSurfaceLedger(s,cargoCapacityM3,soilEnabled=false,boundaryEnabled=false){
+ const allowed=boundaryEnabled?s?.version===4&&soilEnabled&&cargoCapacityM3===0:(s?.version===1||((s?.version===2||s?.version===3&&soilEnabled)&&cargoCapacityM3>0&&s.cargoCapacityM3===cargoCapacityM3))
  req(finite(cargoCapacityM3)&&cargoCapacityM3>=0&&cargoCapacityM3<=MAX_VOLUME&&
-  (s?.version===1||((s?.version===2||s?.version===3&&soilEnabled)&&cargoCapacityM3>0&&s.cargoCapacityM3===cargoCapacityM3))&&
+  allowed&&
   typeof s.bedKey==='string'&&integer(s.revision)&&integer(s.tick)&&finite(s.poured)&&s.poured>=0&&s.poured<=MAX_VOLUME&&
   Array.isArray(s.volumes)&&s.volumes.length>0&&s.volumes.length<=MAX_TRIANGLES&&s.volumes.every(v=>finite(v)&&v>=0)&&
   Array.isArray(s.receipts)&&s.receipts.length<=MAX_OPERATIONS&&s.receipts.every(r=>Array.isArray(r)&&r.length===2&&idOK(r[0])&&finite(r[1])&&r[1]>=EPS)&&
   new Set(s.receipts.map(r=>r[0])).size===s.receipts.length&&Math.abs(sum(s.receipts.map(r=>r[1]))-s.poured)<=tolerance(s.poured),'checkpoint ledger')
- const seen=new Map(s.receipts),transfers=new Map(),soil=new Map(),direct=new Map();let cargo=0
- if(s.version===2||s.version===3){
-  req(Array.isArray(s.transfers)&&s.transfers.length<=MAX_OPERATIONS&&finite(s.cargoM3)&&s.cargoM3>=0&&s.cargoM3<=cargoCapacityM3+EPS,'cargo checkpoint')
-  let lastTransferTick=0,lastTransferRevision=0
-  for(const row of s.transfers){
-   req(Array.isArray(row)&&(row.length===7&&['source','collect','deposit'].includes(row[1])||s.version===3&&row.length===8&&row[1]==='irrigate'&&idOK(row[7]))&&idOK(row[0])&&finite(row[2])&&row[2]>=EPS&&row[2]<=cargoCapacityM3+EPS&&integer(row[3])&&row[3]<=s.tick&&integer(row[4])&&row[4]<=s.revision&&finite(row[5])&&finite(row[6])&&!transfers.has(row[0]),'cargo receipt')
+ const seen=new Map(s.receipts),transfers=new Map(),soil=new Map(),direct=new Map();let cargo=0,exported=0
+ if(s.version===2||s.version===3||s.version===4){
+  const rows=boundaryEnabled?s.boundaryReceipts:s.transfers
+  req(Array.isArray(rows)&&rows.length<=MAX_OPERATIONS&&(boundaryEnabled?
+    s.cargoM3===undefined&&s.cargoCapacityM3===undefined&&s.transfers===undefined&&finite(s.exportedM3)&&s.exportedM3>=0&&s.exportedM3<=MAX_VOLUME:
+    s.boundaryReceipts===undefined&&s.exportedM3===undefined&&finite(s.cargoM3)&&s.cargoM3>=0&&s.cargoM3<=cargoCapacityM3+EPS),'cargo checkpoint')
+  let lastTransferTick=0,lastTransferRevision=0,imported=0
+  for(const row of rows){
+   req(Array.isArray(row)&&(row.length===7&&(boundaryEnabled?['collect','deposit']:['source','collect','deposit']).includes(row[1])||(s.version===3||s.version===4)&&row.length===8&&row[1]==='irrigate'&&idOK(row[7]))&&idOK(row[0])&&finite(row[2])&&row[2]>=EPS&&row[2]<=(boundaryEnabled?MAX_VOLUME:cargoCapacityM3)+EPS&&integer(row[3])&&row[3]<=s.tick&&integer(row[4])&&row[4]<=s.revision&&finite(row[5])&&finite(row[6])&&!transfers.has(row[0]),'cargo receipt')
    const [id,kind,amount,at,rev,x,z,receiver]=row
    req(at>=lastTransferTick&&rev>=lastTransferRevision,'cargo receipt order');lastTransferTick=at;lastTransferRevision=rev
-   req(kind==='source'?seen.get(id)===amount:!seen.has(id),'cargo source identity')
-   cargo+=kind==='deposit'||kind==='irrigate'?-amount:amount
+   req((boundaryEnabled?kind!=='collect':kind==='source')?seen.get(id)===amount:!seen.has(id),'cargo source identity')
+   if(boundaryEnabled){
+    if(kind==='collect')exported+=amount;else imported+=amount
+    req(exported<=imported+EPS&&imported<=MAX_VOLUME+EPS,'boundary receipt balance')
+   }else{
+    cargo+=kind==='deposit'||kind==='irrigate'?-amount:amount
+    req(cargo>=-EPS&&cargo<=cargoCapacityM3+EPS,'cargo receipt balance')
+   }
    if(kind==='irrigate')direct.set(receiver,(direct.get(receiver)??0)+amount)
-   req(cargo>=-EPS&&cargo<=cargoCapacityM3+EPS,'cargo receipt balance')
    transfers.set(id,row.slice(1))
   }
-  req(Math.abs(cargo-s.cargoM3)<=EPS,'cargo checkpoint balance');cargo=s.cargoM3
- }else req(s.cargoM3===undefined&&s.transfers===undefined&&s.cargoCapacityM3===undefined,'unexpected cargo')
+  if(boundaryEnabled){
+   req(Math.abs(imported-s.poured)<=tolerance(s.poured)&&Math.abs(exported-s.exportedM3)<=tolerance(s.poured)&&s.receipts.length===rows.filter(r=>r[1]!=='collect').length,'boundary checkpoint balance')
+   exported=s.exportedM3
+  }else{req(Math.abs(cargo-s.cargoM3)<=EPS,'cargo checkpoint balance');cargo=s.cargoM3}
+ }else req(s.cargoM3===undefined&&s.transfers===undefined&&s.cargoCapacityM3===undefined&&s.boundaryReceipts===undefined&&s.exportedM3===undefined,'unexpected cargo')
  let soilTick=s.tick,surfaceEvaporated=0
- if(s.version===3){
+ if(s.version===3||s.version===4){
   req(integer(s.soilTick)&&s.soilTick===s.tick&&finite(s.surfaceEvaporatedM3)&&s.surfaceEvaporatedM3>=0&&s.surfaceEvaporatedM3<=MAX_VOLUME&&Array.isArray(s.soil)&&s.soil.length<=MAX_SOIL,'soil checkpoint')
   soilTick=s.soilTick;surfaceEvaporated=s.surfaceEvaporatedM3
   for(const row of s.soil){
@@ -204,8 +216,8 @@ function readSurfaceLedger(s,cargoCapacityM3,soilEnabled=false){
   }
   req([...direct.keys()].every(id=>soil.has(id)),'missing irrigated soil')
  }else req(s.soil===undefined&&s.soilTick===undefined&&s.surfaceEvaporatedM3===undefined,'unexpected soil')
- req(Math.abs(sum(s.volumes)+cargo+soilAccounted(soil)+surfaceEvaporated-s.poured)<=tolerance(s.poured),'total checkpoint conservation')
- return {cargo,seen,transfers,soil,soilTick,surfaceEvaporated}
+ req(Math.abs(sum(s.volumes)+cargo+soilAccounted(soil)+surfaceEvaporated+exported-s.poured)<=tolerance(s.poured),'total checkpoint conservation')
+ return {cargo,seen,transfers,soil,soilTick,surfaceEvaporated,exported}
 }
 // Soil rows retain independent cumulative physical outputs; no source is
 // invented by normalized meteorological moisture or crop hydration.
@@ -221,21 +233,21 @@ function soilRow(rows,r){
  req(existing||rows.size<MAX_SOIL,'soil quota')
  return existing?.slice()??[r.capacityM3,0,0,0,0,0]
 }
-export function validateSurfaceBasinLedger(checkpoint,{cargoCapacityM3=0,soilEnabled=false}={}){
- readSurfaceLedger(checkpoint,cargoCapacityM3,soilEnabled);return true
+export function validateSurfaceBasinLedger(checkpoint,{cargoCapacityM3=0,soilEnabled=false,boundaryEnabled=false}={}){
+ readSurfaceLedger(checkpoint,cargoCapacityM3,soilEnabled,boundaryEnabled);return true
 }
-export function createSurfaceBasin({bed,stepTicks=6,conductance=.32,maxDepth=.62,checkpoint=null,cargoCapacityM3=0,soilEnabled=false}={}){
- req(beds.has(bed)&&integer(stepTicks)&&stepTicks>=1&&stepTicks<=15&&finite(conductance)&&conductance>0&&conductance<=1&&finite(maxDepth)&&maxDepth>0&&maxDepth<=2&&finite(cargoCapacityM3)&&cargoCapacityM3>=0&&cargoCapacityM3<=MAX_VOLUME&&typeof soilEnabled==='boolean'&&(!soilEnabled||cargoCapacityM3>0),'configuration')
- let current=bed,vol=new Float64Array(bed.cells.length),tick=0,poured=0,seen=new Map(),generation=0,cargo=0,transfers=new Map(),soil=new Map(),soilTick=0,surfaceEvaporated=0
- const conserved=(v,carried=cargo,total=poured,rows=soil,evaporated=surfaceEvaporated)=>Math.abs(sum(v)+carried+soilAccounted(rows)+evaporated-total)<=tolerance(total)
+export function createSurfaceBasin({bed,stepTicks=6,conductance=.32,maxDepth=.62,checkpoint=null,cargoCapacityM3=0,soilEnabled=false,boundaryEnabled=false}={}){
+ req(beds.has(bed)&&integer(stepTicks)&&stepTicks>=1&&stepTicks<=15&&finite(conductance)&&conductance>0&&conductance<=1&&finite(maxDepth)&&maxDepth>0&&maxDepth<=2&&finite(cargoCapacityM3)&&cargoCapacityM3>=0&&cargoCapacityM3<=MAX_VOLUME&&typeof soilEnabled==='boolean'&&typeof boundaryEnabled==='boolean'&&(boundaryEnabled?soilEnabled&&cargoCapacityM3===0:!soilEnabled||cargoCapacityM3>0),'configuration')
+ let current=bed,vol=new Float64Array(bed.cells.length),tick=0,poured=0,seen=new Map(),generation=0,cargo=0,transfers=new Map(),soil=new Map(),soilTick=0,surfaceEvaporated=0,exported=0
+ const conserved=(v,carried=cargo,total=poured,rows=soil,evaporated=surfaceEvaporated,exited=exported)=>Math.abs(sum(v)+carried+soilAccounted(rows)+evaporated+exited-total)<=tolerance(total)
  if(checkpoint!==null){
-  const s=checkpoint,ledger=readSurfaceLedger(s,cargoCapacityM3,soilEnabled)
+  const s=checkpoint,ledger=readSurfaceLedger(s,cargoCapacityM3,soilEnabled,boundaryEnabled)
   req(s.bedKey===bed.key&&s.revision===bed.revision&&s.stepTicks===stepTicks&&s.conductance===conductance&&s.maxDepth===maxDepth&&
    s.volumes.length===vol.length&&s.volumes.every((v,i)=>v<=triangleVolumeAt(bed.cells[i],bed.cells[i].y[0]+maxDepth)+EPS),'checkpoint geometry')
-  vol.set(s.volumes);tick=s.tick;poured=s.poured;({cargo,seen,transfers,soil,soilTick,surfaceEvaporated}=ledger)
+  vol.set(s.volumes);tick=s.tick;poured=s.poured;({cargo,seen,transfers,soil,soilTick,surfaceEvaporated,exported}=ledger)
  }
  function pour({id,revision,atTick,x,z,volumeM3}){
-  req(idOK(id)&&revision===current.revision&&atTick===tick&&finite(x)&&finite(z)&&finite(volumeM3)&&volumeM3>=1e-9,'pour receipt')
+  req(!boundaryEnabled&&idOK(id)&&revision===current.revision&&atTick===tick&&finite(x)&&finite(z)&&finite(volumeM3)&&volumeM3>=1e-9,'pour receipt')
   const i=locate(current,x,z)
   if(seen.has(id)||transfers.has(id))return {status:'duplicate',admittedM3:0}
   req(i>=0&&poured+volumeM3<=MAX_VOLUME&&seen.size<MAX_OPERATIONS,'pour bounds/budget')
@@ -283,18 +295,23 @@ export function createSurfaceBasin({bed,stepTicks=6,conductance=.32,maxDepth=.62
   vol=nextVol;soil=nextSoil;surfaceEvaporated=nextEvaporated;tick=next;if(soilEnabled)soilTick=next;generation++
   return {tick,movedM3:moved,edges:flux.length,volumeM3:sum(vol),...(soilEnabled?{...soilTotals(soil),surfaceEvaporatedM3:surfaceEvaporated}:{})}
  }
- // One optional portable compartment, independent of rendering or game
- // inventory semantics. Host must certify actual source/target/reach.
- // External admission is counted once in poured; moving existing water
- // between compartments never creates a source. Ordered receipt ledger
- // validates capacity, net custody and dedup across save/reopen.
- function stageCargo({id,kind,revision,atTick,x,z,volumeM3,maxLevel=Infinity,receiver}={}){
-  req(cargoCapacityM3>0&&idOK(id)&&(['source','collect','deposit'].includes(kind)||soilEnabled&&kind==='irrigate')&&revision===current.revision&&atTick===tick&&finite(x)&&finite(z)&&finite(volumeM3)&&volumeM3>=EPS&&volumeM3<=cargoCapacityM3&&(maxLevel===Infinity||finite(maxLevel)),'cargo request')
+ // The portable compartment (v2/v3) and measured local boundary
+ // exchange (v4) use one geometric transaction. In v4 the host owns all
+ // portable custody and external sources. Local imports/exports are
+ // internal network exchanges, not new external river admissions.
+ const stageCargo=request=>stageTransfer(request,false)
+ const stageBoundary=request=>stageTransfer(request,true)
+ function stageTransfer({id,kind,revision,atTick,x,z,volumeM3,maxLevel=Infinity,receiver}={},boundary){
+  const limit=boundary?MAX_VOLUME:cargoCapacityM3,kindOK=(boundary?['collect','deposit']:['source','collect','deposit']).includes(kind)||soilEnabled&&kind==='irrigate'
+  req(boundary===boundaryEnabled&&limit>0&&idOK(id)&&kindOK&&revision===current.revision&&atTick===tick&&finite(x)&&finite(z)&&finite(volumeM3)&&volumeM3>=EPS&&volumeM3<=limit&&(maxLevel===Infinity||finite(maxLevel)),'cargo request')
   if(seen.has(id)||transfers.has(id))return {status:'duplicate'}
   req(transfers.size<MAX_OPERATIONS,'cargo receipt budget')
   const receiverId=kind==='irrigate'?receiver?.id:null
-  const oldVol=vol,oldCargo=cargo,oldPoured=poured,oldGeneration=generation,oldBed=current,oldSoil=soil
-  const nextVol=vol.slice(),nextSoil=new Map(soil);let nextCargo=cargo,nextPoured=poured,amount,i=-1
+  const oldVol=vol,oldCargo=cargo,oldPoured=poured,oldGeneration=generation,oldBed=current,oldSoil=soil,oldExported=exported
+  const nextVol=vol.slice(),nextSoil=new Map(soil);let nextCargo=cargo,nextPoured=poured,nextExported=exported,amount,i=-1
+  // Imported water is constrained by the global host's already owned
+  // volume (the requested amount), and the local cumulative input budget.
+  const available=boundary?Math.min(volumeM3,Math.max(0,MAX_VOLUME-poured)):Math.min(volumeM3,cargo)
   if(kind==='source'){
    req(seen.size<MAX_OPERATIONS,'source receipt budget')
    amount=Math.min(volumeM3,cargoCapacityM3-cargo,MAX_VOLUME-poured)
@@ -303,39 +320,47 @@ export function createSurfaceBasin({bed,stepTicks=6,conductance=.32,maxDepth=.62
   }else if(kind==='irrigate'){
    validateReceiver(receiver)
    if(locate(current,x,z)<0)return {status:'outside'}
-   if(cargo<EPS)return {status:'empty'}
-   const row=soilRow(soil,receiver)
-   amount=Math.min(volumeM3,cargo,Math.max(0,receiver.roomM3-row[1]))
-   if(amount<(receiver.minTransferM3??EPS))return {status:'saturated'}
-   row[1]+=amount;nextSoil.set(receiver.id,row);nextCargo-=amount
+   if(!boundary&&cargo<EPS)return {status:'empty'}
+   const row=soilRow(soil,receiver),minimum=receiver.minTransferM3??EPS
+   amount=Math.min(available,Math.max(0,receiver.roomM3-row[1]))
+   if(boundary&&available<minimum)return {status:'precision'}
+   if(amount<minimum)return {status:'saturated'}
+   row[1]+=amount;nextSoil.set(receiver.id,row)
+   if(boundary)nextPoured+=amount;else nextCargo-=amount
   }else{
-   req(finite(x)&&finite(z),'cargo target');const point=sample(x,z)
+   const point=sample(x,z)
    if(!point)return {status:'outside'}
    i=point.i
    if(kind==='collect'){
     if(point.depth<.002)return {status:'dry'}
-    amount=Math.min(volumeM3,vol[i],cargoCapacityM3-cargo)
+    amount=Math.min(volumeM3,vol[i],boundary?MAX_VOLUME-exported:cargoCapacityM3-cargo)
     if(amount<EPS)return {status:'capacity'}
-    nextVol[i]-=amount;nextCargo+=amount
+    nextVol[i]-=amount
+    if(boundary)nextExported+=amount;else nextCargo+=amount
    }else{
-    if(cargo<EPS)return {status:'empty'}
-    const cell=current.cells[i],limit=triangleVolumeAt(cell,Math.min(maxLevel,cell.y[0]+maxDepth))
-    amount=Math.min(volumeM3,cargo,Math.max(0,limit-vol[i]))
+    if(!boundary&&cargo<EPS)return {status:'empty'}
+    const cell=current.cells[i],capacity=triangleVolumeAt(cell,Math.min(maxLevel,cell.y[0]+maxDepth))
+    amount=Math.min(available,Math.max(0,capacity-vol[i]))
     if(amount<EPS)return {status:'capacity'}
-    nextVol[i]+=amount;nextCargo-=amount
+    nextVol[i]+=amount
+    if(boundary)nextPoured+=amount;else nextCargo-=amount
    }
   }
-  req(nextCargo>=0&&nextCargo<=cargoCapacityM3+EPS&&nextVol.every(v=>finite(v)&&v>=0)&&conserved(nextVol,nextCargo,nextPoured,nextSoil),'cargo conservation')
+  req(nextCargo>=0&&nextCargo<=cargoCapacityM3+EPS&&nextVol.every(v=>finite(v)&&v>=0)&&conserved(nextVol,nextCargo,nextPoured,nextSoil,surfaceEvaporated,nextExported),'cargo conservation')
+  const ingress=boundary?kind!=='collect':kind==='source'
   let applied=false,closed=false
   return Object.freeze({status:'ready',amountM3:amount,
-   commit(){req(!closed&&!applied&&generation===oldGeneration&&current===oldBed&&vol===oldVol&&cargo===oldCargo&&poured===oldPoured&&soil===oldSoil,'stale cargo stage')
-    vol=nextVol;cargo=nextCargo;poured=nextPoured;soil=nextSoil
-    if(kind==='source')seen.set(id,amount)
+   commit(){req(!closed&&!applied&&generation===oldGeneration&&current===oldBed&&vol===oldVol&&cargo===oldCargo&&poured===oldPoured&&soil===oldSoil&&exported===oldExported,'stale cargo stage')
+    vol=nextVol;cargo=nextCargo;poured=nextPoured;soil=nextSoil;exported=nextExported
+    if(ingress)seen.set(id,amount)
     transfers.set(id,[kind,amount,tick,current.revision,x,z,...(kind==='irrigate'?[receiverId]:[])]);generation++;applied=true
-    return {status:'committed',id,kind,amountM3:amount,cell:i,tick,revision:current.revision,x,z,cargoM3:cargo,volumeM3:sum(vol),totalM3:sum(vol)+cargo+soilAccounted(soil)+surfaceEvaporated,...(kind==='irrigate'?{receiver:receiverId,soilM3:soil.get(receiverId)[1]}:{})}
+    const local=sum(vol)+soilAccounted(soil)+surfaceEvaporated
+    return {status:'committed',id,kind,amountM3:amount,cell:i,tick,revision:current.revision,x,z,
+     ...(boundary?{importedM3:poured,exportedM3:exported,localAccountedM3:local}:{cargoM3:cargo,totalM3:local+cargo}),
+     volumeM3:sum(vol),...(kind==='irrigate'?{receiver:receiverId,soilM3:soil.get(receiverId)[1]}:{})}
    },
-   rollback(){if(closed)return false;if(applied){req(generation===oldGeneration+1&&current===oldBed&&vol===nextVol&&cargo===nextCargo&&poured===nextPoured&&soil===nextSoil,'stale cargo rollback')
-    vol=oldVol;cargo=oldCargo;poured=oldPoured;soil=oldSoil;transfers.delete(id);if(kind==='source')seen.delete(id);generation++}
+   rollback(){if(closed)return false;if(applied){req(generation===oldGeneration+1&&current===oldBed&&vol===nextVol&&cargo===nextCargo&&poured===nextPoured&&soil===nextSoil&&exported===nextExported,'stale cargo rollback')
+    vol=oldVol;cargo=oldCargo;poured=oldPoured;soil=oldSoil;exported=oldExported;transfers.delete(id);if(ingress)seen.delete(id);generation++}
     closed=true;return applied}
   })
  }
@@ -435,8 +460,8 @@ export function createSurfaceBasin({bed,stepTicks=6,conductance=.32,maxDepth=.62
   }
   return {count,bounds:count?[...min,...max]:null,generation,tick}
  }
- return Object.freeze({pour,step,stageCargo,...(soilEnabled?{soilAt:id=>soil.get(id)?.[1]??0}:{}),stageRebase,rebase,resume,sample,surfaceInto,
-  checkpoint(){return {version:soilEnabled?3:cargoCapacityM3?2:1,...(soilEnabled?{soilTick,surfaceEvaporatedM3:surfaceEvaporated,soil:[...soil].sort(([a],[b])=>a<b?-1:a>b?1:0).map(([id,row])=>[id,...row])}:{}),...(cargoCapacityM3?{cargoCapacityM3,cargoM3:cargo,transfers:[...transfers].map(([id,row])=>[id,...row])}:{}),revision:current.revision,bedKey:current.key,stepTicks,conductance,maxDepth,tick,poured,volumes:[...vol],receipts:[...seen].sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0)}},
-  get hasSurfaceWater(){return sum(vol)>EPS},get cargoM3(){return cargo},get transferCount(){return transfers.size},get sourceM3(){return poured},get generation(){return generation},get tick(){return tick},get stats(){return {tick,generation,revision:current.revision,cells:vol.length,wet:vol.filter(v=>v>EPS).length,volumeM3:sum(vol),...(cargoCapacityM3?{cargoM3:cargo,cargoCapacityM3,totalM3:sum(vol)+cargo+soilAccounted(soil)+surfaceEvaporated,sourceM3:poured,operations:transfers.size}:{}),...(soilEnabled?{...soilTotals(soil),surfaceEvaporatedM3:surfaceEvaporated}:{}),maxDepth:Math.max(...Array.from(vol,(v,i)=>triangleLevelAt(current.cells[i],v)-current.cells[i].y[0]))}},
+ return Object.freeze({pour,step,stageCargo,...(boundaryEnabled?{stageBoundary}:{}),...(soilEnabled?{soilAt:id=>soil.get(id)?.[1]??0}:{}),stageRebase,rebase,resume,sample,surfaceInto,
+  checkpoint(){return {version:boundaryEnabled?4:soilEnabled?3:cargoCapacityM3?2:1,...(boundaryEnabled?{exportedM3:exported,boundaryReceipts:[...transfers].map(([id,row])=>[id,...row])}:{}),...(soilEnabled?{soilTick,surfaceEvaporatedM3:surfaceEvaporated,soil:[...soil].sort(([a],[b])=>a<b?-1:a>b?1:0).map(([id,row])=>[id,...row])}:{}),...(cargoCapacityM3?{cargoCapacityM3,cargoM3:cargo,transfers:[...transfers].map(([id,row])=>[id,...row])}:{}),revision:current.revision,bedKey:current.key,stepTicks,conductance,maxDepth,tick,poured,volumes:[...vol],receipts:[...seen].sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0)}},
+  get accounting(){const freeM3=sum(vol),totals=soilTotals(soil);return {freeM3,...totals,surfaceEvaporatedM3:surfaceEvaporated,localAccountedM3:freeM3+soilAccounted(soil)+surfaceEvaporated,importedM3:poured,exportedM3:exported}},get hasSurfaceWater(){return sum(vol)>EPS},get cargoM3(){return cargo},get transferCount(){return transfers.size},get sourceM3(){return boundaryEnabled?0:poured},get importedM3(){return boundaryEnabled?poured:0},get exportedM3(){return exported},get generation(){return generation},get tick(){return tick},get stats(){return {tick,generation,revision:current.revision,cells:vol.length,wet:vol.filter(v=>v>EPS).length,volumeM3:sum(vol),...(boundaryEnabled?{localAccountedM3:sum(vol)+soilAccounted(soil)+surfaceEvaporated,importedM3:poured,exportedM3:exported,operations:transfers.size}:{}),...(cargoCapacityM3?{cargoM3:cargo,cargoCapacityM3,totalM3:sum(vol)+cargo+soilAccounted(soil)+surfaceEvaporated,sourceM3:poured,operations:transfers.size}:{}),...(soilEnabled?{...soilTotals(soil),surfaceEvaporatedM3:surfaceEvaporated}:{}),maxDepth:Math.max(...Array.from(vol,(v,i)=>triangleLevelAt(current.cells[i],v)-current.cells[i].y[0]))}},
  })
 }
