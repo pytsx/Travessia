@@ -22,7 +22,8 @@ export function generate(seed=gameSpec.world.seed,{climatologyKey=null}={}) {
   return {...(climatologyKey===null?{version:2,recipe,generator:gameSpec.rules.generator}:climateSaveRecipe(seed,climatologyKey)),seed,tick:0,player:null,
     removed:[],bag:{},buildings:[],beds:[],matter:null}
 }
-export async function openWorld(save=generate(),{mesher='dual'}={}) {
+export async function openWorld(save=generate(),options={}) {
+  const {mesher='dual'}=options
   const data=structuredClone(save)
   check(uint(data.seed)&&data.seed<=0xffffffff&&uint(data.tick)&&data.tick<2**40)
   if(data.version===2){
@@ -198,6 +199,7 @@ export async function openWorld(save=generate(),{mesher='dual'}={}) {
     }
     sync()
     tx.commit()
+    if(typeof __TEST__==='undefined'||__TEST__||(typeof __WATER_PREVIEW__!=='undefined'&&__WATER_PREVIEW__))options.afterTerrainEdit?.(tx)
     if(player.grounded&&!physics.probeAdoption(player,fixedStep,{dx:0,dz:0})){
       player.grounded=false;player.support=0 // same no-support sentinel as native resolveMovement
     }

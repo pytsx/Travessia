@@ -192,7 +192,7 @@ export async function walkPosition(page,x,z,tolerance=.30,accept=null){
  assert(reached(p),'trusted route did not reach work stance '+JSON.stringify({x,z,p}))
  return p
 }
-export async function workCell(page,x,z,tool){
+export async function workCell(page,x,z,tool,{stance=null}={}){
  const before=await page.evaluate(()=>veredas.state()),homePrefix=[Math.round(x/.75),Math.round(z/.75)]
  // The first geometric stance is only a route hint, not a certificate.
  // A slightly shifted starting point (e.g. returning from the tree) can
@@ -206,8 +206,8 @@ export async function workCell(page,x,z,tool){
   }
   return options.sort((a,b)=>Math.abs(a.d-.65)-Math.abs(b.d-.65))
  }
- const routeHint=p=>{const dx=Math.abs(x-p.x),dz=Math.abs(z-p.z),d=Math.hypot(dx,dz);return d>1.035&&d<1.24&&Math.hypot(Math.max(0,dx-.32),Math.max(0,dz-.32))<.73}
- let player=await walkPosition(page,x+.83,z-.70,.30,routeHint)
+ const routeHint=stance?p=>p.x>=stance.minX&&p.x<=stance.maxX&&p.z>=stance.minZ&&p.z<=stance.maxZ:p=>{const dx=Math.abs(x-p.x),dz=Math.abs(z-p.z),d=Math.hypot(dx,dz);return d>1.035&&d<1.24&&Math.hypot(Math.max(0,dx-.32),Math.max(0,dz-.32))<.73}
+ let player=await walkPosition(page,stance?.x??x+.83,stance?.z??z-.70,.30,routeHint)
  let chosen=null,options=[]
  async function atPixel(point,home=null){
   await page.mouse.move(point.x,point.y)
@@ -256,7 +256,7 @@ export async function workCell(page,x,z,tool){
   return null
  }
  chosen=await presentedFace()
- if(!chosen){
+ if(!chosen&&!stance){
   // Do not retry the click or the same denied pose. Walk by ordinary keys
   // to an alternate lateral stance; native selection and the live planner
   // still make every reach/support/material/occlusion decision.

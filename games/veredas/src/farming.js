@@ -45,7 +45,7 @@ function storage(b) {
   return {soil:createRegionalMaterialState({initialMoisture:b.moisture,checkpoint,residentLimit:1,retainedLimit:1}),
     bounds:[{minX:c.x-1,maxX:c.x+1,minZ:c.z-1,maxZ:c.z+1}]}
 }
-export function advanceBed(seed,b,tick,climatology=null) {
+export function advanceBed(seed,b,tick,climatology=null,soilHydrationAt=null) {
   const until=boundary(tick)
   if(until<=b.last)return
   const {soil,bounds}=storage(b), grid=weatherGrid(seed,b.x,b.z,4,climatology)
@@ -61,7 +61,11 @@ export function advanceBed(seed,b,tick,climatology=null) {
     if(!growing)continue
     const warmth=source.sampleAt(b.x,b.z).temperature
     const thermal=clamp(1-1.55*Math.abs(warmth-wheat.temperature),.35,1)
-    const hydration=clamp((b.moisture-wheat.waterMin)/(wheat.waterIdeal-wheat.waterMin),0,1)
+    // The optional physical reservoir is a normalized contribution, not
+    // the legacy weather moisture itself. No retroactive water injection.
+    const extra=soilHydrationAt?.(b,next)??0
+    check(unit(extra),'Umidade física inválida')
+    const hydration=clamp((Math.min(1,b.moisture+extra)-wheat.waterMin)/(wheat.waterIdeal-wheat.waterMin),0,1)
     const suitability=thermal*wheat.soil[b.material]
     b.growth=Math.min(1,b.growth+suitability*(.09+.91*hydration)/wheat.seconds)
     b.quality+=suitability*hydration
@@ -87,6 +91,9 @@ function validateBeds(data,land) {
 export async function farm(save,options) {
   const g=await play(save,options), {world}=g, {data,player}=world
   const climatology=world.land.climatology?.recipe??null
+  const soilHydrationAt=options?.soilHydrationAt??null
+  const advance=(b,tick)=>advanceBed(data.seed,b,tick,climatology,soilHydrationAt)
+  const physicalMoisture=soilHydrationAt?b=>Math.min(1,b.moisture+soilHydrationAt(b,boundary(data.tick),'presentation')):null
   try{validateBeds(data,world.land)}catch(e){world.dispose();throw e}
   // Pilot is explicit (test-host switch or an already opted-in save).
   // The ordinary campaign retains its existing crop cadence by default.
@@ -96,7 +103,7 @@ export async function farm(save,options) {
   if(scheduled)try{
     scheduler=createEnvironmentalScheduler({seed:data.seed,budget:10,intervalTicks:environmentalInterval,residentLimit:4096,catchUpTicks:600,
       checkpoint:data.environmentalSchedule??null,readTick:b=>b.last,
-      advance:(b,clock)=>advanceBed(data.seed,b,clock.toTick,climatology)})
+      advance:(b,clock)=>advance(b,clock.toTick)})
     processedEpoch=scheduler.checkpoint().epoch
     check(processedEpoch<=Math.floor(data.tick/environmentalInterval),'Relógio ambiental incompatível')
     const nativeSnapshot=world.snapshot
@@ -153,7 +160,7 @@ export async function farm(save,options) {
     if(updated!==boundary(data.tick)||revision!==world.changed) {
       updated=boundary(data.tick)
       revision=world.changed
-      for(const b of residentBeds()) advanceBed(data.seed,b,data.tick,climatology)
+      for(const b of residentBeds()) advance(b,data.tick)
     }
   }
   function till(x,z) {
@@ -172,7 +179,7 @@ export async function farm(save,options) {
     // The selected target always catches up exactly before deciding whether
     // to sow, water or harvest; its display's passive schedule cannot deny
     // or produce a different paid action at this same native tick.
-    advanceBed(data.seed,b,data.tick,climatology)
+    advance(b,data.tick)
     const auto=!!scheduler&&action===undefined
     if(auto)action=b.growth===1?'harvest':!b.planted?'sow':'water'
     if(action==='sow') {
@@ -238,5 +245,10 @@ export async function farm(save,options) {
   const preview=(hit,tool,ticket,brush,turn)=>g.select(hit,tool,ticket,brush,turn,moistureAt)
   const sculpt=(shown,current)=>g.sculpt(shown,current,moistureAt)
   return {...g,preview,sculpt,update,weather,till,tend,refill,dig,residentBeds,groundMoistureAt,
+    ...(soilHydrationAt?{bedMoisture:physicalMoisture,stepWaterCultivation(beds){
+      // Coupled fixed-clock boundary for physically wetted beds. The
+      // generic environmental scheduler may still advance other beds.
+      if(data.tick%60===0)for(const b of beds)if(data.beds.includes(b)&&world.editable(b.x,b.z))advance(b,data.tick)
+    }}:{}),
     ...(scheduler?{stepEnvironment,environmentReceipt:()=>environmentReceipt&&structuredClone(environmentReceipt)}:{})}
 }
