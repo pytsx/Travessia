@@ -106,7 +106,7 @@ export class Waves {
     if (!g.mission.duel || g.boss) return
     const id = g.mission.bossId
     const [type, x, z] = g.spawns[id]
-    const spot = this.location(g, true) ?? { x, z }
+    const spot = this.location(g, true,g.region.anchored?.[id]?{x,z}:null) ?? { x, z }
     const boss = g.enemy(type, spot.x, spot.z, id)
     boss.yaw = angle(boss, g.p)
     g.mobs.push(boss)
@@ -128,8 +128,12 @@ export class Waves {
       remove: (i, m) => { g.send('audio-stop-emitter',`actor:${m.id}`); g.mobs.splice(i, 1) },
       create: serial => {
         const types = g.region.threats
-        const type = types[serial % types.length]
-        const spot = this.location(g, false)
+        // Fixed encounters lead the wave, in author order. The scheduler,
+        // perception and clearance checks are still owned by the campaign.
+        const anchors=g.spawns.filter((v,i)=>g.region.anchored?.[i]&&v[0]!==g.region.boss)
+        const slot=anchors[serial]
+        const type = slot?.[0]??types[(serial-anchors.length) % types.length]
+        const spot = this.location(g, false,slot?{x:slot[1],z:slot[2]}:null)
         if (!spot) return false
         const m = g.enemy(type, spot.x, spot.z, 100 + serial)
         // Retain the encounter dispatch for an active/noisy arrival. An
@@ -146,10 +150,11 @@ export class Waves {
       },
     })
   }
-  location(g, boss) {
+  location(g, boss, preferred=null) {
     const { field, p, obstacles } = g
     const toward = boss ? p.yaw : angle(p, g.target)
-    return sampleEncounterPosition(36, k => {
+    return sampleEncounterPosition(preferred?37:36, k => {
+      if(preferred&&k===0&&dist(preferred,p)>3&&dist(preferred,p)<34)return preferred
       const a = toward + (this.rng() - 0.5) * (k < 12 ? 2.1 : 2 * Math.PI)
       const distance = (boss ? 11 : 9) + this.rng() * 5
       return { x: p.x + Math.sin(a) * distance, z: p.z - Math.cos(a) * distance }

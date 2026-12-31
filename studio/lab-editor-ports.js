@@ -40,3 +40,4 @@ export {mountEcologyPanel} from './ecology-panel.js'
 
 export {approaches} from './authoring/rehearsal.js'
 export {editBeat} from './authoring/story-beats.js'
+export {sceneInfo,sceneAction,approachWarnings} from './authoring/scene-actions.js'

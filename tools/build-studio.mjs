@@ -9,6 +9,7 @@ import { layout, regions } from '../games/divina-comedia/src/mundo.js'
 import { schema } from '../games/divina-comedia/schema.js'
 import { previewSpeech } from '../games/divina-comedia/tools/preview-speech.mjs'
 import { actorMeshes } from './optimize-actors.mjs'
+import {adventureAssets} from './adventure-build.mjs'
 import { workspaceHtml } from '../studio/workspace/bundle.mjs'
 import {publishedGameBundle} from './published-game-bundle.mjs'
 const testing = process.argv.includes('--test')
@@ -121,6 +122,7 @@ const html =
   payload('veredas', 'veredas') +
   motorAssets + motorSource + licenseNotice +
   '<script type="application/json" id="studio-game-package">'+gamePackage+'</script>' +
+  await adventureAssets() +
   '<script id="studio-runtime">' +
   outputFiles[0].text.replace(/<\/script/gi, '<\\/script') +
   '</script></body></html>'

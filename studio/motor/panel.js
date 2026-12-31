@@ -15,7 +15,7 @@ const names={walk:'Queda em marcha',oblique:'Impacto oblíquo',rear:'De costas',
 const phases={brace:'Preparação',press:'Apoio',gather:'Flexão',transfer:'Transferência',extend:'Extensão','settle-up':'Estabilização',
   balance:'Equilíbrio',settle:'Acomodação',yield:'Absorção',protect:'Proteção',rest:'Repouso',falling:'Queda',rising:'Retomada',controlled:'Estável',
   resting:'Repouso',handoff:'Transição',supported:'Apoio',balancing:'Equilíbrio',stepping:'Passo'}
-const votes={approve:'＋ Reforçar B',reject:'− Desestimular B',A:'Prefiro A',B:'Prefiro B',unsure:'Inconclusivo'}
+const votes={A:'Prefiro A',B:'Prefiro B',approve:'Aprovar B',reject:'Reprovar B',unsure:'Inconclusivo'}
 const reasons=['Movimento convincente','Perda de equilíbrio','Pé deslizando','Mão sem apoio','Rigidez','Postura estranha','Interpenetração','Retomada pouco natural','Outro']
 const download=(file,data)=>{
   const link=document.createElement('a')
@@ -26,7 +26,7 @@ const download=(file,data)=>{
 const number=(k,label,min,max,value,step=1)=>`<label>${label}<input data-m="${k}" type="number" min="${min}" max="${max}" value="${value}" step="${step}"></label>`
 const isRescue=p=>p?.contract?.schema===rescueContract.schema
 const isRecovery=p=>isRescue(p)||p?.contract?.schema===recoveryContract.schema
-const labelFor=p=>p?'v'+p.generation+' · '+fingerprint(p).slice(0,5)+' · R'+p.contract.schema.split('/').at(-1):'Físico de pesquisa · sem rede'
+const labelFor=p=>p?'v'+p.generation+' · '+fingerprint(p)+' · R'+p.contract.schema.split('/').at(-1):'Físico de pesquisa · sem rede'
 const path=(values,max)=>values.map((n,i)=>(i?'L':'M')+(i*600/Math.max(1,values.length-1)).toFixed(1)+' '+(60-Math.min(1,n/max)*54).toFixed(1)).join(' ')
 const tag=(title,body)=>`<div class="section">${title}</div>${body}`
 
@@ -51,9 +51,9 @@ export function mountMotor(root,{pause,host,commit,library,read,refresh,playGame
     parent.append(panel);nodes.push(panel)
     return panel
   }
-  slot('.hs-bar','bar',`<div class="line"><strong>Treinamento neural · motor</strong>
+  slot('.hs-bar','bar',`<div class="line"><strong>Movimento · experimental</strong><button data-m="focus">Avaliar tomada</button>
     <button data-m="exit">Voltar ao NPC</button><button data-m="save">Salvar estudo</button><button data-m="load">Abrir estudo</button>
-    <button data-m="export">Exportar política</button><button data-m="import">Importar política</button>
+    <button data-m="export">Política JS · JSON</button><button data-m="import">Importar política</button>
     <button data-m="revert">Reverter B</button>
     <input type="file" accept=".json" data-m="file" hidden><button class="prime" data-m="apply">Testar B no NPC</button><button class="prime" data-m="game">Testar B na Divina</button><button data-m="gameDownload">Baixar teste da Divina</button></div>`)
   slot('.hs-shelf','left',`
@@ -111,11 +111,11 @@ export function mountMotor(root,{pause,host,commit,library,read,refresh,playGame
     </details>
     <div class="block"><h3>Trecho em avaliação</h3>
       <div class="cols"><button data-m="from">Início</button><button data-m="to">Fim</button></div>
-      <small data-m="range"></small>
+      <small data-m="range"></small><div class="ml-span" data-m="span" title="Arraste para marcar os dois limites. Início e Fim fazem o ajuste fino.">Arraste o trecho</div>
       <div class="segment" data-m="votes"></div>
       <label>Motivo<select data-m="reason"></select></label>
       <label><input type="checkbox" data-m="consent"> Usar avaliação no próximo treino</label>
-      <button class="prime wide" data-m="submit">Registrar avaliação</button>
+      <button class="wide" data-m="submit">Registrar avaliação</button><button class="prime wide" data-m="teach">Registrar e autorizar treino</button>
       <p data-m="reviewState">Uma avaliação entra no histórico antes de qualquer ajuste dos pesos.</p>
       <div data-m="reviewLog"></div><small data-m="storage">Estudo local: carregando…</small>
     </div>
@@ -131,14 +131,43 @@ export function mountMotor(root,{pause,host,commit,library,read,refresh,playGame
   slot('#body-screen','hud',`<section><b class="a" data-m="nameA"></b><span data-m="liveA"></span></section><section><b class="b" data-m="nameB"></b><span data-m="liveB"></span></section>`,false)
   slot('.hs-center','info',`<div class="note line spread"><span data-m="info" role="status"></span><span data-m="detail"></span></div>`,false)
   slot('.hs-bottom','bottom',`
-    <div><div class="line"><button data-m="play">Reproduzir</button><button data-m="prev" title="Quadro anterior">−1</button><button data-m="next" title="Próximo quadro">+1</button>
+    <div><div class="line"><button data-m="restart" title="Reproduzir desde o quadro zero">↺ Do início</button><button data-m="play">Reproduzir</button><button data-m="prev" title="Quadro anterior">−1</button><button data-m="next" title="Próximo quadro">+1</button>
     <input aria-label="Quadro do replay" data-m="tick" type="range" min="0" max="899" value="0"><b data-m="time"></b>
     <select data-m="rate" aria-label="Velocidade" style="width:70px"><option value="1">1×</option><option value=".5">½×</option><option value=".25">¼×</option></select></div>
     <div class="line spread"><small>Penetração por quadro · mm</small><small class="warn">Limite de 4 mm</small></div>
     <svg viewBox="0 0 600 64" preserveAspectRatio="none" data-m="curves"></svg></div>
     <div><div class="line spread"><h3>Aprendizagem</h3><b class="b" data-m="count"></b></div><small data-m="gain"></small>
     <svg data-m="chart" viewBox="0 0 600 64" preserveAspectRatio="none"></svg><small data-m="used"></small></div>`)
+  const review=slot('.hs-bottom','review',`
+    <div class="line" data-m="cut"></div>
+    <div class="line" data-m="judgment"></div>
+    <div class="line" data-m="after"></div>
+    <div class="line" data-m="receipt" role="status"></div>`,false)
   const ui=Object.fromEntries(nodes.flatMap(node=>Array.from(node.querySelectorAll('[data-m]'),n=>[n.dataset.m,n])))
+  // Reparent the actual controls, including consent, replay and the review
+  // receipt. Changing views never forks the episode, vote or trainer.
+  let focused=false
+  const moved=[]
+  function focusReview(on){
+    for(const [element,marker] of moved.splice(0))marker.replaceWith(element)
+    focused=on
+    const ws=screen.closest('#ws')
+    ws?.toggleAttribute('data-review',on)
+    ui.focus.textContent=on?'Acompanhar treino':'Avaliar tomada'
+    review.hidden=!on
+    if(!on)return
+    const receive=(target,...items)=>{
+      for(const el of items){
+        const marker=document.createComment('review')
+        moved.push([el,marker]);el.before(marker);target.append(el)
+      }
+    }
+    receive(ui.cut,ui.restart,ui.play,ui.prev,ui.next,ui.tick,ui.time,ui.rate,ui.from,ui.to,ui.range,ui.span)
+    receive(ui.judgment,ui.votes,ui.reason.closest('label'),ui.submit,ui.teach)
+    receive(ui.after,ui.consent.closest('label'),ui.reviewState,ui.suggest)
+    if(!ui.receipt.textContent)ui.receipt.textContent='Arraste para girar · use a roda para aproximar · marque Início e Fim para avaliar um trecho.'
+  }
+  ui.focus.onclick=()=>focusReview(!focused)
   Object.entries(names).forEach(([k,v],i)=>ui.scenario.add(new Option(v,'preset-'+i)))
   for(const [seed,title] of [[5581,'Oblíquo'],[5918,'Costas'],[14006,'Costas'],[10636,'Rampa']])
     ui.scenario.add(new Option('Recuperação · '+title+' · '+(100000+seed),'rise-'+seed))
@@ -154,7 +183,7 @@ export function mountMotor(root,{pause,host,commit,library,read,refresh,playGame
     if(!loadedLocal||autoSaveDisabled)return
     try{
       exp.display=pair?{scenario:pair.scenario,a:pair.A.doc.npc.motorPolicy??null}:exp.display??null
-      await storage.save(exp);ui.storage.textContent='Estudo salvo neste navegador · exportação JSON disponível.'
+      await storage.save(exp);ui.storage.textContent='Estudo salvo neste navegador · exportação JSON disponível.';return true
     }catch{ui.storage.textContent='Armazenamento local indisponível · salve o estudo JSON.'}
   }
   async function loadLocal(){
@@ -263,6 +292,10 @@ export function mountMotor(root,{pause,host,commit,library,read,refresh,playGame
   function mark(){
     ui.range.textContent='Quadros '+from+' a '+to+'  ·  '+fmt((to-from+1)/60,2)+' s'
     ui.submit.disabled=!vote||busy||from>to
+    ui.teach.disabled=ui.submit.disabled||pair?.scenario.split!=='train'||vote==='unsure'
+    const end=Number(ui.tick.max)||1
+    ui.span.style.setProperty('--begin',100*from/end+'%')
+    ui.span.style.setProperty('--end',100*to/end+'%')
   }
   for(const [key,name] of Object.entries(votes)){
     const btn=document.createElement('button');btn.textContent=name;btn.dataset.vote=key
@@ -299,7 +332,7 @@ export function mountMotor(root,{pause,host,commit,library,read,refresh,playGame
     ui.apply.disabled=busy||!training||fingerprint(model('b'))!==fingerprint(pair?.B?.doc?.npc?.motorPolicy??null)
     ui.consent.disabled=!training
     if(!training)ui.consent.checked=false
-    ui.submit.disabled=busy||!pair||!vote
+    ui.submit.disabled=busy||!pair||!vote;ui.teach.disabled=ui.submit.disabled||!training||vote==='unsure';ui.restart.disabled=busy||!pair
     for(const k of ['play','peak','next','prev','from','to','tick'])ui[k].disabled=!pair
     mark()
   }
@@ -355,8 +388,12 @@ export function mountMotor(root,{pause,host,commit,library,read,refresh,playGame
   function display(t=0){
     view?.dispose();view=replayPair(host(),library(),pair)
     stop();const a=pair.A.summary,b=pair.B.summary
-    from=0;to=a.ticks-1;ui.tick.max=to;vote='';ui.consent.checked=pair.scenario.split==='train'
+    from=0;to=a.ticks-1;ui.tick.max=to;vote='';ui.consent.checked=false
     for(const btn of ui.votes.children)btn.classList.remove('ml-on')
+    const validation=pair.scenario.split==='validation'&&exp.validations.findLast(v=>
+      fingerprint(v.a??null)===fingerprint(pair.A.doc.npc.motorPolicy??null)&&
+      fingerprint(v.b)===fingerprint(pair.B.doc.npc.motorPolicy)&&v.rows.some(r=>fingerprint(r.c)===fingerprint(pair.scenario)))
+    showValidation(validation)
     ui.nameA.textContent='A   ·   '+labelFor(pair.A.doc.npc.motorPolicy)
     ui.nameB.textContent='B   ·   '+labelFor(pair.B.doc.npc.motorPolicy)
     ui.metrics.replaceChildren()
@@ -569,14 +606,14 @@ export function mountMotor(root,{pause,host,commit,library,read,refresh,playGame
     await simulate(rows.find(r=>!r.metrics[1].pass)?.c??rows[0].c,a,b)
   }
   function showValidation(last){
-    if(!last){ui.validation.textContent='Avaliação independente reservada.';return}
+    if(!last){ui.validation.textContent='Sem validação para esta tomada e este par. As rodadas anteriores ficam no estudo.';return}
     const {a,b,rows}=last
     const counts=[0,1].map(k=>rows.filter(r=>r.metrics[k].pass).length)
-    ui.validation.textContent='Validação · A '+counts[0]+'/4 · B '+counts[1]+'/4. Sem promoção.'
+    ui.validation.textContent='Validação · A '+labelFor(a)+' · '+counts[0]+'/4 · B '+labelFor(b)+' · '+counts[1]+'/4. Sem promoção.'
     for(const r of rows){
       const line=document.createElement('button')
       line.className='wide'
-      line.textContent=names[r.c.kind]+' · '+r.metrics.map(m=>m.pass?'✓':'×').join(' / ')
+      line.textContent=names[r.c.kind]+' · '+r.c.seed+' · '+r.metrics.map(m=>m.pass?'✓':'×').join(' / ')
       line.title=labelFor(a)+' × '+labelFor(b)
       line.onclick=()=>job(()=>simulate(r.c,a,b))
       ui.validation.append(line)
@@ -626,7 +663,7 @@ export function mountMotor(root,{pause,host,commit,library,read,refresh,playGame
   ui.validate.onclick=()=>job(validate)
   ui.pause.onclick=()=>{pauseRequested=true;ui.status.textContent='Pausa após o episódio atual…';ui.pause.disabled=true}
   ui.a.onchange=ui.b.onchange=()=>{
-    exp.selected=Number(ui.b.value);void saveLocal()
+    showValidation(null);exp.selected=Number(ui.b.value);void saveLocal()
     if(pair)job(()=>simulate(pair.scenario,model('a'),model('b'),position))
   }
   ui.pin.onclick=()=>{
@@ -636,15 +673,22 @@ export function mountMotor(root,{pause,host,commit,library,read,refresh,playGame
   }
   ui.from.onclick=()=>{from=position;to=Math.max(from,to);mark()}
   ui.to.onclick=()=>{to=position;from=Math.min(from,to);mark()}
-  ui.submit.onclick=()=>{
+  ui.teach.onclick=()=>{if(!ui.teach.disabled)record(true)}
+  ui.submit.onclick=()=>record(ui.consent.checked)
+  async function record(consent){
     if(busy||!pair||!vote)return
-    const r=qualify(pair,{from,to,vote,reason:ui.reason.value,authorized:ui.consent.checked},exp.reviews.length+1)
+    const r=qualify(pair,{from,to,vote,reason:ui.reason.value,authorized:consent&&pair.scenario.split==='train'},exp.reviews.length+1)
     exp.reviews.push(r)
-    reviewLog();vote='';ui.consent.checked=pair.scenario.split==='train'
+    reviewLog();vote='';ui.consent.checked=false
     for(const b of ui.votes.children)b.classList.remove('ml-on')
     mark()
     ui.reviewState.textContent='Registro '+r.id+' · '+(r.examples?.length??0)+' comandos · '+(r.authorized&&r.vote!=='unsure'?'aguardando treino':'somente histórico')+'. Use a próxima rodada para aprender com esta avaliação.'
-    void saveLocal()
+    const study=exp,episode=pair
+    ui.receipt.textContent='Gravando avaliação…'
+    const saved=await saveLocal()
+    if(study!==exp||!visible)return
+    ui.receipt.textContent=saved?'Avaliação '+r.id+' armazenada · '+votes[r.vote]+' · '+r.from+'–'+r.to+' · '+exp.reviews.length+' no estudo.':'Avaliação só em memória. Use Salvar estudo antes de sair.'
+    if(saved&&focused&&pair===episode&&!busy)ui.suggest.click()
   }
   ui.save.onclick=()=>{exp.display=pair?{scenario:pair.scenario,a:pair.A.doc.npc.motorPolicy??null}:null;void saveLocal();download('Travessia-Estudo.json',exp);msg('Estudo exportado · '+exp.rounds.length+' rodadas')}
   ui.export.onclick=()=>download('Travessia-Motor-v'+model('b').generation+'.json',model('b'))
@@ -701,6 +745,25 @@ export function mountMotor(root,{pause,host,commit,library,read,refresh,playGame
     close();commit(doc)
   }
   ui.tick.oninput=()=>{stop();draw(ui.tick.valueAsNumber)}
+  ui.restart.onclick=()=>{if(pair&&!busy){stop();draw(0);play()}}
+  let rangeDrag
+  function spanAt(e){
+    const r=ui.span.getBoundingClientRect()
+    return Math.round(Math.max(0,Math.min(1,(e.clientX-r.left)/r.width))*Number(ui.tick.max))
+  }
+  ui.span.onpointerdown=e=>{
+    if(busy||!pair||e.button!==0)return
+    stop();ui.span.setPointerCapture(e.pointerId)
+    rangeDrag={start:spanAt(e),id:e.pointerId,pair,from,to}
+    ui.span.onpointermove(e)
+  }
+  ui.span.onpointermove=e=>{
+    if(rangeDrag?.id!==e.pointerId||rangeDrag.pair!==pair)return
+    const t=spanAt(e);from=Math.min(t,rangeDrag.start);to=Math.max(t,rangeDrag.start)
+    draw(t);mark()
+  }
+  ui.span.onpointerup=e=>{ui.span.onpointermove(e);rangeDrag=null}
+  ui.span.onpointercancel=()=>{if(rangeDrag?.pair===pair){from=rangeDrag.from;to=rangeDrag.to;mark()}rangeDrag=null}
   ui.play.onclick=play
   ui.prev.onclick=()=>{stop();draw(position-1)}
   ui.next.onclick=()=>{stop();draw(position+1)}
@@ -733,6 +796,7 @@ export function mountMotor(root,{pause,host,commit,library,read,refresh,playGame
   new ResizeObserver(()=>{if(visible)draw(position)}).observe(screen)
   function toggle(on){
     visible=on
+    if(!on)focusReview(false)
     screen.classList.toggle('ml-screen',on)
     for(const el of nodes)el.hidden=!on
     for(const el of hide)el.classList.toggle('ml-hide',on)
@@ -747,10 +811,11 @@ export function mountMotor(root,{pause,host,commit,library,read,refresh,playGame
     view?.dispose();view=null;pair=null
     if(redraw)refresh()
   }
-  async function show(){
+  async function show(focus=true){
     if(visible||!host())return
-    pause();toggle(true);await loadLocal();if(!visible)return
+    pause();toggle(true);focusReview(focus);await loadLocal();if(!visible)return
     const applied=read().npc.motorPolicy??null
+    ui.receipt.textContent='NPC · '+(applied?labelFor(applied):'controlador padrão')+'   /   '+exp.reviews.length+' avaliações no estudo · A e B são ensaios.'
     const selected=resumeMotorStudy(exp,applied,studyOpened);studyOpened=true
     refreshPolicies();reviewLog();controls();void checkTrainer()
     if(applied){ui.scenario.value='doc';ui.scenario.onchange()}
@@ -763,6 +828,6 @@ export function mountMotor(root,{pause,host,commit,library,read,refresh,playGame
     else ui.suggest.click()
   }
   ui.exit.onclick=()=>close()
-  open.onclick=show
+  open.onclick=()=>show(true)
   return {close,show,get visible(){return visible},available(value){open.hidden=!value}}
 }

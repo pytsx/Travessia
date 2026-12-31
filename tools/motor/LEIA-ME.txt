@@ -1,9 +1,10 @@
 TRAVESSIA STUDIO — APRENDIZAGEM CORPORAL
 Esta distribuição preserva o controlador padrão. R4, R5 e R6 são experimentais.
 
-COMPARAR SEM PYTHON
-Extraia o pacote inteiro. Abra Travessia-Studio.html no Chrome ou Edge com WebGL 2. Nos Painéis, clique em Treinamento neural · motor. O mesmo comando aparece no menu de contexto de um personagem.
+ABRIR E COMPARAR SEM PYTHON
+Abra Travessia-Studio.html no Chrome ou Edge com WebGL 2. Escolha Projeto e Avaliar movimentos. Na cena, selecione uma pessoa, abra Personagem e clique em Avaliar A/B. Para acompanhar rodadas, use Acompanhar treino. A referência A é o corpo de pesquisa sem rede. B é a política experimental escolhida (R4, R5 ou R6). Versões R1–R3 também estão disponíveis. O limite físico permanece em 4 mm.
 
+O Studio sugere episódios de comportamentos menos qualificados. Reproduza a situação inteira, arraste a linha do tempo, compare movimentos e marque Início/Fim no trecho relevante. Use Prefiro A, Prefiro B, Aprovar B, Reprovar B ou Inconclusivo. Escolha um motivo, autorize o uso no treino e registre. O Studio confirma o salvamento e sugere outra tomada. O voto preserva os pesos atuais.
 “Apoio R6” abre o ensaio de costas 105918 contra a referência física de pesquisa. “Recuperação R5” abre o caso oblíquo 105581. Os dois são de treino. R5 atua depois de uma perda de apoio ou demora na subida. R6 é mais seletiva e atua na retomada sentada ou numa transferência com a projeção da massa fora da base. As duas preservam a marcha. R4 também atua na cadência e na queda.
 
 Use os seletores A e B para comparar versões no mesmo caso. Arraste a linha do tempo e confira os contatos. Em “Comparar com captura humana”, escolha um movimento da CMU e um ângulo. A curva compara a tentativa inteira de subir, inclusive novas perdas de apoio, com uma janela de captura. O gráfico normaliza a duração. Compare também os tempos e a filmagem 3D.

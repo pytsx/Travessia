@@ -1,3 +1,4 @@
+import {production} from './adventure-content.js'
 import { gameSpec } from '../game.js'
 import { spatialAudio, footsteps, weatherAudio, createAudioCues } from '@travessia/engine'
 import { recordings } from './falas.js'
@@ -208,13 +209,13 @@ export class AudioDirector {
   effect(event){
     if(!this.ctx||!sounds[event.cue]&&event.cue!=='ui-bell')return
     const [pitch,cutoff]=footsteps[event.material]??[1,16000]
-    const cue={...event,rate:(event.rate??1)*pitch,cutoff}
+    const cue={...event,...(production?{gain:(event.gain??1)*(production.mix[event.cue]??1)}:{}),rate:(event.rate??1)*pitch,cutoff}
     if(this.cues)return this.cues.emit(cue)
     // Compatibility only for browsers without the native spatial graph.
     // Keep the prior basic local atlas playback; no deferred effects.
     if(!this.fxBuffer||!this.settings.vol||this.hidden||this.paused||this.ctx.state==='suspended')return
     const [s,d,v]=sounds[event.cue==='ui-bell'?'bell':event.cue]
-    return this.play(this.fxBuffer,s,d,v*(event.gain??1),cue.rate)
+    return this.play(this.fxBuffer,s,d,v*(event.gain??1)*(production?.mix[event.cue]??1),cue.rate)
   }
   uiBell(at){return this.effect({id:`ui:${++this.uiAudioSequence}`,emitter:'ui',cue:'ui-bell',at,gain:.18,rate:1.2})}
   silence() {

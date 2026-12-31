@@ -19,21 +19,21 @@ const lines=createInterface({input:trainer.stdout})
 let url
 try{[url]=await Promise.race([once(lines,'line'),once(trainer,'exit').then(([code])=>{throw Error('Treinador encerrou '+code)})]);assert.match(url,/^http:\/\/127\.0\.0\.1:\d+$/)}catch(error){trainer.kill();throw error}
 const b=await openMotorBrowser()
-const p=await newNativeAudioPage(b,{viewport:{width:1500,height:930},acceptDownloads:true,hasTouch:process.env.BODY_GPU==='software'})
+const supervise=!!process.env.REVIEW
+const p=await newNativeAudioPage(b,{viewport:{width:1500,height:930},acceptDownloads:true,hasTouch:process.env.BODY_GPU==='software',...supervise?{deviceScaleFactor:.50}:{} })
+if(supervise)await p.addInitScript(()=>Object.defineProperty(HTMLCanvasElement.prototype,'requestPointerLock',{value:undefined,configurable:true}))
 const errors=[],requests=[],outside=[]
 p.on('pageerror',err=>{console.error(err);errors.push(err.message)})
 p.on('request',r=>{if(/^https?:/.test(r.url())){requests.push(new URL(r.url()).pathname);if(new URL(r.url()).origin!==url)outside.push(r.url())}})
 p.setDefaultTimeout(300000)
 const ui=k=>p.locator('[data-m="'+k+'"]')
-const snap=async(k,page=p)=>{
- console.log(new Date().toISOString(),k)
- await page.screenshot({path:out+'/'+k+'.png',timeout:180000})
-}
+const snap=async(k,page=p)=>{console.log(new Date().toISOString(),k);await page.screenshot({path:out+'/'+k+'.png',scale:'css',timeout:180000})}
 const ready=()=>p.waitForFunction(()=>document.querySelector('#ws')?.dataset.document==='body'&&!!document.querySelector('[data-m=compare]')?.offsetParent&&!document.querySelector('[data-m=compare]').disabled&&document.querySelector('[data-m=info]').textContent.includes('passos a'))
 async function openLab(){
  await p.waitForSelector('#ws:not([inert])')
  if(await p.locator('#ws-show-left').isVisible())await p.locator('#ws-show-left').click()
  await p.locator('#ws-project-files button',{hasText:'Treinamento neural'}).click()
+ if(await p.locator('#ws[data-review]').count())await ui('focus').click()
  await ready()
 }
 async function download(key,file,json=true){
@@ -43,7 +43,7 @@ async function download(key,file,json=true){
  return json?JSON.parse(bytes):bytes
 }
 async function choose(policy){
- const id=fingerprint(policy).slice(0,5)
+ const id=fingerprint(policy)
  const value=await ui('b').locator('option').filter({hasText:id}).first().getAttribute('value')
  assert.notEqual(value,null)
  await ui('b').selectOption(value);await ready()
@@ -91,6 +91,11 @@ try{
  assert.equal(before.contract.schema,'travessia.motor/'+version.slice(1));assert.equal(before.weights.length,specialist?481:510)
  const first=await ui('info').innerText()
  await snap('01-'+version+'-suggestion')
+ if(supervise){
+   if(!await p.locator('#ws[data-review]').count())await ui('focus').click()
+   await p.waitForSelector('#ws[data-review]')
+   await snap('01-supervision')
+ }
  await filmStart('replay')
  await ui('tick').evaluate(el=>{el.value=0;el.dispatchEvent(new Event('input'))})
  await ui('play').click();await p.waitForTimeout(4000);await ui('play').click()
@@ -98,19 +103,39 @@ try{
  // Qualify the marked interval. A vote is not a weight mutation.
  await p.locator('[data-vote=reject]').click()
  await ui('reason').selectOption({label:'Interpenetração'})
- await ui('consent').check();await ui('submit').click()
+ await ui('consent').check()
+ if(supervise)await snap('01-vote')
+ await ui('submit').click()
  await p.waitForFunction(()=>document.querySelector('[data-m=reviewLog]').children.length===1)
  await p.waitForFunction(()=>document.querySelector('[data-m=storage]').textContent.includes('Estudo salvo neste navegador'))
+ if(supervise){
+   await p.waitForFunction(()=>document.querySelector('[data-m=receipt]').textContent.includes('armazenada')&&!document.querySelector('[data-m=compare]').disabled)
+   await snap('02-receipt')
+   await ui('focus').click()
+   await ready()
+ }
+ const nextInfo=supervise?await ui('info').innerText():null
  const reviewed=await download('save','reviewed.json')
  assert.equal(reviewed.reviews.length,1)
  assert.ok(reviewed.reviews[0].examples.length>0)
  assert.deepEqual(await download('export','after-label.json'),before)
  await snap('02-authorized-review')
+ if(!supervise){
  await ui('suggest').click()
  await p.waitForFunction(previous=>document.querySelector('[data-m=info]').textContent!==previous&&!document.querySelector('[data-m=compare]').disabled&&document.querySelector('[data-m=info]').textContent.includes('passos a'),first)
- const second=await ui('info').innerText()
+ }
+ const second=nextInfo??await ui('info').innerText()
+ assert.notEqual(second,first)
+ assert.match(second,/passos a/)
  await ui('curriculum').selectOption('feedback')
  await ui('train').click()
+ if(supervise){
+   await ui('pause').click()
+   await p.waitForFunction(()=>document.querySelector('[data-m=train]').textContent==='Retomar'&&!document.querySelector('[data-m=train]').disabled)
+   assert.ok((await download('save','paused.json')).running)
+   await snap('02-paused')
+   await ui('train').click()
+ }
  await p.waitForFunction(()=>document.querySelector('[data-m=count]').textContent.startsWith('1 '))
  await ready()
  const study=await download('save','study.json')
@@ -165,20 +190,25 @@ try{
  }
  const chapterBefore=await p.locator('#chapter').inputValue()
  await ui('game').click()
+ const game=p.frameLocator('#game-frame')
+ const start=game.getByRole('button',{name:/Teste neural · Aqueronte/})
+ await start.waitFor()
  await p.setViewportSize({width:960,height:620})
- // On narrow screens the inspector and document tree float over the stage.
- // Check the actual hit target, with the game tab live, before entering it.
  await p.locator('#motor-return').click({trial:true,timeout:30000})
- const game=await (await p.locator('#game-frame').elementHandle()).contentFrame()
- p.on('console',m=>{if(m.type()==='error')console.error('Divina',m.text().slice(0,250))})
- await game.getByRole('button',{name:/Teste neural · Aqueronte/}).press('Enter',{noWaitAfter:true})
- console.log('Aqueronte iniciado')
- await game.waitForFunction(()=>{const n=document.querySelector('#dizimoPreviewHud');return n&&!n.hidden&&!!n.dataset.rows})
+ await start.click({trial:true,timeout:150000})
+ await snap('05b-compact')
+ await p.setViewportSize({width:1500,height:930})
+ await start.click()
+ console.log('Iniciando teste isolado do Aqueronte')
+ await game.locator('#dizimoPreviewHud').waitFor({state:'visible',timeout:supervise?360000:150000})
  await game.locator('#dizimoPreviewState').filter({hasText:'Neural v'+selected.generation+' · '+session.fingerprint+' · '+version}).waitFor()
  await snap('06-divina-studio')
  await filmStart('game');await p.waitForTimeout(3000);await filmStop()
- await p.keyboard.press('Escape');await p.locator('#motor-return').click()
- await p.setViewportSize({width:1500,height:930});await ready()
+ await p.keyboard.press('Escape')
+ await p.locator('#motor-return').click()
+ await ui('focus').waitFor({state:'visible'})
+ if(await p.locator('#ws[data-review]').count())await ui('focus').click()
+ await ready()
  assert.equal(await p.locator('#ws-documents button',{hasText:'Divina · teste neural'}).count(),0)
  assert.equal(await p.locator('#chapter').inputValue(),chapterBefore)
  assert.deepEqual(await download('export','after-game.json'),selected)
