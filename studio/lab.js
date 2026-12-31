@@ -1487,7 +1487,9 @@ export async function laboratory(published) {
         $('status').closest('.studio-bottom').inert=false
         try{
           // Rebuild the published document and read only the matching visit.
-          if(publishedStarted)refresh()
+          // A first start may already have activated a checkpoint's detached
+          // scene before failing. Retry from the complete published project.
+          if(publishedStarted||doc!==publishedDocument)refresh()
           await enterPlayer()
           if(!player.body||!running)throw Error($('status').value||$('status').textContent||'Falha ao iniciar o mundo.')
           publishedStarted=true
