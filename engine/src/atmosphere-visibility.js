@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {withLayeredFog,enableLayeredAtmosphere,layeredAtmosphereEnabled} from './layered-fog.js'
+import {withLayeredFog,enableLayeredAtmosphere,layeredAtmosphereEnabled,usesAngularAirlight} from './layered-fog.js'
 export {enableLayeredAtmosphere} from './layered-fog.js'
 
 // Beer-Lambert-style visibility for the engine's existing exponential
@@ -12,9 +12,9 @@ export function atmosphereVisibilityProfile({distance,transmittance=.02,color,ho
   if(!finite(distance)||distance<=0||!finite(transmittance)||transmittance<=0||transmittance>=1||
      !finite(horizon)||horizon<0||horizon>1||!Number.isInteger(color)||color<0||color>0xffffff)throw new RangeError('Invalid atmosphere visibility profile')
   if(layer){
-    const {near,height,variation=.2,frequency=.4,far=distance*1.35}=layer
-    if(!finite(near)||near<0||near>=distance||!finite(height)||height<=0||!finite(variation)||variation<0||variation>.45||!finite(frequency)||frequency<=0||!finite(far)||far<distance)throw new RangeError('Invalid optical fog layer')
-    layer=Object.freeze({near,height,variation,frequency,far})
+    const {near,height,variation=.2,frequency=.4,far=distance*1.35,optics}=layer
+    if((optics!==undefined&&!['legacy-v1','column-v1'].includes(optics))||!finite(near)||near<0||near>=distance||!finite(height)||height<=0||!finite(variation)||variation<0||variation>.45||!finite(frequency)||frequency<=0||!finite(far)||far<distance)throw new RangeError('Invalid optical fog layer')
+    layer=Object.freeze({near,height,variation,frequency,far,...(optics===undefined?{}:{optics})})
   }
   return Object.freeze({distance,transmittance,color,horizon,layer,density:Math.sqrt(-Math.log(transmittance))/distance})
 }
@@ -80,6 +80,7 @@ export function withAtmosphereVisibility(scene,profile,amount,render,options={})
   if(!finite(amount)||typeof render!=='function')throw new TypeError('Invalid atmosphere render scope')
   amount=clamp(amount)
   const fog=scene.fog
+  if(amount>0&&profile.layer?.optics==='column-v1'&&!usesAngularAirlight(scene))throw new RangeError('Physical atmosphere requires scene optical opt-in')
   if(!amount||!fog||(!fog.isFogExp2&&!(fog.isFog&&profile.layer)))return render({density:fog?.density??0,horizon:0,color:fog?.color})
   if(profile.layer&&!layeredAtmosphereEnabled(scene))enableLayeredAtmosphere(scene)
   const originalDensity=fog.density,originalColor=fog.color.clone(),restores=[]
@@ -96,7 +97,7 @@ export function withAtmosphereVisibility(scene,profile,amount,render,options={})
       const restore=apply(state)
       if(typeof restore==='function')restores.push(restore)
     }
-    return withLayeredFog(profile,amount,originalFog,options,()=>render(state))
+    return withLayeredFog(profile,amount,originalFog,{...options,angularAirlight:options.angularAirlight??(usesAngularAirlight(scene)||profile.layer?.optics==='column-v1')},()=>render(state))
   }finally{
     try{for(let i=restores.length-1;i>=0;i--)restores[i]()}
     finally{if(fog.isFogExp2)fog.density=originalDensity;fog.color.copy(originalColor);if(previousScope)scopes.set(scene,previousScope);else scopes.delete(scene)}

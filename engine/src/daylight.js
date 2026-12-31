@@ -1,5 +1,5 @@
 import { shadowFootprint } from './shadow-footprint.js'
-import {bindLayeredAtmosphere} from './layered-fog.js'
+import {bindLayeredAtmosphere,layeredAtmosphereVariant} from './layered-fog.js'
 import { monitor } from './diagnostics.js'
 import * as T from 'three'
 
@@ -91,11 +91,16 @@ uniform sampler2D solarMist;
 uniform vec2 solarPixel;
 uniform vec3 solarTint;
 uniform float solarRange;
-vec3 airlight(float depth){
-  if(solarPixel.x==0.)return vec3(0.);
-  vec4 s=texture2D(solarMist,gl_FragCoord.xy*solarPixel);
+vec4 solarPathSample(vec2 projected){
+  if(solarPixel.x==0.)return vec4(0.);
+  return textureLod(solarMist,projected,0.);
+}
+vec3 solarPathRadiance(vec4 s,float depth){
   vec4 weights=clamp((depth/solarRange-vec4(0.,.125,.3125,.5625))*vec4(8.,5.333333,4.,2.285714),0.,1.);
   return solarTint*dot(s-vec4(0.,s.rgb),weights);
+}
+vec3 airlight(float depth){
+  return solarPathRadiance(solarPathSample(gl_FragCoord.xy*solarPixel),depth);
 }`
 
 // Integrate from the camera through a participating medium in light space.
@@ -192,7 +197,7 @@ function uniformBinding(mat, uniforms) {
   return binding
 }
 
-function hook(mat, uniforms, high, beam) {
+function hook(mat, uniforms, high, beam, fogOnly=false) {
   const prior = mat.onBeforeCompile,
     beforeRender = mat.onBeforeRender,
     oldKey = mat.customProgramCacheKey,
@@ -202,8 +207,8 @@ function hook(mat, uniforms, high, beam) {
   // Only choices which actually change generated GLSL belong in this key.
   // The base shader key and Three's native material/lights/target parameters
   // remain untouched; all rig-specific values are uniforms.
-  const variant = [high,!!beam,!!interpolate,!!mat.userData.water,!!mat.userData.sky,!!mat.userData.transitionMist].map(Number).join('')
-  mat.customProgramCacheKey = () => key + '-daylight-v2-' + variant
+  const variant = [high,!!beam,!!interpolate,!!mat.userData.water,!!mat.userData.sky,!!mat.userData.transitionMist,!!fogOnly].map(Number).join('')
+  mat.customProgramCacheKey = () => key + '-daylight-v2-' + variant + '-'+layeredAtmosphereVariant(mat)
   // Three r186 caches shader programs by key but keeps a single uniform
   // table per material. Prewarming a native-only variant can replace it.
   // Returning to an already compiled daylight program then skips
@@ -226,6 +231,10 @@ function hook(mat, uniforms, high, beam) {
     Object.assign(shader.uniforms, linked.exposed)
     const water = mat.userData.water,
       sky = mat.userData.sky
+    const boundary=typeof __TEST__!=='undefined'&&__TEST__?'fogSkySolarBoundaryEnabled>.5':'true'
+    const sharedFog=shader.fragmentShader.includes('// ATMOSPHERE_SOLAR_BOUNDARY')
+    const sharedWater=shader.fragmentShader.includes('// ATMOSPHERE_WATER_SOLAR_BOUNDARY')
+    const angular=shader.fragmentShader.includes('// ANGULAR_AIRLIGHT_C3')
     if (sky) {
       shader.fragmentShader =
         aerial +
@@ -233,6 +242,24 @@ function hook(mat, uniforms, high, beam) {
           '#include <colorspace_fragment>',
           (mat.userData.transitionMist?'gl_FragColor.rgb+=(1.-transitionMist)*airlight(solarRange);':'gl_FragColor.rgb+=airlight(solarRange);')+'\n#include <colorspace_fragment>',
         )
+      return
+    }
+    // Unlit fog-capable materials (including baked architectural tint)
+    // still inhabit the same optical atmosphere. Bind only solar-path
+    // radiance here: never introduce directional lighting/shadow terms or
+    // turn an explicitly fog-disabled material into a fog receiver.
+    if(fogOnly){
+      if(!sharedFog)return
+      shader.fragmentShader=aerial+'vec4 solarFogPath;\n'+shader.fragmentShader
+        .replace('// ATMOSPHERE_SOLAR_BOUNDARY',angular?`if(${boundary})sky+=solarPathRadiance(solarFogPath,amount>0.?vFogDepth:0.);`:`if(${boundary})sky+=solarPathRadiance(solarFogPath,solarRange);`)
+        .replace('#include <colorspace_fragment>',`
+          #ifdef USE_FOG
+          if(fogSkyEnabled>.5&&${boundary}){
+            solarFogPath=solarPathSample(gl_FragCoord.xy*solarPixel);
+            gl_FragColor.rgb+=solarPathRadiance(solarFogPath,vFogDepth);
+          }
+          #endif
+          #include <colorspace_fragment>`)
       return
     }
     const pos = water ? 'world' : '(transpose(mat3(viewMatrix))*mvPosition.xyz+cameraPosition)'
@@ -265,11 +292,18 @@ function hook(mat, uniforms, high, beam) {
         `,
           )
       }
+      if(sharedWater)shader.fragmentShader=shader.fragmentShader
+        .replace('// ATMOSPHERE_WATER_SOLAR_SAMPLE','#ifdef ANGULAR_ATMOSPHERE\nvec4 waterSolarPath=solarPathSample(gl_FragCoord.xy*solarPixel);\n#endif')
+         .replace('// ATMOSPHERE_WATER_SOLAR_BOUNDARY',angular?`if(${boundary})sky+=solarPathRadiance(waterSolarPath,1./gl_FragCoord.w);`:`if(${boundary})sky+=solarPathRadiance(waterSolarPath,solarRange);`)
       shader.fragmentShader = shader.fragmentShader
         .replace('c+=glow*pow', 'float lit=sunlight(sunP); c*=.62+.38*lit; '+(shader.fragmentShader.includes('float causticShadow=1.;')?'causticShadow=lit; ':'')+'c+=lit*glow*pow')
         .replace(
           '#include <colorspace_fragment>',
-          'gl_FragColor.rgb+=airlight(1./gl_FragCoord.w);\n#include <colorspace_fragment>',
+          (sharedWater?`#ifdef ANGULAR_ATMOSPHERE
+ gl_FragColor.rgb+=solarPathRadiance(waterSolarPath,1./gl_FragCoord.w)*(fogSkyEnabled>.5&&${boundary}?1.-waterMist:1.);
+ #else
+ gl_FragColor.rgb+=airlight(1./gl_FragCoord.w);
+ #endif`:'gl_FragColor.rgb+=airlight(1./gl_FragCoord.w);')+'\n#include <colorspace_fragment>',
         )
       return
     }
@@ -277,20 +311,34 @@ function hook(mat, uniforms, high, beam) {
       // Fine instanced meshes have many overlapping cutouts. Interpolate
       // the volume and filtered sunlight over each leaf, before alpha testing.
       const vertexAir = aerial
-        .replace('float depth)', 'float depth,vec2 projected)')
+        .replace('vec3 airlight(float depth)', 'vec3 airlight(float depth,vec2 projected)')
         .replace('gl_FragCoord.xy*solarPixel', 'projected')
       shader.vertexShader =
         shadow +
         vertexAir +
-        '\nvarying vec4 canopy;\n' +
+        (sharedFog?'\nvarying vec4 canopy;varying vec3 canopySolarBoundary;\n':'\nvarying vec4 canopy;\n') +
         shader.vertexShader.replace(
           '#include <fog_vertex>',
           `
         #include <fog_vertex>
-        canopy=vec4(airlight(-mvPosition.z,gl_Position.xy/gl_Position.w*.5+.5),sunlight(sunP));
+        ${sharedFog?'vec4 canopySolarPath=solarPathSample(gl_Position.xy/gl_Position.w*.5+.5); canopy=vec4(solarPathRadiance(canopySolarPath,-mvPosition.z),sunlight(sunP)); canopySolarBoundary=solarPathRadiance(canopySolarPath,solarRange);':'canopy=vec4(airlight(-mvPosition.z,gl_Position.xy/gl_Position.w*.5+.5),sunlight(sunP));'}
       `,
         )
-      shader.fragmentShader = 'varying vec4 canopy;\n' + shader.fragmentShader
+      shader.fragmentShader = (sharedFog?'varying vec4 canopy;varying vec3 canopySolarBoundary;\n':'varying vec4 canopy;\n') + shader.fragmentShader
+    }
+    if(sharedFog){
+      if(!interpolate)shader.fragmentShader='vec4 solarFogPath;\n'+shader.fragmentShader
+      // Same solar texture and optical range as the real dome. The outer
+      // fog transfer will multiply this by the exact transition mist weight.
+      const boundarySample=interpolate
+        ? `vec3 boundaryAir=canopySolarBoundary;
+           #ifdef FOG_SKY_EXACT_BOUNDARY
+           float boundaryWeight=fogSkyExactWeight(amount);
+           if(boundaryWeight>0.)boundaryAir=mix(boundaryAir,airlight(solarRange),boundaryWeight);
+           #endif
+           sky+=boundaryAir;`
+        : 'sky+=solarPathRadiance(solarFogPath,solarRange);'
+      shader.fragmentShader=shader.fragmentShader.replace('// ATMOSPHERE_SOLAR_BOUNDARY',angular?`if(${boundary})sky+=${interpolate?'canopy.rgb':'solarPathRadiance(solarFogPath,vFogDepth)'};`:`if(${boundary}){ ${boundarySample} }`)
     }
     // r186 clamps outside a single grid. Fade to the original hemisphere at
     // its faces and replace only that fill, preserving direct and baked lights.
@@ -336,7 +384,8 @@ function hook(mat, uniforms, high, beam) {
       .replace(
         '#include <colorspace_fragment>',
         `#ifdef USE_FOG
-        gl_FragColor.rgb+=${interpolate ? 'canopy.rgb' : 'airlight(vFogDepth)'};
+        ${sharedFog&&!interpolate?'solarFogPath=solarPathSample(gl_FragCoord.xy*solarPixel);':''}
+        gl_FragColor.rgb+=${interpolate ? 'canopy.rgb' : sharedFog?'solarPathRadiance(solarFogPath,vFogDepth)':'airlight(vFogDepth)'};
         #endif
         #include <colorspace_fragment>`,
       )
@@ -512,17 +561,12 @@ export function daylight(
     axis = new T.Vector3(),
     previous = new T.Vector3()
   function bind(mat) {
-    if (
-      !patched.has(mat) &&
-      (mat.isMeshPhongMaterial ||
-        mat.isMeshLambertMaterial ||
-        mat.isMeshStandardMaterial ||
-        mat.userData.water ||
-        mat.userData.sky)
-    ) {
+    const lit=mat.isMeshPhongMaterial||mat.isMeshLambertMaterial||mat.isMeshStandardMaterial||mat.userData.water||mat.userData.sky
+    const fogOnly=!lit&&mat.fog&&!mat.isShaderMaterial&&!mat.isRawShaderMaterial&&mat.blending!==T.AdditiveBlending
+    if(!patched.has(mat)&&(lit||fogOnly)) {
       materialDaylight.get(mat)?.()
       bindLayeredAtmosphere(scene,mat)
-      const restore = hook(mat, uniforms, quality === 2, beam)
+      const restore = hook(mat, uniforms, quality === 2, beam, fogOnly)
       const release = () => {
         mat.removeEventListener('dispose', release)
         if(materialDaylight.get(mat)===release)materialDaylight.delete(mat)

@@ -63,7 +63,7 @@ CloudLayer spatialLayer(vec3 ray,vec3 origin,float height,float speed,float scal
  vec2 interior=min(uv-vec2(spatialSkyBounds.z),vec2(1.-spatialSkyBounds.z)-uv);
  float edge=smoothstep(0.,2.*spatialSkyBounds.z*spatialSkyEdgeCells,min(interior.x,interior.y));
  if(height<=origin.y||ray.y<=0.)edge=0.;
- vec4 packedWeather=texture2D(spatialSkyField,uv);
+ vec4 packedWeather=textureLod(spatialSkyField,uv,0.);
  vec2 raw=mix(packedWeather.rg,packedWeather.ba,spatialSkyBlend);
  vec4 weather=spatialWeather(raw,spatialSkyEnvelopeA,edge);
  if(spatialSkyEnvelopeMix>0.)weather=mix(weather,spatialWeather(raw,spatialSkyEnvelopeB,edge),spatialSkyEnvelopeMix);
@@ -122,7 +122,18 @@ vec4 spatialStratus(CloudLayer low,float path,float mu,vec3 glowColor){
  return vec4(lowLight,lowCover);
 }
 ${cumulusGLSL}
-vec3 spatialHeavens(vec3 d,vec3 origin){
+// Shared high-layer coverage for both visible and diffuse directional sky.
+float spatialHighCoverage(CloudLayer low){
+ float cover=.48;
+ #ifdef SPATIAL_SKY_CUMULUS
+ if(spatialSkyCumulus>.5)cover=mix(.25,.23,low.shape.w);
+ #ifdef SPATIAL_SKY_COMPOSITION
+ if(spatialSkyComposition>.5)cover=mix(.44,.28,low.convection);
+ #endif
+ #endif
+ return cover;
+}
+vec3 spatialHeavens(vec3 d,vec3 origin,bool direct){
  if(d.y<=-.04)return horizon;
  float h=max(0.,d.y),mu=max(0.,dot(d,starDir));
  CloudLayer low=spatialLayer(d,origin,spatialSkyHeights.x,spatialSkySpeeds.x,.00205,6.);
@@ -133,8 +144,8 @@ vec3 spatialHeavens(vec3 d,vec3 origin){
  horizonColor=mix(horizon,horizonColor,smoothstep(.035,.22,h));
  vec3 glowColor=spatialColor(4,overcast,storm,rain);
  vec3 sky=mix(horizonColor,poleColor,1.-exp(-h*3.1));
- sky+=glowColor*(.28*pow(mu,7.)+.76*pow(mu,70.));
- float disk=smoothstep(.99855,.99883,mu);
+ sky+=glowColor*(.28*pow(mu,7.)+(direct?.76*pow(mu,70.):0.));
+ float disk=direct?smoothstep(.99855,.99883,mu):0.;
  float diskVisibility=1.;
  #ifdef SPATIAL_SKY_CUMULUS
  if(spatialSkyCumulus>.5)diskVisibility=1.-smoothstep(.28,.86,overcast);
@@ -211,13 +222,7 @@ vec3 spatialHeavens(vec3 d,vec3 origin){
  }
  // High wisps behind the denser low deck; same five volume taps as before.
  float transmission=.95-.38*disk;
- float highCoverage=.48;
- #ifdef SPATIAL_SKY_CUMULUS
- if(spatialSkyCumulus>.5)highCoverage=mix(.25,.23,low.shape.w);
- #ifdef SPATIAL_SKY_COMPOSITION
- if(spatialSkyComposition>.5)highCoverage=mix(.44,.28,low.convection);
- #endif
- #endif
+ float highCoverage=spatialHighCoverage(low);
  sky=mix(sky,highLight,high.shape.x*highCover*highCoverage*transmission*high.visibility);
  float lowCoverage=low.shape.x;
  #ifdef SPATIAL_SKY_CUMULUS
@@ -230,6 +235,7 @@ vec3 spatialHeavens(vec3 d,vec3 origin){
  // solar disk blend here. No additional cloud field/noise sample.
  float starTransmission=stellarCloudTransmission(lowCoverage*lowCover*low.visibility,high.shape.x*highCover*high.visibility);
  float stars=(1.-spatialSkySolar.x)*(1.-overcast)*starTransmission;
+ if(!direct)stars=0.;
  if(stars>0.)sky+=vec3(.72,.88,1.)*smoothstep(.891,.994,mistNoise(d*3.7))*stars;
  return mix(horizonColor,sky,smoothstep(-.04,.23,d.y));
 }

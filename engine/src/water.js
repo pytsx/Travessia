@@ -5,7 +5,8 @@ import { mirror } from './reflection.js'
 import { atmosphere } from './sky.js'
 import { waves } from './waves.js'
 import {registerAtmosphereUniforms} from './atmosphere-visibility.js'
-import {layerFogGLSL,layerFogUniforms} from './layered-fog.js'
+import {layerFogGLSL,layerFogUniforms,syncAngularAtmosphereVariant} from './layered-fog.js'
+import {fogSkyUniforms,copyFogSkyUniforms,fogSkySamplingGLSL,fogSkyTransferGLSL} from './fog-sky-radiance.js'
 
 // Optional optical presentation for actual shallow geometry. No refraction
 // buffer or new render pass: transmit the already rendered opaque bed, keep
@@ -76,7 +77,9 @@ export function waterSurface(
       (grid.padding ?? 1.5) < 0)
   )
     throw new RangeError('Expected an indexed water grid with nonnegative padding')
+  const radiance=fogSkyUniforms()
   const params = {
+    ...radiance,
     swell: { value: 1 },
     rain: { value: 0 },
     waterLight: { value: 1 },
@@ -192,6 +195,10 @@ export function waterSurface(
   #endif
   #endif
   ${layerFogGLSL}
+  #ifdef ANGULAR_ATMOSPHERE
+  ${fogSkySamplingGLSL}
+  ${fogSkyTransferGLSL}
+  #endif
   #if SOURCE_COUNT > 0
   uniform vec3 sources[SOURCE_COUNT],tints[SOURCE_COUNT];
   vec3 glint(vec3 v,vec3 r,vec3 tint){
@@ -270,7 +277,13 @@ export function waterSurface(
     }
     // Only transparent/edge texels can contain sky. Do not integrate clouds
     // a second time behind opaque reflected geometry.
-    if(occlusion<1.)refl+=mix(heavens(r,world),presentationTint,presentationMist)*(1.-occlusion);
+    if(occlusion<1.){
+      vec3 reflectedSky=heavens(r,world);
+      #ifdef ANGULAR_ATMOSPHERE
+      if(fogSkyEnabled>.5)reflectedSky=mix(reflectedSky,fogSkySample(),infiniteFogFactor(world,r));
+      #endif
+      refl+=mix(reflectedSky,presentationTint,presentationMist)*(1.-occlusion);
+    }
     #ifdef LOCAL_SPECULAR
     if(mirrorActive<1.)refl+=localSpecular(world,r,roughness)*(1.-mirrorActive)*(1.-presentationMist);
     #endif
@@ -350,17 +363,34 @@ export function waterSurface(
     c=mix(c,vec3(.64,.8,.86)*(.52+grain.r*.57)*min(1.,waterLight),clamp(foam+energy*.066,0.,.89)*(1.-ice));
     c=mix(c,shallow*(.62+q.x+w.y)*waterLight,ice*.46);
     float waterMist=layerFogShape.x>0.?layeredFogFactor(world,cameraPosition,dist):1.-exp(-density*density*dist*dist);
+    // ATMOSPHERE_WATER_SOLAR_SAMPLE
+    vec3 waterAirlight=fogTint;
+    #ifdef ANGULAR_ATMOSPHERE
+    if(fogSkyEnabled>.5&&waterMist>0.){
+      vec3 sky=fogSkySample();
+      // ATMOSPHERE_WATER_SOLAR_BOUNDARY
+      // ANGULAR_AIRLIGHT_C3
+      waterAirlight=fogSkyTransfer(fogTint,sky,waterMist);
+    }
+    #endif
     #ifdef WATER_BED_OPTICS
     // Straight alpha output for Three's normal blend. Reflection, glints
     // and foam were calculated in premultiplied-energy units above.
     float waterAlpha=1.-transmission;
-    gl_FragColor=vec4(mix(c/max(.08,waterAlpha),fogTint,waterMist),waterAlpha);
+    gl_FragColor=vec4(mix(c/max(.08,waterAlpha),waterAirlight,waterMist),waterAlpha);
     #else
-    gl_FragColor=vec4(mix(c,fogTint,waterMist),1.);
+    gl_FragColor=vec4(mix(c,waterAirlight,waterMist),1.);
     #endif
     #include <colorspace_fragment>
   }`,
   })
+  syncAngularAtmosphereVariant(material,scene)
+  const beforeRadiance=material.onBeforeRender
+  material.onBeforeRender=function(renderer,renderScene,...args){
+    beforeRadiance.call(this,renderer,renderScene,...args)
+    syncAngularAtmosphereVariant(this,renderScene)
+    copyFogSkyUniforms(radiance,renderScene)
+  }
   material.userData.water = true
   const mesh = new T.Mesh(geometry, material)
   // Defer expensive shading until nearer opaque geometry has populated depth.
