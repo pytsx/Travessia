@@ -68,7 +68,7 @@ export function* soilSteps(scene, a, game, lights, quality=1,bedLight=null,prepa
     }
     // Only progressive next-link pixel production is off-thread.
     // Initial loading, Studio and other callers retain the synchronous API.
-    procedural=pbrWorkerFactory?(yield* proceduralTerrainMaterialSteps({...options,workerFactory:pbrWorkerFactory,...(preparation?{onTextureUpload:preparation.upload}:{})})):proceduralTerrainMaterial(options)
+    procedural=pbrWorkerFactory?(yield* proceduralTerrainMaterialSteps({...options,workerFactory:pbrWorkerFactory,cooperativeFallback:true,...(preparation?{onTextureUpload:preparation.upload}:{})})):proceduralTerrainMaterial(options)
   }
   if(procedural){
     try{ownSceneLease(scene,()=>procedural.ownedResources,procedural.release);owned=true}
