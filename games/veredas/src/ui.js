@@ -29,8 +29,9 @@ export function controls(g,view,save,work=null,pickup=null,options={}) {
   const pointer=mountGameCursor({root:document.body,surface:$('world'),dragButtons:[2],
     theme:{fill:'#f8ecd4',outline:'#26362d',action:'#e5b86d',build:'#b3d39e',invalid:'#e88f78',drag:'#ccd8c9',size:28,pressScale:.88,pulseMs:190,clickEffect:'ring-burst'}})
   let tool='hand',ticket=null,mouse,aim,timeout,previous='',lastMap=-1,lastMini=-1,vesselUI=null
-  const drawMini=miniValleyMap($('miniChart')),mapWater=createMapWaterAuthority(world)
-  $('minimap').title='Água no nível médio: terreno residente; previsão fora dele.'
+  const liquidMap=options.vessel?.network?options.vessel:null
+  const drawMini=miniValleyMap($('miniChart')),mapWater=createMapWaterAuthority(world,{liquid:liquidMap})
+  $('minimap').title=liquidMap?'Rio no nível médio; ponto azul: bacia com água residente. Previsão fora da área residente.':'Água no nível médio: terreno residente; previsão fora dele.'
   let brush='cell',turn=0
   const sculpting=()=>['hoe','pick','place'].includes(tool)
   const reasons={boundary:'Camada protegida',reach:'Fora de alcance',empty:'Espaço vazio',
@@ -233,7 +234,7 @@ export function controls(g,view,save,work=null,pickup=null,options={}) {
   function map() {
     const {land}=world,sky=g.weather(),ctx=$('chart').getContext('2d')
     paintValleyMap(ctx,{land,sky,player,markers:mapMarkers(),authority:mapWater})
-    $('coords').textContent='Leste '+player.x.toFixed(1)+' m　 Sul '+player.z.toFixed(1)+' m　 •　 60 × 40 m · Água: nível médio; previsão fora da área residente'
+    $('coords').textContent='Leste '+player.x.toFixed(1)+' m　 Sul '+player.z.toFixed(1)+' m　 •　 60 × 40 m · '+(liquidMap?'Rio: nível médio; ponto azul: bacia com água residente; previsão fora da área residente':'Água: nível médio; previsão fora da área residente')
     const w=sky.state
     const readings=[['Chuva',w.rain],['Umidade',w.humidity],['Índice térmico',w.temperature],['Nuvens',w.cloud]]
     $('readings').replaceChildren(...readings.map(([name,value])=>{

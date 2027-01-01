@@ -1,11 +1,11 @@
 // One portable vessel and one measured external river ledger for all
 // locally surveyed closed basins. A local import/export is a paired
 // boundary transfer, never another source of water.
-import {validateSurfaceBasinLedger} from '@travessia/engine/surface-basin'
+import {validateSurfaceBasinLedger,surfaceBasinLimits} from '@travessia/engine/surface-basin'
 import {riverWetAt,riverSurfaceAt} from './land.js'
 import {createBasinRuntime,basinRequire as req} from './conserved-basin-runtime.js'
 import {createBedWaterPort,bedWaterId,bedWaterCapacity} from './conserved-basin-soil.js'
-import {basinDomainLimits as limits,decodeBasinDomain,containsBasinPoint,basinDomainsOverlap,discoverBasinDomain} from './conserved-basin-domain.js'
+import {basinDomainLimits as limits,decodeBasinDomain,containsBasinPoint,basinDomainsOverlap,discoverBasinDomain,basinDomainResident} from './conserved-basin-domain.js'
 
 const CAPACITY=.001,EPS=1e-9,SOURCE='veredas-native-water-network-v1',LOCAL='veredas-native-basin-boundary-v1'
 const finite=Number.isFinite,int=n=>Number.isSafeInteger(n)&&n>=0,near=(a,b)=>Math.abs(a-b)<=Math.max(EPS,Math.abs(b)*1e-8)
@@ -233,9 +233,30 @@ export function createWaterNetworkPilot(game,record=null){
   })
  }
  const renderBasins=()=>orderedEntries().filter(e=>!e.runtime.paused&&e.runtime.basin?.hasSurfaceWater).map(e=>({id:e.id,basin:e.runtime.basin}))
+ // Map presentation may read only currently resident free-water domains.
+ // A subpixel reservoir needs a point witness on its actual wet polygon,
+ // not a fabricated whole tile or the centre of its surveyed domain.
+ const mapWitnesses=new WeakMap();let mapBuffers
+ function mapBasins(){
+  return orderedEntries().filter(e=>!e.runtime.paused&&e.runtime.basin?.hasSurfaceWater&&basinDomainResident(w,e.bounds)).map(e=>{
+   const basin=e.runtime.basin,generation=basin.generation
+   let cached=mapWitnesses.get(basin)
+   if(cached?.generation!==generation){
+    mapBuffers??={position:new Float32Array(surfaceBasinLimits.vertices*3),depth:new Float32Array(surfaceBasinLimits.vertices)}
+    const {position,depth}=mapBuffers,mesh=basin.surfaceInto(position,depth)
+    let point=null
+    for(let i=0;i<mesh.count;i+=3){
+     const x=(position[3*i]+position[3*i+3]+position[3*i+6])/3,z=(position[3*i+2]+position[3*i+5]+position[3*i+8])/3
+     if(basin.sample(x,z)?.depth>0){point=Object.freeze({x,z});break}
+    }
+    cached={generation,point};mapWitnesses.set(basin,cached)
+   }
+   return {id:e.id,bounds:[...e.bounds],basin,point:cached.point}
+  })
+ }
  const receipt=()=>({water:snapshot(),stats:assertGlobal(),service:structuredClone(service),
   basins:orderedEntries().map(e=>({id:e.id,bounds:[...e.bounds],paused:e.runtime.paused,water:structuredClone(e.runtime.snapshot()?.water??null),stats:{...localBalance(e)}}))})
  assertGlobal()
- return Object.freeze({network:true,cultivation:true,transfer,tick,edited,hydrationAt,cultivatedBeds,balance,snapshot,receipt,renderBasins,
+ return Object.freeze({network:true,cultivation:true,transfer,tick,edited,hydrationAt,cultivatedBeds,balance,snapshot,receipt,renderBasins,mapBasins,
   get cargoM3(){return cargo},get charged(){return operations.length>0},get paused(){return [...entries.values()].every(e=>e.runtime.paused)}})
 }
