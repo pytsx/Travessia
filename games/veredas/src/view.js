@@ -7,51 +7,17 @@ import { surfacePool,surfaceBakeCache } from '@travessia/engine/pbr-surfaces'
 import { materialCatalogue } from '@travessia/engine/material-catalogue'
 import { decodeVegetationPack,createVegetationCatalogue } from '@travessia/engine/vegetation-catalogue'
 import pack from '@travessia/engine/vegetation-pack'
-import { voxelGeometry,raycastVoxel } from '@travessia/engine/voxel-world'
+import { raycastVoxel } from '@travessia/engine/voxel-world'
+import {ground} from './ground-view.js'
 import { noise } from '@travessia/engine'
 import { gameSpec } from '../game.js'
 import { grower,undergrowth,plot,loose } from './art.js'
 import { constructionView } from './construction.js'
 import { workFeedback } from './work-feedback.js'
 import { blueprint } from './recipes.js'
-import { water,riverWaves,riverHalfWidth,riverSurfaceAt,cell,distance,region } from './land.js'
+import { water,riverWaves,riverHalfWidth,riverSurfaceAt,distance,region } from './land.js'
 
 import {veredasTreeKey,veredasTreeScale,veredasTreeBaseY,veredasTreeLod} from './tree-wood-contact.js'
-// Smooth only the optical boundary. The engine still owns each triangle's
-// group, physical profile and contacts. Sample the global lattice, including
-// actual deposits on either side of the core, to avoid a page-local phase.
-function ground(page,materials,tone,world) {
-  const geo=voxelGeometry(page.mesh)
-  const {position:p,normal,uv}=geo.attributes
-  const colors=new Float32Array(p.count*3),weights=new Float32Array(p.count*3)
-  const samples=new Map()
-  function palette(x,z) {
-    const k=x+','+z
-    if(!samples.has(k)){
-      const v=world.pages.revision?world.land.materials.indexOf(world.top(x*cell,z*cell).material):
-        world.land.materialAt(x*cell,z*cell)
-      samples.set(k,v)
-    }
-    return samples.get(k)
-  }
-  for(let i=0;i<p.count;i++){
-    const x=p.getX(i),z=p.getZ(i),y=p.getY(i)
-    const a=tone(x*.36,z*.36),b=tone(x*1.9,z*1.9)
-    const history=world.land.history?.sampleAt(x,z)
-    const grass=(history ? Math.min(1,.21+history.pioneer+history.moss*.62):1)*Math.max(0,Math.min(1,(normal.getY(i)-.72)*4.2))*Math.min(1,Math.max(0,(y-water)*5))
-    const sx=x/cell,sz=z/cell,ix=Math.floor(sx),iz=Math.floor(sz)
-    const u=sx-ix,v=sz-iz
-    for(let j=0;j<2;j++)for(let k=0;k<2;k++)
-      weights[i*3+palette(ix+j,iz+k)]+=(j?u:1-u)*(k?v:1-v)
-    colors.set([1+.22*a-.25*grass,1+.23*a+grass*1.13,.84+grass*.12+b*.11],i*3)
-    uv.setXY(i,x*.42,z*.42)
-  }
-  geo.setAttribute('color',new T.BufferAttribute(colors,3))
-  geo.setAttribute('weights',new T.BufferAttribute(weights,3))
-  const mesh=new T.Mesh(geo,materials)
-  mesh.receiveShadow=true
-  return mesh
-}
 function riverSurface(scene,land) {
   const mat=new T.MeshPhongMaterial({color:0x248e99,transparent:true,opacity:.75,
     shininess:34,specular:0xfff8d8,side:T.DoubleSide,depthWrite:false,vertexColors:true})
