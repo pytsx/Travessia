@@ -6,6 +6,7 @@ import { vfxGeometry, strands } from './vfx-geometry.js'
 import { streakBatch } from './streaks.js'
 import { vfxHalos } from './vfx-halos.js'
 import {billowBatch} from './vfx-billow.js'
+import { uploadInstances } from './instances.js'
 
 // A real depth-tested shell with per-instance RGBA. Ordinary Three materials
 // keep fog, output transfer and the host's post-processing path intact.
@@ -32,7 +33,8 @@ function shells(capacity, mode) {
     },
     end() {
       if (!mesh.count) return
-      mesh.instanceMatrix.needsUpdate = tint.needsUpdate = true
+      uploadInstances(mesh.instanceMatrix, 0, mesh.count)
+      uploadInstances(tint, 0, mesh.count)
     },
   }
 }
