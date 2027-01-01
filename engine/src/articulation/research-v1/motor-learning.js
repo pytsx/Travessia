@@ -1,5 +1,5 @@
 // Offline optimization only. No change to an attached policy, no update in Play.
-import {motorContract,responsiveContract,readMotorPolicy} from './motor-policy.js'
+import {motorContract,responsiveContract,recoveryContract,rescueContract,readMotorPolicy} from './motor-policy.js'
 export function randomStream(seed){
   if(!Number.isSafeInteger(seed)||seed<0||seed>0xffffffff)throw RangeError('Seed')
   let x=seed
@@ -45,7 +45,7 @@ export function utility(row,preference,objective='control'){
 // incumbent. Replay winners on validation separately, never in this reducer.
 export function proposals(policy,seed,directions=2){
   const rng=randomStream(seed),base=readMotorPolicy(policy),options=[base]
-  if(base.contract===responsiveContract)throw Error('R4 exige o treinador Python local')
+  if([responsiveContract,recoveryContract,rescueContract].includes(base.contract))throw Error('R4 a R6 exigem o treinador Python local')
   for(let k=0;k<directions;k++){
     const d=base.weights.map((_,i)=>(rng()-.5)*(i<base.weights.length-9?.09:.48))
     for(const sign of [-1,1])options.push(readMotorPolicy({...base,generation:base.generation+1,

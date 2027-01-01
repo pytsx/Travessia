@@ -320,12 +320,12 @@ export function postSupported(renderer) {
   return renderer.extensions.has('EXT_color_buffer_float')
 }
 
-function cameraCut(previous, scene, camera, overlay) {
+function cameraCut(previous, scene, camera, overlay, position, rotation) {
   return (
     previous.scene !== scene ||
     previous.overlay !== overlay ||
-    previous.position.distanceToSquared(camera.position) > 4 ||
-    Math.abs(previous.rotation.dot(camera.quaternion)) < 0.976 ||
+    previous.position.distanceToSquared(position) > 4 ||
+    Math.abs(previous.rotation.dot(rotation)) < 0.976 ||
     Math.abs(previous.fov - camera.fov) > 6
   )
 }
@@ -448,6 +448,9 @@ export class PostProcess {
     this.history = [target('History A'), target('History B')]
     this.meters = [target('Exposure A'), target('Exposure B')]
     this.viewProjection = new T.Matrix4()
+    this.eyePosition = new T.Vector3()
+    this.eyeRotation = new T.Quaternion()
+    this.eyeScale = new T.Vector3()
     this.previous = { position: new T.Vector3(), rotation: new T.Quaternion(), vp: new T.Matrix4() }
     this.index = 0
     this.reset()
@@ -498,7 +501,17 @@ export class PostProcess {
       u = this.u,
       prev = this.previous
     const now = performance.now() * 0.001
-    const cut = cameraCut(prev, scene, cam, !!overlay)
+    // A parented camera may move in world space while its local pose stays
+    // fixed, or compensate rig movement without changing the rendered eye.
+    // Update only its ancestor chain before deciding temporal continuity.
+    let position = cam.position, rotation = cam.quaternion
+    if (cam.parent) {
+      cam.updateWorldMatrix(true, false)
+      cam.matrixWorld.decompose(this.eyePosition, this.eyeRotation, this.eyeScale)
+      position = this.eyePosition
+      rotation = this.eyeRotation
+    }
+    const cut = cameraCut(prev, scene, cam, !!overlay, position, rotation)
     if (cut) this.samples = 0
     const [x, y] = offsets[this.samples % offsets.length]
     const index = this.index,
@@ -558,8 +571,8 @@ export class PostProcess {
       u.exposure.value = exposure.texture
       u.opticalSource.value=this.world.texture
       if(gpu)gpu.pass('hdrFinish',()=>pass('finish',output,history));else pass('finish',output,history)
-      prev.position.copy(cam.position)
-      prev.rotation.copy(cam.quaternion)
+      prev.position.copy(position)
+      prev.rotation.copy(rotation)
       prev.fov = cam.fov
       prev.overlay = !!overlay
       prev.vp.copy(this.viewProjection)

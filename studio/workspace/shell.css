@@ -625,6 +625,13 @@ body.ws-ready:has(#lab-panel:not([hidden])) #studio-bar,
 #ws #ws-outfit{max-width:130px}
 #ws #ws-popup .ws-quick{display:flex;gap:3px}
 #ws #ws-popup .ws-quick button{padding:7px;flex-direction:column;font-size:11px;align-items:center}
+/* At this breakpoint the two editor panels float above the game. A motor
+   visit must leave the return button and the playable viewport reachable.
+   Keep the pane state untouched so it is restored with the study. */
+@media(max-width:990px){
+  #ws[data-document=game][data-motor-training-visit] :is(#ws-left,#ws-right){display:none!important}
+  #ws[data-document=game][data-motor-training-visit] #motor-return{max-width:100%;white-space:normal;height:auto}
+}
 
 /* The authoring sheet is mounted only while its scene is editable. */
 #lab-genesis{--line:#393f42;--gold:#f7c28a;--dim:#b4bfc1;box-sizing:border-box;background:#1b2024;color:#e8eceb;width:min(1190px,96vw);height:min(844px,95dvh);max-width:none;max-height:none;border:1px solid #42494b;border-radius:12px;box-shadow:0 32px 100px #0009;padding:0;overflow:hidden;font:13px/1.42 system-ui,sans-serif;color-scheme:dark;letter-spacing:0;text-align:left}

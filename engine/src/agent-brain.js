@@ -30,9 +30,10 @@ export function createAgentBrain({range=12,halfAngle=1.35,memory=3,capacity=8}={
     }
   }
   function observe(t,self,target,{sourceId='target',clear,noise=0}={}){
-    time(t)
     if(!point(self)||!finite(self.yaw)||!point(target)||!validId(sourceId)||!finite(noise)||noise<0||typeof clear!=='function')
       throw new RangeError('Invalid observation')
+    // A malformed sample must not reserve a future simulation timestamp.
+    time(t)
     const d=Math.hypot(target.x-self.x,target.z-self.z)
     next=t+perceptionCadence(d,range)
     // Selection by scheduler is performed by the host before raycast.
@@ -94,13 +95,14 @@ export function createPerceptionScheduler({budget=64}={}){
   const totals={ticks:0,due:0,granted:0,deferred:0,urgent:0}
   function select(now,agents){
     if(!finite(now)||now<last||!Array.isArray(agents))throw new RangeError('Invalid scheduler tick')
-    last=now
     const seen=new Set(),due=[]
     for(const a of agents){
       if(!validId(a.id)||seen.has(a.id)||!finite(a.dueAt))throw new RangeError('Invalid/duplicate agent request')
       seen.add(a.id)
       if(a.urgent||a.dueAt<=now)due.push(a)
     }
+    // Admit the complete request batch before committing the monotonic clock.
+    last=now
     const order=(a,b)=>a.dueAt-b.dueAt||rankId(a.id,b.id)
     const urgent=due.filter(a=>a.urgent).sort(order),normal=due.filter(a=>!a.urgent).sort(order)
     const normalShare=urgent.length&&normal.length?Math.min(normal.length,budget===1?(totals.ticks%2?1:0):Math.max(1,Math.floor(budget/2))):0

@@ -1,7 +1,7 @@
 import {motorOutput,motorCadence,motorCommand,readMotorPolicy,responsiveContract} from '@travessia/engine/articulated-research-v1'
-import {fingerprint} from './experiment.js'
+import {fingerprint,pythonPolicy} from './experiment.js'
 
-export const trainable=p=>p?.contract?.schema===responsiveContract.schema
+export const trainable=pythonPolicy
 export function parity(policy,probes){
   const p=readMotorPolicy(policy)
   if(!trainable(p)||!Array.isArray(probes)||probes.length<3)throw Error('Sem prova de inferência')
@@ -15,10 +15,12 @@ export function parity(policy,probes){
   return {count:probes.length,error}
 }
 
-export function approvedReviews(reviews){
+export function approvedReviews(reviews,policy){
   return reviews.filter(r=>r.authorized===true&&r.split==='train'&&r.scenario.split==='train'&&r.vote!=='unsure')
-    .map(({id,authorized,split,scenario,vote,from,to,reason,features,examples=[]})=>
-      ({id,authorized,split,seed:scenario.seed,vote,from,to,reason,features,examples}))
+    .map(({id,authorized,split,scenario,vote,from,to,reason,features,b,examples=[]})=>
+      ({id,authorized,split,seed:scenario.seed,vote,from,to,reason,features,
+        // Segment preferences transfer. Action labels require the same gate.
+        examples:policy&&policy.contract.schema!==b?.contract?.schema?[]:examples}))
 }
 
 export function trainerClient(){
@@ -41,9 +43,10 @@ export function trainerClient(){
     return (await send('history',{})).versions.map(v=>({...v,policy:readMotorPolicy(v.policy)}))
   },async start(round,reviews){
     const {policy,scenarios,seed,objective,episodes,ids}=round
-    const feedback=approvedReviews(reviews).filter(r=>ids.includes(r.id))
+    const feedback=approvedReviews(reviews,policy).filter(r=>ids.includes(r.id))
     if(feedback.length!==ids.length||scenarios.some(c=>c.split!=='train'))throw Error('Dados de treino incompatíveis')
     const plan=await send('start',{policy,scenarios,seed,objective,episodes,parent:fingerprint(policy),
+      ...(policy.contract.schema!==responsiveContract.schema?{rise:JSON.parse(document.getElementById('studio-motor-rise').textContent)}:{}),
       references:document.getElementById('studio-motor-references').textContent,reviews:feedback})
     const options=plan.options.map(readMotorPolicy)
     if(typeof plan.ticket!=='string'||!/^[a-f0-9]{32}$/.test(plan.ticket)||options.length!==3||fingerprint(options[0])!==fingerprint(policy)||

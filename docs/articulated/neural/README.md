@@ -1,5 +1,7 @@
 # Controle motor aprendido no Travessia Studio
 
+Veja a [avaliação R5 e R6](R6.md) para os especialistas de recuperação, as referências humanas e a reprodução no Studio atual.
+
 **Pesquisa experimental. Homologação bloqueada.** A rede conseguiu modificar uma trajetória no Rapier e devolver o personagem à patrulha. Nenhuma das três candidatas superou a referência na matriz conhecida e na confirmação inédita. A v22 igualou os 11 êxitos anteriores. Não atuou em nenhum dos 24 ensaios de confirmação nem nas seis visitas originais. A seleção continua desligada no jogo.
 
 A referência desta rodada é [677b953](https://github.com/pytsx/Travessia/commit/677b953ee4ef7066d1434d7d54a9c8ef92112da7) com a recuperação bilateral e a proteção dos braços. Os relatórios de [apoio](../apoio/), [autoridade](../autoridade/) e [controle](../controle/) continuam válidos como histórico. A comparação abaixo repete o controle com as mesmas entradas usadas em cada candidata.

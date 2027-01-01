@@ -33,10 +33,15 @@ export function environmentValues(doc){return {...environmentDefaults,...doc.env
 // Preserve the original facade (including spatial queries and checkpoints).
 export function studioSurfaceWeather(clock,enabled){
   if(!enabled||!clock)return clock
-  const receiver=environment()
-  receiver.update(2.4,clock.state.rain)
+  const initialWet=clock.restoredMaterialWet
+  const receiver=environment(initialWet===undefined?{}:{initialWet})
+  if(initialWet===undefined)receiver.update(2.4,clock.state.rain)
   const view=Object.create(clock)
   Object.defineProperty(view,'wet',{get:()=>receiver.wet})
+  // Only the non-spatial optical receiver owns this retained wetness.
+  // Ecology/Genesis surfaces consume the sampled habitat's own moisture.
+  if(typeof clock.sampleAt!=='function'&&typeof clock.checkpoint==='function')
+    view.checkpoint=()=>({...clock.checkpoint(),materialWet:receiver.wet})
   view.advance=time=>{
     const prev=clock.state.time,state=clock.advance(time)
     receiver.update(state.time-prev,state.rain)
@@ -51,12 +56,16 @@ const outdoorProfile=Object.freeze({
   rim:{color:0xc4dffc,intensity:.25,position:[-8,14,6]},
 })
 const settledTime=2.4
+function validMaterialWet(doc,values,sky){
+  const wet=sky?.materialWet
+  return wet===undefined||!doc.ecology&&values.materialResponse===true&&Number.isFinite(wet)&&wet>=0&&wet<=1
+}
 // A non-spatial clock is a native checkpoint, distinct from the spatial
 // envelope used by ecology. Validate it at the same boundary as the saved
 // player pose; the engine deliberately falls back on malformed checkpoints.
 export function validStudioWeatherCheckpoint(doc,time,sky){
   const values=environmentValues(doc),finiteTime=v=>Number.isFinite(v)&&v>=0&&v<=1e9
-  return values.mode==='outdoor'&&!doc.ecology&&finiteTime(time)&&sky?.version===1&&
+  return values.mode==='outdoor'&&!doc.ecology&&finiteTime(time)&&sky?.version===1&&validMaterialWet(doc,values,sky)&&
     finiteTime(sky.time)&&sky.time===time+settledTime&&finiteTime(sky.windTravel)&&sky.mode===values.weather&&
     (sky.transition===null||finiteTime(sky.transition)&&sky.transition<=sky.time)&&
     (sky.skip===null||finiteTime(sky.skip)&&sky.skip<=sky.time)&&
@@ -68,6 +77,7 @@ export function validStudioWeatherCheckpoint(doc,time,sky){
 export function studioClimate(doc,spec,origin,weather){
   const values=environmentValues(doc)
   if(values.mode!=='outdoor')return undefined
+  if(!validMaterialWet(doc,values,weather?.sky))throw Error('Estado de material do ambiente inválido.')
   const resume=origin&&weather?.sky,offset=resume?weather.elapsed:0
   const native=!origin&&weather?.sky!==undefined?weather.sky:undefined
   if(resume&&(!Number.isFinite(offset)||offset<0||!Number.isFinite(resume.base?.time)))throw Error('Relógio do ambiente inválido.')
@@ -95,6 +105,7 @@ export function studioClimate(doc,spec,origin,weather){
     }
   }
   return {get state(){return clock.state},sampleAt:clock.sampleAt,checkpoint:clock.checkpoint,
+    ...(native?.materialWet!==undefined?{restoredMaterialWet:native.materialWet}:{}),
     get elapsed(){return clock.fieldTime},advance(time){return clock.update(resume?Math.max(0,time-(weather.time??0)):time+settledTime)}}
 }
 let terrainCache

@@ -145,6 +145,33 @@ test('native global vessel transports one admitted litre between independent bac
   assert.equal(direct.kind,'irrigate');assert.equal(direct.local.receiver,bedWaterId(bedB));assert(direct.amountM3>0)
   assert(g.bedMoisture(bedB)>bedB.moisture);account(n)
   const frozen=n.snapshot(),save=w.snapshot()
+  // The caller owns its JSON, not a live/resting basin. The network
+  // must admit its own immutable checkpoint and reject impossible
+  // dormant solver/geometry receipts before a later native visit.
+  const caller=structuredClone(frozen),probe=createWaterNetworkPilot(g,caller)
+  const idx=caller.basins.findIndex(e=>e[0]===a.id),first=caller.basins[idx][2].volumes.findIndex(v=>v>0);assert(first>=0)
+  assert(probe.receipt().basins.find(e=>e.id===a.id).paused)
+  caller.basins[idx][2].volumes[first]+=.00025
+  assert.deepEqual(probe.snapshot(),frozen);near(probe.balance().totalM3,.001)
+  const leaked=probe.snapshot();leaked.basins[idx][2].volumes[first]+=.00025
+  assert.deepEqual(probe.snapshot(),frozen);near(probe.balance().totalM3,.001)
+  for(const corrupt of [
+   s=>s.stepTicks=7,
+   s=>s.conductance=.5,
+   s=>s.maxDepth=.7,
+   s=>{const key=JSON.parse(s.bedKey);key[1].pop();s.bedKey=JSON.stringify(key)},
+   s=>{const key=JSON.parse(s.bedKey);key[1][0]='bad';s.bedKey=JSON.stringify(key)},
+   s=>{
+    const [bounds,keys]=JSON.parse(s.bedKey),pts=keys.map(k=>k.split(';').map(JSON.parse)),rim=Math.min(...pts.flat().filter(p=>bounds.some((v,k)=>Math.abs(p[k<2?0:2]-v)<1e-6)).map(p=>p[1]))-.01
+    const dry=pts.findIndex(tri=>tri.every(p=>p[1]>=rim));assert(dry>=0)
+    const amount=s.volumes.reduce((a,v)=>a+v,0);assert(amount>0)
+    s.volumes.fill(0);s.volumes[dry]=amount
+   }
+  ]){
+   const bad=structuredClone(frozen);corrupt(bad.basins[idx][2])
+   assert.throws(()=>createWaterNetworkPilot(g,bad),/salva|inválido/)
+  }
+  assert.deepEqual(n.snapshot(),frozen);assert.deepEqual(w.snapshot(),save);account(n)
   back=await create(4172,save,frozen,{scheduler:true});assert.deepEqual(back.n.snapshot(),frozen)
   for(let i=0;i<60;i++)await step(back.g,back.n)
   assert.equal(back.n.receipt().basins.length,2);account(back.n)

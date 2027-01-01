@@ -1,11 +1,12 @@
 // Transient marks are bounded. Games own world coordinates, collisions and saves.
-export function environment({ surface = () => 'soil', capacity = 48, saved, regional = null } = {}) {
+export function environment({ surface = () => 'soil', capacity = 48, saved, regional = null, initialWet = 0 } = {}) {
   if (!Number.isInteger(capacity) || capacity < 1 || capacity > 256)
     throw new RangeError('capacity')
+  if (!Number.isFinite(initialWet)||initialWet<0||initialWet>1) throw new RangeError('initial wetness')
   const effects = [],
     objects = new Map()
   let cursor = 0,
-    wet = 0,
+    wet = initialWet,
     time = 0
   function register(id, pose, { strength = 2, flammable = true } = {}) {
     if (objects.has(id) || objects.size >= 64) throw new RangeError('object')

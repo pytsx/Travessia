@@ -65,15 +65,23 @@ export function environmentalHazards(recipe,{session,seed,impactAt,contacts,appl
     fail(point(p)&&sameLocation(p,where),'impact point must retain authored x/z')
     return snapshotPoint(p)
   }
+  // A spatial host may read the intensity at the actual scheduled x/z,
+  // never at the observer. Scalar hosts retain exactly their old schedule.
+  function intensityAt(input,serial){
+    const value=typeof input==='function'?input(Object.freeze(location(serial))):input
+    fail(number(value,0,1),'local intensity')
+    return value
+  }
   function advance(nextTick,intensity){
-    fail(!closed&&!busy&&integer(nextTick,tick+1,tick+1)&&nextTick<=MAX_TICK-plan.interval[1]&&number(intensity,0,1),'fixed host step')
+    fail(!closed&&!busy&&integer(nextTick,tick+1,tick+1)&&nextTick<=MAX_TICK-plan.interval[1]&&
+      (number(intensity,0,1)||typeof intensity==='function'),'fixed host step')
     busy=true;tick=nextTick
     try{
       if(pending&&tick===pending.impactTick){
         // Consume before any host callback. If a callback throws after a side
         // effect, replay is still impossible; the error remains visible.
         const s=pending;pending=null
-        if(intensity<plan.threshold)return Object.freeze([event('cancelled',s,s.point,{reason:'intensity'})])
+        if(intensityAt(intensity,s.serial)<plan.threshold)return Object.freeze([event('cancelled',s,s.point,{reason:'intensity'})])
         const where=probe(s.serial)
         if(!where)return Object.freeze([event('cancelled',s,s.point,{reason:'unavailable'})])
         const strike=event('impact',s,where),list=contacts(strike)
@@ -97,7 +105,7 @@ export function environmentalHazards(recipe,{session,seed,impactAt,contacts,appl
       if(tick!==next)return empty
       serial++
       next=schedule(serial+1)
-      if(intensity<plan.threshold)return empty
+      if(intensityAt(intensity,serial)<plan.threshold)return empty
       const where=probe(serial)
       if(!where)return empty
       pending=Object.freeze({serial,warnedAt:tick,impactTick:tick+plan.warningTicks,point:where})
