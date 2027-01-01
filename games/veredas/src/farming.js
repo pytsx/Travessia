@@ -28,6 +28,35 @@ export function weatherGrid(seed,x,z,size=8,climatology=null) {
     update(tick,px=x,pz=z){clock.update(tick*fixedStep,px-originX,pz-originZ);return source}}
 }
 
+// A farm can own many separate beds in one aligned weather origin. Keep a
+// bounded cache of meteorological grids, never their soil/irrigation state.
+// Requests that rewind that origin create a fresh copy; the live observer
+// clock and unrelated farms are not shared or modified.
+export function createCropWeatherCache(seed,climatology=null,limit=32){
+  check(Number.isInteger(limit)&&limit>=1&&limit<=32,'Cache climático inválido')
+  const entries=new Map()
+  let created=0,reused=0,updates=0,rewinds=0,evicted=0
+  function sourceAt(x,z,tick){
+    check(Number.isFinite(x)&&Number.isFinite(z)&&Number.isSafeInteger(tick)&&tick>=0,'Relógio climático inválido')
+    const key=Math.round(x/10)+','+Math.round(z/10)
+    let entry=entries.get(key)
+    if(!entry||tick<entry.tick){
+      if(entry)rewinds++
+      entry={grid:weatherGrid(seed,x,z,4,climatology),tick:-1}
+      created++
+    }else reused++
+    if(entry.tick!==tick){
+      entry.grid.update(tick,x,z)
+      entry.tick=tick
+      updates++
+    }
+    entries.delete(key);entries.set(key,entry)
+    if(entries.size>limit){entries.delete(entries.keys().next().value);evicted++}
+    return entry.grid.source
+  }
+  return Object.freeze({seed,climatology,sourceAt,get stats(){return {created,reused,updates,rewinds,evicted,resident:entries.size,limit}}})
+}
+
 // Forecast only the bounded native axe action. A fresh copy of the same
 // aligned weather grid advances monotonically; trial sweeps can then query
 // their future ticks in any order without rewinding the live clock.
@@ -65,16 +94,17 @@ function storage(b) {
   return {soil:createRegionalMaterialState({initialMoisture:b.moisture,checkpoint,residentLimit:1,retainedLimit:1}),
     bounds:[{minX:c.x-1,maxX:c.x+1,minZ:c.z-1,maxZ:c.z+1}]}
 }
-export function advanceBed(seed,b,tick,climatology=null,soilHydrationAt=null) {
+export function advanceBed(seed,b,tick,climatology=null,soilHydrationAt=null,weatherCache=null) {
   const until=boundary(tick)
   if(until<=b.last)return
-  const {soil,bounds}=storage(b), grid=weatherGrid(seed,b.x,b.z,4,climatology)
+  if(weatherCache)check(weatherCache.seed===seed&&weatherCache.climatology===climatology,'Cache climático incompatível')
+  const {soil,bounds}=storage(b), grid=weatherCache?null:weatherGrid(seed,b.x,b.z,4,climatology)
   // Moisture keeps evolving through harvest and fallow periods. The
   // slowest relaxation is .0675/s. After 600 s its memory is below 3e-18.
   while(b.last<until) {
     const growing=b.planted && b.growth<1
     const next=growing?b.last+60:Math.max(b.last+60,until-36000)
-    const source=grid.update(next)
+    const source=weatherCache?weatherCache.sourceAt(b.x,b.z,next):grid.update(next)
     soil.step(next,bounds,source)
     b.moisture=soil.moistureAt(b.x,b.z)
     b.last=next
@@ -112,7 +142,8 @@ export async function farm(save,options) {
   const g=await play(save,options), {world}=g, {data,player}=world
   const climatology=world.land.climatology?.recipe??null
   const soilHydrationAt=options?.soilHydrationAt??null
-  const advance=(b,tick)=>advanceBed(data.seed,b,tick,climatology,soilHydrationAt)
+  const cropWeather=createCropWeatherCache(data.seed,climatology)
+  const advance=(b,tick)=>advanceBed(data.seed,b,tick,climatology,soilHydrationAt,cropWeather)
   const physicalMoisture=soilHydrationAt?b=>Math.min(1,b.moisture+soilHydrationAt(b,boundary(data.tick),'presentation')):null
   try{validateBeds(data,world.land)}catch(e){world.dispose();throw e}
   // Pilot is explicit (test-host switch or an already opted-in save).
@@ -281,7 +312,7 @@ export async function farm(save,options) {
   const moistureAt=(x,z)=>groundMoistureAt(x,z)
   const preview=(hit,tool,ticket,brush,turn)=>g.select(hit,tool,ticket,brush,turn,moistureAt)
   const sculpt=(shown,current)=>g.sculpt(shown,current,moistureAt)
-  return {...g,cover,preview,sculpt,update,weather,till,tend,refill,dig,residentBeds,groundMoistureAt,
+  return {...g,cover,preview,sculpt,update,weather,till,tend,refill,dig,residentBeds,groundMoistureAt,cropWeatherStats:()=>cropWeather.stats,
     ...(soilHydrationAt?{bedMoisture:physicalMoisture,prepareIrrigation(b){
       // The explicit metered-water action owns the selected bed's current
       // climatic pore room, not its last passive scheduler visit. Admission
