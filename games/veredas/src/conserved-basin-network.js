@@ -84,7 +84,7 @@ export function createWaterNetworkPilot(game,record=null){
  function entryFor(domain,{soil=soilFor(game,domain),water=null,initialBed=null}={}){
   const runtime=createBasinRuntime(w,water?{version:1,source:LOCAL,water}:null,{
    source:LOCAL,capacity:0,protectBoundary:true,soilEnabled:true,boundaryEnabled:true,bounds:domain.bounds,initialBed,
-   soilReceivers:()=>soil.receivers(),surfaceEvaporation:()=>soil.surfaceEvaporation(),
+   soilReceivers:()=>soil.receivers(),surfaceEvaporation:tick=>soil.surfaceEvaporation(tick),
    validateRecord:s=>s.water.version===4&&soil.validate(s.water.soil)
   })
   return {id:domain.id,bounds:domain.bounds,soil,runtime}
