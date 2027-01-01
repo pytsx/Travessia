@@ -25,6 +25,89 @@ export async function changeWorldField(field,value){
   await field.onchange(new Event('change'))
   return true
 }
+// A one-shot visual tool borrows only its own primary canvas press. The
+// native viewport still owns ordinary selection, orbit, drag and painting.
+export function worldLightPlacement({root,canvas,events,owner,hit,place,onState,message}){
+ let armed=null,press=null,suppress=null
+ const consume=e=>{e.preventDefault();e.stopImmediatePropagation()}
+ const sameOwner=()=>{if(!armed)return false;const now=owner();return !!(now&&now.revision===armed.revision&&now.selected===armed.selected)}
+ const cancel=(reason='')=>{
+  if(!armed)return
+  armed=null
+  if(press)press.cancelled=true
+  onState(null)
+  if(reason)message(reason)
+ }
+ const arm=kind=>{
+  if(press||!['point','spot'].includes(kind))return false
+  const initial=owner();if(!initial)return false
+  armed={...initial,kind};onState(kind);message('Clique no terreno livre · Esc cancela.');return true
+ }
+ const check=()=>{if(armed&&!sameOwner())cancel('A cena mudou. Escolha a luz novamente.')}
+ const inside=e=>{const r=canvas.getBoundingClientRect();return e.clientX>=r.left&&e.clientX<r.right&&e.clientY>=r.top&&e.clientY<r.bottom}
+ const ground=e=>{
+  if(!inside(e))return null
+  const h=hit(e.clientX,e.clientY)
+  return h&&!h.id&&!h.handle&&Number.isFinite(h.at?.x)&&Number.isFinite(h.at?.z)?{x:h.at.x,z:h.at.z}:null
+ }
+ const down=e=>{
+  // A new legitimate press must not inherit a prior click suppression.
+  if(press){if(press.id===e.pointerId)consume(e);cancel('Posicionamento cancelado.');return}
+  suppress=null
+  if(!armed)return
+  if(e.target!==canvas||e.button!==0||!e.isPrimary||e.shiftKey||e.ctrlKey||e.metaKey||e.altKey){cancel('Posicionamento cancelado.');return}
+  if(!sameOwner()){cancel('A cena mudou. Escolha a luz novamente.');return}
+  consume(e)
+  const at=ground(e)
+  press={id:e.pointerId,x:e.clientX,y:e.clientY,at,cancelled:false}
+  // Capture at the root's capture phase, ahead of viewport handlers.
+  canvas.focus({preventScroll:true})
+  try{canvas.setPointerCapture(e.pointerId)}
+  catch{press=null;suppress=e.pointerId;cancel('Posicionamento cancelado.')}
+ }
+ const move=e=>{
+  if(!press||press.id!==e.pointerId)return
+  consume(e)
+  if(Math.hypot(e.clientX-press.x,e.clientY-press.y)>=5||!sameOwner())cancel('Posicionamento cancelado. Clique, sem arrastar.')
+ }
+ const release=e=>{
+  if(!press||press.id!==e.pointerId)return
+  consume(e)
+  const contact=press,ticket=armed,valid=sameOwner()&&!contact.cancelled&&e.button===0&&
+    !e.shiftKey&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&Math.hypot(e.clientX-contact.x,e.clientY-contact.y)<5
+  press=null;suppress=e.pointerId
+  if(canvas.hasPointerCapture(e.pointerId))canvas.releasePointerCapture(e.pointerId)
+  if(!valid){cancel('Posicionamento cancelado.');return}
+  const at=ground(e)
+  cancel()
+  if(!contact.at||!at){message('Escolha um ponto livre no terreno.');return}
+  try{place(ticket.kind,at);message('Luz adicionada. Ajustes exatos disponíveis.')}
+  catch(error){message(error.message)}
+ }
+ const abort=e=>{
+  if(!press||press.id!==e.pointerId)return
+  consume(e);press=null;suppress=e.pointerId;cancel('Posicionamento cancelado.')
+  if(canvas.hasPointerCapture(e.pointerId))canvas.releasePointerCapture(e.pointerId)
+ }
+ root.addEventListener('pointerdown',down,true)
+ root.addEventListener('pointermove',move,true)
+ root.addEventListener('pointerup',release,true)
+ root.addEventListener('pointercancel',abort,true)
+ root.addEventListener('lostpointercapture',abort,true)
+ root.addEventListener('click',e=>{
+  if(suppress!==null&&e.target===canvas&&(e.pointerId===undefined||e.pointerId===suppress)){suppress=null;consume(e)}
+ },true)
+ // Camera motion, modal/state changes or loss of focus cancel the intention.
+ root.addEventListener('wheel',()=>cancel('Posicionamento cancelado.'),true)
+ const abandon=()=>{
+  cancel('Posicionamento cancelado.')
+  if(press){const id=press.id;press=null;suppress=id;if(canvas.hasPointerCapture(id))canvas.releasePointerCapture(id)}
+ }
+ events.addEventListener('blur',abandon)
+ events.addEventListener('resize',abandon)
+ events.addEventListener('keydown',e=>{if(armed&&e.key==='Escape'){consume(e);cancel('Posicionamento cancelado.')}},true)
+ return {arm,cancel,check,get kind(){return armed?.kind??null}}
+}
 const glyphs={
  clear:'<circle cx="24" cy="24" r="8"/><path d="M24 4v7m0 26v7M4 24h7m26 0h7M10 10l5 5m18 18 5 5M10 38l5-5m18-18 5-5"/>',
  auto:'<path d="M7 25a17 17 0 1 1 5 12M7 25v-9m0 9h9"/><circle cx="26" cy="23" r="5"/>',
@@ -67,6 +150,13 @@ const css=`
 #ws #ws-world-canvas .wc-footer{margin-top:9px;flex-wrap:wrap}
 #ws #ws-world-canvas .wc-footer button{font-size:11px;border-color:#ffffff18}
 #ws #ws-world-canvas [hidden]{display:none!important}
+#ws[data-light-placement] #lab-canvas{cursor:crosshair!important}
+#ws #ws-world-canvas[data-light-view]>.wc-section,#ws #ws-world-canvas[data-light-view]>.wc-row:not(#wc-light-choices),#ws #ws-world-canvas[data-light-view] :is(#wc-advanced,#wc-terrain){display:none}
+#ws #ws-world-canvas[data-light-view] .wc-footer{margin-top:0}
+#ws #wc-light-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin-top:7px}
+#ws #wc-light-exact{grid-column:1/-1}
+#ws #ws-world-canvas[data-light-view] #wc-message{display:block;min-height:2.5em;margin-top:6px;line-height:1.25;overflow-wrap:anywhere}
+#ws #wc-light-choices button[aria-pressed=true]{background:#49382a;border-color:#f6bc77;color:#ffe1b8}
 `
 export function mountWorldCanvas(root,api,ui){
   const button=document.createElement('button')
@@ -90,7 +180,8 @@ export function mountWorldCanvas(root,api,ui){
       <div class="wc-times"><span>00h</span><span>06h</span><span>12h</span><span>18h</span><span>24h</span></div>
     </div>
     <div class="wc-section"><h4>Pintar no mapa</h4><div class="wc-grid wc-tools">${brushes.map(([key,label])=>'<button type="button" class="wc-card" data-brush="'+key+'">'+glyph(key==='meadow'?'grass':key)+label+'</button>').join('')}</div></div>
-    <div class="wc-footer"><button type="button" id="wc-advanced">${icon('settings')} Ajustes exatos</button><button type="button" id="wc-terrain">${icon('hill')} Terreno</button><button type="button" id="wc-lights">${icon('fx')} Luzes</button></div>
+    <div class="wc-footer"><button type="button" id="wc-advanced">${icon('settings')} Ajustes exatos</button><button type="button" id="wc-terrain">${icon('hill')} Terreno</button><button type="button" id="wc-lights" aria-controls="wc-light-choices" aria-expanded="false">${icon('fx')} Luzes</button></div>
+    <div id="wc-light-choices" class="wc-row" hidden><button type="button" id="wc-light-point" aria-pressed="false">${icon('fx')} Ponto</button><button type="button" id="wc-light-spot" aria-pressed="false">${icon('target')} Foco</button><button type="button" id="wc-light-exact">Ajustar luz</button></div>
     <output id="wc-message" role="status" aria-live="polite"></output>`
   const style=document.createElement('style');style.textContent=css
   root.append(style);$('ws-view').append(card)
@@ -101,6 +192,22 @@ export function mountWorldCanvas(root,api,ui){
     output.value=hourLabel(value);hour.setAttribute('aria-valuetext',output.value)
   }
   const canEdit=()=>api.state.canEdit&&!api.playing&&!api.posing&&!api.running&&!root.hasAttribute('data-document')
+  const lightMount=lab('local-lights-mount'),lightChoices=$('wc-light-choices')
+  const setLightView=show=>{
+    lightChoices.hidden=!show;card.toggleAttribute('data-light-view',show)
+    card.querySelector('.wc-header b').textContent=show?'Luzes locais':'Mundo'
+    $('wc-lights').innerHTML=show?icon('world')+' Voltar ao mundo':icon('fx')+' Luzes'
+    $('wc-lights').setAttribute('aria-expanded',String(show))
+  }
+  const placementOwner=()=>!root.inert&&canEdit()&&!pending&&!card.hidden&&!lightChoices.hidden&&!api.state.voxelWorld&&
+    !root.hasAttribute('data-ecology')&&!root.hasAttribute('data-adventure')&&$('ws-map')?.hidden!==false&&lightMount.localLightPlacement?.available()===true?
+    {revision:api.state.revision,selected:api.state.selected}:null
+  const placement=worldLightPlacement({root,canvas:lab('canvas'),events:window,owner:placementOwner,
+    hit:(x,y)=>api.command('hit',x,y),place:(kind,at)=>{const port=lightMount.localLightPlacement;if(!port)throw Error('Editor de luz indisponível.');return port.place(kind,at)},
+    onState:kind=>{
+      if(kind)root.dataset.lightPlacement=kind;else delete root.dataset.lightPlacement
+      for(const type of ['point','spot'])$('wc-light-'+type).setAttribute('aria-pressed',String(kind===type))
+    },message:text=>{message.value=text}})
   const unavailable=id=>!canEdit()||pending||lab(id).matches(':disabled')
   function sync(){
     button.disabled=!canEdit()
@@ -113,8 +220,11 @@ export function mountWorldCanvas(root,api,ui){
     hour.disabled=unavailable('env-hour')
     for(const b of card.querySelectorAll('[data-brush]'))b.disabled=!canEdit()||pending||$('ws-ecology').disabled||!$('eco-'+b.dataset.brush)
     for(const b of card.querySelectorAll('.wc-footer button'))b.disabled=pending||!canEdit()
+    placement.check()
+    for(const type of ['point','spot'])$('wc-light-'+type).disabled=!placementOwner()
+    $('wc-light-exact').disabled=pending||!canEdit()
   }
-  function close(focus=true){card.hidden=true;button.setAttribute('aria-expanded','false');if(focus&&!button.disabled)button.focus()}
+  function close(focus=true){placement.cancel();setLightView(false);card.hidden=true;button.setAttribute('aria-expanded','false');if(focus&&!button.disabled)button.focus()}
   function open(){
     if(!canEdit())return
     if($('ws-ecology').getAttribute('aria-pressed')==='true')$('ws-ecology').click()
@@ -171,14 +281,21 @@ export function mountWorldCanvas(root,api,ui){
   $('wc-advanced').onclick=()=>advanced('lab-env-mode')
   $('wc-terrain').onclick=()=>advanced('lab-world-size')
   $('wc-lights').onclick=()=>{
-    const field=lab('local-lights-mount').querySelector('summary')??lab('local-lights-mount')
+    placement.cancel();setLightView(lightChoices.hidden);sync()
+    if(!lightChoices.hidden&&!placementOwner())message.value=(lab('light-status')?.value??'')+' · Posicionamento indisponível nesta cena.'
+  }
+  for(const type of ['point','spot'])$('wc-light-'+type).onclick=()=>{
+    placement.arm(type);lab('canvas').focus({preventScroll:true})
+  }
+  $('wc-light-exact').onclick=()=>{
+    const field=lightMount.querySelector('summary')??lightMount
     close(false);revealControl(ui,field)
   }
   $('ws-world').addEventListener('click',()=>close(false))
   $('ws-inspector').addEventListener('click',()=>close(false))
   $('ws-ecology').addEventListener('click',()=>{if(!card.hidden)close(false)})
   api.subscribe((next,previous)=>{
-    if(next.revision!==previous.revision||next.canEdit!==previous.canEdit||next.playing!==previous.playing||next.running!==previous.running||next.posing!==previous.posing||next.message.sequence!==previous.message.sequence)sync()
+    if(next.revision!==previous.revision||next.selected!==previous.selected||next.canEdit!==previous.canEdit||next.playing!==previous.playing||next.running!==previous.running||next.posing!==previous.posing||next.message.sequence!==previous.message.sequence)sync()
   })
   sync()
   return {open,close}
