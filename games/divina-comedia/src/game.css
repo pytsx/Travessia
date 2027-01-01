@@ -1106,3 +1106,54 @@ pre {
 #formationOptions input { min-width: 0; background: #15161b; color-scheme: dark; }
 #formationOptions input::placeholder { color: #bdb5aa; }
 #genesisProof { margin: 0; color: #e5be84; font-size: .9em; justify-content: center; }
+
+/* The optional eighth research entry must not push the menu into the
+   footer (including when focus/hover wraps a research label). Ordinary and seven-entry menus keep their
+   original layout; on very short screens only the menu itself scrolls. */
+#home main:has(#menu > button:nth-child(8)) {
+  height: calc(100% - 4vh - 30px);
+  padding-bottom: 0;
+}
+#home main:has(#menu > button:nth-child(8)) #menu {
+  min-height: 0;
+  grid-auto-rows: max-content;
+  align-content: start;
+  overflow: auto;
+  overflow-x: hidden;
+  padding: 3px 5px;
+  scroll-padding-block: 3px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--gold) transparent;
+}
+#home main:has(#menu > button:nth-child(8)) #menu button {
+  min-height: 28px;
+  padding-block: .48em;
+}
+@media (max-height: 700px) {
+  #home main:has(#menu > button:nth-child(8)) #crest {
+    flex: none;
+    margin-bottom: 1vh;
+  }
+  #home main:has(#menu > button:nth-child(8)) #crest svg { height: 7vh; }
+  #home main:has(#menu > button:nth-child(8)) h1 {
+    flex: none;
+    font-size: min(7.5vw, 9vh);
+  }
+  #home main:has(#menu > button:nth-child(8)) .ornament {
+    flex: none;
+    margin: 1vh auto 1.8vh;
+  }
+  #home main:has(#menu > button:nth-child(8)) #menu {
+    width: min(100%, max(180px, min(32vw, 55vh)));
+  }
+  #home main:has(#menu > button:nth-child(8)) #menu button {
+    font-size: max(10px, min(1.52vw, 2.5vh));
+  }
+}
+@media (max-height: 700px) and (max-aspect-ratio: 1/1) {
+  #home main:has(#menu > button:nth-child(8)) h1 { font-size: min(14vw, 9vh); }
+  #home main:has(#menu > button:nth-child(8)) #menu {
+    width: min(90vw, max(62vw, 220px));
+  }
+  #home main:has(#menu > button:nth-child(8)) #menu button { font-size: max(10px, 4vw); }
+}

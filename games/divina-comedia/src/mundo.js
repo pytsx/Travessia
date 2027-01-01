@@ -1,5 +1,6 @@
 import {production} from './adventure-content.js'
 import {formChapter,formationId} from './campaign-genesis.js'
+import {initialLithologicExposureRecipe} from '@travessia/engine/geology-surface'
 import { embedded } from '@travessia/engine/scene'
 import { schema } from '../schema.js'
 import { embeddedCampaign } from '../campaign.js'
@@ -20,16 +21,19 @@ export const start = 43
 // Only the latest generation of each chapter stays resident. Dynamic state
 // (items, star and actors) belongs to the new visit, never to the cache.
 const maps = []
-export function layout(i, seed = newSeed(),genesis=0,age,windSeed=seed) {return finishSteps(layoutSteps(i,seed,genesis,age,windSeed))}
-export function* layoutSteps(i,seed=newSeed(),genesis=0,age,windSeed=seed,checkpoint){
+export function layout(i, seed = newSeed(),genesis=0,age,windSeed=seed,geology) {return finishSteps(layoutSteps(i,seed,genesis,age,windSeed,undefined,geology))}
+export function* layoutSteps(i,seed=newSeed(),genesis=0,age,windSeed=seed,checkpoint,geology){
   if(genesis!==0&&genesis!==1)throw RangeError('Versão de gênese incompatível')
-  const identity=genesis?formationId(i,seed,age,windSeed):null
+  if(geology!==undefined&&(genesis!==1||i!==0||chapterEdit(i)))throw RangeError('Formação geológica experimental incompatível')
+  if(geology!==undefined)geology=initialLithologicExposureRecipe(geology)
+  const identity=genesis?formationId(i,seed,age,windSeed,geology):null
+  if((geology!==undefined&&checkpoint!=null&&checkpoint.identity!==identity)||(geology===undefined&&typeof checkpoint?.identity==='string'&&checkpoint.identity.startsWith('divina/geology/')))throw RangeError('Histórico de outra formação geológica')
   const matches=m=>m?.seed===seed&&m.formation===identity
   let map=maps[i]
-  if(!matches(map)){
-    const generated=yield* generateSteps(i,seed,genesis,{age,windSeed,checkpoint,solar:regions[i].sky})
+  if(!matches(map)||geology!==undefined&&checkpoint!=null){
+    const generated=yield* generateSteps(i,seed,genesis,{age,windSeed,checkpoint,geology,solar:regions[i].sky})
     generated.formation=identity
-    map=matches(maps[i])?maps[i]:maps[i]=generated
+    map=geology!==undefined&&checkpoint!=null?generated:matches(maps[i])?maps[i]:maps[i]=generated
   }
   return {...map,items:map.items.map(o=>({...o})),star:{...map.star}}
 }
@@ -104,7 +108,11 @@ function* generateSteps(i, seed,genesis,options) {
     star,
   ]
   if (stranger) anchors.push({ x: stranger[1], z: stranger[2] })
-  function place(kind, x, z, r, h, solid = true) {
+  // Generation-only footprints retain the prior placement exclusion of a
+  // replaced rock without publishing a phantom physical obstacle or prop.
+  const replacedRockFootprints=[]
+  let replacedGenerated=0
+  function place(kind, x, z, r, h, solid = true, generated=false) {
     const object = { kind, x, z, r, h, y: field.height(x, z), spin: rng() * 6.28 }
     if (
       kind !== 'gate' &&
@@ -112,7 +120,8 @@ function* generateSteps(i, seed,genesis,options) {
         field.bank(x, z) < r + 0.6 ||
         Math.abs(x) < r + 3.45 ||
         Math.abs(x - field.path(z)) < r + 2.15 ||
-        obstacles.some((p) => dist(object, p) < p.r + r + 1.95))
+        obstacles.some((p) => dist(object, p) < p.r + r + 1.95)||
+        field.geologyExposure&&replacedRockFootprints.some(p=>dist(object,p)<p.r+r+1.95))
     )
       return
     if(field.genesis){
@@ -120,11 +129,20 @@ function* generateSteps(i, seed,genesis,options) {
       const chance=kind==='tree'||kind==='cypress' ? .26+.93*site.canopy:.48+.66*(site.rock+site.wear)
       if(habitat()>chance)return
     }
+    if(generated&&kind==='rock'&&field.geologyExposure?.intersectsFootprint(x,z,r)){
+      if(solid)replacedRockFootprints.push(object)
+      replacedGenerated++
+      return
+    }
     if (kind === 'rock' && h <= 0.42) object.stepHeight = h
     if (kind === 'pillar' || kind === 'gate') {
       if (kind === 'gate') object.y = field.height(0, exit.z)
       object.foundation = field.foundation(x, z, 2.8 * r, 2.8 * r, object.y, 1.5)
     }
+    // A rock replaced by the terrain retains its former procedural ordinal
+    // without being inserted as a marker/prop. Existing tree owner IDs remain
+    // independent of the compact physical/render scenery array index.
+    if(field.geologyExposure)object.formationOrdinal=scenery.length+replacedGenerated
     scenery.push(object)
     if (solid) obstacles.push(object)
   }
@@ -162,6 +180,7 @@ function* generateSteps(i, seed,genesis,options) {
       r,
       tree ? 6 + rng() * 13 : (i === 3 ? 3.8 : 1.3) * r * (0.5 + rng()),
       Math.abs(x) < limit + 2 && Math.abs(z) < limit + 2,
+      true,
     )
   }
   // Independent strokes do not reshuffle the biome or bypass the physical

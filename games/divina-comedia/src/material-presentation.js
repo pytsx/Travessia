@@ -18,5 +18,7 @@ export function divinaMaterialPresentation(game,params=new URLSearchParams(globa
     !(typeof __MOTOR_TRAINING_PREVIEW__!=='undefined'&&__MOTOR_TRAINING_PREVIEW__)&&
     !game.voxelMode&&!game.dizimoPreview&&!chapterEdit(game.i)&&
     !globalThis.document?.getElementById?.('travessia-studio-start')
-  return resolveDivinaMaterialPresentation(game.i,params,official)
+  // All three geological research arms use the same approved material policy.
+  // Explicit bookmarks still override that policy exactly as in the release.
+  return resolveDivinaMaterialPresentation(game.i,params,official||game.geologyStudy===true)
 }

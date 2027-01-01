@@ -4,6 +4,7 @@ import {materialCatalogue} from './material-catalogue.js'
 import {terrainMoistureProjection} from './terrain-moisture-projection.js'
 import {spatialMossAtlasSteps,spatialTerrainArrays,uncoatSpatialMossRecipe,spatialMossShader,spatialMossNormalHook} from './spatial-material.js'
 import {materialAffinity,terrainRelationsShader} from './material-relations.js'
+import {geologyCoverMetadata} from './geology-surface.js'
 import {finishSteps} from './preparation.js'
 import {packNormalRoughnessSteps} from './pbr-texture.js'
 export {terrainMoistureProjection} from './terrain-moisture-projection.js'
@@ -111,7 +112,7 @@ function* acquireTerrainLayer(cache,recipe,quality,label,mark,cooperative){
 // The legacy shader, shared external-pool contract and deposition path
 // are generated first, unmodified, then the structural path replaces its
 // already-known lookups. Both arrays preserve their own transfer function.
-function attachSpatialTerrain(shader,arrays,profiles,activeDeposit,living){
+function attachSpatialTerrain(shader,arrays,profiles,activeDeposit,living,cover){
  Object.assign(shader.uniforms,{terrainMaterialColors:{value:arrays.color},
    spatialMossSignals:{value:arrays.linear},soilCoatProfile:{value:profiles[0]},
    trailCoatProfile:{value:profiles[1]},rockCoatProfile:{value:profiles[2]}})
@@ -152,7 +153,7 @@ function attachSpatialTerrain(shader,arrays,profiles,activeDeposit,living){
  if(responsive){
    // Apply water before mixing. Only the independently authored deposit
    // keeps its existing response and already owns its fraction of the pixel.
-   body=terrainRelationsShader+body
+   body=(cover?terrainRelationsShader.replace('relationProfiles[3]','relationProfiles[4]'):terrainRelationsShader)+body
    replace('*(1.-.28*terrainSurfaceWetness);',';')
    replace('mix(dryRoughness,max(.58,dryRoughness*.79),terrainSurfaceWetness)','dryRoughness')
    if(activeDeposit){
@@ -166,6 +167,42 @@ function attachSpatialTerrain(shader,arrays,profiles,activeDeposit,living){
    'normal = normalize((soilN.xyz*2.-1.)*terrainBlend.x+(trailN.xyz*2.-1.)*terrainBlend.y+(rockN.xyz*2.-1.)*terrainBlend.z);')
  if(activeDeposit)replace('float terrainDepositBlend=clamp(vTerrainDepositWeight,0.,1.);',
    'float terrainDepositBlend=clamp(vTerrainDepositWeight,0.,1.);spatialCoatHeight*=1.-terrainDepositBlend;')
+ if(cover){
+   // The native scalar is only a conservative optical possibility. Soil
+   // fills the authored mineral cavities; the physical deposit stays separate.
+   replace('float hS,hT,hR,rS=soilN.a,rT=trailN.a,rR=rockN.a;',`float hS,hT,hR,rS=soilN.a,rT=trailN.a,rR=rockN.a;
+    float possibility=clamp(vGeologyCoverWeight,0.,1.);
+    vec2 speciesUV=vMapUv*geologyCoverFrequency;
+    vec2 speciesDx=dFdx(speciesUV),speciesDy=dFdy(speciesUV);
+    vec4 speciesBase=vec4(0.,0.,0.,1.),speciesN=vec4(.5,.5,1.,1.);
+    float speciesWeight=0.;
+    if(possibility>0.){
+      speciesBase=textureGrad(terrainMaterialColors,vec3(speciesUV,3.),speciesDx,speciesDy);
+      speciesN=textureGrad(spatialMossSignals,vec3(speciesUV,3.),speciesDx,speciesDy);
+      float cavity=surfaceCavity(speciesBase.a,.5);
+      terrainBlend*=1.-possibility;
+      terrainBlend.x+=possibility*cavity;
+      speciesWeight=possibility*(1.-cavity);
+    }
+    vec3 speciesColor=speciesBase.rgb;
+    float hSpecies=0.,rSpecies=speciesN.a;`)
+   // Derivatives in terrainLayer/attachColony must execute uniformly; the
+   // existing weighted coat lookup itself performs an explicit-gradient branch.
+   replace('terrainLayer(0,tsUV,3.,','terrainLayer(0,tsUV,4.,')
+   replace('terrainLayer(1,ttUV,4.,','terrainLayer(1,ttUV,5.,')
+   replace('terrainLayer(2,trUV,5.,','terrainLayer(2,trUV,6.,')
+   replace('soilN.a=rS;trailN.a=rT;rockN.a=rR;',`terrainLayer(3,speciesUV,7.,speciesWeight,relationSite,geologyCoverProfile,speciesBase.a,0.,speciesColor,rSpecies,hSpecies);
+    soilN.a=rS;trailN.a=rT;rockN.a=rR;speciesN.a=rSpecies;`)
+   replace('vec3 terrainColor=soilColor*terrainBlend.x+trailColor*terrainBlend.y+rockColor*terrainBlend.z;',`spatialCoatHeight+=hSpecies*speciesWeight*resolvedRelief(vViewPosition,geologyCoverProfile.y);
+    vec3 terrainColor=soilColor*terrainBlend.x+trailColor*terrainBlend.y+rockColor*terrainBlend.z+speciesColor*speciesWeight;`)
+   replace('rockN.a*terrainBlend.z;','rockN.a*terrainBlend.z+speciesN.a*speciesWeight;')
+   replace('normal = normalize((soilN.xyz*2.-1.)*terrainBlend.x+(trailN.xyz*2.-1.)*terrainBlend.y+(rockN.xyz*2.-1.)*terrainBlend.z);','normal = normalize((soilN.xyz*2.-1.)*terrainBlend.x+(trailN.xyz*2.-1.)*terrainBlend.y+(rockN.xyz*2.-1.)*terrainBlend.z+(speciesN.xyz*2.-1.)*speciesWeight);')
+   replace('vec3 mapN = normalize((soilN.xyz*2.-1.)*terrainBlend.x+(trailN.xyz*2.-1.)*terrainBlend.y+(rockN.xyz*2.-1.)*terrainBlend.z);','vec3 mapN = normalize((soilN.xyz*2.-1.)*terrainBlend.x+(trailN.xyz*2.-1.)*terrainBlend.y+(rockN.xyz*2.-1.)*terrainBlend.z+(speciesN.xyz*2.-1.)*speciesWeight);')
+   replace('float visibility=dot(vec3(tsBase.a,ttBase.a,trBase.a),terrainBlend);','float visibility=dot(vec3(tsBase.a,ttBase.a,trBase.a),terrainBlend)+speciesBase.a*speciesWeight;')
+   body='varying float vGeologyCoverWeight; uniform float geologyCoverFrequency; uniform vec2 geologyCoverProfile;\n'+body
+   shader.vertexShader='attribute float geologyCoverWeight; varying float vGeologyCoverWeight;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvGeologyCoverWeight=geologyCoverWeight;')
+   Object.assign(shader.uniforms,{geologyCoverProfile:{value:profiles[3]},geologyCoverFrequency:{value:5/cover.recipe.detail.meters}})
+ }
  if(living){
    // RGBA packs hydrology, coating opportunity, live ground cover and
    // deposited fines. Substrate identity still comes from geometry.
@@ -183,13 +220,24 @@ function attachSpatialTerrain(shader,arrays,profiles,activeDeposit,living){
  shader.fragmentShader=spatialMossShader+'uniform highp sampler2DArray terrainMaterialColors; uniform vec2 soilCoatProfile,trailCoatProfile,rockCoatProfile;\n'+body
 }
 export function proceduralTerrainMaterial(options){return finishSteps(proceduralTerrainMaterialSteps(options,{cooperative:false}))}
-export function* proceduralTerrainMaterialSteps({recipe,quality=1,color=0xffffff,bumpScale=.19,pool,bakeCache,regionalWetness,depositMaterial,preparationMark,workerFactory,onTextureUpload,cooperativeFallback=false}={},{cooperative=true}={}){
+export function* proceduralTerrainMaterialSteps({recipe,quality=1,color=0xffffff,bumpScale=.19,pool,bakeCache,regionalWetness,depositMaterial,preparationMark,workerFactory,onTextureUpload,cooperativeFallback=false,geologyCover}={},{cooperative=true}={}){
   const r=proceduralTerrainRecipe(recipe)
   if(!Number.isFinite(bumpScale)||bumpScale<0||bumpScale>.3)throw RangeError('Invalid terrain relief')
   const authoredDeposit=depositMaterial===undefined?null:materialCatalogue[depositMaterial]?.recipe
   if(depositMaterial!==undefined&&(!authoredDeposit||!['soil','stone'].includes(authoredDeposit.preset)||authoredDeposit.metalness!==0||authoredDeposit.opacity!==1))throw RangeError('Invalid terrain deposit material')
-  const count=authoredDeposit?4:3
   const ownedPool=!pool,spatial=regionalWetness?.formationAt!==undefined
+  let cover=null
+  if(geologyCover!==undefined){
+    const {field,token}=geologyCover??{}
+    if(!field||field.geologyCover!==token||!token||!ownedPool||!spatial||regionalWetness?.relations!==true||regionalWetness.living||regionalWetness.uvMeters!==undefined&&regionalWetness.uvMeters!==5)
+      throw new RangeError('Unsupported native geology cover material authority')
+    const metadata=geologyCoverMetadata(token,field.resolution,field.heights,field)
+    const bare=materialCatalogue[metadata.familyKey]?.recipe,coat=r.layers.rock.morphology?.coat
+    if(!['split-shale','porous-tuff'].includes(metadata.familyKey)||!bare||bare.morphology?.substrate!=='stone'||bare.morphology.coat||bare.scale!==1||bare.detail.direction!==0||coat?.kind!=='moss')
+      throw new RangeError('Unsupported geology cover mineral recipe')
+    cover={field,token,metadata,recipe:surfaceRecipe({...bare,morphology:{...bare.morphology,coat}})}
+  }
+  const count=(authoredDeposit?4:3)+(cover?1:0)
   if(spatial&&(!ownedPool||![0,1,2].includes(quality)||keys.some(key=>r.layers[key].morphology?.coat?.kind!=='moss')))throw RangeError('Spatial terrain requires its three owned packed moss layers')
   // One finite material assembly is the request owner. Preserve the
   // original worker contract for borrowed pools and synchronous callers.
@@ -208,16 +256,17 @@ export function* proceduralTerrainMaterialSteps({recipe,quality=1,color=0xffffff
     preparationMark?.('terrain-material')
     for(const key of keys)leases.push(yield* acquireTerrainLayer(cache,spatial?uncoatSpatialMossRecipe(r.layers[key]):r.layers[key],quality,'pbr-'+key,preparationMark,cooperative))
     if(authoredDeposit)leases.push(yield* acquireTerrainLayer(cache,surfaceRecipe({...authoredDeposit,scale:1,detail:{...authoredDeposit.detail,meters:1,direction:0}}),quality,'pbr-deposit',preparationMark,cooperative))
+    if(cover)leases.push(yield* acquireTerrainLayer(cache,uncoatSpatialMossRecipe(cover.recipe),quality,'pbr-geology-cover',preparationMark,cooperative))
     // All maps are now in main-thread leases. Do not retain an idle worker
     // through spatial atlas/shader assembly or the material's lifetime.
     workerBatch?.close()
-    const [soil,trail,rock,deposit]=leases.map(layerMaps)
-    const rawLayers=[soil,trail,rock,...(deposit?[deposit]:[])]
+    const [soil,trail,rock]=leases.map(layerMaps),deposit=authoredDeposit?layerMaps(leases[3]):null,coverMaps=cover?layerMaps(leases[authoredDeposit?4:3]):null
+    const rawLayers=[soil,trail,rock,...(deposit?[deposit]:[]),...(coverMaps?[coverMaps]:[])]
     let packed=ownedPool
     if(spatial){
-      const signal=yield* spatialMossAtlasSteps(keys.map(key=>r.layers[key]),[128,256,512][quality])
+      const signal=yield* spatialMossAtlasSteps([...keys.map(key=>r.layers[key]),...(cover?[cover.recipe]:[])],[128,256,512][quality])
       try{
-        spatialArrays=spatialTerrainArrays([soil.color,trail.color,rock.color],[soil.normal,trail.normal,rock.normal],signal.texture)
+        spatialArrays=spatialTerrainArrays([soil.color,trail.color,rock.color,...(coverMaps?[coverMaps.color]:[])],[soil.normal,trail.normal,rock.normal,...(coverMaps?[coverMaps.normal]:[])],signal.texture,cover?{geologyCover:true}:undefined)
         profiles=signal.layers.map(({coverage,thicknessM})=>new T.Vector2(coverage,thicknessM))
       }finally{signal.dispose()}
       preparationMark?.('pbr-spatial-array')
@@ -231,7 +280,7 @@ export function* proceduralTerrainMaterialSteps({recipe,quality=1,color=0xffffff
     material=new T.MeshStandardMaterial({color,vertexColors:true,map:soil.color,normalMap:soil.normal,
       roughnessMap:soil.roughness,roughness:1,metalness:0})
     material.name='Procedural terrain · mineral layers'
-    if(spatialArrays)material.userData.spatialTerrain={textureBytes:spatialArrays.bytes,copyBytes:spatialArrays.cpuBytes,layers:[3,6]}
+    if(spatialArrays)material.userData.spatialTerrain={textureBytes:spatialArrays.bytes,copyBytes:spatialArrays.cpuBytes,layers:cover?[4,8]:[3,6]}
     // Native screen-space radiance needs one fragment sampler. The
     // engine-owned normal/roughness packing leaves headroom; borrowed
     // deposit surfaces derive packed immutable views on fog binding.
@@ -250,15 +299,16 @@ export function* proceduralTerrainMaterialSteps({recipe,quality=1,color=0xffffff
     material.normalScale.setScalar(bumpScale*5)
     const structured=keys.some(key=>r.layers[key].morphology)
     const wetExpression=regional?'terrainSurfaceWetness':'terrainWetness'
-    material.customProgramCacheKey=()=> 'procedural-terrain-mineral-v1'+(structured?':structural-ao':'')+(packed?':packed-linear':'')+(regional?':regional-moisture-v1':'')+(deposit?':surface-deposit-v1':'')+(spatialArrays?':spatial-coating-array-v1':'')+(regionalWetness?.living?':vegetated-v1':'')
+    material.customProgramCacheKey=()=> 'procedural-terrain-mineral-v1'+(structured?':structural-ao':'')+(packed?':packed-linear':'')+(regional?':regional-moisture-v1':'')+(deposit?':surface-deposit-v1':'')+(spatialArrays?':spatial-coating-array-v1':'')+(regionalWetness?.living?':vegetated-v1':'')+(cover?':geology-cover-v1':'')
     material.onBeforeCompile=(shader,renderer)=>{
-      if(relations)shader.uniforms.relationProfiles={value:keys.map(k=>materialAffinity(r.layers[k]))}
+      if(relations)shader.uniforms.relationProfiles={value:[...keys.map(k=>materialAffinity(r.layers[k])),...(cover?[materialAffinity(cover.recipe)]:[])]}
       // 3 base PBR maps + 6 layered maps + Three dfgLUT + 2 solar maps
       // + optional regional grid + 3 deposit maps = 15 / 16. On a
       // capability-deficient renderer retain the old surface explicitly.
       let activeDeposit=deposit
       const required=regional?16:15
       if(deposit&&renderer?.capabilities?.maxTextures<required){
+        if(cover)throw new RangeError('Geology cover requires existing terrain deposit sampler budget')
         activeDeposit=null
         if(!material.userData.terrainDepositUnavailable){
           material.userData.terrainDepositUnavailable={required,available:renderer.capabilities.maxTextures}
@@ -323,19 +373,30 @@ export function* proceduralTerrainMaterialSteps({recipe,quality=1,color=0xffffff
           reflectedLight.indirectDiffuse*=visibility;
         `)
       }
-      if(spatialArrays)attachSpatialTerrain(shader,spatialArrays,profiles,activeDeposit,regionalWetness.living)
+      if(spatialArrays)attachSpatialTerrain(shader,spatialArrays,profiles,activeDeposit,regionalWetness.living,cover)
     }
     let relations=!!spatialArrays&&regionalWetness?.relations===true
     if(spatialArrays){
       const priorKey=material.customProgramCacheKey
       material.customProgramCacheKey=()=>priorKey()+(relations?':relations-v1':'')
     }
-    const maps=Object.freeze([...[soil,trail,rock,...(deposit?[deposit]:[])].flatMap(m=>Object.values(m)),...(regional?[regional.texture]:[]),...(spatialArrays?[spatialArrays.color,spatialArrays.linear]:[])])
+    const maps=Object.freeze([...rawLayers.flatMap(m=>Object.values(m)),...(regional?[regional.texture]:[]),...(spatialArrays?[spatialArrays.color,spatialArrays.linear]:[])])
     const release=()=>{if(closed)return;closed=true;material.dispose();for(const t of [...derivedNormals,...derivedColors])t.dispose();regional?.dispose();spatialArrays?.dispose();for(const lease of leases)lease.release();if(ownedPool)cache.dispose()}
+    if(cover)geologyCoverMetadata(cover.token,cover.field.resolution,cover.field.heights,cover.field)
+    const validateGeologyCoverGeometry=cover?geometry=>{
+      if(closed)throw new Error('Terrain surface released')
+      const {field,token,metadata}=cover
+      geologyCoverMetadata(token,field.resolution,field.heights,field)
+      const attr=geometry?.attributes?.geologyCoverWeight
+      if(geometry?.userData?.geologyCover!==metadata||!(attr?.array instanceof Uint8Array)||attr.itemSize!==1||!attr.normalized||attr.count!==geometry.attributes.position?.count)
+        throw new RangeError('Foreign geology cover geometry')
+      return true
+    }:null
     delivered=true
-    return {recipe:r,material,maps,get ownedResources(){return [material,...maps,...derivedNormals,...derivedColors]},get bytes(){return surfaceBytes(quality)*count+(regional?.bytes??0)+(spatialArrays?.bytes??0)+[...derivedNormals,...derivedColors].reduce((s,t)=>s+Math.ceil(t.image.data.byteLength*4/3),0)},
+    return {recipe:r,material,maps,...(cover?{validateGeologyCoverGeometry}:{}),get ownedResources(){return [material,...maps,...derivedNormals,...derivedColors]},get bytes(){return surfaceBytes(quality)*count+(regional?.bytes??0)+(spatialArrays?.bytes??0)+[...derivedNormals,...derivedColors].reduce((s,t)=>s+Math.ceil(t.image.data.byteLength*4/3),0)},
       ...(spatialArrays?{setMaterialResponse(enabled){
         if(typeof enabled!=='boolean'||closed)throw Error('Invalid terrain response switch')
+        if(cover&&!enabled)throw new RangeError('Geology cover requires native material relations')
         if(relations!==enabled){relations=enabled;material.needsUpdate=true}
       }}:{}),
       ...(regional?{setRegionalMoisture:source=>regional.update(source),regionalMoisture:regional}:{}),
