@@ -242,22 +242,36 @@ export function regionalGenesis(options,{capacity=6}={}){
   if(!range(width,1,10000)||!Number.isInteger(capacity)||!range(capacity,1,32))throw RangeError('Invalid regional budget')
   const address=v=>Math.floor(v/width+.5)
   const key=(i,j)=>i+','+j
-  function* prepare(i,j,snapshots=false){
-    const id=key(i,j)
-    if(cache.has(id))return cache.get(id)
-    const tile=yield* genesisSteps({...options,snapshots,sliced:true,x0:(i-.5)*width,z0:(j-.5)*width})
-    if(cache.has(id))return cache.get(id)
-    if(cache.size>=capacity)cache.delete(cache.keys().next().value)
-    cache.set(id,tile)
+  let last,lastId,recentId
+  function touch(id,tile){
+    // The hot sampled tile is already the most recent owner. Only a
+    // changed cache order (e.g. background warm) needs a Map rotation.
+    if(recentId!==id){cache.delete(id);cache.set(id,tile);recentId=id}
     return tile
   }
-  let last
+  function* prepare(i,j,snapshots=false){
+    const id=key(i,j),cached=cache.get(id)
+    if(cached)return touch(id,cached)
+    const tile=yield* genesisSteps({...options,snapshots,sliced:true,x0:(i-.5)*width,z0:(j-.5)*width})
+    const ready=cache.get(id)
+    if(ready)return touch(id,ready)
+    if(cache.size>=capacity){
+      const oldest=cache.keys().next().value
+      // No hidden extra physical frame may survive cache eviction just
+      // because the last sampled coordinates referred to that tile.
+      if(oldest===lastId){last=undefined;lastId=undefined}
+      cache.delete(oldest)
+    }
+    cache.set(id,tile);recentId=id
+    return tile
+  }
   function tileAt(x,z){
-    if(last&&x>=last.x0&&x<last.x0+width&&z>=last.z0&&z<last.z0+width)return last
-    const i=address(x),j=address(z),id=key(i,j)
-    last=cache.get(id)
-    if(last){cache.delete(id);cache.set(id,last)}
-    else last=finishSteps(prepare(i,j))
+    if(last&&x>=last.x0&&x<last.x0+width&&z>=last.z0&&z<last.z0+width){
+      if(recentId!==lastId)touch(lastId,last)
+      return last
+    }
+    const i=address(x),j=address(z),id=key(i,j),cached=cache.get(id)
+    last=cached?touch(id,cached):finishSteps(prepare(i,j));lastId=id
     return last
   }
   let job
