@@ -6,6 +6,7 @@ import { studioMotion } from './player-motion.js'
 import {createStudioBoundaryTopology,resolveStudioBoundaryStep} from './boundary-authoring.js'
 import {createStudioPlayerSceneBinding} from './player-scene-binding.js'
 import {operationVfxTarget} from './operation-vfx.js'
+import {studioEcologyContact} from './ecology-contact.js'
 import { prepareCharacters } from '@travessia/engine/character-controller'
 import {
   blocked,
@@ -14,7 +15,7 @@ import {
   activateViewport,
 } from '@travessia/engine'
 
-export function studioPlayer(canvas, { fire, leave, camera, operationPresentation }) {
+export function studioPlayer(canvas, { fire, leave, camera, operationPresentation, ecologyPresentation }) {
   const cameraContacts = createContactCameraImpact({profile:{maxTranslation:.10,maxRotation:0}})
   const contactCameraRequested=new URLSearchParams(globalThis.location?.search).get('contactCamera')!=='0'
   const reducedMotion=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')
@@ -35,6 +36,7 @@ export function studioPlayer(canvas, { fire, leave, camera, operationPresentatio
     if(!body)return
     if(event.code==='Escape'&&!event.repeat){event.preventDefault();leave();return}
     context()
+    if(binding?.field.ecology&&['KeyH','KeyJ'].includes(event.code)&&event.target?.matches?.('input,textarea,select,[contenteditable]'))return
     const result=control.keyDown(event)
     if(result.neutralize)neutralize()
     if(result.camera)camera()
@@ -115,7 +117,7 @@ export function studioPlayer(canvas, { fire, leave, camera, operationPresentatio
       if(binding)binding.support=null
       profile=validatePlayProfile(document?.playProfile)
       const movement=movementProfile(profileId)
-      control=createStudioControlProfile(profile,{dashEnabled:!!movement.dash})
+      control=createStudioControlProfile(profile,{dashEnabled:!!movement.dash,ecologyEnabled:!!field.ecology})
       motion=studioMotion(movement)
       const topology=createStudioBoundaryTopology(document?.boundaryTopology,field)
       const obstacles=sim.colliders(true)
@@ -180,7 +182,7 @@ export function studioPlayer(canvas, { fire, leave, camera, operationPresentatio
         }
         return result
       }}:physics
-      const {x,z,fast,jump,use,dash}=control.consumeTick()
+      const {x,z,fast,jump,use,dash,ecology}=control.consumeTick()
       if(dash)motion.request(dash)
       cameraContacts.begin()
       motion.step(body,dt,{x,z,fast,jump},field,motionPhysics,(id,vx,vz)=>{
@@ -188,7 +190,12 @@ export function studioPlayer(canvas, { fire, leave, camera, operationPresentatio
         if(contactCameraEnabled())cameraContacts.contact(id,vx,vz,{x:body.x,y:field.height(body.x,body.z)+body.y,z:body.z,yaw:body.yaw,pitch:body.pitch,kind:'feet'})
       },waterClock,resolvePlayFeedback(profile,hardware()).motion?normal=>{binding.support=normal}:undefined)
       cameraContacts.end(dt,contactCameraEnabled())
+      const activeInteraction=ecology&&interactions?.status?.active
       interactions?.step(use)
+      if(ecology&&!use&&!activeInteraction&&!interactions?.status?.active){
+        const changed=studioEcologyContact({body,field,physics,action:ecology})
+        ecologyPresentation?.(ecology,changed)
+      }
       if(voxelMode&&body.y<-.5){Object.assign(body,spawnCharacter(studioSpec,voxelSpawn),{pitch:-.04,grounded:true,support:voxelSpawn.support});motion.clear(body);cameraContacts.reset()}
     },
   }

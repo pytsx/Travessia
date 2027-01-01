@@ -278,7 +278,8 @@ export function livingEnvironment({recipe:d,field,extent,climatology,protectedSi
   return next
  }
  let scheduler=makeScheduler(snapshot?.clock??null),advancing=false
- function requireIdle(){if(advancing)throw Error('Living environment update reentry')}
+ let admittingResource=false
+ function requireIdle(){if(advancing||admittingResource)throw Error('Living environment update reentry')}
  function waterLevel(){
   if(!river)return
   let volume=0
@@ -331,15 +332,26 @@ export function livingEnvironment({recipe:d,field,extent,climatology,protectedSi
   return {version:1,identity,...(activeSubstrate===undefined?{}:{substrateIdentity:activeSubstrate}),frames,slots,clock:scheduler.checkpoint(),ticks:owners.map(x=>x.value.tick),
    removed:[...taken],added:[...dropped.values()].map(o=>[o.id,o.x,o.z]),values:Array.from(bytes,b=>hex[b]).join('')}
  }
- function place(id,x,z){
+ // Admission observes the exact selected native shape before custody or
+ // geometry revision changes. Existing offline/debug callers omit the port.
+ function admitResource(action,item,authorize){
+  if(authorize===undefined)return true
+  const shape=colliderDescriptor(item)
+  if(!shape||typeof authorize!=='function')return false
+  admittingResource=true
+  try{return authorize(Object.freeze({action,resourceId:item.id,obstacle:Object.freeze(shape),
+   identity,geometryRevision}))===true}finally{admittingResource=false}
+ }
+ function place(id,x,z,authorize){
   if(![x,z].every(Number.isFinite)||Math.max(Math.abs(x),Math.abs(z))>=extent-.5||protectedAt(x,z,.6)||protectedBoxAt(x,z,.42*sites.get(id).scale)||
      (river?(river.sample(x,z)?.baseDepth??0)>.001:groundWater?.submerged({x,z,y:0},0,1)>.01)||points.some(o=>o.layer<2&&!taken.has(o.id)&&Math.hypot(x-o.x,z-o.z)<.96)||
      [...extras].some(o=>Math.hypot(x-o.x,z-o.z)<.96))return false
   const item={...sites.get(id),x,z,cell:guild(x,z),y:field.height(x,z)}
+  if(!admitResource('place',item,authorize))return false
   dropped.set(id,item);extras.add(item);revision++;geometryRevision++
   return true
  }
- function interact(body,action){
+ function interact(body,action,authorize){
   requireIdle()
   if(action==='take'){
    let candidate,dist=3.2
@@ -348,13 +360,13 @@ export function livingEnvironment({recipe:d,field,extent,climatology,protectedSi
     const r=Math.hypot(body.x-o.x,body.z-o.z)
     if(r<dist){dist=r;candidate=o}
    })
-   if(!candidate)return false
+   if(!candidate||!admitResource('take',candidate,authorize))return false
    taken.add(candidate.id);dropped.delete(candidate.id);extras.delete(candidate);revision++;geometryRevision++
    return true
   }
   if(action!=='place')return false
   const id=[...taken].find(k=>!dropped.has(k))
-  return id!==undefined&&place(id,body.x+Math.sin(body.yaw)*1.9,body.z-Math.cos(body.yaw)*1.9)
+  return id!==undefined&&place(id,body.x+Math.sin(body.yaw)*1.9,body.z-Math.cos(body.yaw)*1.9,authorize)
  }
  function visit(x,z,r,fn){
   for(let a=Math.floor((x-r)/chunkSize);a<=Math.floor((x+r)/chunkSize);a++)
