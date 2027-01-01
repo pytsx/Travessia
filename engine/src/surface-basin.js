@@ -181,10 +181,14 @@ function readSurfaceLedger(s,cargoCapacityM3,soilEnabled=false,boundaryEnabled=f
   Array.isArray(s.volumes)&&s.volumes.length>0&&s.volumes.length<=MAX_TRIANGLES&&s.volumes.every(v=>finite(v)&&v>=0)&&
   Array.isArray(s.receipts)&&s.receipts.length<=MAX_OPERATIONS&&s.receipts.every(r=>Array.isArray(r)&&r.length===2&&idOK(r[0])&&finite(r[1])&&r[1]>=EPS)&&
   new Set(s.receipts.map(r=>r[0])).size===s.receipts.length&&Math.abs(sum(s.receipts.map(r=>r[1]))-s.poured)<=tolerance(s.poured),'checkpoint ledger')
+ // Legacy diffusive ledgers can also be admitted while their native bed is
+ // absent. A hole (even in a dry cell) becomes NaN when copied to Float64Array.
+ // Preserve all valid dense V1–4 ledgers and reject only absent own volume slots.
+ if(!hydrostatic)for(let i=0;i<s.volumes.length;i++)req(Object.hasOwn(s.volumes,i),'checkpoint dense volume')
  // V5 admits a parked ledger before a native bed is resident. Array
  // methods skip holes (and may read inherited elements); a sparse zero
  // volume must not look conserved until restore discovers the missing slot.
- // Keep V1–4 admission unchanged, while making every V5 vector explicit.
+ // V5 additionally makes every receipt vector explicit.
  if(hydrostatic){
   const dense=a=>{for(let i=0;i<a.length;i++)if(!Object.hasOwn(a,i))return false;return true}
   req(dense(s.volumes)&&dense(s.receipts)&&s.receipts.every(dense),'checkpoint dense arrays')
