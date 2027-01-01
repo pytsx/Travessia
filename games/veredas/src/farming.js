@@ -8,7 +8,7 @@ import { edition } from './edition.js'
 import { check,uint } from './world.js'
 import { play } from './play.js'
 import {bindVeredasWoodContact} from './tree-wood-contact.js'
-import { riverWetAt,distance,region,size } from './land.js'
+import { riverHalfWidth,riverWetAt,distance,region,size } from './land.js'
 import {nativeDryFootprint,savedDryElevation} from './dry-footprint.js'
 
 export const wheat={name:'Trigo',seconds:edition?.mission.seconds??9,waterMin:.17,waterIdeal:.6,
@@ -260,18 +260,47 @@ export async function farm(save,options) {
   }
   function refill(x,z) {
     const sky=weather().state
-    if(x===undefined&&z===undefined){
+    const wetTarget=(px,pz)=>{
+      const p=g.target(px,pz)
+      check(riverWetAt(world.land,px,pz,p.y,sky),'Aproxime-se da água do rio')
+    }
+    const denied=e=>e instanceof RangeError&&['Chegue mais perto','Caminho obstruído','Aproxime-se da água do rio'].includes(e.message)
+    if(x!==undefined||z!==undefined){
+      // An explicitly selected point must never be retargeted.
+      wetTarget(x,z)
+    }else{
       z=player.z
       const river=world.land.river(z)
-      // Keep the original vertical ray. Using a sphere's contact as a new
-      // ray origin moves it up the bank and can cross the live waterline.
+      // Keep the original vertical ray and fast path. Using a sphere's
+      // contact as a new ray origin moves it up the live waterline.
       x=Array.from({length:13},(_,i)=>river-2.4+i*.4)
         .sort((a,b)=>Math.abs(a-player.x)-Math.abs(b-player.x))
         .find(at=>riverWetAt(world.land,at,z,world.surface(at,z)?.y,sky))
-      check(x!==undefined,'Aproxime-se da margem do rio')
+      let failure
+      if(x===undefined)failure=new RangeError('Aproxime-se da margem do rio')
+      else try{wetTarget(x,z)}catch(e){if(!denied(e))throw e;failure=e}
+      if(failure){
+        // Keyboard R is not an explicit aim. The former single bank ray
+        // can miss a nearer off-axis water point or be blocked by a solid.
+        // Search a bounded local lattice only on failure; use the native
+        // reach and the same vertical ray, water clock and LOS authority.
+        const stride=.4,reach=gameSpec.rules.reach,rows=Math.ceil(reach/stride),columns=Math.floor(riverHalfWidth/stride),candidates=[]
+        for(let j=-rows;j<=rows;j++){
+          const pz=player.z+j*stride,center=world.land.river(pz)
+          for(let k=-columns;k<=columns;k++){
+            const px=center+k*stride,d=Math.hypot(px-player.x,pz-player.z)
+            if(d<=reach&&(px!==x||pz!==z))candidates.push({x:px,z:pz,d})
+          }
+        }
+        candidates.sort((a,b)=>a.d-b.d||a.z-b.z||a.x-b.x)
+        let accepted=false
+        for(const q of candidates){
+          if(!riverWetAt(world.land,q.x,q.z,world.surface(q.x,q.z)?.y,sky))continue
+          try{wetTarget(q.x,q.z);accepted=true;break}catch(e){if(!denied(e))throw e}
+        }
+        if(!accepted)throw failure
+      }
     }
-    const p=g.target(x,z)
-    check(riverWetAt(world.land,x,z,p.y,sky),'Aproxime-se da água do rio')
     data.flask=3
   }
   function dig(x,z,tool) {
