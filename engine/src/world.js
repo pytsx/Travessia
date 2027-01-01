@@ -92,6 +92,8 @@ function onPath(x, z, { from: [a,b], to: [c,d], width }) {
 // A scene may supply authored collision heights. It never allocates a terrain grid.
 export function generateWorld(spec, options = {}) {return finishSteps(generateWorldSteps(spec,options))}
 export function* generateWorldSteps(spec,options={}){
+  // Own the admitted recipe across every yield; host callbacks stay in options.
+  spec=structuredClone(spec)
   validateWorld(spec)
   return spec.valley ? yield* riverValleySteps(spec,generateFieldSteps) : yield* generateFieldSteps(spec,options)
 }

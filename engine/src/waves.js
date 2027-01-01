@@ -6,10 +6,21 @@ export function waves(components, sharpness = 0) {
   if (!Number.isFinite(sharpness) || sharpness < 0 || sharpness > 0.45)
     throw new RangeError('Invalid crest sharpness')
   const data = new Float32Array(16)
-  components.forEach((v, i) => {
-    if (v.length !== 4 || !v.every(Number.isFinite)) throw new TypeError('Invalid wave')
-    data.set(v, i * 4)
-  })
+  // The Float32 spectrum is also the GPU uniform. A finite Number can
+  // overflow when packed, and sparse arrays skip Array.every/forEach.
+  // Reject both before any caller prepares or mutates its terrain.
+  for (let i = 0; i < components.length; i++) {
+    const v = components[i]
+    if (!Object.hasOwn(components, i) ||
+        !(Array.isArray(v) || ArrayBuffer.isView(v)) || v.length !== 4)
+      throw new TypeError('Invalid wave')
+    for (let j = 0; j < 4; j++) {
+      const n = v[j]
+      if (!Object.hasOwn(v, j) || !Number.isFinite(n) || !Number.isFinite(Math.fround(n)))
+        throw new RangeError('Invalid wave coefficient')
+      data[i * 4 + j] = n
+    }
+  }
   function at(x, z, time, swell = 1) {
     let h = 0
     for (let i = 0; i < data.length; i += 4) {
