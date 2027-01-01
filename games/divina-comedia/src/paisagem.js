@@ -1,3 +1,4 @@
+import {actorWaterContact} from './articulated-wake.js'
 import {divinaMaterialPresentation} from './material-presentation.js'
 import {observeBridgePreparation} from './bridge-preparation-probe.js'
 import { wetFinish, sectors, terrainHorizon, terrainSurfaceSteps, stageTerrainSurfaceEdit, terrainBlendMaterial, ownSceneLease } from '@travessia/engine/graphics'
@@ -136,7 +137,7 @@ export function campaignWaterGeometry(game){
   geo.setAttribute('depth',new T.Float32BufferAttribute(depth,1))
   return {geometry:geo,grid:{columns,rows,padding:.25}}
 }
-function current(scene, a, game, sky) {
+export function current(scene, a, game, sky) {
   const {field:f,i}=game,{geometry,grid}=campaignWaterGeometry(game)
   const surface = waterSurface(scene, {
     geometry,grid,
@@ -156,13 +157,8 @@ function current(scene, a, game, sky) {
     surface.cull(camera)
     const contacts = []
     for (const m of [game.p, ...game.friends, ...game.mobs]) {
-      const depth = f.submerged(m, t, game.climate.state.swell)
-      if (depth > 0.01 && m.hp > 0)
-        contacts.push({
-          x: m.x,
-          z: m.z,
-          strength: Math.min(1.42, 0.18 + m.moving * 0.27 + Math.abs(m.vy) * 0.14),
-        })
+      const contact=actorWaterContact(game,f,m,t)
+      if(contact)contacts.push(contact)
     }
     surface.update(t, null, contacts)
   }

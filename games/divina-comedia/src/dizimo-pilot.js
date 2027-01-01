@@ -1,3 +1,4 @@
+import {articulatedWake} from './articulated-wake.js'
 // Opt-in Dízimo host; the shared articulated controller owns all
 // constraints and recovery. The chapter remains the owner of selection and combat.
 import * as standard from '@travessia/engine/articulated-body'
@@ -46,6 +47,8 @@ function createActorPilot(cast,shared){
     if(g.motorSession)Object.assign(recipe.recovery,{bilateralReplant:true,loadFeedback:true})
     const physics=shared.physics
     if(!physics||!shared.covers(a))return null
+    const fluidProfile=shared.profileFor?structuredClone(shared.profileFor({source,rig,recipe:structuredClone(recipe)})):undefined
+    if(shared.profileFor&&!fluidProfile)throw Error('Missing calibrated body fluid profile')
     const physical={...a}
       const toes=authored.supports.map(({bones})=>{
         const foot=rig.bones[bones[2]],toe=rig.bones[foot.name.replace('foot','ball')]
@@ -55,6 +58,7 @@ function createActorPilot(cast,shared){
       })
       const model=createIntentBody({id:a.id+1,rig,recipe,character,physics,body:physical,...(g.motorSession?{motorPolicy:g.motorSession.policy,adaptiveReach:true}:{}),
         place:slot.run.articulated.place,contacts,planSteps:false,impactFirst:true,
+        ...(fluidProfile?{fluidProfile,aquaticRecovery:true}:{}),
         resolveMove:(b,{x,z,dt,impactDisposition})=>{
           let dx=x*dt,dz=z*dt
           const pending=live?.impulse
@@ -68,7 +72,7 @@ function createActorPilot(cast,shared){
         }})
       if(track?.actor!==a)track={actor:a,character,impacts:0,returns:0,ticks:0,hosts:0,headRiseTicks:0,peakRecoveryPenetration:0}
       track.hosts++
-      return {actor:a,slot,physics,model,character,field,physical,recipe,toes,creationMs:performance.now()-started,
+      return {actor:a,slot,physics,model,character,field,physical,recipe,toes,fluidProfile,wake:null,creationMs:performance.now()-started,
         loads:{},stance:0,ticks:0,impulse:null,blocked:false}
   }
   // Only consume an existing, authorized game impulse. An unaccepted request
@@ -175,6 +179,7 @@ function createActorPilot(cast,shared){
       if(model.state.returns!==before){a.yaw=physical.yaw;a.wind=0}
       if(terminal)live.blocked=true
     }
+    if(live.fluidProfile)live.wake=model.dynamic?articulatedWake(shared.fluid,a.id+1,live.fluidProfile):null
     live.ticks++
     track.ticks++
     track.impacts+=model.state.impacts-wasImpact
@@ -193,17 +198,23 @@ function createActorPilot(cast,shared){
     // Expose the same measurements on the existing host in test builds.
     if(typeof __TEST__!=='undefined'&&__TEST__&&!g.motorSession)
       Object.assign(last,{penetration:model.frame?.penetration,deepest:model.frame?.deepest})
+    if(live.fluidProfile&&model.dynamic)last.aquatic=model.aquaticReceipt
     })
     return true
   }
-  return {before,step,takePush,acceptsImpact,dynamic,owns,resetLease:release,dispose(){release();track=null;last=null},get receipt(){return last&&{...last,owner:live?.model.dynamic?'rapier':live?.blocked?'host':live?.ticks>0?'kcc':'ordinary',joints:live?.model.dynamic?live.recipe.segments.length-1:0}},get releaseReceipt(){return released},get resident(){return !!live}}
+  function waterContact(a,field){
+    if(!live?.fluidProfile||!dynamic(a))return undefined
+    return live.field===field&&field===g.field?live.wake:null
+  }
+  return {before,step,waterContact,takePush,acceptsImpact,dynamic,owns,resetLease:release,dispose(){release();track=null;last=null},get receipt(){return last&&{...last,owner:live?.model.dynamic?'rapier':live?.blocked?'host':live?.ticks>0?'kcc':'ordinary',joints:live?.model.dynamic?live.recipe.segments.length-1:0}},get releaseReceipt(){return released},get resident(){return !!live}}
 }
 
 // Exactly one native rigid world for all resident Dízimos. The existing
 // character world retains authoritative ordinary sweeps; dynamic actors
 // use native articulated leases, all sampled before the one shared step.
-export function createDizimoPilot(cast){
+export function createDizimoPilot(cast,{profileFor}={}){
   const g=cast.game
+  if(profileFor!==undefined&&(typeof profileFor!=='function'||g.motorSession))throw TypeError('Invalid native fluid calibration')
   if(g.motorSession)g.motorSession=research.motorTrainingDomain.readPreview(g.motorSession)
   const actors=new Map(),pending=[],blocks=new Map(),releases=new Map()
   let physics=null,field=null,character=null,obstacleRef=null,solids=new Map(),anchors=new Map(),worldSteps=0,worldBuilds=0
@@ -212,13 +223,14 @@ export function createDizimoPilot(cast){
   const eligible=a=>selectedDizimo(g,a)&&a.hp>0&&dist(a,g.p)<36
   const covered=a=>!!physics&&g.field===field&&g.character===character&&
     g.obstacles.every(o=>dist(o,a)>=18+o.r||solids.get(o)===stamp(o))
-  const shared={get physics(){return physics},covers:covered,finish:fn=>pending.push(fn)}
+  const shared={profileFor,fluid:[],get physics(){return physics},covers:covered,finish:fn=>pending.push(fn)}
   function retire(a,lease){
     lease.dispose();const r=lease.releaseReceipt;if(r)releases.set(a.id,r)
     actors.delete(a)
   }
   function closeWorld(retainActors=false){
     for(const [a,lease] of actors){if(retainActors)lease.resetLease();else retire(a,lease)}
+    shared.fluid=[]
     physics?.dispose();physics=null;field=character=obstacleRef=null;solids.clear();anchors.clear()
   }
   function prepareWorld(){
@@ -236,7 +248,8 @@ export function createDizimoPilot(cast){
     closeWorld(true)
     const extent=Math.max(...gameSpec.world.size)/2+(gameSpec.world.margin??0)
     const resolution=gameSpec.rules.collisionResolution
-    const next=(g.motorSession?research.motorResearchWorld:rigidWorld)({resolution,step:2*extent/resolution,height:(x,z)=>g.field.height(x,z)},{extent,contactHz:120,bodyLimit:120,jointLimit:115})
+    const next=(g.motorSession?research.motorResearchWorld:rigidWorld)({resolution,step:2*extent/resolution,height:(x,z)=>g.field.height(x,z)},{extent,contactHz:120,bodyLimit:120,jointLimit:115,
+      ...(profileFor?{articulatedFluid:{sample:standard.fieldFluidSampler(g.field)}}:{})})
     try{
       for(const [i,o] of wanted.entries())next.add({id:i+1,shape:'cylinder',x:o.x,z:o.z,y:g.field.height(o.x,o.z),height:o.stepHeight||o.h||1.2,r:o.r})
     }catch(error){next.dispose();throw error}
@@ -271,10 +284,15 @@ export function createDizimoPilot(cast){
     },
     after(){
       if(!pending.length)return
-      physics.step();worldSteps++
+      if(profileFor){
+        physics.step(undefined,{time:g.time,swell:g.climate.state.swell})
+        shared.fluid=physics.articulatedFluidReceipt
+      }else physics.step()
+      worldSteps++
       for(const publish of pending.splice(0))publish()
       for(const [a,lease] of actors)if(lease.receipt?.event==='capacity')blocks.set(a.id,'native-body-capacity')
     },
+    waterContact(a,region){return actors.get(a)?.waterContact(a,region)},
     takePush(a){return !!actors.get(a)?.takePush(a)},
     acceptsImpact(a){return covered(a)&&!!actors.get(a)?.acceptsImpact(a)},
     dynamic(a){return !!actors.get(a)?.dynamic(a)},
