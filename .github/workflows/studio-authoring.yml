@@ -42,7 +42,7 @@ jobs:
           "$CHROME_BIN" --version | grep -F '141.0.7390.37'
           sha256sum "$CHROME_BIN" package-lock.json
           printf 'CHROME_BIN=%s\n' "$CHROME_BIN" >> "$GITHUB_ENV"
-      - run: node --import ./tools/test-physics.mjs --test tests/studio-authoring.test.mjs tests/studio-editor-tabs.test.mjs tests/studio-behavior-authoring.test.mjs tests/studio-workspace-port.test.mjs tests/cloud-profile.test.mjs tests/studio-camera-slope.test.mjs tests/studio-canvas-size.test.mjs studio/workspace/model.test.mjs tests/studio-operation-presentation.test.mjs tests/studio-audio.test.mjs tests/studio-audio-panel.test.mjs tests/studio-audio-host.test.mjs tests/studio-operation-vfx.test.mjs
+      - run: node --import ./tools/test-physics.mjs --test tests/studio-authoring.test.mjs tests/studio-editor-tabs.test.mjs tests/studio-behavior-authoring.test.mjs tests/studio-workspace-port.test.mjs tests/cloud-profile.test.mjs tests/studio-camera-slope.test.mjs tests/studio-canvas-size.test.mjs studio/workspace/model.test.mjs studio/workspace/world-canvas.test.mjs tests/studio-operation-presentation.test.mjs tests/studio-audio.test.mjs tests/studio-audio-panel.test.mjs tests/studio-audio-host.test.mjs tests/studio-operation-vfx.test.mjs
       - run: npm run build
       - name: Ciclo de vida WebGL e backing store no Chrome
         shell: bash
@@ -160,6 +160,16 @@ jobs:
               *) exit 1 ;;
             esac
           } 2>&1 | tee "dist/$TASK.log"
+      - name: Mundo visual — A/B e jogo exportado offline
+        if: matrix.task == 'usability'
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            node studio/workspace/world-canvas-browser.mjs base-studio/dist/studio.html dist/studio.html dist/world-canvas --arm=A
+            node studio/workspace/world-canvas-browser.mjs base-studio/dist/studio.html dist/studio.html dist/world-canvas --arm=B
+            node studio/workspace/world-canvas-browser.mjs base-studio/dist/studio.html dist/studio.html dist/world-canvas --compare-only
+          } 2>&1 | tee dist/world-canvas.log
       - name: Montar vídeo da travessia
         if: matrix.task == 'crossing'
         run: |
@@ -190,6 +200,8 @@ jobs:
             dist/river-story/
             dist/studio-encounter/
             dist/usability/
+            dist/world-canvas/*.png
+            dist/world-canvas/receipt*.json
             dist/return-proof/
             dist/bridge-proof/
             dist/Margens.mp4*
