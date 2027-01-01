@@ -43,6 +43,17 @@ export function worldStream({
       unloadSector(key, entry.value)
     }
   }
+  // The desired signature is already admitted before retirement. A failed
+  // release callback must not strand its independent peers behind that same
+  // signature (or leave them resident after the stream closes).
+  function releaseMatching(accept) {
+    const errors = []
+    for (const key of active.keys()) if (accept(key)) {
+      try { release(key) } catch (error) { errors.push(error) }
+    }
+    if (errors.length === 1) throw errors[0]
+    if (errors.length) throw new AggregateError(errors, 'Sector release failed')
+  }
   async function start(cell) {
     const { key, x, z, lod } = cell
     const controller = new AbortController()
@@ -120,7 +131,7 @@ export function worldStream({
           p.controller.abort()
           pending.delete(key)
         }
-      for (const key of active.keys()) if (!wanted.has(key)) release(key)
+      releaseMatching(key => !wanted.has(key))
     }
     const slots = Math.min(queue.length, budget - running)
     for (let i = 0; i < slots; i++) start(queue.shift())
@@ -146,7 +157,7 @@ export function worldStream({
       queue = []
       for (const p of pending.values()) p.controller.abort()
       pending.clear()
-      for (const key of active.keys()) release(key)
+      releaseMatching(() => true)
     },
   }
 }
