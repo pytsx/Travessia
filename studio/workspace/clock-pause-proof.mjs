@@ -77,3 +77,38 @@ export async function observeStudioPauseClock(page){
     },dispose
   }
 }
+
+// Install before the trusted replay click. The host reveals the diagnostic
+// element before the next native frame; its old death pose remains in DOM
+// attributes until that frame. Visibility/health alone is not a frame receipt.
+export function installStudioReplayClock(priorTick){
+  if(window.__studioReplayClockProof)throw Error('Replay clock observer already installed')
+  const e=document.querySelector('#lab-player-motion')
+  if(!e||!Number.isSafeInteger(priorTick)||priorTick<0)throw Error('Invalid replay clock observation')
+  const read=()=>{
+    const h=document.querySelector('#journey-hud')
+    return {tick:Number(e.dataset.tick),x:Number(e.dataset.x),z:Number(e.dataset.z),
+      grounded:e.dataset.grounded==='true',visible:!e.hidden&&!!h&&!h.hidden,hud:h?.textContent??'',
+      phase:document.querySelector('#lab-panel')?.dataset.session}
+  }
+  const probe={stale:read(),first:null,later:null,dispose(){observer.disconnect();delete window.__studioReplayClockProof}}
+  const observer=new MutationObserver(records=>{
+    if(!records.some(record=>record.target===e&&record.attributeName==='data-tick'))return
+    const row=read()
+    if(!row.visible||row.phase!=='playing')return
+    if(probe.first===null){probe.first=row;return}
+    if(row.tick>priorTick&&row.tick>probe.first.tick){probe.later=row;observer.disconnect()}
+  })
+  observer.observe(e,{attributes:true,attributeFilter:['data-tick']})
+  window.__studioReplayClockProof=probe
+}
+export async function observeStudioReplayClock(page,priorTick){
+  await page.evaluate(installStudioReplayClock,priorTick)
+  return {
+    async resumed(){
+      await page.waitForFunction(()=>window.__studioReplayClockProof.later!==null)
+      return page.evaluate(()=>{const {stale,first,later}=window.__studioReplayClockProof;return {stale,first,later}})
+    },
+    async dispose(){await page.evaluate(()=>window.__studioReplayClockProof?.dispose())}
+  }
+}

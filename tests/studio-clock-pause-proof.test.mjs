@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {assertStudioPauseSamples,assertStudioResumeSample,observeStudioPauseClock} from '../studio/workspace/clock-pause-proof.mjs'
+import {assertStudioPauseSamples,assertStudioResumeSample,observeStudioPauseClock,installStudioReplayClock} from '../studio/workspace/clock-pause-proof.mjs'
 
 const motion=(tick,label='Executar')=>({tick,x:1.25,z:6,feetHeight:.1,grounded:true,label})
 test('paused clock receipt requires three equivalent actual diagnostic samples and the stop label',()=>{
@@ -49,4 +49,52 @@ test('observer protocol orders readiness, pause capture, first/later resume rece
  assert.match(calls[0][1],/requestAnimationFrame/)
  assert.match(calls[0][1],/MutationObserver/)
  assert.match(calls.at(-1)[1],/dispose/)
+})
+
+test('replay observation rejects the revealed stale death pose; captures only fresh native diagnostic attribute receipts',()=>{
+ const priorTick=24,saved={x:0,z:7}
+ const motion={hidden:true,dataset:{tick:'711',x:'0',z:'2.56',grounded:'true'}}
+ const hud={hidden:true,textContent:'Vida esgotada.'},panel={dataset:{session:'replay'}}
+ const oldWindow=globalThis.window,oldDocument=globalThis.document,oldObserver=globalThis.MutationObserver
+ let callback,observed,disconnected=false
+ try{
+  globalThis.window={}
+  globalThis.document={querySelector:s=>({'#lab-player-motion':motion,'#journey-hud':hud,'#lab-panel':panel})[s]}
+  globalThis.MutationObserver=class{
+   constructor(fn){callback=fn}
+   observe(target,options){observed={target,options}}
+   disconnect(){disconnected=true}
+  }
+  installStudioReplayClock(priorTick)
+  const proof=window.__studioReplayClockProof
+  assert.equal(proof.stale.tick,711)
+  assert.equal(proof.stale.visible,false)
+  // The real enterPlayer path reveals old element and paints the new health
+  // before its next frame. The former readiness+tick predicates both pass.
+  motion.hidden=hud.hidden=false;panel.dataset.session='playing';hud.textContent='Partida retomada · Vida 100'
+  assert.ok(!motion.hidden&&!hud.hidden&&motion.dataset.grounded==='true'&&hud.textContent.includes('Vida 100'))
+  assert.ok(+motion.dataset.tick>priorTick)
+  assert.ok(Math.hypot(+motion.dataset.x-saved.x,+motion.dataset.z-saved.z)>=.09)
+  callback([{target:motion,attributeName:'hidden'}])
+  assert.equal(proof.first,null);assert.equal(proof.later,null)
+  assert.deepEqual(observed,{target:motion,options:{attributes:true,attributeFilter:['data-tick']}})
+  // Ignore even a tick mutation before the official playing/visible boundary.
+  panel.dataset.session='replay';callback([{target:motion,attributeName:'data-tick'}])
+  assert.equal(proof.first,null)
+  panel.dataset.session='playing'
+  Object.assign(motion.dataset,{tick:'24',x:'0',z:'7'})
+  callback([{target:motion,attributeName:'data-tick'}])
+  assert.deepEqual(proof.first,{tick:24,x:0,z:7,grounded:true,visible:true,hud:hud.textContent,phase:'playing'})
+  callback([{target:motion,attributeName:'data-tick'}])
+  assert.equal(proof.later,null)
+  Object.assign(motion.dataset,{tick:'30',z:'6.99'})
+  callback([{target:motion,attributeName:'data-tick'}])
+  assert.equal(proof.later.tick,30)
+  assert.ok(Math.hypot(proof.later.x-saved.x,proof.later.z-saved.z)<.09)
+  assert.equal(disconnected,true)
+  proof.dispose();assert.equal(window.__studioReplayClockProof,undefined)
+ }finally{
+  for(const [name,value] of [['window',oldWindow],['document',oldDocument],['MutationObserver',oldObserver]])
+   if(value===undefined)delete globalThis[name];else globalThis[name]=value
+ }
 })

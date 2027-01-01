@@ -15,7 +15,7 @@ import {defaultStudioSessionMenu} from '../session-menu-profile.js'
 import {encounter} from '../encounter.js'
 import {createNpcPatrolSession} from '../authoring/moving-npc.js'
 import {createStudioPlayerSceneBinding} from '../player-scene-binding.js'
-import {observeStudioPauseClock} from './clock-pause-proof.mjs'
+import {observeStudioPauseClock,observeStudioReplayClock} from './clock-pause-proof.mjs'
 
 const project='core-host-death-proof',title='Prova de retorno'
 function fixture(){
@@ -164,15 +164,27 @@ async function browserProof(){
       feedback:'Vida esgotada. Jogue novamente para retomar a partida salva.'})
     assert.equal(await game.locator('#lab-session-action-play').textContent(),'Jogar novamente')
     assert.deepEqual(await rawSaves(game),predecessor)
-    await game.locator('#lab-session-action-play').click();await ready(game)
-    await game.waitForFunction(tick=>+document.querySelector('#lab-player-motion').dataset.tick>tick,Math.round(saved.time*60))
-    const resumed=await motion(game)
-    assert.ok(resumed.hud.includes('Partida retomada')&&resumed.hud.includes('Vida 100'))
-    assert.ok(Math.hypot(resumed.x-saved.player.x,resumed.z-saved.player.z)<.09)
+    const priorTick=Math.round(saved.time*60),replayClock=await observeStudioReplayClock(game,priorTick)
+    let replayReceipt
+    try{
+      await game.locator('#lab-session-action-play').click();await ready(game)
+      replayReceipt=await replayClock.resumed()
+    }finally{await replayClock.dispose()}
+    const {first,later:resumed}=replayReceipt
+    console.log('Studio native replay pose receipt',JSON.stringify({saved:{tick:priorTick,x:saved.player.x,z:saved.player.z},...replayReceipt,
+      predecessorPreserved:JSON.stringify(await rawSaves(game))===JSON.stringify(predecessor)}))
+    assert.ok(Number.isSafeInteger(first.tick)&&first.tick>=priorTick)
+    assert.ok(Number.isSafeInteger(resumed.tick)&&resumed.tick>priorTick&&resumed.tick>first.tick)
+    for(const row of [first,resumed]){
+      assert.equal(row.phase,'playing')
+      assert.equal(row.visible,true);assert.equal(row.grounded,true)
+      assert.ok(row.hud.includes('Partida retomada')&&row.hud.includes('Vida 100'))
+      assert.ok(Math.hypot(row.x-saved.player.x,row.z-saved.player.z)<.09)
+    }
     assert.deepEqual(await rawSaves(game),predecessor)
     assert.deepEqual(errors,[]);assert.deepEqual(network,[])
     await writeFile(join(out,'receipt.json'),JSON.stringify({pauseReceipt,clockBytesPreserved:true,authorStart,beforeSelection,authorBytesPreserved:true,teardown,
-      predecessorPreserved:true,priorTick:Math.round(saved.time*60),resumed,errors,network},null,2))
+      predecessorPreserved:true,priorTick,resumed,replayReceipt,errors,network},null,2))
     console.log('Studio native campaign death and trusted replay PASS',JSON.stringify({priorTick:Math.round(saved.time*60),resumedTick:resumed.tick,authorBytesPreserved:true,predecessorPreserved:true}))
   }finally{await browser.close()}
 }
