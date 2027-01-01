@@ -1,0 +1,86 @@
+name: Prova adicional · retomadas das sete pontes
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/campaign-bridge-reopen-proof.yml'
+      - 'games/divina-comedia/tests/all-bridges-browser.mjs'
+      - 'games/divina-comedia/tests/campaign-bridge-reopen-proof.mjs'
+      - 'games/divina-comedia/tests/campaign-bridge-reopen-proof.test.mjs'
+permissions:
+  contents: read
+jobs:
+  fixture:
+    name: Compilar fixture oficial única
+    runs-on: windows-2022
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: node --import ./tools/test-physics.mjs --test games/divina-comedia/tests/campaign-bridge-reopen-proof.test.mjs
+      - run: node tools/build.mjs --test --voice-fixture divina-comedia
+      - shell: pwsh
+        run: |
+          $hash = (Get-FileHash dist/test-index.html -Algorithm SHA256).Hash.ToLowerInvariant()
+          Set-Content -Path dist/test-index.sha256 -Value $hash -Encoding ascii
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bridge-reopen-test-fixture
+          path: |
+            dist/test-index.html
+            dist/test-index.sha256
+          if-no-files-found: error
+  reopen:
+    name: Retomada nativa · ponte ${{ matrix.case }}
+    needs: fixture
+    runs-on: windows-2022
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        case: [0, 1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: bridge-reopen-test-fixture
+          path: dist
+      - name: Verificar fixture e executar a retomada real
+        shell: pwsh
+        run: |
+          $expected = (Get-Content dist/test-index.sha256 -Raw).Trim()
+          $actual = (Get-FileHash dist/test-index.html -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -ne $expected) { throw 'Fixture SHA256 divergente' }
+          $env:CHROME_BIN = Join-Path $env:ProgramFiles 'Google/Chrome/Application/chrome.exe'
+          $env:BRIDGE_CASES = '${{ matrix.case }}'
+          $env:BRIDGE_REOPEN = '1'
+          $env:SNAP_DIR = 'dist/bridge-reopen'
+          node games/divina-comedia/tests/all-bridges-browser.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: bridge-reopen-receipt-${{ matrix.case }}
+          path: dist/bridge-reopen/*.json
+          if-no-files-found: error
+  gate:
+    name: Sete retomadas obrigatórias da prova adicional
+    if: ${{ always() }}
+    needs: [fixture, reopen]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Exigir todos os casos
+        shell: bash
+        run: |
+          test '${{ needs.fixture.result }}' = success
+          test '${{ needs.reopen.result }}' = success

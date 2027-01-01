@@ -39,6 +39,7 @@ function driveBatch({stage,third,limit}){
       if(proof.sourceStall>60&&p.grounded&&proof.jumps<3){needsJump=true;break}
     }
     if(stage==='encounters'&&b.checkpoint?.checkpoint==='cleared')break
+    if(stage==='partial'&&b.checkpoint?.defeated?.length>0)break
     if(stage==='approach'&&b.origin&&p.z<=b.link.arrival+2.5)break
     if(stage==='rebaseAhead'&&b.origin)break
     if(stage==='reverse'&&!b.origin)break
@@ -407,6 +408,9 @@ async function run(c){
   finally{await browser.close()}
 }
 const proofs=[]
-for(const c of cases)proofs.push(await run(c))
+if(process.env.BRIDGE_REOPEN==='1'){
+  const {runBridgeReopen}=await import('./campaign-bridge-reopen-proof.mjs')
+  for(const c of cases)proofs.push(await runBridgeReopen(c,{url,driveBatch}))
+}else for(const c of cases)proofs.push(await run(c))
 assert.deepEqual(proofs.map(p=>p.id),cases.map(c=>c.id))
 console.log('Actual campaign crossings:',proofs.length,'/',cases.length)
