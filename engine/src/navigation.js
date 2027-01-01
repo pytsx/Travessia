@@ -3,23 +3,52 @@
 import { init, NavMeshQuery, Raw, Detour, statusDetail, statusFailed, NavMesh, NavMeshParams, FloatArray, IntArray, RecastChunkyTriMesh } from '@recast-navigation/core'
 import { generateSoloNavMesh, buildTiledNavMeshRcConfig, generateTileNavMeshData } from '@recast-navigation/generators'
 
-export function navigationGeometry(surface, solids, { extent, spacing }) {
+export function navigationGeometry(surface, solids, { extent, spacing, height=1.8, maxStep=.28 }) {
   if (![extent, spacing].every(n => Number.isFinite(n) && n > 0) || 2 * extent / spacing > 244)
     throw new RangeError('Invalid navigation extent')
-  const obstacles=solids.map(o => ({ ...o, halfX: o.halfX ?? o.r, halfZ: o.halfZ ?? o.r })).filter(o=>Math.abs(o.x)<extent+o.halfX&&Math.abs(o.z)<extent+o.halfZ)
+  const source=solids.map(o => ({ ...o, halfX: o.halfX ?? o.r, halfZ: o.halfZ ?? o.r }))
+  // Explicit terrainVertical opt-in only: ordinary solids keep their
+  // original conservative horizontal exclusion, even with bottom/top.
+  const requested=source.filter(o=>o.terrainVertical!==undefined)
+  if(requested.length&&(!Number.isFinite(height)||height<=0||!Number.isFinite(maxStep)||maxStep<0||
+    requested.some(o=>!o.terrainVertical||![o.x,o.z,o.halfX,o.halfZ,o.terrainVertical.bottom,o.terrainVertical.top].every(Number.isFinite)||o.halfX<=0||o.halfZ<=0||
+      o.terrainVertical.top<=o.terrainVertical.bottom||typeof o.terrainVertical.stepable!=='boolean')))
+    throw new RangeError('Invalid navigation structural interval')
+  const obstacles=source.filter(o=>Math.abs(o.x)<extent+o.halfX&&Math.abs(o.z)<extent+o.halfZ)
+  const vertical=obstacles.filter(o=>o.terrainVertical!==undefined)
   const positions=[],indices=[]
-  const vertex=(x,z)=>{
+  const vertex=(x,z,y=surface.height(x,z))=>{
     indices.push(positions.length/3)
-    positions.push(x,surface.height(x,z),z)
+    positions.push(x,y,z)
   }
+  const horizontal=vertical.length?obstacles.filter(o=>o.terrainVertical===undefined):obstacles
   for(let z=-extent;z<extent;z+=spacing)
     for(let x=-extent;x<extent;x+=spacing){
       const right=x+spacing,bottom=z+spacing
+      const intersects=o=>x<o.x+o.halfX&&right>o.x-o.halfX&&z<o.z+o.halfZ&&bottom>o.z-o.halfZ
       // Conservatively discard intersecting terrain cells. Recast adds the
       // character radius clearance; Rapier remains authoritative on motion.
-      if(obstacles.some(o=>x<o.x+o.halfX&&right>o.x-o.halfX&&z<o.z+o.halfZ&&bottom>o.z-o.halfZ))continue
-      vertex(x,z);vertex(x,bottom);vertex(right,z)
-      vertex(right,bottom);vertex(right,z);vertex(x,bottom)
+      if(horizontal.some(intersects))continue
+      if(vertical.length&&vertical.some(intersects)){
+        // Use the same four terrain samples and triangulation emitted here.
+        // A low broad step or overhead clearance is not a wall. This remains
+        // a ground-surface route estimate, not walkable upper-storey geometry.
+        const a=surface.height(x,z),b=surface.height(x,bottom),c=surface.height(right,z),d=surface.height(right,bottom)
+        const lo=Math.min(a,b,c,d),hi=Math.max(a,b,c,d)
+        if(!Number.isFinite(lo)||!Number.isFinite(hi))throw RangeError('Invalid structural navigation ground')
+        const intervals=vertical.filter(intersects).map(o=>o.terrainVertical)
+        const lowStep=q=>q.stepable&&q.top<=lo+maxStep
+        // A low step raises the local standing envelope for a ceiling
+        // in the same raster cell. Test the combined native intervals,
+        // not just each part in isolation. The .015m KCC skin is reserved.
+        const standing=intervals.reduce((y,q)=>lowStep(q)?Math.max(y,q.top):y,hi)
+        if(intervals.some(q=>q.top>lo&&!lowStep(q)&&q.bottom<=standing+height+.015))continue
+        vertex(x,z,a);vertex(x,bottom,b);vertex(right,z,c)
+        vertex(right,bottom,d);vertex(right,z,c);vertex(x,bottom,b)
+      }else{
+        vertex(x,z);vertex(x,bottom);vertex(right,z)
+        vertex(right,bottom);vertex(right,z);vertex(x,bottom)
+      }
     }
   return {positions,indices}
 }
@@ -136,12 +165,12 @@ function nativePathQuery(mesh,{cellHeight,maxStep,snapDistance}) {
 // Existing conservative terrain raster, translated to one real tile with
 // border context for Recast native cross-tile portal stitching. Outer world
 // cells are clipped rather than fabricating terrain beyond the authored domain.
-export function navigationTileGeometry(surface,solids,{originX,originZ,tileX,tileZ,tileSize,columns,rows,spacing=.5,border=2}){
+export function navigationTileGeometry(surface,solids,{originX,originZ,tileX,tileZ,tileSize,columns,rows,spacing=.5,border=2,height=1.8,maxStep=.28}){
   if(![originX,originZ,tileSize,spacing,border].every(Number.isFinite)||tileSize<=0||spacing<=0||border<0||
      ![tileX,tileZ,columns,rows].every(Number.isSafeInteger)||tileX<0||tileZ<0||tileX>=columns||tileZ>=rows||
      !Number.isInteger(tileSize/spacing)||!Number.isInteger(border/spacing))throw new RangeError('Invalid navigation tile')
   const cx=originX+(tileX+.5)*tileSize,cz=originZ+(tileZ+.5)*tileSize
-  const geometry=navigationGeometry({height:(x,z)=>surface.height(x+cx,z+cz)},solids.map(o=>({...o,x:o.x-cx,z:o.z-cz})),{extent:tileSize/2+border,spacing})
+  const geometry=navigationGeometry({height:(x,z)=>surface.height(x+cx,z+cz)},solids.map(o=>({...o,x:o.x-cx,z:o.z-cz})),{extent:tileSize/2+border,spacing,height,maxStep})
   const {positions,indices}=geometry
   for(let i=0;i<positions.length;i+=3){positions[i]+=cx;positions[i+2]+=cz}
   const maxX=originX+columns*tileSize,maxZ=originZ+rows*tileSize

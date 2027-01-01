@@ -59,8 +59,19 @@ export async function createNpcPatrolSession(doc,{sim,field,physics,extent=32,sa
   let disposed=false,tick=0
   function dispose(){
     if(disposed)return;disposed=true
-    for(const row of rows.reverse()){row.movement?.dispose();row.behavior?.dispose();row.lease.dispose()}
-    planner.dispose();rows.length=0
+    const retired=rows.splice(0).reverse(),errors=[]
+    const release=fn=>{try{fn()}catch(error){errors.push(error)}}
+    // Each row and the native planner own independent leases. A refusal
+    // may follow native mutation, so close admission first, attempt every
+    // owner once in the former reverse order, and report the actual errors.
+    for(const row of retired){
+      release(()=>row.movement?.dispose())
+      release(()=>row.behavior?.dispose())
+      release(()=>row.lease.dispose())
+    }
+    release(()=>planner.dispose())
+    if(errors.length===1)throw errors[0]
+    if(errors.length)throw new AggregateError(errors,'Liberação de patrulhas incompleta.')
   }
   try{
     for(const p of profiles.slice().sort((a,b)=>a.actorId-b.actorId)){
@@ -138,5 +149,8 @@ export async function createNpcPatrolSession(doc,{sim,field,physics,extent=32,sa
       inspect(){return {tick,rows:rows.map(row=>({id:row.id,pose:row.lease.read(),behavior:row.behavior.inspect()})),planner:{...planner.stats}}},
       dispose,
     })
-  }catch(error){dispose();throw error}
+  }catch(error){
+    try{dispose()}catch(cleanup){throw new AggregateError([error,cleanup],'Admissão de patrulha e liberação falharam.')}
+    throw error
+  }
 }

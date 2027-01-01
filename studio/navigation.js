@@ -37,10 +37,36 @@ export function staticNavigationSolids(entities,colliders){
 
 // Both editor and published Lab use the existing simulation port. Ecology
 // supplies its own physical shapes, not authored IDs or a second physics world.
+// Architecture's descriptor namespace is intentionally outside editable
+// entity IDs (constructionPlan). Require its actual static box metadata,
+// not merely an unknown numeric ID. Retain the native snapshot row itself.
+const constructionRow=o=>Number.isSafeInteger(o?.id)&&o.id>0x7fffffff&&
+  typeof o.element==='string'&&o.element.length>0&&o.shape==='box'&&o.walkable===true&&
+  [o.x,o.z,o.halfX,o.halfZ,o.bottom,o.top,o.height,o.yaw].every(Number.isFinite)&&
+  o.halfX>0&&o.halfZ>0&&o.top>o.bottom&&o.height>0&&Math.abs(o.top-o.bottom-o.height)<1e-8&&o.yaw===0
+const constructionOwners=new WeakMap()
+const nativeArchitecture=o=>Number.isSafeInteger(o?.id)&&o.id>0x7fffffff&&Object.hasOwn(o,'element')
+const structureSnapshot=o=>[o.id,o.element,o.x,o.z,o.halfX,o.halfZ,o.bottom,o.top,o.height,o.yaw]
 export function createStudioNavigationPorts({field,entities,sim,extent}){
   const ecologyObstacleSource=field?.ecology?.navigationObstacleSource?.()
-  return {field,entities,colliders:sim.colliders(),clearSegment:sim.clearSegment,extent,
+  const colliders=sim.colliders(),construction=colliders.filter(nativeArchitecture)
+  if(construction.some(o=>!constructionRow(o))||new Set(construction.map(o=>o.id)).size!==construction.length)
+    throw RangeError('Colisor estrutural de navegação inválido.')
+  if(construction.length)constructionOwners.set(colliders,construction.map(row=>({row,values:structureSnapshot(row)})))
+  return {field,entities,colliders,clearSegment:sim.clearSegment,extent,
     ...(ecologyObstacleSource?{ecologyObstacleSource}:{})}
+}
+function constructionNavigation(colliders){
+  const parts=constructionOwners.get(colliders)??[],current=colliders.filter(nativeArchitecture)
+  if(current.length!==parts.length)throw RangeError('Construção requer o instantâneo nativo de navegação.')
+  return parts.map(({row:o,values})=>{
+    if(!current.includes(o)||!constructionRow(o)||structureSnapshot(o).some((v,i)=>v!==values[i]))
+      throw RangeError('Colisor estrutural de navegação inválido.')
+    return {x:o.x,z:o.z,halfX:o.halfX,halfZ:o.halfZ,
+      // The native KCC step width is .15m. A too-thin edge is not a
+      // certified broad step; tall geometry and low ceiling remain obstacles.
+      terrainVertical:{bottom:o.bottom,top:o.top,stepable:Math.min(o.halfX,o.halfZ)*2>=.15}}
+  })
 }
 
 // A caller may opt in only to the current field's own canonical ecology
@@ -94,7 +120,7 @@ export async function createStudioNavigationProbe(config,{field,entities,collide
   if(typeof field?.height!=='function'||typeof clearSegment!=='function'||!Array.isArray(entities)||!Array.isArray(colliders))
     throw new TypeError('O diagnóstico requer os ports reais do mundo.')
   const ecology=ecologyNavigation(field,ecologyObstacleSource,entities,colliders,extent,height)
-  const solids=staticNavigationSolids(entities,colliders).concat(ecology.solids)
+  const solids=staticNavigationSolids(entities,colliders).concat(constructionNavigation(colliders),ecology.solids)
   const spacing=.5
   let mesh,triangles=0
   try{
@@ -102,7 +128,7 @@ export async function createStudioNavigationProbe(config,{field,entities,collide
   if(extent===128){
     let minY=Infinity,maxY=-Infinity
     for(const h of field.heights){minY=Math.min(minY,h);maxY=Math.max(maxY,h)}
-    const cfg={originX:-extent,originZ:-extent,minY:minY-2,maxY:maxY+3,columns:4,rows:4,tileSize:64,radius,height}
+    const cfg={originX:-extent,originZ:-extent,minY:minY-2,maxY:maxY+3,columns:4,rows:4,tileSize:64,radius,height,maxStep:.28}
     mesh=await createTiledNavigationMesh(cfg)
     for(let z=0;z<4;z++)for(let x=0;x<4;x++){
       ecology.ensure()
@@ -112,7 +138,7 @@ export async function createStudioNavigationProbe(config,{field,entities,collide
       await new Promise(resolve=>setTimeout(resolve,0))
     }
   }else{
-    const geometry=navigationGeometry(field,solids,{extent,spacing})
+    const geometry=navigationGeometry(field,solids,{extent,spacing,height,maxStep:.28})
     triangles=geometry.indices.length/3
     mesh=geometry.indices.length?await createNavigationMesh({...geometry,cellSize:.25,cellHeight:.15,radius,height,maxStep:.28,maxSlope:45}):null
   }
