@@ -73,3 +73,46 @@ test('actual Aqueronte roster two independent model owners on one native world s
  }finally{manager.dispose();g.disposeMotion();for(const slot of slots.values())slot.dispose()}
  assert.equal(manager.stats.worlds,0);assert.equal(manager.stats.joints,0)
 })
+
+test('Aqueronte · a chapter reload retires an active owner before the same roster IDs return',async()=>{
+ const saves=[]
+ const g=new Game(dizimoPreviewData('base'),(type,...args)=>{if(type==='save')saves.push(args)},{dizimoPreview:true})
+ let first=null
+ for(let visit=0;visit<2;visit++){
+  const guards=prepareDizimoPreview(g)
+  await g.prepareMotion()
+  const slots=new Map(guards.map(a=>[a,slotFor(g,a)]))
+  const manager=createDizimoPilot({game:g,pool:{get:a=>slots.get(a),acquire:a=>slots.get(a)}})
+  g.dizimoPilot=manager
+  try{
+   for(let i=0;i<24;i++)g.tick(1/60,{})
+   const actor=guards[0]
+   if(first){
+    assert.equal(first.actor.id,actor.id)
+    assert.notEqual(first.actor,actor)
+    assert.equal(first.seed,g.seed) // terrain may be cached, actor identity may not
+    assert.notEqual(first.character,g.character)
+    assert.equal(first.manager.stats.worlds,0)
+    assert.equal(manager.owns(first.actor),false)
+    assert.equal(manager.dynamic(first.actor),false)
+    assert.equal(actor.hp,90)
+    assert.ok(manager.receipts.every(r=>r.impacts===0&&r.returns===0&&r.joints===0))
+   }else first={actor,seed:g.seed,character:g.character,manager}
+   assert.ok(manager.acceptsImpact(actor))
+   g.effects.apply('brasa-impact',actor,g.time,{amount:36},g.p,{direction:{x:3.5,z:4}})
+   for(let i=0;i<120&&!manager.dynamic(actor);i++)g.tick(1/60,{})
+   assert.equal(manager.stats.joints,14)
+   assert.equal(manager.stats.worlds,1)
+   assert.equal(actor.hp,54)
+   g.save()
+   assert.equal(saves.length,0) // pilot explicitly excludes persistent writes
+   assert.equal(manager.dynamic(actor),true)
+   g.load(1)
+   assert.equal(manager.stats.worlds,0)
+   assert.equal(manager.stats.segments,0)
+   assert.equal(manager.stats.joints,0)
+   assert.equal(manager.owns(actor),false)
+   assert.equal(manager.receipts.length,0)
+  }finally{manager.dispose();g.disposeMotion();for(const slot of slots.values())slot.dispose()}
+ }
+})
