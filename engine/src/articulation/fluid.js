@@ -17,20 +17,31 @@ const positive=x=>Number.isFinite(x)&&x>0
 // already includes waves and returns zero on dry banks, bridge/ice. Its
 // authored horizontal current is used directly, not the KCC drift fraction.
 // This does not invent wave orbital velocities or water under excluded decks.
-export function fieldFluidSampler(field,{density=1000}={}){
-  if(typeof field?.height!=='function'||typeof field.submerged!=='function'||
+// Shallow water is explicit: use the host's existing, sealed basin, not
+// a second fluid plane or an implicit fallback from the river authority.
+export function fieldFluidSampler(field,{density=1000,waterSource='river'}={}){
+  const shallow=waterSource==='shallow',water=shallow?field?.shallowWater:field
+  if(!['river','shallow'].includes(waterSource)||typeof field?.height!=='function'||
+    typeof water?.submerged!=='function'||(shallow&&(field.riverWater!=null||typeof water.surface!=='function'))||
     !positive(density)||density>MAX_DENSITY)throw RangeError('Invalid fluid field')
-  const current=field.current??[0,0]
+  const current=water.current??[0,0]
   if(!Array.isArray(current)||current.length!==2||!finite(...current)||Math.hypot(...current)>100)
     throw RangeError('Invalid fluid current')
   const velocity=Object.freeze({x:current[0],y:0,z:current[1]})
   return (x,z,time,swell=1)=>{
     if(!finite(x,z,time,swell)||swell<0)throw RangeError('Invalid fluid sample clock')
-    const depth=field.submerged({x,z,y:0,support:0,grounded:true,vy:0},time,swell)
+    if(shallow&&(field.shallowWater!==water||field.riverWater!=null))
+      throw RangeError('Shallow fluid authority changed; recreate sampler')
+    const depth=water.submerged({x,z,y:0,support:0,grounded:true,vy:0},time,swell)
     if(!Number.isFinite(depth)||depth<0)throw RangeError('Invalid submerged depth')
     if(depth===0)return null
     const surface=field.height(x,z)+depth
     if(!Number.isFinite(surface))throw RangeError('Invalid fluid surface')
+    if(shallow){
+      const native=water.surface(x,z,time,swell)
+      if(!Number.isFinite(native)||Math.abs(surface-native)>1e-6)
+        throw RangeError('Shallow fluid bed mismatch')
+    }
     return {surface,density,velocity}
   }
 }

@@ -12,8 +12,9 @@ export function shallowBasin(field,{x,z,width,length=width,depth,current=[0,0],c
   if(!Number.isInteger(resolution)||resolution<1||!(step>0)||heights?.length!==(resolution+1)**2||typeof height!=='function'||
     ![x,z,width,length,depth,freeboard,maxDepth,maxSwell].every(Number.isFinite)||width<step*4||length<step*4||
     depth<=0||maxDepth<=0||maxDepth>.62||freeboard<=0||maxSwell<1||
-    !Array.isArray(current)||current.length!==2||!current.every(Number.isFinite)||Math.hypot(...current)>1)
+    !Array.isArray(current)||current.length!==2||!Number.isFinite(current[0])||!Number.isFinite(current[1])||Math.hypot(...current)>1)
     throw new RangeError('Invalid shallow basin')
+  const flow=Object.freeze([...current])
   const wave=waves(components,sharpness)
   const waveBound=components.reduce((sum,c)=>sum+Math.abs(c[3]),0)*(1+sharpness*.5)*maxSwell
   if(waveBound>=freeboard||depth+waveBound>maxDepth)throw new RangeError('Shallow basin exceeds wave/depth budget')
@@ -70,9 +71,9 @@ export function shallowBasin(field,{x,z,width,length=width,depth,current=[0,0],c
     return Math.max(0,surface(body.x,body.z,t,swell)-feet)
   }
   return Object.freeze({
-    level,minX,maxX,minZ,maxZ,width,length,columns:right-left,rows:bottom-top,current:Object.freeze([...current]),
+    level,minX,maxX,minZ,maxZ,width,length,columns:right-left,rows:bottom-top,current:flow,
     wave,seal,depth:bedDepth,surface,submerged,
     pace:(body,t,swell=1)=>1-.43*ease(submerged(body,t,swell)/.57),
-    drift(body,t,dt,swell=1){if(!Number.isFinite(dt)||dt<0)throw new RangeError('Invalid water step');return dt>0?wade(submerged(body,t,swell),current,dt):zero()},
+    drift(body,t,dt,swell=1){if(!Number.isFinite(dt)||dt<0)throw new RangeError('Invalid water step');return dt>0?wade(submerged(body,t,swell),flow,dt):zero()},
   })
 }
