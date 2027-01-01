@@ -174,3 +174,41 @@ test('social performance uses hand, native pose, face and a semantic cue with no
     f.close()
   }
 })
+
+test('welcome · isolating one lane leaves the other expressions and arm clock intact', () => {
+  function sample(skip) {
+    const f = fixture('welcome', { edit: doc => { doc.tracks = doc.tracks.filter(t => t.id !== skip) } })
+    const frames = []
+    let smile = 0
+    const apply = f.face.step.bind(f.face)
+    f.face.step = (...args) => {
+      const pose = apply(...args)
+      smile = pose.smile
+      return pose
+    }
+    const q = bone => f.rig.bones[bone].quaternion.toArray()
+    try {
+      for (let tick = 0; tick < 45; tick++) {
+        f.step(1)
+        frames.push({ smile, finger: q('index_01_l'), arm: q('upperarm_r'), tick: f.s.inspect().tick })
+      }
+      assert.equal(f.sounds.length, 1)
+      f.s.cancel()
+      f.step(30)
+      assert.equal(f.s.inspect().resources, 0)
+      assert.deepEqual(f.host.events, [])
+      return frames
+    } finally {
+      f.close()
+    }
+  }
+  const full = sample(null), quiet = sample('smile'), free = sample('hand')
+  assert.ok(full.some(f => f.smile > .2))
+  assert.ok(quiet.every(f => f.smile === 0))
+  assert.ok(full.some((f,i) => f.finger.some((x,k) => Math.abs(free[i].finger[k] - x) > .01)))
+  const arm = frames => frames.map(f => [f.arm,f.tick])
+  assert.deepEqual(arm(full), arm(quiet))
+  assert.deepEqual(arm(full), arm(free))
+  assert.deepEqual(full.map(f => f.smile), free.map(f => f.smile))
+  assert.deepEqual(full.map(f => f.finger), quiet.map(f => f.finger))
+})
