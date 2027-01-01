@@ -114,7 +114,7 @@ export function createBasinRuntime(world,record,{source,capacity=0,validateRecor
   if(!acquire())return false
   if(w.data.tick-basin.tick>=6){
    const targetTick=basin.tick+6
-   basin.step(targetTick,...(soilEnabled?[charged?soilReceivers():[],charged?surfaceEvaporation(targetTick):undefined]:[]))
+   basin.step(targetTick,...(soilEnabled?[charged?soilReceivers(targetTick):[],charged?surfaceEvaporation(targetTick):undefined]:[]))
    return true
   }
   return false
