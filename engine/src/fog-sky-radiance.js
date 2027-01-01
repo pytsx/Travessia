@@ -126,6 +126,7 @@ export function registerFogSkyRadiance(scene,skyMaterial,atmosphere,layerActive=
  mesh.frustumCulled=false;capture.add(mesh)
  const slots={main:{role:'main'},mirror:{role:'mirror'}}
  let renderer=null,closed=false,updates=0,active=null,caps=null,fallback=null,defineKey=JSON.stringify(skyMaterial.defines??{})
+ const busy=new Set()
  function reset(){for(const slot of Object.values(slots)){slot.target?.dispose();slot.target=null;slot.stamp=null;slot.invalid=null}active=null;caps=null;fallback=null}
  function dispose(){if(closed)return;closed=true;renderer?.domElement.removeEventListener('webglcontextrestored',reset);reset();geometry.dispose();for(const m of Object.values(materials))m.dispose();if(states.get(scene)===owner)states.delete(scene)}
  function bind(gl){
@@ -158,45 +159,65 @@ export function registerFogSkyRadiance(scene,skyMaterial,atmosphere,layerActive=
   }
   slot.invalid=key;fallback='camera target framebuffer or budget';return false
  }
- function prepare(gl,eye,role,worldOrigin){
-  if(closed||!scene.fog||!enabled()||!layerActive())return null
+ function prepare(gl,eye,role,worldOrigin,sequential){
+  if(closed||!scene.fog||!enabled()||!layerActive()||eye.layers.mask===0)return null
   bind(gl)
   gl.getCurrentViewport(viewport)
-  const old=gl.getRenderTarget(),w=1,h=1
+  const old=gl.getRenderTarget(),w=1,h=1,viewportX=viewport.x,viewportY=viewport.y
   // Engine render targets retain their own viewport. An external manual
   // override on a bound offscreen target has no supported restore contract:
   // fail closed to native sky/fog rather than changing the caller's state.
   if(old&&!old.viewport.equals(viewport)){fallback='manual offscreen viewport';return null}
   if(!Number.isSafeInteger(viewport.z)||!Number.isSafeInteger(viewport.w)||viewport.z<1||viewport.w<1)return null
-  const slot=slots[role]
+  let slot=slots[role]
   // Never sample an attachment bound for writing, even in a reentrant host.
   if(!slot||old&&Object.values(slots).some(s=>s.target===old)){fallback='capture feedback prevented';return null}
-  if(!ensure(slot,gl,w,h))return null
   const key=JSON.stringify(skyMaterial.defines??{})
   if(key!==defineKey){defineKey=key;for(const r of ['main','mirror']){materials[r].defines={...skyMaterial.defines};materials[r].needsUpdate=true;slots[r].stamp=null}}
   if(worldOrigin)physicalOrigin.copy(worldOrigin);else physicalOrigin.setFromMatrixPosition(eye.matrixWorld)
   const stamp=[...physicalOrigin.toArray(),...signature(sky)]
+  // The diffuse 1-texel quadrature uses fixed world rays and the explicit
+  // physical origin, never the eye projection or output viewport. Move a
+  // completed exact cache between roles only outside nested scopes. Each
+  // role retains independent storage if its origin or inputs differ.
+  if(sequential&&!same(slot.stamp,stamp)){
+   const otherRole=role==='main'?'mirror':'main',other=slots[otherRole]
+   if(other.target&&same(other.stamp,stamp)&&
+      other.encoded===(slot.target?slot.encoded:capability(gl).half?0:1)){
+    slots[role]=other;slots[otherRole]=slot
+    other.role=role;slot.role=otherRole;slot=other
+   }
+  }
+  if(!ensure(slot,gl,w,h))return null
   // Sky and fog both read the exact same previous capture only when every
   // actual source input and ray are unchanged; no stale temporal tolerance.
   if(!same(slot.stamp,stamp)){
-   const face=gl.getActiveCubeFace(),mip=gl.getActiveMipmapLevel(),xr=gl.xr.enabled
+   const face=gl.getActiveCubeFace(),mip=gl.getActiveMipmapLevel(),xr=gl.xr.enabled,target=slot.target
    origin.value.copy(physicalOrigin);encode.value=slot.encoded;mesh.material=materials[role];mesh.layers.mask=eye.layers.mask
-   try{gl.xr.enabled=false;gl.setRenderTarget(slot.target);gl.render(capture,eye)}
+   // A partially overwritten target is no longer certified by the old stamp.
+   slot.stamp=null
+   try{gl.xr.enabled=false;gl.setRenderTarget(target);gl.render(capture,eye)}
    finally{gl.setRenderTarget(old,face,mip);gl.xr.enabled=xr}
+   // A context restore can invalidate storage inside a custom renderer.
+   if(slot.target!==target){fallback='capture context invalidated';return null}
    slot.stamp=stamp;updates++
   }
-  fallback=null;return {role,target:slot.target,encoded:slot.encoded,viewportOrigin:new T.Vector2(viewport.x,viewport.y)}
+  fallback=null;return {role,target:slot.target,encoded:slot.encoded,viewportOrigin:new T.Vector2(viewportX,viewportY)}
  }
  function scope(gl,eye,role,worldOrigin,render){
-  const previous=active;active=null
+  const previous=active,sequential=busy.size===0,owns=!busy.has(role);active=null
+  if(owns)busy.add(role)
   try{
-   // A nested render of the same role would overwrite its outer source.
-   // Ordinary engine cameras never do this; an external nested render gets
-   // a safe native fallback and leaves the outer captured image intact.
-   if(previous?.role===role)fallback='nested camera role';else active=prepare(gl,eye,role,worldOrigin)
+   // Guard every ancestor, including preparation and fallback callbacks;
+   // only independent nested roles may capture into the other slot.
+   if(!owns)fallback='nested camera role';else active=prepare(gl,eye,role,worldOrigin,sequential)
    return active||!layerActive()?render():fallbackRender(render)
   }
-  finally{active=previous}
+  finally{
+   if(owns)busy.delete(role)
+   // Do not resurrect a disposed attachment after renderer/context reset.
+   active=previous&&(slots.main.target===previous.target||slots.mirror.target===previous.target)?previous:null
+  }
  }
  const owner={sky,scope,dispose,capable,get active(){return active},stats:()=>({updates,fallback,roles:Object.fromEntries(Object.entries(slots).map(([k,s])=>[k,s.target?{size:[s.target.width,s.target.height],bytes:fogSkyCaptureBudget(s.target.width,s.target.height,!s.encoded,k),encoded:!!s.encoded}:null]))})}
  states.set(scene,owner);ownSceneLease(scene,[geometry,...Object.values(materials)],dispose);return owner

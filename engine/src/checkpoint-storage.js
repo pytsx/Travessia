@@ -55,9 +55,16 @@ export function checkpointStorage({storage,app,schema,revision,type,version=1,va
       const serial=previous.serial??0
       if(expectedSerial!==undefined&&expectedSerial!==serial)return result('conflict')
       if(serial>=Number.MAX_SAFE_INTEGER)return result('conflict')
-      const raw=checkpointJSON(envelope(scope,version,serial+1,value))
+      let raw
+      try{raw=checkpointJSON(envelope(scope,version,serial+1,value))}
+      catch{return result('invalid')}
+      // A host's JS value may change during JSON encoding (undefined,
+      // toJSON, nonfinite values). Validate the actual durable bytes before
+      // replacing a valid predecessor, not after the storage commit.
+      const encoded=parse(raw)
+      if(encoded.status!=='ok')return result('invalid')
       s.setItem(key,raw)
-      return parse(raw)
+      return encoded
     }catch{return result('unavailable')}
   }
   // Legacy compatibility: one bounded journal for a host-authorized set of
@@ -99,17 +106,26 @@ export function checkpointStorage({storage,app,schema,revision,type,version=1,va
   }
   function writeLegacy(changes){
     if(!Array.isArray(changes)||!changes.length||changes.length>16||new Set(changes.map(r=>r?.key)).size!==changes.length||!changes.every(r=>r&&permitted(r.key)&&valid(r.validate??validate,r.value)))return result('invalid')
+    // Preflight every encoded value before recovery or creation of a
+    // journal; malformed input must not mutate any previous durable state.
+    const prepared=[]
+    try{
+      for(const r of changes){
+        const codec=r.validate??validate,after=JSON.stringify(r.value)
+        if(legacyParse(after,codec).status!=='ok')return result('invalid')
+        prepared.push({key:r.key,codec,after})
+      }
+    }catch{return result('invalid')}
     let s,rows
     try{
       s=storage()
       const recovered=recoverLegacy()
       if(recovered.status!=='ok')return recovered
       rows=[]
-      for(const r of changes){
-        const before=s.getItem(r.key),previous=legacyParse(before,r.validate??validate)
+      for(const {key,codec,after} of prepared){
+        const before=s.getItem(key),previous=legacyParse(before,codec)
         if(!['missing','ok'].includes(previous.status))return previous
-        const after=JSON.stringify(r.value)
-        if(before!==after)rows.push({key:r.key,before,after})
+        if(before!==after)rows.push({key,before,after})
       }
       if(!rows.length)return result('ok')
       if(rows.length===1){s.setItem(rows[0].key,rows[0].after);return result('ok')}

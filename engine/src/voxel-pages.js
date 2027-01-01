@@ -1,11 +1,19 @@
 import { bakeVoxelHeightfieldSource } from './voxel-heightfield-source.js'
 import { reduceVoxelFarMesh } from './voxel-far-lod.js'
 import { dataRow } from './voxel-structure.js'
+import { createPhysicalMaterialCatalogue } from './physical-materials.js'
 
 // Optional host for the cell contract. A page owns one half-open 8x8 core,
 // never its halo. Global addresses survive eviction and cross-page deposits.
 export function voxelPages(options, saved, api) {
-  const { seed, cellSize, materials, profiles, heightAt, materialAt, deepMaterial } = options
+  const { seed, cellSize, heightAt, materialAt, deepMaterial } = options
+  // A page's recipe key must describe the mechanical identity for its whole
+  // lifetime. Capture caller-owned palette and coefficients before caching
+  // either source pages or matter receipts: later authoring is a new recipe,
+  // never a silent alteration of the mass or work of a transported lot.
+  if (!Array.isArray(options.materials)) throw RangeError('Invalid voxel material palette')
+  const materials = Object.freeze([...options.materials])
+  const profiles = createPhysicalMaterialCatalogue(options.profiles)
   const { chunkCells: n, maxDeltas } = api.voxelBudget
   const side = n * cellSize, chunks = [3, 1, 3], key = p => p.join(',')
   const dual=!!api.meshChunk.dual
