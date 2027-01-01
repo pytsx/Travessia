@@ -140,6 +140,12 @@ function refreshSceneLeaseResources(leases){
  }
  return all
 }
+// A transient GPU eviction must not retire an explicitly owned geometry.
+// This snapshot is not a retained/shared-scene claim; the actual owner
+// still releases the resources when its scene retires.
+export function sceneLeaseResources(root){
+  return refreshSceneLeaseResources(sceneLeases.get(root) ?? [])
+}
 export function ownSceneLease(root, resources, release) {
   if (!root?.isScene || typeof release !== 'function') throw TypeError('Invalid scene lease')
   const owned=leaseResources(resources)
