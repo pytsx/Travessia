@@ -39,12 +39,25 @@ export function createCampaignMossEvolution(game,manifest,{enabled=false}={}){
   rows.set(k,{k,x,z,base,last:start,value:initial,display:initial,dormantUntil:0})
  }
  const saved=game.i===0?game.data.mossEvolution:game.level?.mossEvolution
- // Only same authored seed and bounded canonical IDs can restore; changed
- // resident roster intersects the checkpoint (new owners start neutral). An old or
- // corrupt optional visual record cannot prevent opening an existing save.
+ // A cell ID alone does not identify a Gênese habitat or the weather
+ // history it observed. New generated owners bind both. Accepted v1
+ // records keep their former semantics and format: an old checkpoint does
+ // not become evidence of a formation identity merely by being reopened.
+ const weatherSeed=game.data.seeds?.[0]??game.seed
+ const owner=game.field.genesis&&typeof game.formation==='string'&&
+  [game.seed,weatherSeed].every(n=>Number.isInteger(n)&&n>=0&&n<=0xffffffff)?
+  {chapter:game.i,formation:game.formation,weatherSeed}:null
+ const legacy=saved?.version===1
+ const sameOwner=owner&&saved?.version===2&&
+  Object.keys(saved).sort().join(',')==='at,chapter,formation,rows,schedule,seed,version,weatherSeed'&&
+  Object.entries(owner).every(([k,v])=>saved[k]===v)
+ const validRows=(legacy||sameOwner)&&saved.seed===game.seed&&Number.isSafeInteger(saved.at)&&saved.at>=0&&saved.at<=start&&Array.isArray(saved.rows)&&saved.rows.length<=size*size&&new Set(saved.rows.map(r=>r?.[0])).size===saved.rows.length&&saved.rows.every(r=>Array.isArray(r)&&r.length===5&&Number.isInteger(r[0])&&r[0]>=0&&r[0]<size*size&&Number.isSafeInteger(r[1])&&r[1]>=0&&r[1]<=saved.at&&Number.isFinite(r[2])&&r[2]>=.65&&r[2]<=1.35&&Number.isSafeInteger(r[3])&&r[3]>=0&&r[3]<=saved.at&&Number.isFinite(r[4])&&r[4]>=.65&&r[4]<=1.35)
  let checkpoint=null
- if(saved?.version===1&&saved.seed===game.seed&&Number.isSafeInteger(saved.at)&&saved.at>=0&&saved.at<=start&&Array.isArray(saved.rows)&&saved.rows.length<=size*size&&new Set(saved.rows.map(r=>r?.[0])).size===saved.rows.length&&saved.rows.every(r=>Array.isArray(r)&&r.length===5&&Number.isInteger(r[0])&&r[0]>=0&&r[0]<size*size&&Number.isSafeInteger(r[1])&&r[1]>=0&&r[1]<=saved.at&&Number.isFinite(r[2])&&r[2]>=.65&&r[2]<=1.35&&Number.isSafeInteger(r[3])&&r[3]>=0&&r[3]<=saved.at&&Number.isFinite(r[4])&&r[4]>=.65&&r[4]<=1.35)){
+ const restoreRows=()=>{
   for(const [k,last,value,dormantUntil,display] of saved.rows){const row=rows.get(k);if(!row)continue;row.last=last;row.value=value;row.dormantUntil=start>saved.at?start:dormantUntil;row.display=display;factors[k]=display}
+ }
+ if(legacy&&validRows){
+  restoreRows()
   if(start===saved.at&&saved.schedule?.epoch<=Math.floor(start/60))checkpoint=saved.schedule
  }
  let receipt=null,lastEpoch=-1,updates=0,pauseUntil=0,weatherGaps=0,lastWeatherGap=null
@@ -69,14 +82,30 @@ export function createCampaignMossEvolution(game,manifest,{enabled=false}={}){
    factors[r.k]=r.display;updates++
   }}
  let scheduler
- try{scheduler=createEnvironmentalScheduler({...configuration,checkpoint})}catch{scheduler=createEnvironmentalScheduler(configuration)}
+ if(sameOwner&&validRows&&saved.schedule&&saved.schedule.epoch<=Math.floor(saved.at/60)){
+  // Validate the complete v2 schedule before publishing any saved row.
+  // A changed resident roster may still intersect a valid prior receipt.
+  // A legitimately reauthored mouth may save before its first scheduler
+  // step has pruned retired cells. Check canonical ID bounds, not current
+  // row membership; the existing scheduler performs that intersection.
+  const canonical=id=>typeof id==='string'&&/^(0|[1-9][0-9]{0,2})$/.test(id)&&Number(id)<size*size
+  if(Array.isArray(saved.schedule.pending)&&Array.isArray(saved.schedule.failed)&&
+     [...saved.schedule.pending,...saved.schedule.failed].every(canonical)){
+   try{
+    const prior=createEnvironmentalScheduler({...configuration,checkpoint:saved.schedule})
+    restoreRows()
+    if(start===saved.at)scheduler=prior
+   }catch{/* malformed optional checkpoint: retain the native baseline */}
+  }
+ }
+ if(!scheduler)try{scheduler=createEnvironmentalScheduler({...configuration,checkpoint})}catch{scheduler=createEnvironmentalScheduler(configuration)}
  scheduler.replaceChunk('forest:'+game.seed,[...rows.values()].map(value=>({id:String(value.k),value})))
  return {field:{factors,min,cell,size},roster:[...rows.keys()].sort((a,b)=>a-b).join(','),
   step(now=clock(game)){const epoch=Math.floor(now/60);if(epoch===lastEpoch||now%60!==0)return null;lastEpoch=epoch;receipt=scheduler.step(now);if(receipt.failures.length)console.warn('Environmental colonization owner quarantined',receipt.failures);return receipt},
   // A bridge may return to the same borrowed visit. Mark its unknown
   // interval in O(1), with no owner callbacks or buffer publication.
   pause(now=clock(game)){if(!Number.isSafeInteger(now)||now<start)throw RangeError('Invalid colonization pause clock');pauseUntil=Math.max(pauseUntil,now)},
-  checkpoint(now=clock(game)){return {version:1,seed:game.seed,at:now,rows:[...rows.values()].map(r=>[r.k,r.last,r.value,Math.max(r.dormantUntil,pauseUntil),r.display]),schedule:scheduler.checkpoint()}},
+  checkpoint(now=clock(game)){return {version:owner&&!(legacy&&validRows)?2:1,seed:game.seed,...(owner&&!(legacy&&validRows)?owner:{}),at:now,rows:[...rows.values()].map(r=>[r.k,r.last,r.value,Math.max(r.dormantUntil,pauseUntil),r.display]),schedule:scheduler.checkpoint()}},
   get stats(){return {resident:scheduler.resident,updates,last:receipt,...(weatherGaps?{transientWeatherGaps:weatherGaps,lastWeatherGap:{...lastWeatherGap}}:{})}}
  }
 }
