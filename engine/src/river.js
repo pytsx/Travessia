@@ -166,12 +166,16 @@ export function* riverValleySteps(spec, generate) {
   const current = world.spec.water.current ?? [0, 0]
   function submerged(body, time, scale = 1) {
     const { x, z } = body
-    if (frozen || bridge(x, z) || bank(x, z) > 1 || body.y > 0.95) return 0
+    // Grounded KCC reports the same feet-relative offset either separately
+    // (split support) or also in y (non-split). Never add it twice; absent,
+    // airborne and legacy observations retain the original relative y.
+    const relative=body.y||0,feet=body.grounded===true&&Number.isFinite(body.support)&&body.support>0?Math.max(relative,body.support):relative
+    if (frozen || bridge(x, z) || bank(x, z) > 1 || feet > 0.95) return 0
     const depth = surface(x) - height(x, z)
     if (depth <= 0) return 0
     return Math.max(
       0,
-      depth + swell.at(x, z, time, scale) * ease((depth - 0.01) / 0.37) - (body.y || 0),
+      depth + swell.at(x, z, time, scale) * ease((depth - 0.01) / 0.37) - feet,
     )
   }
   function drift(body, time, dt, scale = 1) {
