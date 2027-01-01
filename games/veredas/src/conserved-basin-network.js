@@ -1,6 +1,7 @@
 // One portable vessel and one measured external river ledger for all
 // locally surveyed closed basins. A local import/export is a paired
 // boundary transfer, never another source of water.
+import {wadingPace} from '@travessia/engine'
 import {validateSurfaceBasinLedger,surfaceBasinLimits} from '@travessia/engine/surface-basin'
 import {riverWetAt,riverSurfaceAt} from './land.js'
 import {createBasinRuntime,basinRequire as req} from './conserved-basin-runtime.js'
@@ -232,6 +233,30 @@ export function createWaterNetworkPilot(game,record=null){
    return e&&!e.runtime.paused&&e.runtime.soilAt(bedWaterId(b))>0
   })
  }
+ // Optional walking in this explicit research preview only. The actor's
+ // absolute feet are the native voxel KCC reference, not the bed's depth,
+ // and support is the same absolute height (never add it again). A parked
+ // or unknown column must not acquire terrain or infer submerged space.
+ function movementPace({jump=false}={}){
+  const {x,y,z,vy,grounded}=player
+  if(jump||grounded!==true||![x,y,z,vy].every(finite)||vy>0)return 1
+  const solidTolerance=.025 // same native bed agreement as domain discovery
+  for(const e of entries.values()){
+   if(!containsBasinPoint(e.bounds,x,z))continue
+   if(e.runtime.paused||!e.runtime.basin?.hasSurfaceWater||!basinDomainResident(w,e.bounds))return 1
+   const q=e.runtime.basin.sample(x,z)
+   if(!q||!(q.depth>0)||![q.ground,q.surface].every(finite)||y<q.ground-solidTolerance)return 1
+   return wadingPace(Math.max(0,q.surface-y))
+  }
+  if(riverSurfaceAt(w.land,x,z)===null)return 1
+  const sky=game.weather().state,surface=riverSurfaceAt(w.land,x,z,sky)
+  if(!finite(surface)||y>=surface)return 1
+  // Native river height alone is not an occupied water column. A cave or
+  // enclosed space below the surveyed surface cannot be called wet.
+  const ground=w.surface(x,z)
+  if(!ground||!finite(ground.y)||ground.y>=surface||y<ground.y-solidTolerance)return 1
+  return wadingPace(surface-y)
+ }
  const renderBasins=()=>orderedEntries().filter(e=>!e.runtime.paused&&e.runtime.basin?.hasSurfaceWater).map(e=>({id:e.id,basin:e.runtime.basin}))
  // Map presentation may read only currently resident free-water domains.
  // A subpixel reservoir needs a point witness on its actual wet polygon,
@@ -257,6 +282,6 @@ export function createWaterNetworkPilot(game,record=null){
  const receipt=()=>({water:snapshot(),stats:assertGlobal(),service:structuredClone(service),
   basins:orderedEntries().map(e=>({id:e.id,bounds:[...e.bounds],paused:e.runtime.paused,water:structuredClone(e.runtime.snapshot()?.water??null),stats:{...localBalance(e)}}))})
  assertGlobal()
- return Object.freeze({network:true,cultivation:true,transfer,tick,edited,hydrationAt,cultivatedBeds,balance,snapshot,receipt,renderBasins,mapBasins,
+ return Object.freeze({network:true,cultivation:true,transfer,tick,edited,hydrationAt,cultivatedBeds,balance,snapshot,receipt,renderBasins,mapBasins,movementPace,
   get cargoM3(){return cargo},get charged(){return operations.length>0},get paused(){return [...entries.values()].every(e=>e.runtime.paused)}})
 }

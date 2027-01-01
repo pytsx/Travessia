@@ -1,4 +1,4 @@
-import { waves, wade } from './waves.js'
+import { waves, wade, wadingPace } from './waves.js'
 
 const clamp01=n=>Math.max(0,Math.min(1,n))
 const ease=n=>{const x=clamp01(n);return x*x*(3-2*x)}
@@ -73,7 +73,7 @@ export function shallowBasin(field,{x,z,width,length=width,depth,current=[0,0],c
   return Object.freeze({
     level,minX,maxX,minZ,maxZ,width,length,columns:right-left,rows:bottom-top,current:flow,
     wave,seal,depth:bedDepth,surface,submerged,
-    pace:(body,t,swell=1)=>1-.43*ease(submerged(body,t,swell)/.57),
+    pace:(body,t,swell=1)=>wadingPace(submerged(body,t,swell)),
     drift(body,t,dt,swell=1){if(!Number.isFinite(dt)||dt<0)throw new RangeError('Invalid water step');return dt>0?wade(submerged(body,t,swell),flow,dt):zero()},
   })
 }
