@@ -11,6 +11,15 @@ export function mossCell(x,z){
 export function mossCellCenter(k){return {x:min+(k%size+.5)*cell,z:min+(Math.floor(k/size)+.5)*cell}}
 export const relaxColonization=(value,target,elapsedTicks)=>relaxSurfaceColonization(value,target,elapsedTicks/60)
 const clock=g=>Math.round((g.weatherEpoch+g.time)*60)
+// The regional material authority reports these exact observation errors
+// when a covering field is not current or changes during the read. They are
+// an unknown weather interval, not corrupted moss state. Other failures
+// remain somebody's responsibility and are quarantined by the scheduler.
+const unavailableWeather=new Set([
+ 'Invalid regional material state: weather coverage/clock',
+ 'Invalid regional material state: weather backing clock',
+ 'Invalid regional material state: weather changed during sample',
+])
 export function createCampaignMossEvolution(game,manifest,{enabled=false}={}){
  if(!enabled||![0,5].includes(game.i)||!game.materialRegion||game.data.free||game.voxelMode)return null
  const region=game.materialRegion,climate=region.climate??game.climate,baseline=climate?.field?.climatology??climate?.field?.baseline
@@ -38,7 +47,7 @@ export function createCampaignMossEvolution(game,manifest,{enabled=false}={}){
   for(const [k,last,value,dormantUntil,display] of saved.rows){const row=rows.get(k);if(!row)continue;row.last=last;row.value=value;row.dormantUntil=start>saved.at?start:dormantUntil;row.display=display;factors[k]=display}
   if(start===saved.at&&saved.schedule?.epoch<=Math.floor(start/60))checkpoint=saved.schedule
  }
- let receipt=null,lastEpoch=-1,updates=0,pauseUntil=0
+ let receipt=null,lastEpoch=-1,updates=0,pauseUntil=0,weatherGaps=0,lastWeatherGap=null
  const configuration={seed:game.seed,budget:10,intervalTicks:60,residentLimit:size*size,catchUpTicks:Number.MAX_SAFE_INTEGER-1,readTick:r=>r.last,
   advance(r,{fromTick,toTick}){
    const from=Math.max(fromTick,Math.min(toTick,Math.max(r.dormantUntil,pauseUntil)))
@@ -46,7 +55,12 @@ export function createCampaignMossEvolution(game,manifest,{enabled=false}={}){
    // and missing observations consume time without changing either gain.
    // Do not replay a later wet/dry observation through the unknown gap.
    if(toTick<=from){r.last=toTick;updates++;return}
-   const weather=region.weatherAt(r),soil=region.coordinator?.moisture.moistureAt(r.x+region.originX,r.z+region.originZ)
+   let weather
+   try{weather=region.weatherAt(r)}catch(error){
+    if(!(error instanceof RangeError)||!unavailableWeather.has(error.message))throw error
+    weatherGaps++;lastWeatherGap={id:r.k,tick:toTick,reason:error.message}
+   }
+   const soil=region.coordinator?.moisture.moistureAt(r.x+region.originX,r.z+region.originZ)
    if(!weather||!Number.isFinite(weather.humidity)||!Number.isFinite(weather.rain)||!Number.isFinite(soil)){r.last=toTick;updates++;return}
    const value=advanceSurfaceColonization(r.value,r.base,surfaceColonizationWetness(weather.humidity,weather.rain,soil),(toTick-from)/60)
    r.value=value;r.last=toTick
@@ -63,6 +77,6 @@ export function createCampaignMossEvolution(game,manifest,{enabled=false}={}){
   // interval in O(1), with no owner callbacks or buffer publication.
   pause(now=clock(game)){if(!Number.isSafeInteger(now)||now<start)throw RangeError('Invalid colonization pause clock');pauseUntil=Math.max(pauseUntil,now)},
   checkpoint(now=clock(game)){return {version:1,seed:game.seed,at:now,rows:[...rows.values()].map(r=>[r.k,r.last,r.value,Math.max(r.dormantUntil,pauseUntil),r.display]),schedule:scheduler.checkpoint()}},
-  get stats(){return {resident:scheduler.resident,updates,last:receipt}}
+  get stats(){return {resident:scheduler.resident,updates,last:receipt,...(weatherGaps?{transientWeatherGaps:weatherGaps,lastWeatherGap:{...lastWeatherGap}}:{})}}
  }
 }

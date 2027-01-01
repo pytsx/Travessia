@@ -482,7 +482,7 @@ function showMap(back = resume, initialLayer = 'terrain') {
   paused = true
   audio.suspend(true)
   game.save()
-  modal(game.region.name, 'Carta da região · 112 × 112 m', back, 'wide local-map')
+  modal(game.region.name, game.connection?.active?'Carta regional de referência · trajeto da ponte':'Carta da região · 112 × 112 m', back, 'wide local-map')
   const available=availableClimateMapLayers(game)
   const grid = document.createElement('div')
   grid.className = 'map-grid'
@@ -534,6 +534,7 @@ function showMap(back = resume, initialLayer = 'terrain') {
     game.field.height(game.p.x, game.p.z).toFixed(1).replace('.', ',') +
     ' m'
   aside.append(info,layerLegend);showLegend()
+  if(game.connection?.active){const note=document.createElement('p');note.className='muted';note.textContent='A faixa da ponte mostra a geometria conhecida e sua posição durante a travessia. A carta regional é referência, não confirmação de residência.';aside.append(note)}
   if(!available.length){
     const msg=document.createElement('p');msg.className='muted'
     msg.textContent=game.connection?.active?'Climatempo regional disponível ao chegar à próxima região.':'Este modo não possui um campo meteorológico regional.'

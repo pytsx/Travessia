@@ -408,10 +408,21 @@ export function waterSurface(
   let last = -Infinity,
     next = 0
   // Keep world-space rings at earlier positions, including after the body leaves.
-  function contact(t, body) {
-    if (!(body.strength > 0)) return
-    if (pulses.length >= 16) pulses.shift()
-    pulses.push({ x: body.x, z: body.z, t, power: Math.min(1.5, body.strength) })
+  // The shader consumes Float32 values. Admit a complete pending emission
+  // before updating the clock, follow offset, live pulse history or uniforms.
+  const gpuFinite=n=>Number.isFinite(n)&&Number.isFinite(Math.fround(n))
+  function append(target,pulse) {
+    if(target.length>=16)target.shift()
+    target.push(pulse)
+  }
+  function contact(target,t,body) {
+    if(!body||typeof body!=='object')throw TypeError('Invalid water contact')
+    const strength=body.strength??0
+    if(!gpuFinite(strength))throw RangeError('Invalid water contact strength')
+    if(!(strength>0))return
+    const {x,z}=body
+    if(!gpuFinite(x)||!gpuFinite(z))throw RangeError('Invalid water contact position')
+    append(target,{x,z,t,power:Math.min(1.5,strength)})
   }
   return {
     mesh,
@@ -419,17 +430,31 @@ export function waterSurface(
       if (visible) visible(camera, follow ? params.offsetXZ.value : null)
     },
     update(t, wake, contacts = []) {
-      if (follow && wake) params.offsetXZ.value.set(Math.round(wake.x), Math.round(wake.z))
+      if(!gpuFinite(t))throw RangeError('Invalid water clock')
+      if(wake!=null&&typeof wake!=='object')throw TypeError('Invalid water wake')
+      const wx=wake?.x,wz=wake?.z,x=wx??0,z=wz??0,strength=wake?.strength??0,dx=wake?.dx??0,dz=wake?.dz??0
+      if(!gpuFinite(x)||!gpuFinite(z)||!gpuFinite(strength)||!gpuFinite(dx)||!gpuFinite(dz)||
+        (wake&&(follow||!frozen&&strength>0)&&(!gpuFinite(wx)||!gpuFinite(wz))))throw RangeError('Invalid water wake')
+      // Only consume contacts at the original emission cadence; frozen
+      // surfaces and intervening frames still ignore unused contacts.
+      const pending=!frozen&&(t<last||t>=next)?[]:null
+      if(pending){
+        if(!contacts||typeof contacts[Symbol.iterator]!=='function')throw TypeError('Invalid water contacts')
+        for(const body of contacts)contact(pending,t,body)
+        if(wake)contact(pending,t,{x,z,strength})
+      }
+      if (follow && wake) params.offsetXZ.value.set(Math.round(x), Math.round(z))
       if (t < last || frozen) {
         pulses.length = 0
         next = t
       }
       last = t
       while (pulses.length && t - pulses[0].t > 1.5) pulses.shift()
-      if (!frozen && t >= next) {
+      if (pending) {
         next = t + 0.19
-        for (const c of contacts) contact(t, c)
-        if (wake) contact(t, wake)
+        // A full pending buffer has already superseded every older ring;
+        // applying its last sixteen has the exact previous FIFO result.
+        for(const pulse of pending)append(pulses,pulse)
       }
       params.count.value = pulses.length
       const bounds = params.pulseBounds.value.set(1e30, 1e30, -1e30, -1e30)
@@ -446,8 +471,8 @@ export function waterSurface(
       }
       params.density.value = scene.fog?.density ?? 0
       params.clock.value = frozen ? 0 : t
-      params.wake.value.set(wake?.x ?? 0, wake?.z ?? 0, frozen ? 0 : (wake?.strength ?? 0))
-      params.motion.value.set(wake?.dx ?? 0, wake?.dz ?? 0)
+      params.wake.value.set(x,z,frozen?0:strength)
+      params.motion.value.set(dx,dz)
     },
     dispose() {
       unregisterAtmosphere()

@@ -6,7 +6,11 @@ export const playsOn=(beat,second)=>beat.on==='both'||beat.on===(second?'second'
 const content=(s,n)=>typeof s==='string'&&s.trim().length>0&&s.length<=n
 const check=(ok,message)=>{if(!ok)throw Error('Acontecimento · '+message)}
 export function validateBeats(world,bound){
-  const m=world.mission,ids=new Set(),used=new Set([m.opponent,m.when==='defeat'?m.actor:undefined])
+  const m=world.mission,ids=new Set(),reserved=[m.opponent,m.when==='defeat'?m.actor:undefined]
+  // Each visit chooses exactly one dialogue path. Keep the existing
+  // mission/duel reservation in both paths, but fights on disjoint paths
+  // may refer to the same native actor without a respawn or second fight.
+  const first=new Set(reserved),second=new Set(reserved)
   if(m.ending!==undefined)check(content(m.ending,200),'escreva o encerramento')
   if(m.beats===undefined)return
   check(Array.isArray(m.beats)&&m.beats.length>0&&m.beats.length<=16,'use de 1 a 16 etapas')
@@ -15,6 +19,7 @@ export function validateBeats(world,bound){
     ids.add(beat.id)
     check(content(beat.title,80)&&['visit','say','fight'].includes(beat.kind),'confira o título e o tipo')
     check(beat.on==='both'||(m.reply&&['first','second'].includes(beat.on)),'preserve as respostas usadas pelas etapas')
+    const paths=[...(playsOn(beat,false)?[first]:[]),...(m.reply&&playsOn(beat,true)?[second]:[])]
     const keys=['kind','id','title','on']
     if(beat.kind==='visit'){
       keys.push('x','z','radius')
@@ -25,11 +30,11 @@ export function validateBeats(world,bound){
       check(a?.character,'o personagem de “'+beat.title+'” não existe nesta cena')
       if(beat.kind==='say'){
         keys.push('line')
-        check(content(beat.line,180)&&!used.has(beat.actor),'confira a fala e a ordem dos encontros')
+        check(content(beat.line,180)&&paths.every(used=>!used.has(beat.actor)),'confira a fala e a ordem dos encontros')
       }else{
-        check(world.spell&&a.character.role==='enemy'&&a.solid&&!used.has(beat.actor)&&!(m.when==='talk'&&beat.actor===m.actor),
+        check(world.spell&&a.character.role==='enemy'&&a.solid&&paths.every(used=>!used.has(beat.actor))&&!(m.when==='talk'&&beat.actor===m.actor),
           'escolha um adversário distinto, com colisão, e aplique um feitiço')
-        used.add(beat.actor)
+        for(const used of paths)used.add(beat.actor)
       }
     }
     check(Object.keys(beat).every(k=>keys.includes(k)),'dados de outra etapa')

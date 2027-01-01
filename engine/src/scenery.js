@@ -148,8 +148,13 @@ export function selectScenery(scene, camera, viewport, pass) {
     active = pyramid.build(registry.keys(), vp, viewport.width, viewport.height)
     if (pass) monitor.mark(pass + ': pirâmide de oclusão')
   }
-  for (const batches of registry.values())
+  for (const [root, batches] of registry) {
+    // Visibility scopes can suppress a registered assembly for this draw
+    // (e.g. an opaque atmospheric transition). Leave its compacted list and
+    // pending ranges intact until a visible pass selects them again.
+    if (!root.visible) continue
     for (const cull of batches) cull(frustum, active ? pyramid : null)
+  }
   if (pass) {
     monitor.mark(pass + ': seleção de instâncias')
     monitor.event(pass + ': rejeições por oclusão', active ? pyramid.rejected : 0)

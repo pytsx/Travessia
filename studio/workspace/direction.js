@@ -5,6 +5,29 @@ import {icon} from './icons.js'
 import {revealControl} from './context.js'
 import {storyMap} from './story-map.js'
 
+// A contextual click belongs to the pointer that began it. A new scene or
+// unavailable authoring surface cancels that intent; unrelated pointers do not.
+export function contextPointerPress(){
+  let press=null
+  const owner=e=>press!==null&&press.id===e.pointerId
+  const distant=e=>Math.hypot(press.x-e.clientX,press.y-e.clientY)>=5
+  return {
+    start(e,canEdit){
+      if(press&&!owner(e))return
+      press=e.button===2&&canEdit?{x:e.clientX,y:e.clientY,id:e.pointerId}:null
+    },
+    move(e){if(owner(e)&&distant(e))press=null},
+    cancel(e){if(owner(e))press=null},
+    release(e,canEdit){
+      if(!owner(e))return false
+      const click=e.button===2&&canEdit&&!distant(e)
+      press=null
+      return click
+    },
+    reset(){press=null}
+  }
+}
+
 export function direction({root,api,ui,browse,storyMode,requestRemoval,routes,worldCanvas}){
   const view=$('ws-view'),canvas=lab('canvas')
   const mount=(name,parent=view)=>{
@@ -260,14 +283,15 @@ export function direction({root,api,ui,browse,storyMode,requestRemoval,routes,wo
       item('story','História','path',graph.open)
     }
   }
-  let press,hover
+  let hover
+  const contextPress=contextPointerPress()
   const hit=e=>api.command('hit',e.clientX,e.clientY)
   canvas.addEventListener('contextmenu',e=>e.preventDefault())
   canvas.addEventListener('pointerdown',e=>{
-    press=e.button===2&&api.state.canEdit?{x:e.clientX,y:e.clientY,id:e.pointerId}:null
+    contextPress.start(e,api.state.canEdit)
   },true)
   canvas.addEventListener('pointermove',e=>{
-    if(press&&Math.hypot(press.x-e.clientX,press.y-e.clientY)>=5)press=null
+    contextPress.move(e)
     if(e.buttons||!api.state.canEdit||hover)return
     hover=requestAnimationFrame(()=>{
       hover=0
@@ -275,18 +299,21 @@ export function direction({root,api,ui,browse,storyMode,requestRemoval,routes,wo
       canvas.style.cursor=api.command('hover',e.clientX,e.clientY)??'default'
     })
   })
-  canvas.addEventListener('pointercancel',()=>{press=null})
+  for(const type of ['pointercancel','lostpointercapture','pointerleave'])canvas.addEventListener(type,e=>contextPress.cancel(e))
   canvas.addEventListener('pointerup',e=>{
-    const origin=press;press=null
-    if(e.button!==2||origin?.id!==e.pointerId||Math.hypot(origin.x-e.clientX,origin.y-e.clientY)>=5||!api.state.canEdit)return
+    if(!contextPress.release(e,api.state.canEdit))return
     const h=hit(e)
     if(!h)return
+    const revision=api.state.revision
     if(h.id!==api.selected)api.choose(h.id)
-    queueMicrotask(()=>popup(e.clientX,e.clientY,selected(),h.at,h))
+    queueMicrotask(()=>{
+      if(api.state.revision!==revision||api.selected!==h.id||!api.state.canEdit)return
+      popup(e.clientX,e.clientY,selected(),h.at,h)
+    })
   })
   window.addEventListener('pointerdown',e=>{if(!menu.contains(e.target))dismiss()},true)
   window.addEventListener('resize',()=>dismiss(true))
-  window.addEventListener('blur',()=>{press=null;dismiss()})
+  window.addEventListener('blur',()=>{contextPress.reset();dismiss()})
   window.addEventListener('keydown',e=>{
     if(root.hasAttribute('data-adventure'))return
     if(!card.hidden&&e.key==='Escape'){closeCard();e.preventDefault();e.stopImmediatePropagation();return}
@@ -316,7 +343,7 @@ export function direction({root,api,ui,browse,storyMode,requestRemoval,routes,wo
   },true)
   api.subscribe((a,b)=>{
     if(a.playing||a.posing||!a.active)canvas.style.cursor=''
-    if(a.playing||a.posing||!a.active||a.revision!==b.revision||a.selected!==b.selected||!a.canEdit)dismiss()
+    if(a.playing||a.posing||!a.active||a.revision!==b.revision||a.selected!==b.selected||!a.canEdit){contextPress.reset();dismiss()}
     if(a.selected!==b.selected||a.active!==b.active||a.playing||a.posing)closeCard()
     if(a.selected!==b.selected||a.active!==b.active)clear()
     if(a.canEdit!==b.canEdit||a.revision!==b.revision||a.selected!==b.selected||a.group.join()!==b.group.join()||

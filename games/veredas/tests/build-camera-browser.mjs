@@ -40,6 +40,46 @@ try{
  await p.goto(pathToFileURL(resolve('dist/test-veredas.html')).href)
  await p.waitForFunction(()=>window.veredas?.state().player.grounded)
  await p.waitForTimeout(500)
+ // Camera shortcuts must respect text input and OS/browser shortcuts.
+ // Use the real map seed field rather than a synthetic keyboard target.
+ const distance=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]))
+ const cameraShortcuts=[]
+ await p.locator('#mapBtn').click()
+ await p.waitForFunction(()=>!document.querySelector('#map').hidden)
+ await p.locator('#newSeed').focus()
+ assert.equal(await p.evaluate(()=>document.activeElement.id),'newSeed')
+ const seedCamera=await pos()
+ for(const key of ['v','Control+v','Meta+v','Alt+v']){
+  await p.keyboard.press(key);await p.waitForTimeout(350)
+  const current=await pos()
+  assert(distance(seedCamera,current)<.2,'seed field must not switch camera: '+key)
+  cameraShortcuts.push({focus:'newSeed',key,delta:distance(seedCamera,current)})
+ }
+ assert.equal(await p.evaluate(()=>document.activeElement.id),'newSeed')
+ await p.keyboard.press('Escape')
+ await p.waitForFunction(()=>document.querySelector('#map').hidden)
+ await p.evaluate(()=>document.activeElement.blur())
+ const worldCamera=await pos()
+ for(const key of ['Control+v','Meta+v','Alt+v']){
+  await p.keyboard.press(key);await p.waitForTimeout(350)
+  const current=await pos()
+  assert(distance(worldCamera,current)<.2,'modified V must not switch camera: '+key)
+  cameraShortcuts.push({focus:'world',key,delta:distance(worldCamera,current)})
+ }
+ await p.keyboard.down('v')
+ await p.waitForFunction(before=>Math.hypot(...veredas.visibility().position.map((value,i)=>value-before[i]))>1,worldCamera)
+ await p.waitForTimeout(600)
+ const nearCamera=await pos()
+ await p.keyboard.down('v') // native repeated keydown must not toggle back
+ await p.waitForTimeout(350)
+ assert(distance(nearCamera,await pos())<.2,'held V must not switch camera a second time')
+ await p.keyboard.up('v')
+ await p.keyboard.press('v')
+ await p.waitForFunction(before=>Math.hypot(...veredas.visibility().position.map((value,i)=>value-before[i]))<.2,worldCamera)
+ await p.waitForTimeout(500)
+ cameraShortcuts.push({focus:'world',key:'v',delta:distance(worldCamera,nearCamera),restored:distance(worldCamera,await pos())})
+ writeFileSync(out+'/camera-shortcut-receipt.json',JSON.stringify(cameraShortcuts,null,2))
+ console.log('CAMERA SHORTCUT NATIVE PASS')
  const normal=await pos()
  await click('#architect');await p.waitForTimeout(400)
  const initial=await pos(),before=await state()
@@ -90,6 +130,6 @@ try{
  assert.deepEqual(placed.matter,before.matter)
  assert.deepEqual(errors,[])
  await p.screenshot({path:out+'/placed.png'})
- writeFileSync(out+'/receipt.json',JSON.stringify({normal,initial,low,high,rotated,moved,flat,flatAfter,afterNormal,part:placed.plan.parts[0],errors},null,2))
+ writeFileSync(out+'/receipt.json',JSON.stringify({normal,cameraShortcuts,initial,low,high,rotated,moved,flat,flatAfter,afterNormal,part:placed.plan.parts[0],errors},null,2))
  console.log('BUILD CAMERA NATIVE PASS')
 }finally{await browser.close()}

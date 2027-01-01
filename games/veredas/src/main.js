@@ -1,7 +1,7 @@
 import {createBrowserPbrWorkerFactory} from '@travessia/engine/pbr-worker'
 import pbrWorkerSource from 'pbr-worker-local'
 import {presentGenesis} from '@travessia/engine/genesis-view'
-import { fixedStep } from '@travessia/engine'
+import { fixedStep, consumeFixedStep } from '@travessia/engine'
 import { gameSpec } from '../game.js'
 import { farm } from './farming.js'
 import { generate } from './world.js'
@@ -95,7 +95,9 @@ async function boot() {
     const scale=speed*fixedStep/Math.max(1,Math.hypot(x,z))
     const editor=ui.editor
     const [dx,dz]=editor?.flat?[x,z]:view.direction(x,z)
-    while(pending>=fixedStep) {
+    let next
+    while((next=consumeFixedStep(pending))!==null) {
+      pending=next
       const moving=!!(dx||dz||held('Space')||editor)
       if(moving){work?.cancel();pickup.cancel()}
       if(editor){
@@ -113,7 +115,6 @@ async function boot() {
       if((waterCultivation||waterNetwork)&&data.tick%60===0)game.stepWaterCultivation(basinPilot.cultivatedBeds())
       environmentalReport(game.stepEnvironment?.()) // only opt-in slow work, after native actions
       view.stepMaterial() // bounded optical read-only field, after simulation
-      pending-=fixedStep
     }
     view.render(dt,ui.tool,ui.aim,editor,work?.frame??pickup.frame,work?.impact)
     ui.tick()

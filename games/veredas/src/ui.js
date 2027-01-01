@@ -409,8 +409,8 @@ export function controls(g,view,save,work=null,pickup=null,options={}) {
       }
       return
     }
-    if(!e.repeat&&e.code==='KeyV')view.shoulder()
     if(e.target.tagName==='INPUT'||e.ctrlKey||e.metaKey||e.altKey)return
+    if(!e.repeat&&e.code==='KeyV')view.shoulder()
     if(e.code==='Space')e.preventDefault()
     if(e.repeat)return
     keys.add(e.code)
