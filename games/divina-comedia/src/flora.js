@@ -1,3 +1,4 @@
+import {divinaMaterialPresentation} from './material-presentation.js'
 import {solveCrownGrowth} from '@travessia/engine/crown-growth'
 import {crownView,applyCrownGrowth} from '@travessia/engine/crown-view'
 import {materialInputs} from '@travessia/engine/material-relations'
@@ -160,8 +161,8 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
   // Selva and Jardim share the regional habitat/ultra array lease; the
   // Jardim ecology owner is independent of its existing physical vegetation.
   const mossOff=typeof __TEST__!=='undefined'&&__TEST__&&new URLSearchParams(globalThis.location?.search).get('treeMoss')==='0'
-  const structural=i===0&&new URLSearchParams(globalThis.location?.search).get('matter')==='2'
-  const barkResponse=structural&&new URLSearchParams(globalThis.location?.search).get('relations')==='1'?materialInputs():null
+  const {structural,relations}=divinaMaterialPresentation(game)
+  const barkResponse=relations?materialInputs():null
   let environment=game.environment
   const mossView=!mossOff&&[0,5].includes(i)&&ultraSelector?campaignTreeHabitat(game,treeSets):null
   const ultraView=ultraSelector?createWoodUltraDetailView(ultraSelector,undefined,mossView?.texture??null):null

@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {registerHooks} from 'node:module'
 import {readFileSync} from 'node:fs'
+import {createHash} from 'node:crypto'
 import * as T from '@travessia/engine/three'
 import {decodeVegetationPack} from '@travessia/engine/vegetation-catalogue'
 import {dispose} from '@travessia/engine/graphics'
@@ -16,8 +17,10 @@ const hooks=registerHooks({load(url,context,next){
 const {flora}=await import('../src/flora.js');hooks.deregister()
 const pack=readFileSync(new URL('../../../engine/assets/vegetation.gz',import.meta.url))
 function shaderOf(m){const s={vertexShader:T.ShaderLib.standard.vertexShader,fragmentShader:T.ShaderLib.standard.fragmentShader,uniforms:{}};m.onBeforeCompile(s);return s}
-for(const enabled of [true,false])test('real resident forest rebind updates only admitted receiver; relations '+(enabled?'ON':'OFF'),async()=>{
- const prev=globalThis.location;globalThis.location=new URL('https://test.invalid/?matter=2'+(enabled?'&relations=1':''))
+let approvedSignature,legacySignature
+for(const mode of ['on','off','legacy','release-default','release-opt-out','release-full-opt-out'])test('real resident forest rebind updates only admitted receiver; '+mode,async()=>{
+ const enabled=mode==='on'||mode==='release-default'
+ const prev=globalThis.location,previousTest=globalThis.__TEST__;globalThis.__TEST__=!mode.startsWith('release-');globalThis.location=new URL('https://test.invalid/'+({on:'?matter=2&relations=1',off:'?matter=2',legacy:'','release-default':'','release-opt-out':'?relations=0','release-full-opt-out':'?matter=1'}[mode]))
  // CPU contract only: actual pack geometry, factory bark maps, scene ownership
  // and shader hooks. Foliage/rock image decoding is unrelated to this uniform.
  const assets=await decodeVegetationPack(pack,{texture:async()=>new T.DataTexture(new Uint8Array([255,255,255,255]),1,1)})
@@ -28,6 +31,13 @@ for(const enabled of [true,false])test('real resident forest rebind updates only
   const animate=flora(scene,assets,g,false,{overlaps:()=>false})
   const mats=new Set();scene.traverse(o=>{if(o.material?.name==='PBR / forest-bark')mats.add(o.material)})
   assert(mats.size>0);const shaders=[...mats].map(shaderOf)
+  const digest=data=>createHash('sha256').update(data).digest('hex')
+  const signature=[...mats].map((m,i)=>({key:m.customProgramCacheKey(),vertex:shaders[i].vertexShader,fragment:shaders[i].fragmentShader,
+   maps:['map','normalMap','roughnessMap','aoMap','displacementMap'].map(k=>m[k]?.image?.data?digest(m[k].image.data):null)}))
+  if(mode==='on')approvedSignature=signature
+  if(mode==='legacy')legacySignature=signature
+  if(mode==='release-default')assert.deepEqual(signature,approvedSignature,'release default must use exact approved maps and shader')
+  if(mode==='release-full-opt-out')assert.deepEqual(signature,legacySignature,'explicit opt-out restores exact original maps and shader')
   const camera=new T.PerspectiveCamera(55,1,.1,200);camera.position.set(0,3,43);camera.lookAt(0,0,0)
   const receipt=()=>{animate(camera,true,0);return shaders.map(s=>s.uniforms.surfaceSite?.value.x??null)}
   assert.deepEqual(receipt(),shaders.map(()=>enabled?old.wet:null))
@@ -55,5 +65,5 @@ for(const enabled of [true,false])test('real resident forest rebind updates only
   g.environment.update(6,.95);assert.notEqual(g.environment.wet,retained.wet)
   assert.deepEqual(receipt(),shaders.map(()=>enabled?retained.wet:null),'source scene must not follow destination receiver')
   console.log(JSON.stringify({enabled,materials:shaders.length,initial:old.wet,rebound:retained.wet,destination:g.environment.wet,sourceRetired:next.retired,sourceBorrowed:next.borrows}))
- }finally{dispose(scene);g.disposeForestVisit();g.disposeMotion();plan?.next.disposeForestVisit();plan?.next.disposeMotion();restartPlan?.next.disposeForestVisit();restartPlan?.next.disposeMotion();for(const a of Object.values(assets))a.tex.dispose();if(prev===undefined)delete globalThis.location;else globalThis.location=prev}
+ }finally{dispose(scene);g.disposeForestVisit();g.disposeMotion();plan?.next.disposeForestVisit();plan?.next.disposeMotion();restartPlan?.next.disposeForestVisit();restartPlan?.next.disposeMotion();for(const a of Object.values(assets))a.tex.dispose();if(prev===undefined)delete globalThis.location;else globalThis.location=prev;if(previousTest===undefined)delete globalThis.__TEST__;else globalThis.__TEST__=previousTest}
 })
