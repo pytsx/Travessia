@@ -10,7 +10,11 @@ const v=()=>new T.Vector3(),q=()=>new T.Quaternion(),ease=x=>{x=Math.max(0,Math.
 // then lives until the authoritative shot disappears. Existing flight graph
 // retains trail/embers; its duplicate head is disabled for adopted slots.
 export function brasaReadyOrb(world,overlay,light,overlayLight,{capacity=10}={}){
- const slots=Array.from({length:capacity},(_,i)=>({id:i,volume:createVfxEmberOrb(),from:v(),center:v(),local:v(),radius:0,gain:0,worldRadius:0}))
+ let geometrySource=null
+ const slots=Array.from({length:capacity},(_,i)=>{
+  const volume=createVfxEmberOrb({shareGeometryWith:geometrySource});geometrySource??=volume
+  return {id:i,volume,from:v(),center:v(),local:v(),radius:0,gain:0,worldRadius:0}
+ })
  const active=new Map(),normal=v(),quat=q(),measure=v(),proxyCenter=v(),scale=v(),metric=v(),metricMeasure=v(),eye=v(),desired=v()
  let held=null,known=new WeakSet(),lastTime=null,lastActor=null
  const free=()=>slots.find(s=>s!==held&&!s.volume.mesh.parent)

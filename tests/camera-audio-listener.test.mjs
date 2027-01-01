@@ -114,3 +114,22 @@ test('Titanic actual rescue bell stays at current camera while next survivor bea
   assert.equal(g.people,1)
  }finally{sound.dispose();g.physics.dispose()}
 })
+
+test('explicit listener-to-world conversion immediately resolves occlusion without changing the world refresh cadence',()=>{
+ const f=graph(),checks=[],m=spatialAudio(f.output,{limit:2,blocked(a,b){checks.push([a.x,b.x]);return b.x>3}}),cam=camera()
+ try{
+  m.setListener(cam)
+  const id=m.play(soundBuffer,{duration:1,level:.8,cutoff:5000}),filter=f.filter()[0],gain=filter.links[0]
+  assert.deepEqual(checks,[]);assert.equal(filter.frequency.value,5000);assert.equal(gain.gain.value,.8)
+  assert.equal(m.setSource(id,vec(8)),true)
+  assert.deepEqual(checks,[[0,8]],'conversion must resolve the new world point before rendering')
+  assert.equal(filter.frequency.value,740);assert.equal(gain.gain.value,.8*.35)
+  // Subsequent world movement retains the original bounded 100 ms checks.
+  assert.equal(m.setSource(id,vec(1)),true)
+  f.ctx.currentTime=.01;m.setListener(cam)
+  assert.deepEqual(checks,[[0,8]]);assert.equal(filter.frequency.value,740)
+  f.ctx.currentTime=.11;m.setListener(cam)
+  assert.deepEqual(checks,[[0,8],[0,1]])
+  assert.equal(filter.frequency.value,5000);assert.equal(gain.gain.value,.8)
+ }finally{m.dispose()}
+})

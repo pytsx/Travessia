@@ -70,8 +70,10 @@ export function spatialAudio(output, { limit = 16, blocked = () => false } = {})
     if (!v) return false
     // An explicit source position is always world-owned, even when the
     // original play() omitted its position.
+    const wasListener=v.listener
     v.listener=false
     moveVoice(v,{x,y,z})
+    if(wasListener)refresh(v)
     return true
   }
   function setListener({ position, quaternion: q }, amount = 0) {
