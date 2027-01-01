@@ -284,9 +284,13 @@ export function rigidWorld(field, { extent = field.step * field.resolution / 2, 
     }
   }
   function integrate(){
-    if(!researchMode||!articulated?.preciseContacts)return world.step(events,articulated?.hooks)
+    // Opt-in, isolated pilot only. Tighten the same contact rows as the
+    // feet take load, then restore both parameters even on a failed step.
+    const transfer=!researchMode&&contactHz!==undefined&&articulated?.transferringLoad&&
+      world.bodies.len()===articulated.count
+    if(!transfer&&(!researchMode||!articulated?.preciseContacts))return world.step(events,articulated?.hooks)
     const params=world.integrationParameters,previous=params.normalizedAllowedLinearError
-    const press=contactHz!==undefined&&articulated.pressing
+    const press=transfer||(contactHz!==undefined&&articulated.pressing)
     params.normalizedAllowedLinearError=0
     try{if(press)params.contact_natural_frequency=Math.min(240,2*contactHz);world.step(events,articulated.hooks)}
     finally{if(press)params.contact_natural_frequency=contactHz;params.normalizedAllowedLinearError=previous}

@@ -699,7 +699,9 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
       release()
       return true
     }
-    const api={drive,finish,release,impact,intent,...(aquaticGate?{observeAquatic}:{}),get frame(){return frame}}
+    const api={drive,finish,release,impact,intent,
+      get transferringLoad(){return activeControl&&state==='rising'&&response?.transferringLoad},
+      ...(aquaticGate?{observeAquatic}:{}),get frame(){return frame}}
     try {
       for(const s of r.segments)build(s)
       if(activeControl&&planted?.length&&Math.hypot(velocity.x,velocity.z)>.01){
@@ -746,6 +748,10 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
     } catch(error){release();throw error}
   }
   return {attach,hooks,owns:id=>members.has(id),get count(){return members.size},
+    // Contact tuning is world-wide. Never request it from a mixed island.
+    get transferringLoad(){
+      return leases.size===1&&leases.values().next().value.transferringLoad
+    },
     get joints(){return members.size-leases.size},
     before(tick,clock){
       if(!fluidParts.size){for(const b of leases)b.drive();return null}
