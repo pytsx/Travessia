@@ -92,9 +92,36 @@ export function chapterPanel({commit,point,prepare,crossing}){
     <output role="alert" id="story-error"></output>
   </div>`
   const get=id=>panel.querySelector('#story-'+id)
-  let current,stamp
+  let current,stamp,preparing
   const run=fn=>()=>{try{get('error').value='';fn()}catch(e){get('error').value=e.message}}
-  const edit=cmd=>commit(d=>authorChapter(d,{title:get('title').value.trim(),chapter:get('chapter').value.trim(),...cmd}),!['open','append'].includes(cmd.type))
+  const base=()=>({title:get('title').value,chapter:get('chapter').value})
+  const command=(cmd,fields=base())=>({title:fields.title.trim(),chapter:fields.chapter.trim(),...cmd})
+  const apply=cmd=>commit(d=>authorChapter(d,cmd),!['open','append'].includes(cmd.type))
+  const edit=cmd=>apply(command(cmd))
+  // Preparation must not mix the click-time location with form values typed
+  // later, or move an older command into the newly selected author revision.
+  async function preparedEdit(read,needsPack,errorKey='error'){
+    if(preparing){get('error').value='Aguarde a preparação atual antes de confirmar outra operação.';return}
+    const owner={stamp,current};preparing=owner
+    const capture=()=>{const fields=base();return {fields,command:command(read(),fields)}}
+    const stale=()=>owner.stamp!==stamp||owner.current!==current
+    let intent
+    const changed=()=>stale()||intent&&JSON.stringify(capture())!==JSON.stringify(intent)
+    try{
+      get('error').value='';get(errorKey).value=''
+      intent=capture()
+      if(needsPack(intent.command))await prepare()
+      if(changed()){
+        get('error').value='A cena ou os parâmetros mudaram durante a preparação. Confira e confirme novamente.'
+        return
+      }
+      apply(intent.command)
+      get('error').value=''
+    }catch(e){
+      if(changed())get('error').value='A cena ou os parâmetros mudaram durante a preparação. Confira e confirme novamente.'
+      else get(errorKey).value=e.message
+    }finally{if(preparing===owner)preparing=null}
+  }
   get('start').onclick=run(()=>edit({type:'start',id:crypto.randomUUID()}))
   for(const {key,label} of locationsList)get('location').add(new Option(label,key))
   for(const field of ['first-location','second-location']){
@@ -118,22 +145,12 @@ export function chapterPanel({commit,point,prepare,crossing}){
     get(prefix+'x').value=+x.toFixed(2);get(prefix+'z').value=+z.toFixed(2)
   }))
   get('rebind').onclick=()=>{try{edit({type:'course',course:options()})}catch(e){get('bridge-error').value=e.message}}
-  get('append').onclick=async()=>{
-    const location=get('location').value,chapter=get('next').value.trim()
-    try{
-      get('error').value=''
-      if(location)await prepare()
-      edit({type:'append',chapter,location,course:options()})
-    }catch(e){get(location==='bridge'?'bridge-error':'error').value=e.message}
-  }
-  get('fork').onclick=async()=>{
-    const firstLocation=get('first-location').value,secondLocation=get('second-location').value
-    try{
-      get('error').value=''
-      if(firstLocation||secondLocation)await prepare()
-      edit({type:'fork',first:get('first-scene').value.trim(),second:get('second-scene').value.trim(),firstLocation,secondLocation})
-    }catch(e){get('error').value=e.message}
-  }
+  get('append').onclick=()=>preparedEdit(()=>({type:'append',chapter:get('next').value.trim(),
+    location:get('location').value,course:options()}),cmd=>!!cmd.location,
+    get('location').value==='bridge'?'bridge-error':'error')
+  get('fork').onclick=()=>preparedEdit(()=>({type:'fork',first:get('first-scene').value.trim(),
+    second:get('second-scene').value.trim(),firstLocation:get('first-location').value,
+    secondLocation:get('second-location').value}),cmd=>!!(cmd.firstLocation||cmd.secondLocation))
   get('connect').onclick=run(()=>edit({type:'connect',scene:get('connect-scene').value}))
   get('save').onclick=run(()=>edit({type:'mission',mission:{
     ...(get('ending').value.trim()?{ending:get('ending').value.trim()}:{}),

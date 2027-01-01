@@ -1,0 +1,80 @@
+name: Provas adicionais · ciclos de vida dos hosts
+# Independent evidence; not a replacement for the required product controls.
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/core-host-lifecycle-proof.yml'
+      - 'studio/workspace/campaign-death-browser.mjs'
+      - 'studio/workspace/clock-pause-proof.mjs'
+      - 'tests/studio-clock-pause-proof.test.mjs'
+      - 'tools/core-host-long-run.mjs'
+      - 'games/titanic/tests/host-terminal-return-browser.mjs'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native-host-lifecycle:
+    name: ${{ matrix.host }} · prova adicional
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        host: [titanic, studio]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Chromium oficial fixado pelo lock do Playwright
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(node -p "require('./node_modules/playwright-core/package.json').version")" = '1.56.1'
+          node -e 'const b=require("./node_modules/playwright-core/browsers.json").browsers.find(x=>x.name==="chromium");if(b.revision!=="1194"||b.browserVersion!=="141.0.7390.37")process.exit(1)'
+          ./node_modules/.bin/playwright-core install --with-deps --no-shell chromium
+          export CHROME_BIN="$(node -e 'process.stdout.write(require("playwright-core").chromium.executablePath())')"
+          test -x "$CHROME_BIN"
+          "$CHROME_BIN" --version
+          "$CHROME_BIN" --version | grep -F '141.0.7390.37'
+          sha256sum "$CHROME_BIN" package-lock.json
+          printf 'CHROME_BIN=%s\n' "$CHROME_BIN" >> "$GITHUB_ENV"
+      - name: Contratos nativos, fixtures e ciclo real offline
+        env:
+          HOST: ${{ matrix.host }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          {
+            case "$HOST" in
+              titanic)
+                node --import ./tools/test-physics.mjs --test games/titanic/tests/voyage.test.mjs
+                node tools/build.mjs --test titanic
+                node games/titanic/tests/browser.mjs
+                node games/titanic/tests/host-terminal-return-browser.mjs
+                ;;
+              studio)
+                node --import ./tools/test-physics.mjs --test tests/studio-clock-pause-proof.test.mjs tests/core-host-lifecycle-cadence.test.mjs
+                node studio/workspace/campaign-death-browser.mjs --fixture-only
+                node --import ./tools/test-physics.mjs --test --test-concurrency=1 tools/core-host-long-run.mjs
+                npm run build
+                node studio/workspace/campaign-death-browser.mjs
+                ;;
+              *) exit 1 ;;
+            esac
+          } 2>&1 | tee "dist/core-host-lifecycle-$HOST.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: core-host-lifecycle-${{ matrix.host }}
+          path: |
+            dist/core-host-lifecycle-${{ matrix.host }}.log
+            dist/studio-death-proof/receipt.json
+          if-no-files-found: warn

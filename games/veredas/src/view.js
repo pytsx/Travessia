@@ -173,8 +173,10 @@ export async function landscapeView(canvas,game,options={}) {
         if(layer)scene.add(layer)
         tiles.set(k,{mesh,layer,page:p})
       }
-      for(const q of p.items) {
-        if(p.lod&&q.kind!=='tree')continue
+      for(const authored of p.items) {
+        if(p.lod&&authored.kind!=='tree')continue
+        const q=world.itemPose(authored)
+        if(!q)continue
         wanted.add(q.id)
         if(!items.has(q.id)) {
           let o
@@ -189,6 +191,7 @@ export async function landscapeView(canvas,game,options={}) {
           items.set(q.id,o)
           scene.add(o)
         }
+        if(q.kind!=='tree')items.get(q.id).position.y=q.y
         trees.get(q.id)?.select(p.lod?2:veredasTreeLod)
       }
     }
