@@ -17,11 +17,16 @@ function equalAsset(registry,bytes,preferred){
  }
 }
 export function studioAssetAdmission({assets,assetId,assetBytes,limit,loadModel,disposeModel}){
- const staged=new Map()
- let nextId=assetId,total=assetBytes,closed=false
+ const staged=new Map(),stagedModels=new WeakSet()
+ let nextId=assetId,total=assetBytes,closed=false,pending=false
+ const closedError=()=>Error('Admissão de modelos encerrada.')
+ const pendingError=()=>Error('Admissão de modelos em andamento.')
  return Object.freeze({
   async admit(bytes,preferred){
-   if(closed)throw Error('Admissão de modelos encerrada.')
+   if(closed)throw closedError()
+   // The host admits models sequentially. Before the decoder yields, one
+   // pending owner reserves this batch's quota and staging authority.
+   if(pending)throw pendingError()
    if(!(bytes instanceof Uint8Array)||!bytes.length||bytes.length>limit)
     throw Error('Limite de 12 MiB por GLB.')
    const existing=equalAsset(assets,bytes,preferred)??equalAsset(staged,bytes,preferred)
@@ -30,14 +35,30 @@ export function studioAssetAdmission({assets,assetId,assetBytes,limit,loadModel,
    // No retained alias can be inferred from a name or checksum. The exact
    // byte comparison above includes the whole validated model payload.
    const own=new Uint8Array(bytes)
-   const model=await loadModel(own.buffer)
-   const id='glb-'+(++nextId)
-   const entry={model,bytes:own}
-   staged.set(id,entry);total+=own.byteLength
-   return {id,...entry}
+   pending=true
+   try{
+    const model=await loadModel(own.buffer)
+    // A decoder must supply a newly owned root for different bytes. A root
+    // already admitted (or retired by this batch while awaiting decode)
+    // is not ours to release again. Weak identity does not retain models.
+    const shared=stagedModels.has(model)||[...assets.values()].some(e=>e.model===model)
+    if(closed){
+     const error=closedError()
+     if(!shared)try{disposeModel(model)}
+     catch(cleanup){throw new AggregateError([error,cleanup],'Descarte de modelo tardio incompleto.')}
+     throw error
+    }
+    if(shared)throw Error('Modelo já possui proprietário.')
+    if(model&&(typeof model==='object'||typeof model==='function'))stagedModels.add(model)
+    const id='glb-'+(++nextId)
+    const entry={model,bytes:own}
+    staged.set(id,entry);total+=own.byteLength
+    return {id,...entry}
+   }finally{pending=false}
   },
   commit(){
-   if(closed)throw Error('Admissão de modelos encerrada.')
+   if(closed)throw closedError()
+   if(pending)throw pendingError()
    for(const [id,entry] of staged)assets.set(id,entry)
    staged.clear();closed=true
    return {assetId:nextId,assetBytes:total}
