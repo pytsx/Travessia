@@ -125,7 +125,8 @@ export function mountMotor(root,{pause,host,commit,library,read,refresh,playGame
     <div class="line spread"><div class="line"><b class="a">A</b><select aria-label="Referência A" data-m="a"></select>
     <b class="b">B</b><select aria-label="Candidata B" data-m="b"></select></div>
     <label><input data-m="overlay" type="checkbox"> Forças e apoios</label>
-    <button data-m="camera">Câmera inicial</button></div>`,false)
+    <button data-m="camera">Câmera inicial</button></div>
+    <div class="ml-review-status" data-m="reviewStatus" hidden></div>`,false)
   screen.before(top)
   hide.push(...root.querySelectorAll('.hs-center > :is(.hs-tools,.hs-note,.hs-views)'))
   slot('#body-screen','hud',`<section><b class="a" data-m="nameA"></b><span data-m="liveA"></span></section><section><b class="b" data-m="nameB"></b><span data-m="liveB"></span></section>`,false)
@@ -155,6 +156,7 @@ export function mountMotor(root,{pause,host,commit,library,read,refresh,playGame
     ws?.toggleAttribute('data-review',on)
     ui.focus.textContent=on?'Acompanhar treino':'Avaliar tomada'
     review.hidden=!on
+    ui.reviewStatus.hidden=!on
     if(!on)return
     const receive=(target,...items)=>{
       for(const el of items){
@@ -162,6 +164,7 @@ export function mountMotor(root,{pause,host,commit,library,read,refresh,playGame
         moved.push([el,marker]);el.before(marker);target.append(el)
       }
     }
+    receive(ui.reviewStatus,ui.info,ui.connection)
     receive(ui.cut,ui.restart,ui.play,ui.prev,ui.next,ui.tick,ui.time,ui.rate,ui.from,ui.to,ui.range,ui.span)
     receive(ui.judgment,ui.votes,ui.reason.closest('label'),ui.submit,ui.teach)
     receive(ui.after,ui.consent.closest('label'),ui.reviewState,ui.suggest)
