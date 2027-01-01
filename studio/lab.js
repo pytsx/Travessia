@@ -931,7 +931,10 @@ export async function laboratory(published) {
       return
     }
     actions?.step()
-    sim.step(dt)
+    // The outer host already advances one fixed step at a time during
+    // catch-up. Pass that same weather/phase, never one sample per frame.
+    if(sim.rigidFluidEnabled)sim.step(dt,{time:next,swell:climate?climate.state.swell:1})
+    else sim.step(dt)
     if(trip&&player.body&&!crossing&&!travelTo){
       const chapter=trip.id
       travelTo=trip.step(player.body,combat,player.interaction?.operations,transition,field,sim.interactionPosition)

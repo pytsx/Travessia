@@ -29,8 +29,9 @@ import { studioActorOutfits } from './wardrobe-catalog.js'
 import { combatEffects, defineGame, generateWorld, shallowBasin } from '@travessia/engine'
 import { validateEnvironment, environmentValues, studioClimate } from './environment.js'
 import {vegetationCatalogue} from '@travessia/engine/vegetation-catalogue'
-import { rigidStep, rigidWorld, createRigidResidence,planRigidResidence,rigidSupportFootprint,terrainFootprintKeys } from '@travessia/engine/rigid-bodies'
+import { rigidStep, rigidWorld, createRigidResidence,planRigidResidence,rigidSupportFootprint,terrainFootprintKeys,validateRigidFluidBody } from '@travessia/engine/rigid-bodies'
 import { projectileRuntime } from '@travessia/engine/projectiles'
+import { fieldFluidSampler } from '@travessia/engine/articulated-body'
 
 export const extent = 32
 export const worldExtent=doc=>terrainDocumentBounds(doc).playable
@@ -164,7 +165,9 @@ export function validate(doc,assets) {
       (e.trunk!==undefined&&(e.kind!=='vegetation'||!vegetationCatalogue[e.asset].procedural||!number(e.trunk,.01,1)))
     )
       throw Error('Objeto inválido. Confira posição, escala, rotação e colisão.')
-    validateRigidProperties(e)
+    const properties=validateRigidProperties(e)
+    if(properties?.fluid)validateRigidFluidBody({shape:e.kind==='ball'?'ball':'box',r:e.scale/2,
+      halfX:e.scale/2,halfZ:e.scale/2,height:e.scale,mass:properties.mass??(e.kind==='block'?e.scale**3:1),fluid:properties.fluid})
     ids.add(e.id)
   }
   validateSequence(doc)
@@ -185,6 +188,7 @@ export function validate(doc,assets) {
     if(voxel&&(doc.ecology.genesis||doc.ecology.strokes.some(s=>['raise','lower','river'].includes(s.kind))))throw Error('O volume exige escavação nativa. Use um terreno de superfície para a gênese, a altitude e os rios.')
     if(!voxel&&(environmentValues(doc).mode!=='outdoor'||!['procedural','forest','rocky'].includes(environmentValues(doc).surface)))throw Error('A região pintada precisa do exterior e de solo procedural, florestal ou rochoso.')
   }
+  validateRigidFluidDomain(doc,voxel,river)
   if(doc.water!==undefined||doc.ecology?.strokes.some(s=>['raise','lower','river'].includes(s.kind)))makeWorld(doc,null,null,{assets}) // reject actual deep/breached terrain before history commit
   if(voxel)doc.voxelTerrain=voxel
   return doc
@@ -285,6 +289,12 @@ export function makeWorld(doc,ecologySnapshot=null,weather=null,{assets,collecti
 
 // A new Play/reset simulation copies authored transforms into one Rapier
 // world. No simulation writes back to the document, including impulses.
+function validateRigidFluidDomain(doc,voxel,river){
+  const enabled=doc.entities.some(e=>e.rigidProperties?.fluid!==undefined)
+  if(enabled&&(voxel||river||isSectorWorld(doc)||doc.terrainProfile?.valley||doc.ecology?.strokes.some(s=>s.kind==='river')))
+    throw Error('Flutuação experimental requer terreno contínuo sem rio, setores ou voxels.')
+  return enabled
+}
 export function simulate(doc, { field, foundations, river, voxel }, assets, saved) {
   const operationAssets=createOperationAssetResolver(id=>assets?.get(id))
   requireOperationModelBindings(doc,operationAssets)
@@ -292,7 +302,13 @@ export function simulate(doc, { field, foundations, river, voxel }, assets, save
   const structure=constructionPlan(doc,worldExtent(doc))
   const staticParts=structure?.colliders.map(c=>({...c,r:Math.hypot(c.halfX,c.halfZ),walkable:true,yaw:0}))??[]
   const sectorDynamic=isSectorWorld(doc)&&doc.entities.some(e=>e.kind==='ball'||e.dynamic===true)
-  const physicalBounds={extent:worldExtent(doc),size:64},physics=rigidWorld(field,{extent:physicalBounds.extent,terrainExtent:(river||voxel)?physicalBounds.extent:physicalTerrainExtent(doc),staticOnly:isSectorWorld(doc)&&!sectorDynamic,streamedTerrain:sectorDynamic||!!river||!!voxel,residentKinematics:!!river&&patrolIds.size>0,restoreBodies:!!saved&&!isSectorWorld(doc)})
+  const fluidEnabled=validateRigidFluidDomain(doc,voxel,river)
+  if(fluidEnabled&&(field.riverWater!=null||!!field.shallowWater!==!!doc.water||
+    !Number.isFinite(saved?.time??0)||(saved?.time??0)<0))
+    throw Error('Autoridade de água ou relógio incompatível com flutuação experimental.')
+  const fluidEnvironment=fluidEnabled?{sample:field.shallowWater?fieldFluidSampler(field,{waterSource:'shallow'}):()=>null,maxDensity:1000}:undefined
+  let fluidTime=saved?.time??0
+  const physicalBounds={extent:worldExtent(doc),size:64},physics=rigidWorld(field,{extent:physicalBounds.extent,terrainExtent:(river||voxel)?physicalBounds.extent:physicalTerrainExtent(doc),staticOnly:isSectorWorld(doc)&&!sectorDynamic,streamedTerrain:sectorDynamic||!!river||!!voxel,residentKinematics:!!river&&patrolIds.size>0,restoreBodies:!!saved&&!isSectorWorld(doc),...(fluidEnabled?{rigidFluid:fluidEnvironment}:{})})
   let riverActive=false,voxelPlaying=false
   const requireRiver=()=>{if(river&&!riverActive)throw Error('Aguarde a ativação física e visual da travessia.')}
   const bodies = new Map(),definitions=new Map(),npcPoses=new Map()
@@ -400,13 +416,18 @@ export function simulate(doc, { field, foundations, river, voxel }, assets, save
     live()
     return [...bodies.values()].map(item => ({ id: item.entity.id, ...position(item),...(item.retired?{retired:true}:{}),...(npcPoses.get(item.entity.id)??{}),...(residence?{resident:active(item)}:{}) }))
   }
-  function advance() {
+  function advance(fluidClock) {
     const dt = rigidStep
+    // Failed sampling consumes neither local clock nor impacts. The only
+    // native integration still belongs to physics.step; ordinary dry mode
+    // keeps the exact prior ordering.
+    let fluidContacts
+    if(fluidEnabled){fluidContacts=physics.step(undefined,fluidClock);fluidTime=fluidClock.time}
     time += dt
     for (let i = impacts.length - 1; i >= 0; i--)
       if ((impacts[i].life -= dt) <= 0) impacts.splice(i, 1)
     if(residence&&terrainResidence)prepareSectorBodies(terrainFocus,terrainResidence)
-    contacts += physics.step()
+    contacts += fluidEnabled?fluidContacts:physics.step()
     if (!shots.length) return
     // Projectile traversal retains the existing continuous gameplay query,
     // but the target's current pose and resulting impulse use only Rapier.
@@ -605,10 +626,22 @@ export function simulate(doc, { field, foundations, river, voxel }, assets, save
       if(onHit)delivery.set(shot,{onHit,start:{...start}})
       shots.push(shot)
     },
-    step(dt) {
+    get rigidFluidEnabled(){return fluidEnabled},
+    get rigidFluidReceipt(){return physics.rigidFluidReceipt},
+    step(dt,fluidClock) {
       live();requireRiver()
       if(voxel&&!voxelPlaying)throw Error('Prévia volumétrica apenas para autoria; inicie a exploração nativa.')
       if (!Number.isFinite(dt) || dt < 0) throw new RangeError('Passo de simulação inválido.')
+      // A fluid-enabled host supplies the actual weather clock for each
+      // native fixed step, including catch-up. Never interpolate a single
+      // wave sample across an accumulator or consume time on invalid input.
+      if(fluidEnabled){
+        const target=fluidTime+rigidStep
+        if(dt!==rigidStep||!fluidClock||!Number.isFinite(fluidClock.time)||!Number.isFinite(fluidClock.swell)||fluidClock.swell<0||
+          fluidClock.time<=fluidTime||Math.abs(fluidClock.time-target)>Math.max(1e-9,Math.abs(target)*Number.EPSILON*8))
+          throw RangeError('Flutuação experimental exige relógio físico fixo de 60 Hz.')
+        advance(fluidClock);return
+      }
       // Fixed 60 Hz for body, contact and projectile state. At most eight
       // catch-up steps; longer wall-clock stalls discard excess deliberately.
       accumulator = Math.min(accumulator + dt, rigidStep * 8)
