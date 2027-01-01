@@ -53,7 +53,10 @@ export function createMapWaterAuthority(world){
   ray.ray.origin.set(x,8,z);ray.ray.direction.set(0,-1,0)
   // Same triangle group as the rendered/colliding voxel mesh, not the
   // rounded column's categorical top (which can be an adjacent face).
-  const hit=ray.intersectObjects(objects,false)[0],index=hit?.face.materialIndex
+  // These native geometry vertices are already in world coordinates and
+  // the cached objects have identity transforms. A downward ray may hit
+  // only the underside at a resident boundary; never represent it as ground.
+  const hit=ray.intersectObjects(objects,false).find(h=>h.face.normal.y>0),index=hit?.face.materialIndex
   return Number.isInteger(index)&&index>=0&&index<3?index:null
  }
  const native=key=>{const page=world.active.get(key);return page?.lod===0?page.mesh:null}
