@@ -3,7 +3,7 @@ import { createFloorPlan,compileFloorPlan,editFloorPlan,floorSession,floorOccupi
 import { planArchitecture,isBuilding } from '@travessia/engine/architecture'
 import { materialEditWork,prototypePhysicalMaterials } from '@travessia/engine/physical-materials'
 import { gameSpec } from '../game.js'
-import { cell,distance } from './land.js'
+import { cell,distance,region,size } from './land.js'
 import {nativeDryFootprint,savedDryElevation} from './dry-footprint.js'
 import { recipes,blueprint,isTool } from './recipes.js'
 import { receive,timber,logs } from './materials.js'
@@ -140,6 +140,62 @@ export async function play(save,options) {
     data.bag=next
     return reward(q)
   }
+  // The center exclusion protects authored pieces but not the native
+  // mesher's stencil/grade halo. Recheck only affected ground foundations
+  // against the staged same collider, within the existing durable write.
+  function applyTerrain(tx,centers) {
+    return world.atomic(()=>{
+      if(!tx.keys.length||!session.doc.parts.some(p=>p.kind==='floor'&&!p.level))return world.applyEdit(tx)
+      const dirty=new Set(tx.keys),grid=session.doc.grid
+      const owners=(x,z)=>{
+        const keys=new Set()
+        // Native faces may belong to an incident cube across the chunk
+        // edge; include the existing 12mm surface sweep.
+        const h=cell+.012
+        for(const a of [-h,0,h])for(const b of [-h,0,h]){
+          const key=region(x+a,z+b);if(dirty.has(key))keys.add(key)
+        }
+        return [...keys]
+      }
+      const native=key=>{const p=world.active.get(key);return p&&!p.lod&&p.meshLod===0}
+      const height=(x,z)=>world.editable(x,z)?world.surface(x,z)?.y:undefined
+      // Same voxel-cells dirty contract: +/- stencil, incident cube,
+      // gradient halo, and the adjacent grade centre on join/split.
+      // This distance only bounds unresolved native support, not placement.
+      const possible=(x,z)=>centers.some(c=>Math.max(Math.abs(x-c[0]*cell),Math.abs(z-c[2]*cell))<=4*cell+.012)
+      const chunks=tx.keys.map(k=>k.split(',').map(Number))
+      const minX=Math.min(...chunks.map(k=>k[0]*size))-cell-.012,maxX=Math.max(...chunks.map(k=>(k[0]+1)*size))+cell+.012
+      const minZ=Math.min(...chunks.map(k=>k[1]*size))-cell-.012,maxZ=Math.max(...chunks.map(k=>(k[1]+1)*size))+cell+.012
+      const affected=[]
+      for(const pad of session.doc.parts){
+        if(pad.kind!=='floor'||pad.level||pad.x*grid>maxX||(pad.x+1)*grid<minX||pad.z*grid>maxZ||(pad.z+1)*grid<minZ)continue
+        const points=[]
+        for(const i of [0,.5,1])for(const j of [0,.5,1]){
+          const x=(pad.x+i)*grid,z=(pad.z+j)*grid,keys=owners(x,z)
+          points.push({x,z,keys})
+        }
+        if(!points.some(p=>p.keys.length))continue
+        for(const p of points)if(p.keys.length&&possible(p.x,p.z))
+          check(world.editable(p.x,p.z)&&p.keys.every(native),'Região indisponível para verificar o apoio')
+        const before=points.map(p=>height(p.x,p.z))
+        affected.push({pad,points,before})
+      }
+      const result=world.applyEdit(tx)
+      for(const {pad,points,before} of affected){
+        const after=points.map(p=>height(p.x,p.z))
+        if(after.every((y,i)=>Object.is(y,before[i])))continue
+        check(points.every(p=>world.editable(p.x,p.z)),'Região indisponível para verificar o apoio')
+        const sampled=new Map(points.map((p,i)=>[p.x+','+p.z,after[i]]))
+        verifyFoundation(session.doc,pad,{height:(x,z)=>sampled.get(x+','+z)})
+      }
+      return result
+    })
+  }
+  function editTerrain(request){
+    const [gx,,gz]=request.center
+    check(world.editable(gx*cell,gz*cell),'Região indisponível')
+    return applyTerrain(pages.prepare(request),[request.center])
+  }
   function dig(x,z,tool,moisture) {
     check(isTool(tool) && data.bag[tool],'Fabrique uma ferramenta')
     const p=target(x,z),item=world.top(x,z)
@@ -150,7 +206,7 @@ export async function play(save,options) {
     check(distance(player,at)>1.02,'Afaste-se da célula')
     const hit=toolContact(world,authorizer(tool),tool,{point:p})
     const result=receive(tool,item.material,item.volumeM3,hit.point,data.tick+1,moisture)
-    return world.edit({mode:'dig',center:item.center,revision:pages.revision,workBudget:result.workJ})
+    return editTerrain({mode:'dig',center:item.center,revision:pages.revision,workBudget:result.workJ})
   }
   function place(x,z,ticket) {
     const item=pages.carried().find(q=>q.ticket===ticket)
@@ -161,7 +217,7 @@ export async function play(save,options) {
     clear(at,.64)
     check(distance(player,at)>1.02,'Afaste-se da célula')
     const workBudget=materialEditWork(prototypePhysicalMaterials[item.material],'fill',item.volumeM3)
-    return world.edit({mode:'fill',center:[center[0],center[1]+1,center[2]],revision:pages.revision,
+    return editTerrain({mode:'fill',center:[center[0],center[1]+1,center[2]],revision:pages.revision,
       ticket,workBudget})
   }
   function select(hit,tool,ticket,brush,turn,moistureAt) {
@@ -220,7 +276,7 @@ export async function play(save,options) {
         check(response.workJ>=c.workBudget,'Trabalho insuficiente')
       }
     }
-    return world.applyEdit(prepareVoxelSelection(pages,shown,current))
+    return applyTerrain(prepareVoxelSelection(pages,shown,current),current.cells.map(c=>c.center))
   }
   function build(kind,x,z) {
     check(Object.hasOwn(plans,kind),'Construção desconhecida')
