@@ -5,7 +5,7 @@ import * as T from 'three'
 const ease=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)}
 const finite=(v,a,b)=>Number.isFinite(v)&&v>=a&&v<=b
 export function riverContinuationProfile(value){
- if(!value||Object.keys(value).some(k=>!['version','length','columns','waterColumns','bend'].includes(k))||value.version!==1||!finite(value.length,12,96)||!Number.isInteger(value.columns)||!finite(value.columns,8,48)||!Number.isInteger(value.waterColumns)||!finite(value.waterColumns,value.columns+1,64)||!Array.isArray(value.bend)||value.bend.length!==2||!value.bend.every(n=>finite(n,-32,32)))throw new RangeError('Invalid river visual continuation')
+ if(!value||Object.keys(value).some(k=>!['version','length','columns','waterColumns','bend'].includes(k))||value.version!==1||!finite(value.length,12,96)||!Number.isInteger(value.columns)||!finite(value.columns,8,48)||!Number.isInteger(value.waterColumns)||!finite(value.waterColumns,value.columns+1,64)||!Array.isArray(value.bend)||value.bend.length!==2||!finite(value.bend[0],-32,32)||!finite(value.bend[1],-32,32))throw new RangeError('Invalid river visual continuation')
  return Object.freeze({...value,bend:Object.freeze([...value.bend])})
 }
 export function riverContinuation(field,input){
@@ -78,23 +78,47 @@ export function riverContinuationNativeWater(field,profile,{columns,rows,span,ba
 function expandRiverWater(field,profile,{columns,rows,bankPadding,startX,endX,cacheColumns=false,center}){
  const {recipe,extent,river,bed}=profile,extra=recipe.waterColumns,width=columns+extra*2,gap=extra-recipe.columns
  if(!(startX<0&&endX>0&&startX>=-extent&&endX<=extent))throw new RangeError('Native water must end inside terrain extent')
- const geo=new T.PlaneGeometry(1,1,width,rows),pos=geo.attributes.position,uv=geo.attributes.uv,depth=new Float32Array(pos.count)
+ // The supported central span can end on (or round onto) the native
+ // edge. A zero-width gap must not emit repeated X columns. Reallocate
+ // those same extra columns beyond the edge, preserving the entire center.
+ const collapsed=(begin,edge)=>{
+  let previous=Math.fround(begin)
+  for(let i=1;i<=gap;i++){const next=Math.fround(begin+(edge-begin)*i/gap);if(next===previous)return true;previous=next}
+  return false
+ }
+ const collapsedWest=collapsed(startX,-extent),collapsedEast=collapsed(endX,extent)
  function sampleX(middle){
   const sign=middle<0?-1:1,q=middle<0?-middle:middle-columns,edge=sign*extent,begin=sign<0?startX:endX
+  if(sign<0?collapsedWest:collapsedEast)return edge+sign*recipe.length*q/extra
   return q<=gap?begin+(edge-begin)*q/gap:edge+sign*recipe.length*(q-gap)/recipe.columns
  }
  // Only the explicitly pure native-field adapter caches column samples;
  // the general supplied-geometry API retains its original callback behavior.
  const columnsData=cacheColumns?new Array(width+1):null
  if(columnsData)for(let k=0;k<=width;k++){const m=k-extra;if(m>=0&&m<=columns)continue;const x=sampleX(m);columnsData[k]=[x,river(x),field.radius(x)+bankPadding,field.surface(x)]}
- for(let j=0;j<=rows;j++)for(let k=0;k<=width;k++){
-  const id=j*(width+1)+k,middle=k-extra
-  if(middle>=0&&middle<=columns){center(pos,uv,depth,id,j,middle);continue}
-  const c=columnsData?.[k],x=c?c[0]:sampleX(middle),z=(c?c[1]:river(x))+(j/rows*2-1)*(c?c[2]:field.radius(x)+bankPadding),y=c?c[3]:field.surface(x)
-  pos.setXYZ(id,x,y,z);depth[id]=Math.max(0,y-bed(x,z))
- }
- geo.setAttribute('depth',new T.BufferAttribute(depth,1));geo.computeVertexNormals();geo.computeBoundingBox();geo.computeBoundingSphere()
- return {geometry:geo,grid:{columns:width,rows,padding:.25}}
+ const geo=new T.PlaneGeometry(1,1,width,rows),pos=geo.attributes.position,uv=geo.attributes.uv,depth=new Float32Array(pos.count)
+ // The continuation land covers the same transverse native extent. No
+ // water may be generated outside that footprint, even with zero depth:
+ // the material can still draw an opaque surface wherever no land exists.
+ const edgeTolerance=Math.max(1e-6,extent*2**-23)
+ try{
+  for(let j=0;j<=rows;j++)for(let k=0;k<=width;k++){
+   const id=j*(width+1)+k,middle=k-extra,central=middle>=0&&middle<=columns
+   if(central)center(pos,uv,depth,id,j,middle)
+   else{
+    const c=columnsData?.[k],x=c?c[0]:sampleX(middle),z=(c?c[1]:river(x))+(j/rows*2-1)*(c?c[2]:field.radius(x)+bankPadding),y=c?c[3]:field.surface(x)
+    pos.setXYZ(id,x,y,z);depth[id]=Math.max(0,y-bed(x,z))
+   }
+   const a=id*3,b=id*2,x=pos.array[a],z=pos.array[a+2]
+   if(!Number.isFinite(x)||!Number.isFinite(pos.array[a+1])||!Number.isFinite(z)||
+    !Number.isFinite(depth[id])||depth[id]<0||!Number.isFinite(uv.array[b])||!Number.isFinite(uv.array[b+1]))
+    throw new RangeError('Nonfinite river continuation geometry')
+   if(Math.abs(z)>extent+edgeTolerance||(central&&Math.abs(x)>extent+edgeTolerance))
+    throw new RangeError('River continuation leaves native terrain width')
+  }
+  geo.setAttribute('depth',new T.BufferAttribute(depth,1));geo.computeVertexNormals();geo.computeBoundingBox();geo.computeBoundingSphere()
+  return {geometry:geo,grid:{columns:width,rows,padding:.25}}
+ }catch(error){geo.dispose();throw error}
 }
 
 // Existing decorative silhouette (not a collision obstacle). Keep its authored
