@@ -4,7 +4,7 @@ import {createCampaignMossEvolution,mossCell} from './campaign-moss-evolution.js
 import {prepareCampaignWoodContact,campaignWoodContactPass} from './campaign-wood-contact.js'
 import {campaignHeightfieldVisit} from './campaign-heightfield-visit.js'
 import {createCampaignForestVisit} from './campaign-forest-visit.js'
-import {campaignMaterialState,campaignMaterialRegion} from './campaign-material-state.js'
+import {campaignMaterialState,campaignMaterialRegion,campaignEnvironmentInitialWet,campaignEnvironmentSnapshot} from './campaign-material-state.js'
 import {rockVegetationContact,rockVegetationContactOverhang} from '@travessia/engine/vegetation-contact'
 import { acceptedImpactEvent } from '@travessia/engine/camera-effects'
 import { gameSpec } from '../game.js'
@@ -258,8 +258,10 @@ export class Game {
     if (edit) this.climate.set(edit.terrain.weather)
     else if(production&&this.region.weather!=='auto')this.climate.set(this.region.weather)
     const regionalSurface=this.#environmentSurface={field:this.field,owner:this}
+    const savedProps=level.propSeed===this.seed?level.props:null
     this.environment = environment({
-      saved: level.propSeed === this.seed ? level.props : null,
+      saved: savedProps,
+      initialWet: campaignEnvironmentInitialWet(this,savedProps),
       surface: ({ x, z }) => {
         const {field:f,owner}=regionalSurface
         if (f.bridge(x, z)) return 'stone'
@@ -604,7 +606,7 @@ export class Game {
     this.send('sparks', { at, kind, n, ...(contact ? {contact} : {}),...(presentation?{presentation}:{}),...(receipt?{receipt}:{}) })
   }
   storeProps() {
-    this.level.props = this.environment.snapshot()
+    this.level.props = campaignEnvironmentSnapshot(this)
     this.level.propSeed = this.seed
   }
   changeCrate(type, at) {
