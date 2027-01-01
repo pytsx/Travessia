@@ -9,7 +9,7 @@ const signature=value=>JSON.stringify(value??null)
 export function mountSceneCollectionPanel(container,{read,commit,currentWorld,saveJson,canEdit,revision,canUndo=()=>false,canRedo=()=>false,undo=()=>{},redo=()=>{},preflight,openWorld}){
  const panel=node('details'),heading=node('summary','Coleção de cenas · referências'),status=node('output'),error=node('output'),fields=node('fieldset')
  status.id='lab-collection-status';error.id='lab-collection-error';error.setAttribute('aria-live','polite');panel.append(heading,status,fields,error)
- let baseline=signature(read()),draft=structuredClone(read()??emptyStudioSceneCollection()),selected=draft.entry,anchor=null,diagnostic=null,pending=false,seen=revision?.()
+ let baseline=signature(read()),draft=structuredClone(read()??emptyStudioSceneCollection()),selected=draft.entry,anchor=null,diagnostic=null,pending=false,seen=revision?.(),importTicket=0
  const controls={};const editable=()=>canEdit()&&!pending;function select(id,title,parent=fields){const label=node('label',title),input=node('select');input.id='lab-collection-'+id;label.append(input);parent.append(label);controls[id]=input;return input}
  function input(id,title,type='text',parent=fields){const label=node('label',title),el=node('input');el.id='lab-collection-'+id;el.type=type;label.append(el);parent.append(label);controls[id]=el;return el}
  function button(id,title,fn,parent=fields){const el=node('button',title);el.id='lab-collection-'+id;el.type='button';el.onclick=()=>attempt(fn);parent.append(el);controls[id]=el;return el}
@@ -45,7 +45,19 @@ export function mountSceneCollectionPanel(container,{read,commit,currentWorld,sa
  const apply=button('apply','Aplicar coleção',()=>{const accepted=validateStudioSceneCollection(draft);commit(accepted.document);baseline=signature(accepted.document);draft=structuredClone(accepted.document);render()})
  button('discard','Descartar rascunho',()=>{draft=structuredClone(read()??emptyStudioSceneCollection());baseline=signature(read());selected=draft.entry;anchor=null;render()})
  const exportButton=button('save','Salvar coleção JSON',()=>{const accepted=validateStudioSceneCollection(draft);if(signature(accepted.document)!==baseline)throw Error('Aplique o rascunho antes de salvar.');saveJson(JSON.stringify(accepted.document,null,2))})
- const file=input('file','Abrir coleção JSON','file');file.accept='.json,application/json';file.onchange=async()=>{const source=file.files?.[0];file.value='';if(!source)return;try{if(!editable())throw Error('Pause antes de abrir.');if(source.size>2*1024*1024)throw Error('Coleção maior que 2 MiB.');const accepted=studioSceneCollectionCodec.load(await source.text());if(!editable())throw Error('Pause antes de abrir.');commit(accepted);diagnostic=null;draft=structuredClone(accepted);baseline=signature(accepted);selected=draft.entry;anchor=null;render();error.value=''}catch(e){error.value=e.message}}
+ const file=input('file','Abrir coleção JSON','file');file.accept='.json,application/json'
+ file.onchange=async()=>{
+  const source=file.files?.[0];file.value='';if(!source)return
+  if(!editable()){error.value='Pause antes de abrir.';return}
+  const ticket=++importTicket,stamp=revision?.(),before=signature(read()),local=signature(draft)
+  return runAsync(async()=>{
+   if(source.size>2*1024*1024)throw Error('Coleção maior que 2 MiB.')
+   const accepted=studioSceneCollectionCodec.load(await source.text())
+   if(ticket!==importTicket||!canEdit()||revision?.()!==stamp||signature(read())!==before||signature(draft)!==local)
+    throw Error('A coleção mudou durante a leitura. Abra o arquivo novamente.')
+   commit(accepted);diagnostic=null;draft=structuredClone(accepted);baseline=signature(accepted);selected=draft.entry;anchor=null;render()
+  })
+ }
  function attempt(fn){try{if(!editable())throw Error('Pause antes de editar a coleção.');fn();error.value=''}catch(e){error.value=e.message}}
  async function runAsync(fn){pending=true;render();try{await fn();error.value=''}catch(e){error.value=e.message}finally{pending=false;render()}}
  function change(op){diagnostic=null;const next=editStudioSceneCollectionDraft(draft,op);draft=next.draft;if(op.type.includes('scene')||op.type==='entry'){selected=next.selection??draft.entry;anchor=null}else if(op.type.includes('anchor'))anchor=next.selection??null;render()}
@@ -65,6 +77,6 @@ export function mountSceneCollectionPanel(container,{read,commit,currentWorld,sa
   const prior=choice.value;choice.replaceChildren(...draft.transitions.map(t=>option(t.id,source(t.from.scene).title+' → '+source(t.to.scene).title)));if(draft.transitions.some(t=>t.id===prior))choice.value=prior
   const dirty=signature(draft)!==baseline;controls.undo.disabled=dirty||!canUndo();controls.redo.disabled=dirty||!canRedo();controls['open-world'].disabled=dirty||!doc||!openWorld;controls.preflight.disabled=dirty||!!problem||!draft.transitions.length||!preflight;receipt.value=diagnostic?`${diagnostic.link} · Origem: ${diagnostic.source.status} ${diagnostic.source.reason??''} · Destino: ${diagnostic.destination.status} ${diagnostic.destination.reason??''} · Transição NÃO jogável: ${diagnostic.remaining.join(', ')}.`:pending?'Verificação em andamento…':'Nenhuma verificação · não comprova passagem entre mapas.';status.value=`${draft.scenes.length} cenas · ${draft.transitions.length} ligações · ${dirty?'rascunho':'salvo'}. Apenas referências/JSON: travessia entre mapas requer preflight físico.`;apply.disabled=!!problem||!dirty;exportButton.disabled=!!problem||dirty
  }
- function sync(){if(revision&&seen===revision()){fields.disabled=!editable();return}seen=revision?.();const value=signature(read());if(value!==baseline){diagnostic=null;baseline=value;draft=structuredClone(read()??emptyStudioSceneCollection());selected=draft.entry;anchor=null;render()}fields.disabled=!editable()}
- container.append(panel);render();return {sync,dispose(){panel.remove()}}
+ function sync(){if(!canEdit())importTicket++;if(revision&&seen===revision()){fields.disabled=!editable();return}seen=revision?.();const value=signature(read());if(value!==baseline){diagnostic=null;baseline=value;draft=structuredClone(read()??emptyStudioSceneCollection());selected=draft.entry;anchor=null;render()}fields.disabled=!editable()}
+ container.append(panel);render();return {sync,dispose(){importTicket++;panel.remove()}}
 }
