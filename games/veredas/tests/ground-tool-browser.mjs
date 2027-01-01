@@ -1,6 +1,6 @@
 // Production browser proof. All game writes use real controls; probes read.
 import {pressControl,aimReachableWork} from './input.mjs'
-import {installStorageDiagnostic} from './storage-diagnostic.mjs'
+import {installStorageDiagnostic,openGroundPersistenceContext} from './storage-diagnostic.mjs'
 import {chromium} from 'playwright-core'
 import {pathToFileURL} from 'node:url'
 import {mkdirSync,writeFileSync,copyFileSync} from 'node:fs'
@@ -20,9 +20,7 @@ async function earnedStart(){
 const earned=await earnedStart()
 const out=process.env.VEREDAS_PROOF
 if(out)mkdirSync(out,{recursive:true})
-const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--enable-webgl','--enable-unsafe-swiftshader']})
-const context=await browser.newContext({viewport:{width:1280,height:800},offline:true})
-let page,cdp,storageDiagnostic
+let proofContext,context,page,cdp,storageDiagnostic,proofFailure
 const errors=[],network=[],frames=[],events=[];let final={}
 function observe(page){
  page.on('pageerror',e=>errors.push(e.message))
@@ -52,6 +50,8 @@ const state=()=>page.evaluate(()=>veredas.state()),click=id=>pressControl(page,'
 const work=()=>page.evaluate(()=>veredas.work())
 async function capture(name){const s=await state();events.push({name,tick:s.tick,player:s.player,matter:s.matter,work:await work()});if(out)await page.screenshot({path:out+'/'+name+'.jpg',quality:91})}
 try{
+ proofContext=await openGroundPersistenceContext(chromium,{executablePath:process.env.CHROME_BIN||undefined,args:['--enable-webgl','--enable-unsafe-swiftshader'],viewport:{width:1280,height:800},offline:true})
+ context=proofContext.context
  const testUrl=new URL(pathToFileURL('dist/test-veredas.html'));if(process.env.VEREDAS_MATTER==='2')testUrl.searchParams.set('matter','2')
  const preparedStorageKey=await prepareFixture(testUrl.href)
  page=await context.newPage();cdp=await context.newCDPSession(page);observe(page)
@@ -152,4 +152,13 @@ try{
  assert.deepEqual(errors,[]);assert.deepEqual(network,[])
  console.log('AIMED WORK browser PASS',JSON.stringify({oldTick:old.tick,firstTick:first.tick,lot:lots[0],events:events.map(e=>({name:e.name,tick:e.tick,phase:e.work?.phase})),errors,network}))
  final={...final,events,cancelled,cancelRecord,restored}
-}finally{if(out)writeFileSync(out+'/receipt.json',JSON.stringify({...final,events,errors,network,frames},null,2));await browser.close()}
+}catch(error){proofFailure=error;throw error}
+finally{
+ const cleanup=[]
+ try{if(out)writeFileSync(out+'/receipt.json',JSON.stringify({...final,events,errors,network,frames},null,2))}catch(error){cleanup.push(error)}
+ try{await proofContext?.close()}catch(error){cleanup.push(error)}
+ if(cleanup.length){
+   if(!proofFailure&&cleanup.length===1)throw cleanup[0]
+   throw new AggregateError(proofFailure?[proofFailure,...cleanup]:cleanup,'Ground proof or cleanup failed')
+ }
+}
