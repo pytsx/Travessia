@@ -21,24 +21,45 @@ const earned=await earnedStart()
 const out=process.env.VEREDAS_PROOF
 if(out)mkdirSync(out,{recursive:true})
 const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--enable-webgl','--enable-unsafe-swiftshader']})
-const page=await browser.newPage({viewport:{width:1280,height:800},offline:true}),cdp=await page.context().newCDPSession(page)
+const context=await browser.newContext({viewport:{width:1280,height:800},offline:true})
+let page,cdp,storageDiagnostic
 const errors=[],network=[],frames=[],events=[];let final={}
-page.on('pageerror',e=>errors.push(e.message))
-page.on('console',m=>{if(m.type()==='error')errors.push(m.text())})
-page.on('request',r=>{if(/^https?:/.test(r.url()))network.push(r.url())})
-page.setDefaultTimeout(60000)
-const storageDiagnostic=await installStorageDiagnostic(page,cdp,slot,{earned})
+function observe(page){
+ page.on('pageerror',e=>errors.push(e.message))
+ page.on('console',m=>{if(m.type()==='error')errors.push(m.text())})
+ page.on('request',r=>{if(/^https?:/.test(r.url()))network.push(r.url())})
+ page.setDefaultTimeout(60000)
+}
+async function prepareFixture(testUrl){
+ // Only this temporary page owns the synthetic fixture writer. The shared
+ // context has no init script, and the page closes before proof input.
+ const prep=await context.newPage(),prepCDP=await context.newCDPSession(prep)
+ observe(prep)
+ try{
+   const diagnostic=await installStorageDiagnostic(prep,prepCDP,slot,{earned})
+   await prep.goto(testUrl)
+   await prep.waitForFunction(()=>window.veredas?.state().player.grounded)
+   await diagnostic.late()
+   const admitted=await diagnostic.admit(async()=>{
+     await prep.reload();await prep.waitForFunction(()=>window.veredas?.state().player.grounded)
+     await diagnostic.late()
+   })
+   assert(prep.isClosed(),'fixture writer page must close before proof page')
+   return admitted.storageKey
+ }finally{if(!prep.isClosed())await prep.close()}
+}
 const state=()=>page.evaluate(()=>veredas.state()),click=id=>pressControl(page,'#'+id,60000),pin=i=>pressControl(page,'[data-id="0:0:'+i+'"]',60000)
 const work=()=>page.evaluate(()=>veredas.work())
 async function capture(name){const s=await state();events.push({name,tick:s.tick,player:s.player,matter:s.matter,work:await work()});if(out)await page.screenshot({path:out+'/'+name+'.jpg',quality:91})}
 try{
- const testUrl=new URL(pathToFileURL('dist/test-veredas.html'));if(process.env.VEREDAS_MATTER==='2')testUrl.searchParams.set('matter','2');await page.goto(testUrl.href)
+ const testUrl=new URL(pathToFileURL('dist/test-veredas.html'));if(process.env.VEREDAS_MATTER==='2')testUrl.searchParams.set('matter','2')
+ const preparedStorageKey=await prepareFixture(testUrl.href)
+ page=await context.newPage();cdp=await context.newCDPSession(page);observe(page)
+ storageDiagnostic=await installStorageDiagnostic(page,cdp,slot)
+ await page.goto(testUrl.href)
  await page.waitForFunction(()=>window.veredas?.state().player.grounded)
  await storageDiagnostic.late()
- await storageDiagnostic.admit(async()=>{
-   await page.reload();await page.waitForFunction(()=>window.veredas?.state().player.grounded)
-   await storageDiagnostic.late()
- })
+ await storageDiagnostic.requirePrepared(earned,preparedStorageKey)
  const loaded=await state();assert.deepEqual(loaded.bag,earned.bag);assert.deepEqual(loaded.removed,earned.removed);assert.deepEqual(loaded.matter,earned.matter)
  await click('hoe')
  await page.keyboard.press('KeyV')

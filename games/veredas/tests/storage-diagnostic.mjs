@@ -8,19 +8,25 @@ export function requireStorageReceipt({rendererRaw,backendRaw}){
   if(typeof rendererRaw!=='string'||rendererRaw.length===0)throw Error('Renderer storage missing')
   if(backendRaw!==rendererRaw)throw Error('CDP storage receipt mismatch')
 }
+function fixtureStateMatches(earnedRaw,raw){
+  const {tick:initialTick,player:initialPlayer,...initialState}=JSON.parse(earnedRaw)
+  if(typeof raw!=='string')return false
+  try{
+    const {tick,player,...state}=JSON.parse(raw)
+    return Number.isSafeInteger(tick)&&tick>=initialTick&&isDeepStrictEqual(state,initialState)&&
+      (initialPlayer?Number.isFinite(player?.x)&&Number.isFinite(player?.z)&&
+        Math.hypot(player.x-initialPlayer.x,player.z-initialPlayer.z)<.02:player===undefined)
+  }catch{return false}
+}
+export function requirePreparedFixture(receipt,earnedRaw){
+  requireStorageReceipt(receipt)
+  if(receipt.seededRaw!==null||!fixtureStateMatches(earnedRaw,receipt.documentStartRaw)||!fixtureStateMatches(earnedRaw,receipt.rendererRaw))
+    throw Error('Prepared fixture missing or changed in read-only proof page')
+}
 export async function admitFixtureStorage({read,reload,seal,earnedRaw}){
   // No work has happened during admission. Idle clock/physical settling can
   // change tick and pose; all actual authored/earned state must remain exact.
-  const {tick:initialTick,player:initialPlayer,...initialState}=JSON.parse(earnedRaw)
-  const sameFixture=raw=>{
-    if(typeof raw!=='string')return false
-    try{
-      const {tick,player,...state}=JSON.parse(raw)
-      return Number.isSafeInteger(tick)&&tick>=initialTick&&isDeepStrictEqual(state,initialState)&&
-        (initialPlayer?Number.isFinite(player?.x)&&Number.isFinite(player?.z)&&
-          Math.hypot(player.x-initialPlayer.x,player.z-initialPlayer.z)<.02:player===undefined)
-    }catch{return false}
-  }
+  const sameFixture=raw=>fixtureStateMatches(earnedRaw,raw)
   const check=(r,bootstrap)=>{
     if(typeof r.rendererRaw!=='string'||r.rendererRaw.length===0)throw Error('Initial fixture missing')
     if(r.documentStartRaw===null?r.seededRaw!==earnedRaw:r.seededRaw!==null)throw Error('Initial fixture bytes changed or non-null slot overwritten')
@@ -79,12 +85,11 @@ export async function installStorageDiagnostic(page,cdp,slot,{earned}={}){
     addEventListener('pagehide',()=>sample('pagehide-before-app'))
     document.addEventListener('visibilitychange',()=>{if(document.hidden)sample('hidden-before-app')})
   }
-  let identifier=null,sealed=!seedMode
-  if(seedMode){
-    const script=await cdp.send('Page.addScriptToEvaluateOnNewDocument',{source:'('+init.toString()+')('+JSON.stringify({slot,seedMode,earned})+')'})
-    identifier=script.identifier
-    if(typeof identifier!=='string'||!identifier)throw Error('Initial fixture initializer unavailable')
-  }else await page.addInitScript(init,{slot,seedMode:false})
+  // Playwright page-level init is installed on this page's real target
+  // across file:// navigation. The preparation page is physically closed
+  // before a separate read-only proof page can exist; context has no writer.
+  let sealed=!seedMode,preparedKey
+  await page.addInitScript(init,{slot,seedMode,earned})
   let receipts=new Set()
   page.on('console',m=>{const text=m.text();if(text.startsWith('VEREDAS STORAGE '))console.log(text)})
   page.on('crash',()=>console.log('VEREDAS PAGE CRASH',page.url()))
@@ -124,29 +129,45 @@ export async function installStorageDiagnostic(page,cdp,slot,{earned}={}){
     const rendererRaw=backendRaw===before.rendererRaw?before.rendererRaw:after.rendererRaw
     const received=receipts.has(rendererRaw)
     console.log('VEREDAS STORAGE RECEIPT',JSON.stringify({phase,storageKey,rendererBytes:rendererRaw?.length??null,backendBytes:backendRaw?.length??null,exact:rendererRaw===backendRaw,received,documentStartBytes:after.documentStartRaw?.length??null,seeded:after.seededRaw!==null}))
-    return {...after,rendererRaw,backendRaw,received}
+    return {...after,rendererRaw,backendRaw,received,storageKey}
   }
   const seal=async()=>{
-    if(sealed||!identifier)throw Error('Initial fixture already disarmed')
-    await cdp.send('Page.removeScriptToEvaluateOnNewDocument',{identifier})
-    identifier=null
-    await page.addInitScript(init,{slot,seedMode:false})
+    if(sealed)throw Error('Initial fixture already disarmed')
+    await page.close()
+    if(!page.isClosed())throw Error('Initial fixture page did not close')
     sealed=true
   }
   return {
     async admit(reload){
       if(!seedMode||sealed)throw Error('Initial fixture admission unavailable')
-      const result=await admitFixtureStorage({read:()=>storageReceipt('initial-admission'),reload,seal,earnedRaw:JSON.stringify(earned)})
-      console.log('VEREDAS INITIAL STORAGE ADMITTED',JSON.stringify(result))
-      return result
+      let storageKey
+      const result=await admitFixtureStorage({read:async()=>{
+        const receipt=await storageReceipt('initial-admission')
+        if(typeof receipt.storageKey!=='string'||!receipt.storageKey)throw Error('Initial storage key missing')
+        if(storageKey!==undefined&&receipt.storageKey!==storageKey)throw Error('Initial storage key changed')
+        storageKey=receipt.storageKey;return receipt
+      },reload,seal,earnedRaw:JSON.stringify(earned)})
+      console.log('VEREDAS INITIAL STORAGE ADMITTED',JSON.stringify({...result,storageKey}))
+      return {...result,storageKey}
+    },
+    async requirePrepared(earned,expectedStorageKey){
+      if(seedMode)throw Error('Only the read-only proof page can admit prepared storage')
+      const receipt=await storageReceipt('prepared-proof-page')
+      if(typeof expectedStorageKey!=='string'||receipt.storageKey!==expectedStorageKey)throw Error('Prepared fixture storage key changed')
+      requirePreparedFixture(receipt,JSON.stringify(earned))
+      preparedKey=receipt.storageKey
+      console.log('VEREDAS PREPARED FIXTURE SURVIVED PAGE CLOSE')
     },
     async requireReceipt(phase){
-      if(!sealed)throw Error('Initial fixture not disarmed')
-      requireStorageReceipt(await storageReceipt(phase))
+      if(seedMode||!sealed)throw Error('Initial fixture not disarmed')
+      const receipt=await storageReceipt(phase)
+      if(preparedKey!==undefined&&receipt.storageKey!==preparedKey)throw Error('Proof storage key changed')
+      requireStorageReceipt(receipt)
     },
     async requireReopened(){
-      if(!sealed)throw Error('Initial fixture not disarmed')
+      if(seedMode||!sealed)throw Error('Initial fixture not disarmed')
       const receipt=await storageReceipt('reopened')
+      if(preparedKey!==undefined&&receipt.storageKey!==preparedKey)throw Error('Proof storage key changed')
       if(typeof receipt.documentStartRaw!=='string'||receipt.seededRaw!==null)throw Error('Saved bytes missing at document start; no fixture restore permitted')
       requireStorageReceipt(receipt)
     },

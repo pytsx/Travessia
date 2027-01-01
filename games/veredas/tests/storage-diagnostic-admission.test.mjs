@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import vm from 'node:vm'
-import {admitFixtureStorage,requireStorageReceipt,installStorageDiagnostic} from './storage-diagnostic.mjs'
+import {admitFixtureStorage,requirePreparedFixture,requireStorageReceipt,installStorageDiagnostic} from './storage-diagnostic.mjs'
 
 const earned={tick:60,bag:{hoe:1,pick:1},matter:{revision:0,deltas:[],carried:[]}}
 const raw=JSON.stringify(earned),saved=JSON.stringify({...earned,tick:1806,matter:{revision:2,deltas:[1,2],carried:[1,2]}})
@@ -40,53 +40,74 @@ test('gameplay receipt is read-only and never permits repair of missing or diffe
  requireStorageReceipt({rendererRaw:saved,backendRaw:saved})
  for(const r of [{rendererRaw:null,backendRaw:saved},{rendererRaw:saved,backendRaw:null},{rendererRaw:saved,backendRaw:raw}])assert.throws(()=>requireStorageReceipt(r),/storage/)
 })
-test('actual adapter removable initializer seeds only before admission, then read-only reload fails missing save',async()=>{
- const slot='travessia:veredas:synthetic',initializers=new Map(),readOnly=[],pageEvents=new Map(),cdpEvents=new Map(),calls=[],writes=[]
- let renderer=null,backend=null,connected=false,current=null
- const frame={url:()=> 'file:///synthetic.html'}
- const cdp={on:(name,fn)=>cdpEvents.set(name,fn),async send(method,args){
+test('first read-only page requires surviving initial raw, exact durable state and matching backend',()=>{
+ const healthy=first({documentStartRaw:raw,seededRaw:null,received:false})
+ requirePreparedFixture(healthy,raw)
+ for(const broken of [first({documentStartRaw:null,seededRaw:null}),first({documentStartRaw:saved,seededRaw:null}),first({rendererRaw:saved,backendRaw:saved,documentStartRaw:raw,seededRaw:null}),first({documentStartRaw:raw,seededRaw:raw}),first({backendRaw:null,documentStartRaw:raw,seededRaw:null})])assert.throws(()=>requirePreparedFixture(broken,raw))
+})
+function browserContext(){
+ const slot='travessia:veredas:synthetic',writes=[],calls=[],pages=[]
+ let backend=null
+ const context={async newPage(){
+  const initializers=[],pageEvents=new Map(),cdpEvents=new Map()
+  let renderer=null,current=null,connected=false,closed=false
+  const frame={url:()=> 'file:///synthetic.html'}
+  const cdp={on:(name,fn)=>cdpEvents.set(name,fn),async send(method,args){
    calls.push([method,args])
-   if(method==='Page.addScriptToEvaluateOnNewDocument'){initializers.set('one',args.source);return {identifier:'one'}}
-   if(method==='Page.removeScriptToEvaluateOnNewDocument'){assert.ok(initializers.delete(args.identifier));return {}}
    if(method==='DOMStorage.enable')return {}
    if(method==='Page.getFrameTree')return {frameTree:{frame:{id:'f',url:frame.url()}}}
    if(method==='Storage.getStorageKeyForFrame')return {storageKey:'file:///'}
    if(method==='DOMStorage.getDOMStorageItems')return {entries:backend===null?[]:[[slot,backend]]}
    throw Error('unexpected CDP '+method)
- }}
- const page={on:(e,fn)=>pageEvents.set(e,fn),mainFrame:()=>frame,url:frame.url,
-   async addInitScript(fn,arg){readOnly.push('('+fn.toString()+')('+JSON.stringify(arg)+')')},
-   async evaluate(fn,arg){return vm.runInContext('('+fn.toString()+')('+JSON.stringify(arg)+')',current)}
- }
- function navigate(existing,{connect}){
-   renderer=existing;backend=connect?existing:null;connected=connect
-   current=vm.createContext({localStorage:{getItem:()=>renderer,setItem(key,value){
-      assert.equal(key,slot);writes.push(value);renderer=value
-      if(connected){const oldValue=backend;backend=value;cdpEvents.get('DOMStorage.domStorageItemAdded')?.({storageId:{storageKey:'file:///',isLocalStorage:true},key,newValue:value,oldValue})}
+  }}
+  const page={on:(e,fn)=>pageEvents.set(e,fn),mainFrame:()=>frame,url:frame.url,
+   async addInitScript(fn,arg){assert(!closed);initializers.push('('+fn.toString()+')('+JSON.stringify(arg)+')')},
+   async evaluate(fn,arg){assert(!closed);return vm.runInContext('('+fn.toString()+')('+JSON.stringify(arg)+')',current)},
+   async close(){closed=true;initializers.length=0;current=null},isClosed:()=>closed,
+   navigate(existing=backend,{connect=true}={}){
+    assert(!closed);renderer=existing;backend=connect?existing:null;connected=connect
+    current=vm.createContext({localStorage:{getItem:()=>renderer,setItem(key,value){
+     assert.equal(key,slot);writes.push(value);renderer=value
+     if(connected){const oldValue=backend;backend=value;cdpEvents.get('DOMStorage.domStorageItemAdded')?.({storageId:{storageKey:'file:///',isLocalStorage:true},key,newValue:value,oldValue})}
     }},location:{href:frame.url(),origin:'file://'},document:{hidden:false,addEventListener(){}},addEventListener(){},console:{info(){}}})
-   pageEvents.get('framenavigated')?.(frame)
-   for(const script of [...initializers.values(),...readOnly])vm.runInContext(script,current)
- }
- const d=await installStorageDiagnostic(page,cdp,slot,{earned})
- navigate(null,{connect:false}) // renderer-only fixture, same failure trace
- assert.deepEqual(writes,[raw]);assert.equal(backend,null)
+    pageEvents.get('framenavigated')?.(frame)
+    for(const script of initializers)vm.runInContext(script,current)
+   },
+   gameSave(value){assert(!closed);renderer=backend=value},
+   get renderer(){return renderer},get initializers(){return initializers.length},cdp
+  };pages.push(page);return page
+ }}
+ return {context,slot,writes,calls,pages,get backend(){return backend},lose(){backend=null}}
+}
+test('actual adapter uses page-level init only, closes preparation writer and reads surviving fixture on distinct proof page',async()=>{
+ const b=browserContext(),p=await b.context.newPage()
+ const d=await installStorageDiagnostic(p,p.cdp,b.slot,{earned})
+ p.navigate(null,{connect:false}) // renderer-only fixture, like prior failure
+ assert.deepEqual(b.writes,[raw]);assert.equal(b.backend,null)
  await assert.rejects(()=>d.requireReceipt('premature'),/not disarmed/)
  let count=0
- assert.deepEqual(await d.admit(async()=>{count++;navigate(null,{connect:true})}),{reloaded:true})
- assert.equal(count,1);assert.deepEqual(writes,[raw,raw]);assert.equal(initializers.size,0);assert.equal(readOnly.length,1)
- renderer=backend=saved // stand-in for the real game's successful save, not a harness write
- await d.requireReceipt('gameplay')
- navigate(saved,{connect:true});await d.requireReopened();assert.deepEqual(writes,[raw,raw])
- navigate(null,{connect:true});await assert.rejects(()=>d.requireReopened(),/Saved bytes missing/)
- assert.deepEqual(writes,[raw,raw]);assert.equal(renderer,null);assert.equal(backend,null)
- assert.equal(calls.filter(([name])=>name==='Page.removeScriptToEvaluateOnNewDocument').length,1)
- await assert.rejects(()=>d.admit(async()=>{throw Error('reseed')}),/unavailable/)
+ const admission=await d.admit(async()=>{count++;p.navigate(null,{connect:true})});assert.deepEqual(admission,{reloaded:true,storageKey:'file:///'})
+ assert.equal(count,1);assert.deepEqual(b.writes,[raw,raw]);assert.ok(p.isClosed());assert.equal(p.initializers,0)
+ const proof=await b.context.newPage(),read=await installStorageDiagnostic(proof,proof.cdp,b.slot)
+ proof.navigate();await assert.rejects(()=>read.requirePrepared(earned,'wrong key'),/storage key changed/);await read.requirePrepared(earned,admission.storageKey);assert.equal(proof.initializers,1)
+ proof.gameSave(saved) // stand-in for a successful game write, not a fixture writer
+ await read.requireReceipt('gameplay')
+ proof.navigate();await read.requireReopened();assert.deepEqual(b.writes,[raw,raw])
+ proof.navigate(null);await assert.rejects(()=>read.requireReopened(),/Saved bytes missing/)
+ assert.deepEqual(b.writes,[raw,raw]);assert.equal(proof.renderer,null);assert.equal(b.backend,null)
+ await assert.rejects(()=>read.admit(async()=>assert.fail('reseed')),/unavailable/)
+ await assert.rejects(()=>d.admit(async()=>assert.fail('reseed')),/unavailable/)
+ assert(!b.calls.some(([name])=>name.includes('ScriptToEvaluateOnNewDocument')))
 })
-test('fixture initializer never overwrites a non-null slot',async()=>{
- const slot='travessia:veredas:synthetic';let source,events=0
- const page={on(){},async addInitScript(){throw Error('unexpected')}}
- const cdp={on(){},async send(method,arg){if(method==='Page.addScriptToEvaluateOnNewDocument'){source=arg.source;return {identifier:'one'}}if(method==='DOMStorage.enable')return {};throw Error(method)}}
- await installStorageDiagnostic(page,cdp,slot,{earned})
- const ctx=vm.createContext({localStorage:{getItem:()=>saved,setItem(){events++}},location:{href:'file:///synthetic',origin:'file://'},document:{hidden:false,addEventListener(){}},addEventListener(){},console:{info(){}}})
- vm.runInContext(source,ctx);assert.equal(events,0);assert.equal(ctx.__veredasSaveAtDocumentStart,saved);assert.equal(ctx.__veredasFixtureSeededRaw,null)
+test('fixture never overwrites non-null and loss between preparation close and proof does not reseed',async()=>{
+ const b=browserContext(),p=await b.context.newPage()
+ let d=await installStorageDiagnostic(p,p.cdp,b.slot,{earned})
+ p.navigate(saved);assert.deepEqual(b.writes,[]);await assert.rejects(()=>d.admit(async()=>assert.fail('reseed')),/different data/)
+ await p.close()
+ const prep=await b.context.newPage();d=await installStorageDiagnostic(prep,prep.cdp,b.slot,{earned})
+ prep.navigate(null);await d.admit(async()=>assert.fail('unexpected reload'));assert.ok(prep.isClosed())
+ b.lose()
+ const proof=await b.context.newPage(),read=await installStorageDiagnostic(proof,proof.cdp,b.slot)
+ proof.navigate();await assert.rejects(()=>read.requirePrepared(earned,'file:///'),/Renderer storage missing/)
+ assert.deepEqual(b.writes,[raw]);assert.equal(b.backend,null);assert.equal(proof.renderer,null)
 })
