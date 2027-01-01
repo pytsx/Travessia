@@ -10,7 +10,7 @@ const {outputFiles:[out]}=await build({stdin:{resolveDir:process.cwd(),contents:
  loader:{'.gz':'binary','.webp':'empty'},bundle:true,write:false,platform:'node',format:'esm'})
 const {passengers,Group,Sprite,SpriteMaterial,Vector3}=await import('data:text/javascript;base64,'+Buffer.from(out.contents).toString('base64'))
 const yard={glow(parent){const o=new Sprite(new SpriteMaterial());parent.add(o);return o}}
-const dt=1/60
+const dt=1/60, costs=process.env.RESCUE_COST?[]:null
 const snap=g=>[g.time,g.people,g.transfer,g.target.id,g.boat.x,g.boat.z,g.integrity,...g.survivors.flatMap(p=>[p.x,p.z,p.yaw,p.seat,p.boarded])]
 async function attempt(id,hz,change,at=60){
  const scene=new Group(),boat=new Group(),g=new Voyage(true)
@@ -29,7 +29,9 @@ async function attempt(id,hz,change,at=60){
     boat.position.set(b.x,g.pose.height,b.z)
     boat.rotation.set(g.pose.pitch,-b.yaw,g.pose.roll,'YXZ')
     boat.updateMatrixWorld(true)
+    const start=costs&&performance.now()
     const contacts=people(g,g.time,boat,false)
+    if(costs&&tick>32)costs.push(performance.now()-start)
     assert.deepEqual(snap(g),frame)
     const y=passenger.position.y-ocean.at(p.x,p.z,g.time,g.climate.state.swell)-.025
     const pts=joints.map(bone=>bone.getWorldPosition(new Vector3()))
@@ -42,7 +44,7 @@ async function attempt(id,hz,change,at=60){
       assert.equal(g.transfer,0)
       assert.equal(p.seat,-1)
       assert.equal(g.people,0)
-      assert.ok(contacts.some(c=>c.x===p.x&&c.z===p.z))
+      assert.ok(contacts.some(c=>c.x===p.x&&c.z===p.z&&c.strength===.73))
     }
     if(tick>at+42&&p.seat<0)transition=Math.max(transition,...[2,3].map(i=>pts[i].distanceTo(previous.pts[i])*1000))
     previous={pts,y}
@@ -76,6 +78,11 @@ test('interrupted haul, independent passenger and real moving deck on a new atte
    const r=await attempt(id,hz,change,at)
    cases.push(r)
    console.log('rescue',JSON.stringify(r))
+ }
+ if(costs){
+   costs.sort((a,b)=>a-b)
+   const q=x=>costs[Math.floor(costs.length*x)]
+   console.log('passengerCPU',JSON.stringify({n:costs.length,p50:q(.5),p95:q(.95),p99:q(.99)}))
  }
  for(const r of cases){
    assert.ok(r.level>.09&&Math.abs(r.settled)<.0001)

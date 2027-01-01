@@ -35,6 +35,17 @@ try{
       info.autoReset=false;info.reset()
       try{sea.draw(g,g.time,false,camera,false)}finally{info.autoReset=reset}
       pics.push({tick,jpg:document.querySelector('#sea').toDataURL('image/jpeg',.9),calls:info.render.calls,triangles:info.render.triangles,...info.memory,gl:gl.getContext().getError()})
+      // The boarding passenger can be occluded by the bow in the pilot view.
+      // Same posed scene, fixed second camera, excluded from the frame counters.
+      if(tick===60||tick===61){
+        const side=sea.display.cam.clone()
+        side.position.set(g.boat.x+2.3,.92,g.boat.z-2.08)
+        side.lookAt(g.boat.x+1.49,.19,g.boat.z-.52)
+        gl.setRenderTarget(null)
+        gl.clear()
+        gl.render(sea.scene,side)
+        pics.push({tick:'side-'+tick,jpg:document.querySelector('#sea').toDataURL('image/jpeg',.85),gl:gl.getContext().getError()})
+      }
     }else{
       boat.position.set(g.boat.x,g.pose.height,g.boat.z)
       boat.rotation.set(g.pose.pitch,-g.boat.yaw,g.pose.roll,'YXZ')
