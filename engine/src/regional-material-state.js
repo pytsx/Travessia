@@ -47,6 +47,9 @@ function climateTick(time){
  const tick=Math.round(time/fixedStep);check(validTick(tick),'weather tick')
  return tick
 }
+// A rounded fixed tick is an address, not proof of the same observation.
+// Allow only floating roundoff from equivalent elapsed-time arithmetic.
+const sameWeatherTime=(a,b)=>a===b||Math.abs(a-b)<=4*Number.EPSILON*Math.max(1,Math.abs(a),Math.abs(b))
 // Existing spatialClimate facade: sampleAt is local-grid input, but the
 // generated weather is global. Use its authoritative clock/envelope for all
 // aligned, already updated grids. Nearest covering origin with stable tie
@@ -90,7 +93,7 @@ export function regionalClimateSource(climate,neighbors=[]){
    }
    check(chosen,'weather coverage/clock')
    const f=chosen.field,selectedTime=observationTime(chosen.owner,f)
-   check(climateTick(selectedTime)===tick,'weather coverage/clock')
+   check(climateTick(selectedTime)===tick&&sameWeatherTime(selectedTime,time),'weather coverage/clock')
    const result=typeof chosen.owner.sampleAt=='function'?chosen.owner.sampleAt(x-f.originX,z-f.originZ,out,f):climate.sampleAt(x-f.originX,z-f.originZ,out,f)
    check(observationTime(climate,climate.field)===time&&observationTime(chosen.owner,f)===selectedTime,'weather changed during sample')
    return result
