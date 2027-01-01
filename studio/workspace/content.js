@@ -97,25 +97,49 @@ export function outliner(api,onPick) {
   refresh(true)
   return refresh
 }
+// A catalogue drag is an intent on one authoring revision, and its source
+// tile owns the completion. Returning to edit mode is not a new drag.
+export function catalogDragIntent(){
+  let current
+  const editable=state=>state.canEdit&&!state.playing
+  return {
+    start(type,source,state){
+      if(!editable(state))return false
+      current={type,source,revision:state.revision}
+      return true
+    },
+    read(state){return current&&editable(state)&&current.revision===state.revision?current:undefined},
+    get active(){return !!current},
+    end(source){
+      if(!current||source!==undefined&&source!==current.source)return false
+      current=undefined
+      return true
+    }
+  }
+}
 export function library(api,preferences,save,arm,onMaterial) {
   const search=$('ws-find'),filter=$('ws-filter'),grid=$('ws-assets')
   const catalogue=api.catalog()
   const canvas=lab('canvas')
-  let dragging,anchor
-  const leave=()=>{if(dragging)api.command('dragOver','',0,0)}
+  const drag=catalogDragIntent()
+  let anchor
+  const leave=()=>{if(drag.active)api.command('dragOver','',0,0)}
+  const cancel=source=>{if(drag.end(source))api.command('dragOver','',0,0)}
   canvas.addEventListener('dragleave',leave)
   canvas.addEventListener('dragover',event=>{
-    if(dragging&&api.state.canEdit){
+    const intent=drag.read(api.state)
+    if(intent){
       event.preventDefault();event.dataTransfer.dropEffect='copy'
-      api.command('dragOver',dragging,event.clientX,event.clientY)
+      api.command('dragOver',intent.type,event.clientX,event.clientY)
     }
   })
   canvas.addEventListener('drop',async event=>{
-    if(!dragging||!api.state.canEdit)return
+    const intent=drag.read(api.state)
+    if(!intent){cancel();return}
     event.preventDefault()
     // Resolve the ray before closing the drawer changes viewport dimensions.
-    const type=dragging
-    leave();dragging=undefined
+    const type=intent.type
+    cancel()
     if(event.shiftKey){
       const hit=api.command('hit',event.clientX,event.clientY)
       if(hit?.at){await api.command('insertAt',type,hit.at);arm(type);return}
@@ -178,8 +202,11 @@ export function library(api,preferences,save,arm,onMaterial) {
           if(thumbs.has(type)){image.src=thumbs.get(type);button.querySelector('svg')?.remove()}
           else observer.observe(button)
           button.draggable=true
-          button.ondragstart=e=>{dragging=type;e.dataTransfer.effectAllowed='copy';e.dataTransfer.setData('text/plain',name)}
-          button.ondragend=()=>{leave();dragging=undefined}
+          button.ondragstart=e=>{
+            if(!drag.start(type,button,api.state)){e.preventDefault();return}
+            e.dataTransfer.effectAllowed='copy';e.dataTransfer.setData('text/plain',name)
+          }
+          button.ondragend=()=>cancel(button)
         }
         button.title=name+' · '+source+' · '+(type==='import'?'Selecione um arquivo incorporado':'Clique e posicione no terreno')
         button.onclick=()=>{
@@ -203,7 +230,10 @@ export function library(api,preferences,save,arm,onMaterial) {
   }
   search.oninput=filter.onchange=display
   $('ws-content').addEventListener('click',()=>{anchor=undefined})
-  api.subscribe((a,b)=>{if(a.revision!==b.revision||a.playing||a.selected!==b.selected)anchor=undefined})
+  api.subscribe((a,b)=>{
+    if(a.revision!==b.revision||a.playing||a.selected!==b.selected)anchor=undefined
+    if(drag.active&&!drag.read(a))cancel()
+  })
   display()
   return (category='',point)=>{
     anchor=point

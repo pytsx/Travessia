@@ -1,20 +1,27 @@
+import {growPoint} from './crown-growth.js'
 // CPU counterpart of the actual vegetation shader, using the same packed
 // Float32 uniforms and wind image. No independent climate/reaction clock.
 const C=Object.freeze({gustBase:.68,gustAmplitude:.32,gustX:.107,gustZ:.083,gustTime:1.17,waveX:.27,waveZ:.18,waveTime:2.18,wave2:.33,wave2X:.79,wave2Time:3.61,flutterX:3.41,flutterZ:2.18,flutterTime:6.1,flutterAmplitude:.18,swayBase:.7,down:.12,legacyZ:.43,maxStrength:2.6,minMagnitude:.001,decodeScale:4,decodeOffset:2})
 export const vegetationWindConstants=C
 const clamp=(x,min,max)=>Math.min(max,Math.max(min,x)),mix=(a,b,t)=>a+(b-a)*t,f=Math.fround
 const finite=(v,n)=>v?.length===n&&Array.from(v).every(x=>Number.isFinite(x)&&Number.isFinite(f(x)))
+// The CPU pose and GPU uniforms consume the same admitted clock and wind
+// image. Scalar predicates avoid constructing/copying a pose per render.
+const finiteFloat=x=>Number.isFinite(x)&&Number.isFinite(f(x))
+export const validVegetationClock=(time,strength,x,z)=>finiteFloat(time)&&Number.isFinite(strength)&&strength>=0&&strength<=C.maxStrength&&finiteFloat(x)&&finiteFloat(z)
+export const validVegetationWindField=(size,bytes,min,scale,bias,blend)=>size===32&&bytes instanceof Uint8Array&&bytes.length===size*size*4&&finiteFloat(min)&&finiteFloat(scale)&&f(scale)>0&&finiteFloat(bias)&&Number.isFinite(blend)&&blend>=0&&blend<=1
+export const validVegetationWindRevision=revision=>revision==null||Number.isSafeInteger(revision)&&revision>=0
 
 const directionTransform=(p,m)=>m?[m[0]*p[0]+m[4]*p[1]+m[8]*p[2],m[1]*p[0]+m[5]*p[1]+m[9]*p[2],m[2]*p[0]+m[6]*p[1]+m[10]*p[2]]:p.slice()
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]]
 export function vegetationPoseSnapshot({tick,time,strength,origin=[0,0],field=null}){
- if(!Number.isSafeInteger(tick)||tick<0||!Number.isFinite(time)||!Number.isFinite(f(time))||!Number.isFinite(strength)||strength<0||strength>C.maxStrength||!finite(origin,2))throw TypeError('Invalid vegetation pose')
+ if(!Number.isSafeInteger(tick)||tick<0||origin?.length!==2||!validVegetationClock(time,strength,origin[0],origin[1]))throw TypeError('Invalid vegetation pose')
  const t=f(time),s=f(strength),o=Object.freeze(Array.from(origin,f));let sample=null,revision=null,fieldInfo=null,copyWindImage=null
  if(field){
   const {size,bytes,bounds,blend}=field
-  if(size!==32||!(bytes instanceof Uint8Array)||bytes.length!==size*size*4||!finite(bounds,3)||f(bounds[1])<=0||!Number.isFinite(blend)||blend<0||blend>1)throw TypeError('Invalid vegetation pose field')
+  if(bounds?.length!==3||!validVegetationWindField(size,bytes,bounds[0],bounds[1],bounds[2],blend))throw TypeError('Invalid vegetation pose field')
   const data=bytes.slice(),[min,scale,bias]=Array.from(bounds,f),b=f(blend);revision=field.revision??null
-  if(revision!==null&&(!Number.isSafeInteger(revision)||revision<0))throw TypeError('Invalid wind revision')
+  if(!validVegetationWindRevision(revision))throw TypeError('Invalid wind revision')
   fieldInfo=Object.freeze({size,bounds:Object.freeze([min,scale,bias]),blend:b});copyWindImage=()=>data.slice()
   sample=(x,z)=>{if(!Number.isFinite(x)||!Number.isFinite(z))throw TypeError('Invalid vegetation sample');const gx=clamp(((x-min)*scale+bias)*size-.5,0,size-1),gz=clamp(((z-min)*scale+bias)*size-.5,0,size-1),ix=Math.min(size-2,Math.floor(gx)),iz=Math.min(size-2,Math.floor(gz)),u=gx-ix,v=gz-iz,k=(iz*size+ix)*4,j=k+size*4
    const channel=c=>mix(mix(data[k+c],data[k+4+c],u),mix(data[j+c],data[j+4+c],u),v)/255
@@ -34,6 +41,8 @@ function validateFrame(snapshot,{amplitude,flutter=true,space='world',instanceMa
 }
 export function prepareVegetationPoseFrame(snapshot,options){
  validateFrame(snapshot,options)
+ const crown=options.crown?.data,point=crown?new Float64Array(3):null
+ if(crown&&(!finite(crown,12)||!(crown[2]>0&&crown[3]>0)))throw TypeError('Invalid crown pose')
  const {amplitude,flutter=true,space='world',instanceMatrix:im=null,modelMatrix:mm=null,batchingMatrix:bm=null,limbAmplitude=0,limbResponseMax=0,coherentTree=null}=options,world=space==='world',t=snapshot.time,strength=snapshot.strength,ox=snapshot.origin[0],oz=snapshot.origin[1]
  // All inputs are immutable for this canonical frame. The field sample at
  // instance origin and the structural volume determinant do not depend on vertex.
@@ -59,6 +68,7 @@ export function prepareVegetationPoseFrame(snapshot,options){
  // by their owning surface before this frame is prepared.
  return function pose(position,at,bend,limbFlex,li,limbResponse,ri,out,oi,groundY=0){
   let px=f(position[at]),py=f(position[at+1]),pz=f(position[at+2]),x,y,z
+  if(crown){growPoint(crown,px,py,pz,point);px=point[0];py=point[1];pz=point[2]}
   if(bm){x=bm[0]*px+bm[4]*py+bm[8]*pz+bm[12];y=bm[1]*px+bm[5]*py+bm[9]*pz+bm[13];z=bm[2]*px+bm[6]*py+bm[10]*pz+bm[14];px=x;py=y;pz=z}
   if(im){x=im[0]*px+im[4]*py+im[8]*pz+im[12];y=im[1]*px+im[5]*py+im[9]*pz+im[13];z=im[2]*px+im[6]*py+im[10]*pz+im[14];px=x;py=y;pz=z}
   if(groundY)py+=groundY;

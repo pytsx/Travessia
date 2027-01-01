@@ -1,3 +1,4 @@
+import {production} from './adventure-content.js'
 import { checkpointStorage } from '@travessia/engine'
 import { gifts } from './dons.js'
 import { storageScope } from '../campaign.js'
@@ -13,11 +14,12 @@ export const clean = (str) =>
 // Normal saves keep their original keys. Preserve the isolated prototype
 // namespace only for players explicitly reopening its old URL, never merge profiles.
 const pilot=typeof location!=='undefined'&&new URLSearchParams(location.search).get('mastery')==='defeats'
-const scope = (pilot?'mastery-defeats.':'')+storageScope(campaign)
+const scope = (pilot?'mastery-defeats.':'')+storageScope(production??campaign)
 export const key = (name, free) =>
   'comedia.1.' + (free ? 'livre.' : 'campanha.') + clean(name).toLocaleLowerCase('pt-BR')
 export function fresh(name, free = false) {
   return {
+    ...(production?{seeds:production.regions.map(r=>r.seed)}:{}),
     name: clean(name),
     free,
     chapter: 0,
@@ -53,18 +55,63 @@ export function remember(slot) {
 export function saveSettings(settings){
   return settingsStore.writeLegacy([{key:'comedia.settings',value:settings}]).status==='ok'
 }
-export function save(data) {
-  if(!record(data)||typeof data.name!=='string')return false
-  // Recovery is explicit on save, never on inspection. Names are generated
-  // from the prior consistent view, then saved alongside the original slot.
-  if(campaignStore.recoverLegacy().status!=='ok')return false
+// The real profile chooser admits an owner against exactly the bytes it
+// observed, even if the player explicitly chooses to restart. Game retains
+// the same data object across chapter/atlas/seed transitions. Do not add
+// owner metadata to legacy saves or silently re-admit a stale data object.
+const owners=new WeakMap()
+export function openCampaignSlot(name,free=false){
+  const slot=scope+key(name,free),entry=campaignStore.readLegacy(slot)
+  return Object.freeze({
+    value:entry.status==='ok'?entry.value:null,
+    admit(data){
+      if(!record(data)||typeof data.name!=='string'||scope+key(data.name,data.free)!==slot)
+        throw Error('Perfil de campanha incompatível.')
+      if(!owners.has(data))owners.set(data,{slot,raw:entry.raw??null,
+        blocked:['missing','ok'].includes(entry.status)?null:entry.status})
+      return data
+    }
+  })
+}
+function saveRecord(data,owner=null) {
+  if(!record(data)||typeof data.name!=='string')return 'invalid'
+  const slot=scope+key(data.name,data.free)
+  if(owner&&(owner.slot!==slot||owner.blocked))return owner.blocked??'invalid'
+  // Recovery is explicit on save, never on inspection. The exact
+  // predecessor must still belong to this owner after recovery, before
+  // any new journal/slot or profile list is written. Not a cross-tab lock.
+  const recovered=campaignStore.recoverLegacy()
+  if(recovered.status!=='ok')return recovered.status
+  let expected
+  if(owner){
+    const current=campaignStore.readLegacy(slot)
+    if(!['missing','ok'].includes(current.status))return current.status
+    if((current.raw??null)!==owner.raw)return owner.blocked='conflict'
+    try{expected=JSON.stringify(data)}catch{return 'invalid'}
+  }
   const names=campaignStore.readLegacy(scope+'comedia.names',profileList)
-  if(!['missing','ok'].includes(names.status))return false
+  if(!['missing','ok'].includes(names.status))return names.status
   const profiles=names.value??[]
-  return campaignStore.writeLegacy([
-    {key:scope+key(data.name,data.free),value:data},
+  const result=campaignStore.writeLegacy([
+    {key:slot,value:data},
     {key:scope+'comedia.names',value:[data.name,...profiles.filter(n=>n!==data.name)],validate:profileList}
-  ]).status==='ok'
+  ])
+  if(result.status!=='ok'||!owner)return result.status
+  // The legacy journal retains its existing rollback/retry behavior. On a
+  // successful commit, however, an uncertain receipt cannot authorize a
+  // later overwrite. Reopen the slot instead of accepting a stale owner.
+  const written=campaignStore.readLegacy(slot)
+  if(written.status!=='ok')return owner.blocked=written.status==='missing'?'conflict':written.status
+  if(written.raw!==expected)return owner.blocked='conflict'
+  owner.raw=written.raw
+  return 'ok'
+}
+// Preserve non-owner legacy callers; the production Game dispatch explicitly
+// uses the owned admission contract for every ordinary campaign/atlas visit.
+export function save(data){return saveRecord(data)==='ok'}
+export function saveOwnedCampaign(data){
+  const owner=owners.get(data)
+  return owner?saveRecord(data,owner):'unavailable'
 }
 export function count(n, one, many) {
   return n + ' ' + (n === 1 ? one : many)
@@ -172,39 +219,10 @@ export function memory(s, topic) {
         '.'
       )
     case 'end':
-      return address + 'seu nome voltou inteiro. ' + total(s) + ' Agora conte aos vivos o que viu.'
+      return address + (production?.ending??'seu nome voltou inteiro.') + ' ' + total(s) + ' Agora conte aos vivos o que viu.'
   }
 }
-const decisions = {
-  1: [
-    'Tenho duas vozes a bordo e só uma delas respira. Quem entra na minha barca?',
-    'Dizer meu nome · aparar restaura 8 de vida',
-    'Guardar silêncio · esquiva mais rápida',
-    'Então responda, {n}. A outra voz chamou você antes de mim.',
-    'O silêncio também pesa. Suba, {n}. O outro já está a bordo.',
-  ],
-  2: [
-    'Paolo e eu líamos juntos. Quando ele me beijou, o livro caiu. O que fará com essas páginas?',
-    'Guardar a história · sobreviver a um golpe fatal',
-    'Devolver o livro ao vento · duas memórias',
-    'Leve meu nome aos vivos, {n}. Um de nós ainda pode sair daqui.',
-    'Escute, {n}. O papel no vento parece um par de asas.',
-  ],
-  5: [
-    'Quando o Eco se aproximar, de que você vai precisar?',
-    'Coragem · mais dano',
-    'Paciência · mais vida',
-    'Então sustente a lâmina, {n}. Cada golpe levará um pouco da minha luz.',
-    'Então resista, {n}. Vou lhe dar o tempo que o medo roubou.',
-  ],
-  7: [
-    'A rosa se abriu. Qual lembrança você levará de volta aos vivos?',
-    'Quem me guiou',
-    'Quem deixei pelo caminho',
-    'Então lembre de Virgílio, {n}. Ele sabia onde precisava parar.',
-    'Leve os nomes, {n}. Há coisas que sobrevivem porque alguém se lembra.',
-  ],
-}
+import {decisions} from './adventure-content.js'
 export function dialogue(s, speaker, quest = false) {
   const options = decisions[s.chapter]
   if (quest && options) {
@@ -222,7 +240,7 @@ export function dialogue(s, speaker, quest = false) {
   return {
     speaker,
     who: names[speaker],
-    line: memory(s, 'arrival'),
+    line: production?.regions[s.chapter].greeting||memory(s, 'arrival'),
     answers: [
       { label: 'Quantas sombras derrotei?', result: memory(s, 'count') },
       { label: 'Como tenho lutado?', result: memory(s, 'style') },

@@ -2,7 +2,9 @@ import {indexObstacles,finishSteps,climate,spatialClimate} from '@travessia/engi
 import {Game} from './jogo.js'
 import {campaignBridgeLayoutSteps,FIRST_LINK,campaignLinkFor} from './campaign-bridge-layout.js'
 import {newSeed} from './relevo.js'
-import {progression,gifts} from './dons.js'
+import {progression} from './dons.js'
+import {readCampaignPlayer} from './campaign-player-state.js'
+export {restoreCampaignPlayer,captureCampaignPlayer} from './campaign-player-state.js'
 import {custom,campaign,layoutSteps} from './mundo.js'
 import {gameRiverLoop} from './river-loop.js'
 export function readCampaignLink(data) {
@@ -15,15 +17,7 @@ export function readCampaignLink(data) {
     !['entry','cleared'].includes(c.checkpoint)||
     (link.farewell&&data.levels?.[link.from]?.farewell!==true))return null
   if(c.checkpoint==='cleared'&&ids.some(id=>!c.defeated.includes(id)))return null
-  const v=c.player, player=v&&[v.hp,v.mana,v.energy,v.yaw,v.pitch].every(Number.isFinite)&&v.hp>=0&&v.hp<=200&&v.mana>=0&&v.mana<=100&&v.energy>=0&&v.energy<=100&&Math.abs(v.pitch)<=1.49&&typeof v.equipped==='string'&&Array.isArray(v.cooldowns)&&v.cooldowns.length<=9&&v.cooldowns.every(e=>Array.isArray(e)&&e.length===2&&typeof e[0]==='string'&&Number.isFinite(e[1])&&e[1]>=0&&e[1]<=60)?v:null
-  // Invalid optional effect data cannot retire an otherwise valid v1
-  // checkpoint. Legacy profiles simply have no accepted protection to restore.
-  let normalized=player
-  if(player&&Object.hasOwn(player,'ward')){
-    normalized={...player};delete normalized.ward
-    const ward=readWard(player.ward)
-    if(ward&&player.hp>0)normalized.ward=ward
-  }
+  const normalized=readCampaignPlayer(c.player)
   const destinationWeather=normalized?.hp>0?readDestinationWeather(data,link,c.destinationWeather):null
   return {id:c.id,version:1,seeds:[...c.seeds],checkpoint:c.checkpoint,defeated:[...new Set(c.defeated)],player:normalized,...(destinationWeather?{destinationWeather}:{})}
 }
@@ -67,37 +61,6 @@ export function recordCampaignDestinationWeather(g,next,checkpoint,link=campaign
   }):null
   if(observation)checkpoint.destinationWeather=observation
   else if(!readDestinationWeather(g.data,link,checkpoint.destinationWeather))delete checkpoint.destinationWeather
-}
-// A bridge's live checkpoint already conserves paid mana and cooldowns.
-// Preserve the remaining accepted persistent-on-actor effect as well, not
-// its gesture, original duration, input, practice token or release event.
-function readWard(value){
-  const spec=Number.isInteger(value?.rank)&&gifts.ward.ranks[value.rank-1]
-  // Heavy Ward follows the existing +2 s cast rule.
-  const duration=spec&&(spec.seconds+(value.mirror===true?2:0))
-  return spec&&Number.isFinite(value.left)&&value.left>0&&value.left<=duration+1e-8&&typeof value.mirror==='boolean'
-    ?{rank:value.rank,left:Math.min(value.left,duration),mirror:value.mirror}:null
-}
-export function captureCampaignPlayer(g){
-  const p=g.p
-  const snapshot={hp:p.hp,mana:p.mana,energy:p.energy,yaw:p.yaw,pitch:p.pitch,equipped:p.equipped,cooldowns:[...g.book.cooldowns].map(([id,at])=>[id,Math.max(0,at-g.time)]).filter(([,left])=>left>0)}
-  const ward=readWard({rank:p.wardRank,left:(p.wardUntil??0)-g.time,mirror:p.mirror})
-  if(p.hp>0&&ward&&g.book.rank('ward')>=ward.rank)snapshot.ward=ward
-  return snapshot
-}
-export function restoreCampaignPlayer(g,v){
-  // Death preserves the established canonical restart; old v1 saves retain
-  // exactly the existing HP, mana, energy, equipment and cooldown semantics.
-  if(!v||!(v.hp>0))return false
-  Object.assign(g.p,{hp:Math.min(g.p.max,v.hp),mana:v.mana,energy:v.energy,yaw:v.yaw,pitch:v.pitch})
-  g.equip(v.equipped)
-  for(const [id,left] of v.cooldowns)if(g.book.rank(id))g.book.cooldowns.set(id,g.time+left)
-  const ward=readWard(v.ward)
-  if(ward&&g.book.rank('ward')>=ward.rank)
-    // Render and combat query the same authoritative deadline. No synthetic
-    // ability use, particle burst, refund, mastery credit, or replayed token.
-    Object.assign(g.p,{wardUntil:g.time+ward.left,wardRank:ward.rank,mirror:ward.mirror,wardPractice:null,wardBonus:false})
-  return true
 }
 function adaptMouth(g,field){
   // The authored mouth changes field/scenery identity and source IDs. An
@@ -155,7 +118,7 @@ export function* planCampaignLinkSteps(game, from=game.i){
   if(destinationWeather?.linkId===link.id)
     data.weatherFieldCheckpoint={chapter:link.to,seed:destinationWeather.weatherSeed,value:destinationWeather.value}
   data.seeds[link.to]??=newSeed()
-  const source=yield* layoutSteps(link.from,data.seeds[link.from]),destination=yield* layoutSteps(link.to,data.seeds[link.to])
+  const source=yield* layoutSteps(link.from,data.seeds[link.from],data.genesis,data.genesisAge,data.genesisWindSeed),destination=yield* layoutSteps(link.to,data.seeds[link.to],data.genesis,data.genesisAge,data.genesisWindSeed)
   const next=new Game(data,()=>{},{physicalBrasa:game.physicalBrasa,defeatMastery:game.defeatMastery,mossEvolutionEnabled:game.mossEvolutionEnabled});yield
   const connectionLayout=yield* campaignBridgeLayoutSteps(source.field,destination.field,link,{adaptSource:from===game.i?base=>game.prepareHeightfieldVisit(base)?.field:null})
   adaptMouth(next,connectionLayout.destination)
@@ -166,7 +129,7 @@ export function prepareCampaignLink(game,plan=null){return finishSteps(prepareCa
 export function* prepareCampaignLinkSteps(game,plan=null){
   const link=campaignLinkFor(game.i)
   if(!link||game.data.free||custom||campaign)return null
-  if(!plan||plan.link!==link||plan.sourceSeed!==game.seed||(game.data.seeds[link.to]!=null&&game.data.seeds[link.to]!==plan.next.seed))plan=yield* planCampaignLinkSteps(game)
+  if(!plan||plan.link!==link||plan.sourceSeed!==game.seed||plan.next.data.genesis!==game.data.genesis||plan.next.data.genesisAge!==game.data.genesisAge||plan.next.data.genesisWindSeed!==game.data.genesisWindSeed||(game.data.seeds[link.to]!=null&&game.data.seeds[link.to]!==plan.next.seed))plan=yield* planCampaignLinkSteps(game)
   game.data.seeds[link.to]=plan.next.seed
   adaptMouth(game,plan.layout.source)
   return plan
@@ -174,7 +137,7 @@ export function* prepareCampaignLinkSteps(game,plan=null){
 // Atomic gameplay adoption of the prepared actual next chapter. Preserve the
 // living pilgrim, camera, and private ability token registry across all links.
 export function adoptCampaignLink(g,next,link=campaignLinkFor(g.i)){
-  if(!link||g.i!==link.from||next.i!==link.to||!g.mission.finished||g.data.free||g.mount?.rider||g.p.deck||campaignFarewellPending(g,link))throw new Error('Unfinished campaign link')
+  if(!link||g.i!==link.from||next.i!==link.to||next.data.genesis!==g.data.genesis||next.data.genesisAge!==g.data.genesisAge||next.data.genesisWindSeed!==g.data.genesisWindSeed||!g.mission.finished||g.data.free||g.mount?.rider||g.p.deck||campaignFarewellPending(g,link))throw new Error('Unfinished campaign link')
   g.saveMossEvolution?.()
   const previousForest=g.forestVisit
   const p=g.p,oldGuide=g.guide,book=g.book,loadout=g.loadout,viewState=g.view
@@ -184,7 +147,7 @@ export function adoptCampaignLink(g,next,link=campaignLinkFor(g.i)){
   // like the ability book and camera. The height callback reads the current
   // field each tick; importing the prepared world's zero phase would snap
   // first-person gait and footstep cadence at the seamless arrival.
-  for(const key of ['region','seed','items','star','spawns','stranger','scenery','crate','level','mission','trial','waves','mount','arrival','quiet','entered','riverLoop','vegetationResponse'])g[key]=next[key]
+  for(const key of ['region','seed','formation','items','star','spawns','stranger','scenery','crate','level','mission','trial','waves','mount','arrival','quiet','entered','riverLoop','vegetationResponse'])g[key]=next[key]
   g.adoptEnvironmentFrom(next)
   g.data.chapter=g.i=link.to;g.data.levels[link.to]=g.level
   g.data.seeds[link.to]=next.seed

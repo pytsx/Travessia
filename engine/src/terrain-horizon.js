@@ -12,13 +12,18 @@ function opaque(m) {
 // rays to a box cross below that edge they must first cross the opaque bed.
 export function terrainHorizon(mesh, n) {
   const { geometry } = mesh
-  const p = geometry.attributes.position, stride = n + 1
+  const p = geometry.attributes.position, index = geometry.index, stride = n + 1
   let version = p.version
   const corner = new Vector3(), eye = new Vector3()
   if (!Number.isInteger(n) || n < 1 || stride * stride !== p.count || geometry.index?.count !== n*n*6)
     throw RangeError('Expected a square height field')
   const ox = p.getX(0), oz = p.getZ(0), dx = (p.getX(n)-ox)/n, dz = (p.getZ(n*stride)-oz)/n
-  const ids = geometry.index.array
+  const ids = index.array
+  // Sector compaction legitimately rewrites these same indices in place.
+  // Replacement storage loses the certified grid topology; any other
+  // noncanonical in-place edit must explicitly retire the certificate.
+  let topologyValid = true
+  const certifiedTopology=()=>topologyValid && geometry.index===index && index.array===ids
   // Reject displaced edges, holes and alternate topologies. The bounds
   // used below expand by more than the permitted grid rounding error.
   for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) {
@@ -34,7 +39,7 @@ export function terrainHorizon(mesh, n) {
 
   let clearance
   function above(camera) {
-    if (!camera.isPerspectiveCamera || camera.near < .03 || p.version !== version ||
+    if (!certifiedTopology() || !camera.isPerspectiveCamera || camera.near < .03 || p.version !== version ||
         p !== geometry.attributes.position || geometry !== mesh.geometry || !mesh.matrixWorld.equals(identity) ||
         !mesh.visible || !camera.layers.test(mesh.layers) || mesh.isInstancedMesh ||
         !(Array.isArray(mesh.material) ? mesh.material.every(opaque) : opaque(mesh.material))) return false
@@ -88,8 +93,9 @@ export function terrainHorizon(mesh, n) {
   // Opt-in from the canonical height-grid edit transaction. Only Y may
   // change on the known stationary grid. Retain the conservative horizon
   // proof after bounds refresh; unannounced position updates still deny it.
+  select.invalidateTopology=()=>{topologyValid=false}
   select.refreshHeights=ids=>{
-    if(geometry!==mesh.geometry||p!==geometry.attributes.position||!Array.isArray(ids)||ids.some(id=>!Number.isSafeInteger(id)||id<0||id>=p.count||!Number.isFinite(p.getY(id))||Math.abs(p.getX(id)-ox-(id%stride)*dx)>=.001||Math.abs(p.getZ(id)-oz-Math.floor(id/stride)*dz)>=.001))throw RangeError('Invalid horizon height edit')
+    if(!certifiedTopology()||geometry!==mesh.geometry||p!==geometry.attributes.position||!Array.isArray(ids)||ids.some(id=>!Number.isSafeInteger(id)||id<0||id>=p.count||!Number.isFinite(p.getY(id))||Math.abs(p.getX(id)-ox-(id%stride)*dx)>=.001||Math.abs(p.getZ(id)-oz-Math.floor(id/stride)*dz)>=.001))throw RangeError('Invalid horizon height edit')
     version=p.version
   }
   return select

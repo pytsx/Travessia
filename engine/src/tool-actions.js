@@ -234,9 +234,9 @@ export function beginToolActionTrack(pose,{window,radius},start,origin,yaw){
 // live admission; the pose used for animation is the same pose swept here.
 // A missed or blocked contact is not a material operation.
 export function beginAimedToolAction(data,{origin,target,yaw,normal=null,startTick,durationTicks,
- fixedStep,contactWindow,radius=.02,contactFraction=null,maxError=.035,validate=()=>true,query}={}){
+ fixedStep,contactWindow,radius=.02,contactFraction=null,maxError=.035,validate=()=>true,originAt=null,query}={}){
  if(!Number.isSafeInteger(startTick)||startTick<0||!Number.isSafeInteger(durationTicks)||durationTicks<2||
-    typeof validate!=='function'||typeof query!=='function'||!array(contactWindow,2))throw new TypeError('Invalid aimed action clock')
+    typeof validate!=='function'||(originAt!==null&&typeof originAt!=='function')||typeof query!=='function'||!array(contactWindow,2))throw new TypeError('Invalid aimed action clock')
  const duration=durationTicks*fixedStep,point={...origin},goal={...target}
  const planned=planToolContact(data,{origin:point,target:goal,yaw,normal,duration,fixedStep,contactWindow,contactFraction,maxError})
  if(!planned.reachable)return Object.freeze({accepted:false,reason:planned.reason})
@@ -253,7 +253,12 @@ export function beginAimedToolAction(data,{origin,target,yaw,normal=null,startTi
    last=tick
    let receipt=null
    if(!delivered){
-    const result=track.advance(now,phase,point,yaw,(a,b,r)=>query(a,b,r,tick))
+    // Admission and IK keep the accepted origin. A mounted action may
+    // follow the resolved body within that admission envelope. The track
+    // already retains the previous world endpoints, including KCC drift.
+    const at=originAt?originAt(live):point
+    if(!at||![at.x,at.y,at.z].every(finite)){stop('stale');return {active:false,reason:endReason}}
+    const result=track.advance(now,phase,at,yaw,(a,b,r)=>query(a,b,r,tick))
     if(result.contacts.length||result.obstruction){
      // A first contact that is a start overlap, false witness or obstacle
      // consumes the stroke as a miss; never search past earlier geometry.

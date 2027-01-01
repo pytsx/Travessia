@@ -1,12 +1,12 @@
 import * as T from '@travessia/engine/three'
-import { random,noise } from '@travessia/engine'
 import { actors,humanCharacter,fittedOutfit } from '@travessia/engine/humans'
 import {createHandGestureSampler,standardHandCatalog} from '@travessia/engine/hand-poses'
 import { gameSpec } from '../game.js'
-import { size,water,distance } from './land.js'
 
 import {part,sphere,block,rod,toolModel} from './item-models.js'
 export {toolModel,loose} from './item-models.js'
+import {wild} from './undergrowth.js'
+export {undergrowth} from './undergrowth.js'
 
 export async function grower(scene,world) {
   const group=new T.Group()
@@ -61,38 +61,6 @@ export async function grower(scene,world) {
         rig.bones.upperarm_r?.rotateZ(-.98*Math.sin(phase*Math.PI))
       }
     }}
-}
-const tuft=new T.ConeGeometry(.036,.24,3)
-tuft.translate(0,.12,0)
-const wild=new T.MeshLambertMaterial({side:T.DoubleSide})
-// One instanced draw per region. No persistent decoration and no grass
-// suspended over a removed cell or growing through a cultivated bed.
-import {floorOccupies} from '@travessia/engine/floor-plan'
-export function undergrowth(page,world) {
-  const rng=random(world.land.seed^Math.imul(page.x,7919)^Math.imul(page.z,131071))
-  const blot=noise(world.land.seed+1),mat=new T.Object3D()
-  const layer=new T.InstancedMesh(tuft,wild,1500)
-  let n=0
-  const color=new T.Color()
-  for(let i=0;i<210;i++) {
-    const x=(page.x+rng())*size,z=(page.z+rng())*size,y=world.land.heightAt(x,z)
-    if(y<water+.05||world.land.materialAt(x,z)!==1||blot(x*.61,z*.61)<-.62)continue
-    if(world.data.plan&&floorOccupies(world.data.plan,{x,z},.08)||world.data.beds.some(b=>distance(b,{x,z})<.87)||
-      world.data.buildings.some(b=>distance(b,{x,z})<1.72))continue
-    if(world.pages.revision && Math.abs(world.top(x,z).center[1]-Math.floor(y/.75))>0)continue
-    const a=rng(),h=.5+.6*rng()
-    for(let j=0;j<6;j++){
-      mat.position.set(x+.11*(rng()-.5),y-.054,z+.11*(rng()-.5))
-      mat.scale.set(.81,h*(.65+rng()*.7),.75)
-      mat.rotation.set(rng()-.5,6*rng(),rng()-.5)
-      mat.updateMatrix()
-      layer.setMatrixAt(n,mat.matrix)
-      layer.setColorAt(n++,color.setHex(j===0&&a>.86?0xffdfa6:a>.57?0xa4be60:a>.2?0x6a9b3f:0x9b9e3a))
-    }
-  }
-  layer.count=n
-  layer.receiveShadow=true
-  return layer
 }
 const stalkGeo=new T.CylinderGeometry(.014,.019,1,5)
 export function plot(b) {

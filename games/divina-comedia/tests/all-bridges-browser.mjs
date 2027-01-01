@@ -39,6 +39,7 @@ function driveBatch({stage,third,limit}){
       if(proof.sourceStall>60&&p.grounded&&proof.jumps<3){needsJump=true;break}
     }
     if(stage==='encounters'&&b.checkpoint?.checkpoint==='cleared')break
+    if(stage==='partial'&&b.checkpoint?.defeated?.length>0)break
     if(stage==='approach'&&b.origin&&p.z<=b.link.arrival+2.5)break
     if(stage==='rebaseAhead'&&b.origin)break
     if(stage==='reverse'&&!b.origin)break
@@ -114,10 +115,11 @@ async function run(c){
   page.on('pageerror',e=>errors.push(e.message))
   page.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(0,450))})
   page.on('request',r=>{if(/^https?:/.test(r.url()))errors.push('Unexpected network request')})
-  page.setDefaultTimeout(180000)
+  page.setDefaultTimeout(process.env.BRIDGE_SAVE_PREFIX?420000:180000)
   const data=completedCampaignFixture(c.from)
   let last=null
-  const saved=()=>page.evaluate(name=>JSON.parse(localStorage.getItem('comedia.1.campanha.'+name.toLocaleLowerCase('pt-BR'))),data.name)
+  const prefix=process.env.BRIDGE_SAVE_PREFIX??''
+  const saved=()=>page.evaluate(([name,prefix])=>JSON.parse(localStorage.getItem(prefix+'comedia.1.campanha.'+name.toLocaleLowerCase('pt-BR'))),[data.name,prefix])
   const snap=async stage=>{
     if(!out)return
     const png=await page.evaluate(()=>{lab.view.draw(.016,null);return document.querySelector('#world').toDataURL('image/png')})
@@ -125,17 +127,17 @@ async function run(c){
     writeFileSync(join(out,c.id+'-'+stage+'.png'),bytes)
   }
   try{
-    await page.addInitScript(profile=>{
+    await page.addInitScript(([profile,prefix])=>{
       // Normal persisted profile and menu entry, no bridge checkpoint or test URL.
-      localStorage.setItem('comedia.names',JSON.stringify([profile.name]))
-      localStorage.setItem('comedia.1.campanha.'+profile.name.toLocaleLowerCase('pt-BR'),JSON.stringify(profile))
+      localStorage.setItem(prefix+'comedia.names',JSON.stringify([profile.name]))
+      localStorage.setItem(prefix+'comedia.1.campanha.'+profile.name.toLocaleLowerCase('pt-BR'),JSON.stringify(profile))
       localStorage.setItem('comedia.settings',JSON.stringify({quality:0,vol:0,music:0,voices:false,motion:false}))
       Object.defineProperty(HTMLCanvasElement.prototype,'requestPointerLock',{value:undefined,configurable:true})
       const raf=window.requestAnimationFrame.bind(window)
       // Preserve pending callbacks so actual loop/async staging can resume on
       // arrival; never manually invoke application rendering from a fake clock.
       window.requestAnimationFrame=fn=>raf(function pending(t){if(window.bridgeFixtureFrozen)raf(pending);else fn(t)})
-    },data)
+    },[data,prefix])
     console.log('Opening native campaign',c.id)
     await page.goto(url,{waitUntil:'domcontentloaded'})
     console.log('Document loaded',c.id)
@@ -248,6 +250,22 @@ async function run(c){
     assert(last.kills>=initial.killCount+c.encounterIds.length,'native kills or assists')
     const clearedSave=await saved();assert.equal(clearedSave.chapter,c.from);assert.equal(clearedSave.connection.checkpoint,'cleared')
     assert.deepEqual(clearedSave.connection.defeated.sort((a,b)=>a-b),c.encounterIds)
+    // The existing cleared checkpoint was captured by the active native
+    // bridge. Read its two receiver observations without ticking or saving
+    // again, changing weather, or rewriting either visit.
+    const bridgeWetness=await page.evaluate(()=>{
+      const g=lab.game,regions=g.materialState.regions,source=regions.find(r=>r.environment===g.environment),destination=regions.find(r=>r!==source)
+      const observe=r=>({wet:r.environment.wet,tick:Math.round(r.climate.fieldTime*60)})
+      return {source:observe(source),destination:observe(destination),clock:Math.round(g.climate.fieldTime*60)}
+    })
+    const sourceWet=clearedSave.levels[c.from].props.materialWet,destinationWet=clearedSave.levels[c.to].props.materialWet
+    for(const [marker,observed,chapter] of [[sourceWet,bridgeWetness.source,c.from],[destinationWet,bridgeWetness.destination,c.to]]){
+      assert.equal(marker?.version,1,'active bridge must retain both material owners')
+      assert.equal(marker.chapter,chapter);assert.equal(marker.seed,data.seeds[chapter])
+      assert.equal(marker.weatherSeed,data.seeds[0])
+      assert.equal(marker.wet,observed.wet);assert.equal(marker.tick,observed.tick)
+      assert.equal(marker.tick,bridgeWetness.clock)
+    }
     await snap('03-cleared')
     const optics=await checkSceneAtmosphere(page,'#world',c.id+'-bridge',{out,frozen:true,minimum:.7})
     assert.ok(optics.far<30,'bridge envelope preserves severe local obscuration')
@@ -350,7 +368,7 @@ async function run(c){
         const prior=p.stagingTrace.at(-1)
         if(done||performance.now()-prior.wall>=5000)p.sampleStaging(done?'next-link-ready':'waiting')
         return done
-      },next.id,{polling:100}) // existing default 180s unchanged
+      },next.id,{polling:100}) // release suite keeps its 180 s limit
     }
     if(await page.evaluate(()=>!!window.bridgeProof.bridge.lifecycle))await page.waitForFunction(()=>window.bridgeProof.bridge.lifecycle.pending.length===0,null,{polling:100})
     if(profile)console.log('STAGING PROFILE',JSON.stringify(await page.evaluate(()=>({old:window.bridgeProof.bridge.lifecycle?.metrics,next:lab.view.campaignBridge?.timing,renderMemory:lab.view.display.gl.info.memory,evicted:window.bridgeProof.bridge.sourceEvicted,upcoming:!!window.bridgeProof.bridge.upcoming}))))
@@ -390,6 +408,9 @@ async function run(c){
   finally{await browser.close()}
 }
 const proofs=[]
-for(const c of cases)proofs.push(await run(c))
+if(process.env.BRIDGE_REOPEN==='1'){
+  const {runBridgeReopen}=await import('./campaign-bridge-reopen-proof.mjs')
+  for(const c of cases)proofs.push(await runBridgeReopen(c,{url,driveBatch}))
+}else for(const c of cases)proofs.push(await run(c))
 assert.deepEqual(proofs.map(p=>p.id),cases.map(c=>c.id))
 console.log('Actual campaign crossings:',proofs.length,'/',cases.length)

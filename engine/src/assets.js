@@ -101,6 +101,42 @@ function embeddedCollider(doc) {
   return { shape, height, radius }
 }
 
+// GLTFLoader copies punctual light values directly into native Three lights.
+// Admit their numeric and reference contract before decode, not by limiting
+// valid emitters to the unrelated authored scene-light budget.
+function validatePunctualLights(doc, nodes) {
+  const extension = 'KHR_lights_punctual'
+  const definition = doc.extensions?.[extension]
+  const gpuFinite = n => Number.isFinite(n) && Number.isFinite(Math.fround(n))
+  let lights = []
+  if (definition !== undefined) {
+    check(object(definition) && Array.isArray(definition.lights))
+    lights = definition.lights
+    for (const light of lights) {
+      check(object(light) && ['point','spot','directional'].includes(light.type))
+      if (light.color !== undefined)
+        check(Array.isArray(light.color) && light.color.length === 3 &&
+          light.color.every(c => gpuFinite(c) && c >= 0 && c <= 1))
+      if (light.intensity !== undefined) check(gpuFinite(light.intensity) && light.intensity >= 0)
+      // Undefined is the legal unbounded range. A specified cutoff must
+      // remain positive and finite when submitted as a GPU float.
+      if (light.range !== undefined) check(gpuFinite(light.range) && Math.fround(light.range) > 0)
+      if (light.type === 'spot') {
+        // Preserve the existing loader's harmless omitted-descriptor default.
+        const spot = light.spot === undefined ? {} : light.spot
+        check(object(spot))
+        const inner = spot.innerConeAngle === undefined ? 0 : spot.innerConeAngle
+        const outer = spot.outerConeAngle === undefined ? Math.PI / 4 : spot.outerConeAngle
+        check(gpuFinite(inner) && gpuFinite(outer) && inner >= 0 && inner < outer && outer <= Math.PI / 2)
+      }
+    }
+  }
+  for (const node of nodes) {
+    const ref = node?.extensions?.[extension]
+    if (ref !== undefined) { check(object(ref)); at(lights,ref.light) }
+  }
+}
+
 export function validateGLB(buffer) {
   check(buffer instanceof ArrayBuffer && integer(buffer.byteLength,20,GLB_LIMITS.fileBytes))
   const v = new DataView(buffer)
@@ -233,6 +269,7 @@ export function validateGLB(buffer) {
   }
 
   const nodes = list(doc.nodes,GLB_LIMITS.nodes), scenes = list(doc.scenes,64)
+  validatePunctualLights(doc,nodes)
   const skins = list(doc.skins,128)
   for (const skin of skins) {
     const joints = list(skin.joints,256)
@@ -324,6 +361,111 @@ export function validateGLB(buffer) {
   return doc
 }
 
+// Stable imported material slots are decoded from the validated glTF
+// primitive indices, never runtime UUIDs, names or author-controlled extras.
+// This metadata is private and additive: imported donor resources are not
+// changed, and existing callers still use the exact same instance geometry.
+const donorSurfaceSlots=new WeakMap(),instanceSurfaceSlots=new WeakMap()
+const emptySurfaceSlots=Object.freeze([])
+function surfaceSlotReason(node,primitive,animated,geometryCache){
+  if(animated)return 'animated'
+  if(!node.isMesh||![4,5,6].includes(primitive.mode??4))return 'non-triangle'
+  if(node.isSkinnedMesh)return 'skinned'
+  if(node.isInstancedMesh)return 'instanced'
+  if(node.morphTargetInfluences?.length||Object.keys(node.geometry.morphAttributes??{}).length)return 'morph'
+  if(Array.isArray(node.material)||!node.material?.isMeshStandardMaterial||node.material.isMeshPhysicalMaterial)return 'material'
+  const geometry=node.geometry
+  if(!geometryCache.has(geometry)){
+    const position=geometry.getAttribute('position'),uv=geometry.getAttribute('uv'),normal=geometry.getAttribute('normal')
+    let validUV=!!uv&&uv.itemSize===2&&uv.count===position.count
+    for(let i=0;validUV&&i<uv.count;i++)validUV=Number.isFinite(uv.getX(i))&&Number.isFinite(uv.getY(i))
+    let validNormal=!!normal&&normal.itemSize===3&&normal.count===position.count
+    for(let i=0;validNormal&&i<normal.count;i++){
+      const x=normal.getX(i),y=normal.getY(i),z=normal.getZ(i)
+      validNormal=Number.isFinite(x)&&Number.isFinite(y)&&Number.isFinite(z)&&x*x+y*y+z*z>1e-12
+    }
+    geometryCache.set(geometry,!validUV?'uv0':!validNormal?'normal':null)
+  }
+  return geometryCache.get(geometry)
+}
+function decodedPrimitiveRef(node,doc,associations){
+  const ref=associations?.get(node)
+  if(integer(ref?.meshes,0,(doc.meshes?.length??0)-1)&&integer(ref?.primitives,0,doc.meshes[ref.meshes].primitives.length-1))return ref
+  // The native instancing extension constructs replacement meshes and may
+  // omit their primitive association. It preserves primitive order under its
+  // decoded mesh group; describe that slot only to mark it unsupported.
+  if(!node.isInstancedMesh)return null
+  const own=doc.nodes?.[ref?.nodes]?.mesh
+  if(integer(own,0,doc.meshes.length-1)&&doc.meshes[own].primitives.length===1)return {meshes:own,primitives:0}
+  const parent=node.parent,group=associations?.get(parent)
+  const mesh=group?.meshes??doc.nodes?.[group?.nodes]?.mesh
+  if(integer(mesh,0,doc.meshes.length-1)&&parent.children.length===doc.meshes[mesh].primitives.length&&
+    parent.children.every(child=>child.isInstancedMesh))return {meshes:mesh,primitives:parent.children.indexOf(node)}
+  return null
+}
+function describeSurfaceSlots(root,doc,associations,animated){
+  const byMesh=new Map(),groups=new Map(),geometryCache=new WeakMap()
+  root.traverse(node=>{
+    if(!node.geometry)return
+    const ref=decodedPrimitiveRef(node,doc,associations)
+    // If a decoder loses a primitive association, do not infer a supported
+    // slot. A known donor material is explicitly blocked as a whole, since
+    // an instance may not apply a shared material only to some of its uses.
+    const knownMaterial=associations?.get(node.material)?.materials
+    if(!ref&&!integer(knownMaterial,0,(doc.materials?.length??0)-1))return
+    const primitive=ref?doc.meshes[ref.meshes].primitives[ref.primitives]:null
+    const material=primitive?primitive.material:knownMaterial
+    const id=material===undefined?'primitive:'+ref.meshes+':'+ref.primitives:'material:'+material
+    const importedName=material===undefined?undefined:doc.materials[material]?.name
+    const name=typeof importedName==='string'&&importedName.trim()?importedName.trim().slice(0,80):material===undefined?'Material padrão':'Material '+(material+1)
+    const reason=primitive?surfaceSlotReason(node,primitive,animated,geometryCache):'unmapped'
+    let group=groups.get(id)
+    if(!group){group={id,label:String(name),eligible:true,reasons:new Set(),meshCount:0};groups.set(id,group)}
+    group.meshCount++
+    if(reason){group.eligible=false;group.reasons.add(reason)}
+    byMesh.set(node,id)
+  })
+  const slots=Object.freeze([...groups.values()].sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0).map(g=>Object.freeze({
+    id:g.id,label:g.label,eligible:g.eligible,meshCount:g.meshCount,reasons:Object.freeze([...g.reasons].sort())
+  })))
+  donorSurfaceSlots.set(root,{slots,byMesh})
+}
+// Plain descriptions (no donor materials/geometry or mutable slot maps).
+export function modelSurfaceSlots(model){return donorSurfaceSlots.get(model)?.slots??instanceSurfaceSlots.get(model)?.slots??emptySurfaceSlots}
+// Resolve a ray-hit mesh only within the owning, decoded instance.
+export function modelSurfaceSlotAt(instance,mesh){
+  const data=instanceSurfaceSlots.get(instance),id=data?.byMesh.get(mesh)
+  return id===undefined?undefined:data.slots.find(slot=>slot.id===id)
+}
+// Only eligible instance-local meshes can be returned to a material owner.
+// The caller may assign a leased material to these meshes, never the donor.
+export function modelSurfaceSlotMeshes(instance,id){
+  const data=instanceSurfaceSlots.get(instance),slot=data?.slots.find(s=>s.id===id)
+  if(!slot?.eligible)throw RangeError('Superfície importada indisponível para material procedural.')
+  return data.meshes.get(id)
+}
+function pairSurfaceSlots(source,model,root,hasLod){
+  const donor=donorSurfaceSlots.get(source)
+  if(!donor)return
+  const byMesh=new Map(),meshes=new Map()
+  function pair(a,b){
+    if(!b||a.children.length!==b.children.length)return false
+    const id=donor.byMesh.get(a)
+    if(id!==undefined){
+      if(a.geometry!==b.geometry||!(Array.isArray(a.material)?Array.isArray(b.material)&&a.material.length===b.material.length&&a.material.every((m,i)=>m===b.material[i]):a.material===b.material))return false
+      byMesh.set(b,id)
+      const targets=meshes.get(id)??[];targets.push(b);meshes.set(id,targets)
+    }
+    return a.children.every((child,i)=>pair(child,b.children[i]))
+  }
+  const paired=pair(source,model)
+  const slots=Object.freeze(donor.slots.map(slot=>hasLod||!paired?Object.freeze({...slot,eligible:false,
+    reasons:Object.freeze([...new Set([...slot.reasons,hasLod?'lod':'instance-mismatch'])].sort())}):slot))
+  if(!paired){byMesh.clear();meshes.clear()}
+  for(const [id,targets] of meshes)meshes.set(id,Object.freeze(targets))
+  instanceSurfaceSlots.set(root,{slots,byMesh,meshes})
+}
+
 export async function loadGLB(buffer) {
   const doc = validateGLB(buffer)
   const manager = new T.LoadingManager()
@@ -333,10 +475,10 @@ export async function loadGLB(buffer) {
     if (!url.startsWith('blob:')) embedded()
     return url
   })
-  let scene, animations, resourceFailed = false
+  let scene, animations, parser, resourceFailed = false
   manager.onError = () => { resourceFailed = true }
   try {
-    ({ scene, animations } = await new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder).parseAsync(buffer,''))
+    ({ scene, animations, parser } = await new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder).parseAsync(buffer,''))
   } catch {
     invalid()
   }
@@ -373,6 +515,7 @@ export async function loadGLB(buffer) {
     }
     root.animations = animations
     root.userData.collider = embeddedCollider(doc)
+    describeSurfaceSlots(root,doc,parser?.associations,animations.length>0)
     return root
   } catch (error) {
     // Failed imports must not retain uploaded buffers or GPU resources.
@@ -434,22 +577,50 @@ export function loadModel(buffer) {
   return loaded.get(buffer)
 }
 
-// Instances share GPU resources but each owns its skeleton and playback time.
+// Instances share decoded geometry/materials/textures. Only cloned skeletons
+// and their mixer are instance-owned, including private LOD skeletons.
+// The scene owner detaches the instance before retiring its presentation.
 export function instantiateModel(source, { animation = 0, levels = [] } = {}) {
-  const model = clone(source)
-  let root = model
-  if (levels.length) {
-    root = new T.LOD()
-    root.addLevel(model, 0)
-    for (const { distance, model: detail } of levels) {
-      check(Number.isFinite(distance) && distance > 0)
-      root.addLevel(clone(detail), distance)
-    }
+  const skeletons = new Set()
+  let model,root,mixer,closed=false
+  function ownedClone(donor){
+    const copy=clone(donor)
+    copy.traverse(node=>{if(node.isSkinnedMesh&&node.skeleton)skeletons.add(node.skeleton)})
+    return copy
   }
-  const clip = source.animations[animation]
-  const mixer = clip && new T.AnimationMixer(model)
-  if (clip) mixer.clipAction(clip).play()
-  return { root, animate: mixer ? time => mixer.setTime(time) : undefined }
+  function dispose(){
+    if(closed)return
+    closed=true
+    const errors=[]
+    const retire=fn=>{try{fn()}catch(error){errors.push(error)}}
+    if(mixer){
+      retire(()=>mixer.stopAllAction())
+      retire(()=>mixer.uncacheRoot(model))
+    }
+    for(const skeleton of skeletons)retire(()=>skeleton.dispose())
+    skeletons.clear()
+    if(errors.length===1)throw errors[0]
+    if(errors.length)throw new AggregateError(errors,'Model instance release failed')
+  }
+  try{
+    // Validate every LOD distance before creating a private rig.
+    for(const {distance} of levels)check(Number.isFinite(distance)&&distance>0)
+    model=root=ownedClone(source)
+    if(levels.length){
+      root=new T.LOD()
+      root.addLevel(model,0)
+      for(const {distance,model:detail} of levels)root.addLevel(ownedClone(detail),distance)
+    }
+    pairSurfaceSlots(source,model,root,levels.length>0)
+    const clip=source.animations[animation]
+    mixer=clip&&new T.AnimationMixer(model)
+    if(clip)mixer.clipAction(clip).play()
+    return {root,animate:mixer?time=>{if(!closed)mixer.setTime(time)}:undefined,
+      ownsInstance:!!mixer||skeletons.size>0,dispose}
+  }catch(error){
+    try{dispose()}catch(cleanup){throw new AggregateError([error,cleanup],'Model instance preparation failed')}
+    throw error
+  }
 }
 
 // Transfer local rotation deltas between corresponding bones in bind pose.
@@ -480,7 +651,18 @@ export function retargetAction(clip, source, target, mapping) {
 export async function placePrefabs(world, assets, sources) {
   const root = new T.Group(), fixed = new T.Group()
   root.add(fixed)
-  const colliders = [], animations = [], templates = new Map()
+  const colliders = [], animations = [], templates = new Map(), instances=[]
+  let closed=false
+  function dispose(){
+    if(closed)return
+    closed=true
+    const errors=[]
+    for(const placed of instances)try{placed.dispose()}catch(error){errors.push(error)}
+    instances.length=animations.length=0
+    if(errors.length===1)throw errors[0]
+    if(errors.length)throw new AggregateError(errors,'Prefab instance release failed')
+  }
+  try{
   for (const item of [...world.structures, ...world.vegetation]) {
     const { asset, x, y, z, yaw = 0, scale = 1 } = item
     const descriptor = assets[asset]
@@ -497,6 +679,7 @@ export async function placePrefabs(world, assets, sources) {
     }
     const { model, batch } = templates.get(asset)
     const placed = instantiateModel(model, { animation: descriptor.animation ?? 0 })
+    if(placed.ownsInstance)instances.push(placed)
     const transform = new T.Group()
     transform.position.set(x, y, z)
     transform.rotation.y = yaw
@@ -514,5 +697,9 @@ export async function placePrefabs(world, assets, sources) {
     }
   }
   instance(fixed)
-  return { root, colliders, animate(time) { for (const animate of animations) animate(time) } }
+  return { root, colliders, animate(time) { for (const animate of animations) animate(time) },dispose }
+  }catch(error){
+    try{dispose()}catch(cleanup){throw new AggregateError([error,cleanup],'Prefab preparation failed')}
+    throw error
+  }
 }

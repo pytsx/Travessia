@@ -5,7 +5,9 @@ import { gameSpec } from '../game.js'
 import { recipes } from './recipes.js'
 import { edition, start as authored } from './edition.js'
 import { cell, landscape, region, size } from './land.js'
-import {veredasClimatology} from './climatology.js'
+import {veredasGenesis} from './genesis.js'
+import {veredasClimatology,regionalClimatologyKey} from './climatology.js'
+import {looseSupport,loosePose} from './loose-support.js'
 
 export const streaming = Object.freeze({radius:2, budget:1, size})
 export const check = (condition,message='Save inválido') => { if (!condition) throw RangeError(message) }
@@ -13,27 +15,41 @@ export const uint = n => Number.isSafeInteger(n) && n>=0
 // Identity includes authored entities, prices and generator contract. Keep
 // v1 files intact in their original browser slot when migration is needed.
 const recipe=JSON.stringify([gameSpec.rules.generator,edition??null,recipes])
-function climateSaveRecipe(seed,key){
+function climateSaveRecipe(seed,key,genesis=false){
   check(!edition,'Climatologia regional não altera mapas autorais existentes')
   const climatology=veredasClimatology(seed,key)
+  if(genesis){
+    check(key===regionalClimatologyKey,'Gênese requer climatologia regional')
+    return {version:4,generator:3,climatologyKey:key,climatology,genesis:veredasGenesis,
+      recipe:JSON.stringify([recipe,3,key,climatology,veredasGenesis])}
+  }
   return {version:3,generator:2,climatologyKey:key,climatology,recipe:JSON.stringify([recipe,2,key,climatology])}
 }
-export function generate(seed=gameSpec.world.seed,{climatologyKey=null}={}) {
-  return {...(climatologyKey===null?{version:2,recipe,generator:gameSpec.rules.generator}:climateSaveRecipe(seed,climatologyKey)),seed,tick:0,player:null,
+export function generate(seed=gameSpec.world.seed,{genesis=false,climatologyKey=genesis?regionalClimatologyKey:null}={}) {
+  check(!genesis||climatologyKey===regionalClimatologyKey)
+  return {...(climatologyKey===null?{version:2,recipe,generator:gameSpec.rules.generator}:climateSaveRecipe(seed,climatologyKey,genesis)),seed,tick:0,player:null,
     removed:[],bag:{},buildings:[],beds:[],matter:null}
 }
 export async function openWorld(save=generate(),options={}) {
-  const {mesher='dual'}=options
+  const {mesher='dual',presentGenesis}=options
   const data=structuredClone(save)
   check(uint(data.seed)&&data.seed<=0xffffffff&&uint(data.tick)&&data.tick<2**40)
+  const genesis=data.version===4
+  check(genesis?JSON.stringify(data.genesis)===JSON.stringify(veredasGenesis):!Object.hasOwn(data,'genesis'),'Gênese incompatível')
   if(data.version===2){
     check(data.recipe===recipe&&data.generator===gameSpec.rules.generator&&!Object.hasOwn(data,'climatology')&&!Object.hasOwn(data,'climatologyKey'))
   }else{
-    check(data.version===3&&typeof data.climatologyKey==='string')
-    const expected=climateSaveRecipe(data.seed,data.climatologyKey)
+    check((data.version===3||genesis)&&typeof data.climatologyKey==='string')
+    const expected=climateSaveRecipe(data.seed,data.climatologyKey,genesis)
     check(data.recipe===expected.recipe&&data.generator===expected.generator&&JSON.stringify(data.climatology)===JSON.stringify(expected.climatology),'Climatologia do save incompatível')
   }
-  const land=landscape(data.seed,data.climatologyKey??null), pages=createVoxelPages({...land,mesher},data.matter)
+  const land=landscape(data.seed,data.climatologyKey??null,genesis)
+  if(genesis&&presentGenesis){
+    const {x,z}=data.player??gameSpec.rules.start
+    check([x,z].every(v=>Number.isFinite(v)&&Math.abs(v)<=50000))
+    await presentGenesis(land.history.prepareAt(x,z,{resume:!!data.player}))
+  }
+  const pages=createVoxelPages({...land,mesher},data.matter)
   const removed=new Set(data.removed)
   check(removed.size===data.removed.length)
   for(const id of removed) {
@@ -49,7 +65,8 @@ export async function openWorld(save=generate(),options={}) {
     Math.max(Math.abs(player.x),Math.abs(player.z))<=50000 && player.y>0 && player.y<16 &&
     Math.abs(player.vy)<60 && typeof player.grounded==='boolean')
   const physics=characterWorld({height:()=>0},{...c,extent:50000,streamedTerrain:true,terrainOcclusion:true,walkableGrounded:true})
-  const active=new Map()
+  const active=new Map(),looseGround=looseSupport(pages)
+  let itemPoses=new Map(),itemMatter=pages.snapshot()
   const timings=[]
   let serial=0, revision=-1, error, obstacles=[],changed=0,focus
   function load(key,{x,z,lod,meshLod=lod},owner=pages) {
@@ -62,22 +79,28 @@ export async function openWorld(save=generate(),options={}) {
       items:land.entities(x,z).filter(q=>!removed.has(q.id))}
   }
   const stream=worldStream({...streaming,seed:data.seed,loadSector:load,onError:e=>{error=e}})
-  function entities(map=active) {return [...map.values()].filter(p=>!p.lod).flatMap(p=>p.items)}
+  function itemPose(q,interactive=false){return loosePose(itemPoses,q,interactive)}
+  function entities(map=active) {return [...map.values()].filter(p=>!p.lod).flatMap(p=>p.items).map(q=>itemPose(q,true)).filter(Boolean)}
   const refit=physics.sync
   const solidsFor=(solids,map)=>[...solids,...entities(map).filter(q=>q.kind==='tree').map(q=>({
       id:q.id,x:q.x,z:q.z,bottom:q.y-.22,top:q.y+2.8,r:.18
     }))]
   function sync(solids=obstacles) {
+    ready()
     try {physics.sync(solidsFor(solids))}
     catch(e){refit(solidsFor(obstacles));throw e}
     obstacles=solids
     changed++
   }
-  let fatal
-  function ready(){if(fatal)throw fatal}
+  let fatal,closed=false
+  function ready(){
+    if(closed)throw Error('Mundo encerrado. Reabra o jogo antes de continuar.')
+    if(fatal)throw fatal
+  }
   // Record the intent before calling Rapier. A wrapper can throw after
   // mutation. Normalize uncertain removals to absence before rebuilding.
   function swap(next) {
+    const nextPoses=looseGround.prepare(next,itemPoses,itemMatter,active)
     const added=[],retired=[],count=physics.terrainCount
     try {
       for(const [key,q] of next) if(!q.lod && active.get(key)!==q) {
@@ -108,11 +131,13 @@ export async function openWorld(save=generate(),options={}) {
     }
     active.clear()
     for(const [k,q] of next) active.set(k,q)
+    itemPoses=nextPoses
     changed++
   }
   function update(observer=player) {
     ready()
     if(error)throw error
+    land.history?.warm(observer.x,observer.z,27)
     stream.update(observer)
     const here=region(observer.x,observer.z)
     if(revision!==stream.revision||here!==focus) {
@@ -144,7 +169,7 @@ export async function openWorld(save=generate(),options={}) {
     ready()
     if(pending)return run()
     const initial={...data,bag:{...data.bag},beds:data.beds.slice(),buildings:data.buildings.slice()}
-    const plants=data.beds.map(b=>({...b})), old=new Map(active), harvested=[...removed], prior=obstacles
+    const plants=data.beds.map(b=>({...b})), old=new Map(active), harvested=[...removed], prior=obstacles,priorPoses=itemPoses,priorMatter=itemMatter
     const grounded=player.grounded,support=player.support, undo=pending=[]
     try {
       return pages.atomic(()=>{
@@ -162,6 +187,7 @@ export async function openWorld(save=generate(),options={}) {
       Object.assign(data,initial)
       initial.beds.forEach((b,i)=>Object.assign(b,plants[i]))
       obstacles=prior
+      itemPoses=priorPoses;itemMatter=priorMatter
       player.grounded=grounded
       if(support===undefined)delete player.support;else player.support=support
       refit(solidsFor(prior))
@@ -178,7 +204,7 @@ export async function openWorld(save=generate(),options={}) {
   function applyEdit(tx) {
     if(!pending)return atomic(()=>applyEdit(tx))
     check(!tx.denied,'Trabalho insuficiente')
-    const next=new Map(active)
+    const oldItemPages=new Map(active),next=new Map(active)
     for(const k of tx.keys) {
       const old=active.get(k)
       if(old)next.set(k,{...load(k,old,tx),source:old.source??old})
@@ -199,6 +225,8 @@ export async function openWorld(save=generate(),options={}) {
     }
     sync()
     tx.commit()
+    itemMatter=pages.snapshot()
+    itemPoses=looseGround.prepare(active,itemPoses,itemMatter,oldItemPages)
     if(typeof __TEST__==='undefined'||__TEST__||(typeof __WATER_PREVIEW__!=='undefined'&&__WATER_PREVIEW__))options.afterTerrainEdit?.(tx)
     if(player.grounded&&!physics.probeAdoption(player,fixedStep,{dx:0,dz:0})){
       player.grounded=false;player.support=0 // same no-support sentinel as native resolveMovement
@@ -280,7 +308,21 @@ export async function openWorld(save=generate(),options={}) {
     return structuredClone({...data,player:{x,y,z,vy,grounded},removed:[...removed].sort(),matter:pages.snapshot()})
   }
   return {onRollback(fn){check(pending);pending.push(fn)},get obstacles(){return solidsFor(obstacles)},
-    timings,atomic,player,pages,land,data,physics,active,removed,entities,remove,step,edit,applyEdit,editable,top,
+    timings,atomic,player,pages,land,data,physics,active,removed,entities,itemPose,remove,step,edit,applyEdit,editable,top,
     surface,snapshot,update,settle,sync,bracedSupport,bracedWiden,get changed(){return changed},get backlog(){return stream.backlog},
-    dispose(){stream.dispose();physics.dispose();active.clear()}}
+    dispose(){
+      if(closed)return
+      if(pending)throw Error('Transação do mundo em andamento.')
+      closed=true
+      // Retire authority before any resource port can throw or complete
+      // late. Captured snapshots remain caller data; this visit cannot
+      // authorize another edit, native tick or durable snapshot.
+      const errors=[]
+      for(const retire of [()=>stream.dispose(),()=>physics.dispose(),()=>looseGround.dispose()]){
+        try{retire()}catch(error){errors.push(error)}
+      }
+      active.clear();itemPoses.clear();itemMatter=null
+      if(errors.length===1)throw errors[0]
+      if(errors.length)throw new AggregateError(errors,'Falha ao encerrar o mundo.')
+    }}
 }

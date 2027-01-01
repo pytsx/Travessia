@@ -12,11 +12,13 @@ on:
 permissions:
   contents: read
 jobs:
-  windows:
-    name: Windows · três jogos e Studio offline
+  windows-core:
+    name: Windows · provas gerais dos jogos e Studio
     runs-on: windows-2022
-    # Keep the legacy check name for branch protection. The full suite remains
-    # available on explicit workflow_dispatch; assertions/timeouts unchanged.
+    env:
+      TRAVESSIA_BRIDGE_JOB: dedicated
+    # Core does not duplicate the dedicated bridge proof. The gate below
+    # preserves the required check name and reports any non-success.
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
@@ -56,6 +58,12 @@ jobs:
           path: dist/rank-vignette/*.png
           if-no-files-found: warn
       - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: native-brasa-arm-contact
+          path: dist/brasa-arm-contact/
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
         with:
           name: Divina-Comedia
           path: dist/index.html
@@ -66,3 +74,47 @@ jobs:
           name: Titanic
           path: dist/titanic.html
           if-no-files-found: error
+
+  windows-bridge:
+    name: Windows · travessia nativa isolada
+    runs-on: windows-2022
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      # The normal browser orchestrator compiles precisely this voice fixture
+      # before invoking all-bridges. The native voice-smoke check stays in core.
+      - name: Compilar a mesma fixture da Divina
+        run: node tools/build.mjs --test --voice-fixture divina-comedia
+      - name: Travessia Selva–Aqueronte · Chrome local do Windows
+        shell: pwsh
+        run: |
+          $env:CHROME_BIN = Join-Path $env:ProgramFiles 'Google/Chrome/Application/chrome.exe'
+          $env:BRIDGE_CASES = '0'
+          $env:BRIDGE_DIAGNOSTIC_JSON = 'dist/bridge-proof.json'
+          node games/divina-comedia/tests/all-bridges-browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: native-bridge-diagnostic
+          path: dist/bridge-proof.json
+          if-no-files-found: warn
+
+  # Preserve the pre-existing job ID and required check display name.
+  windows:
+    name: Windows · três jogos e Studio offline
+    runs-on: ubuntu-24.04
+    if: ${{ always() }}
+    needs: [windows-core, windows-bridge]
+    steps:
+      - name: Exigir as duas provas completas
+        shell: bash
+        env:
+          CORE: ${{ needs.windows-core.result }}
+          BRIDGE: ${{ needs.windows-bridge.result }}
+        run: |
+          test "$CORE" = success && test "$BRIDGE" = success

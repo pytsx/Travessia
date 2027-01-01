@@ -1,8 +1,9 @@
 import {chapterRun} from './story-beats.js'
 import {checkpointStorage,checkpointJSON,checkpointChecksum} from '@travessia/engine'
+import {validateRigidResidenceState} from '@travessia/engine/rigid-bodies'
 import {terrainDocumentBounds} from './terrain-profile.js'
 import {campaignOrder,isGraph,graphCheckpoint} from './campaign-graph.js'
-import {validStudioWeatherCheckpoint} from './environment.js'
+import {validStudioWeatherCheckpoint,validStudioSpatialWeatherCheckpoint} from './environment.js'
 
 const same=(a,b)=>checkpointJSON(a)===checkpointJSON(b)
 const indexMatches=(map,ids)=>map&&typeof map==='object'&&!Array.isArray(map)&&
@@ -12,7 +13,7 @@ const finite=(...values)=>values.every(Number.isFinite)
 const attributes=(value,ids)=>value?.version===1&&Array.isArray(value.entities)&&
   same(value.entities.map(row=>row.id).sort(),ids.sort())&&!value.paused
 function compatible(scene,state){
-  if(!!scene.ecology!==!!state.ecology||scene.ecology&&(state.ecology?.version!==1||state.sky?.version!==1||!Number.isFinite(state.elapsed)))return false
+  if(!!scene.ecology!==!!state.ecology||scene.ecology&&(state.ecology?.version!==1||!validStudioSpatialWeatherCheckpoint(scene,state.elapsed,state.sky)))return false
   if(!scene.ecology&&state.sky!==undefined&&!validStudioWeatherCheckpoint(scene,state.time,state.sky))return false
   const {player:p,combat,patrol,observers,objects,actions}=state
   const limit=terrainDocumentBounds(scene).playable
@@ -34,7 +35,13 @@ function compatible(scene,state){
   }))return false
   const dynamic=scene.entities.filter(e=>e.kind==='ball'||e.dynamic===true).map(e=>e.id)
   if(!!scene.operations!==!!state.operations)return false
-  return indexMatches(objects,dynamic)&&dynamic.every(id=>objects[id]?.version===1)
+  if(!indexMatches(objects,dynamic))return false
+  // A durable checkpoint must be admissible by the native rigid host.
+  // Use the solver's own state validator and the same playable bounds.
+  return dynamic.every(id=>{
+    const state=validateRigidResidenceState(objects[id])
+    return Math.abs(state.translation.x)<=limit&&Math.abs(state.translation.z)<=limit
+  })
 }
 
 // Native checkpoint envelope supplies canonical JSON, version and write
@@ -56,9 +63,9 @@ export function runStore(data,storage,worldAt,models=[]){
     const world=worldAt(v.scene),c=world.bridgeCourse
     if(![v.scene,c?.from].filter(Boolean).includes(v.region)||typeof v.deck!=='boolean'||
       v.objective?.visit!==v.scene||!v.objective.current)return false
-    if(world.mission.beats){
-      try{chapterRun(world.mission,v.scene,alt.includes(v.scene),v.objective)}catch{return false}
-    }
+    // Even a mission without authored beats has a native objective run.
+    // Admission must use the same path validator as campaignVisit.
+    try{chapterRun(world.mission,v.scene,alt.includes(v.scene),v.objective)}catch{return false}
     if(v.runtime===null)return v.objective.completed.length===0&&v.region===v.scene&&!v.deck
     return compatible(world,v.runtime)
   }
@@ -69,17 +76,26 @@ export function runStore(data,storage,worldAt,models=[]){
   const port=checkpointStorage({storage:provider,app:'travessia-studio',schema:'campaign-'+data.id,
     revision,type:'visit',version:graph?3:2,validate})
   const entry=port.read()
-  let serial=entry.serial??0
+  let serial=entry.serial??0,predecessor=entry.raw??null
   return {
     entry,
     write(value){
+      // Finishing a campaign deletes the checkpoint and a new visit restarts
+      // its serial. A stale handle must not mistake a different run with the
+      // same serial for its predecessor. This is not a cross-tab lock.
+      let raw
+      try{raw=storage.getItem(port.key)??null}catch{return 'unavailable'}
+      if(raw!==predecessor){
+        const last=port.read()
+        return ['missing','ok'].includes(last.status)?'conflict':last.status
+      }
       const result=port.write({...value,project:data.id,revision},{expectedSerial:serial})
-      if(result.status==='ok')serial=result.serial
+      if(result.status==='ok'){serial=result.serial;predecessor=result.raw}
       return result.status
     },
     clear(){
       const last=port.read()
-      if(last.status==='ok'&&last.serial===serial)storage.removeItem(port.key)
+      if(last.status==='ok'&&last.serial===serial&&last.raw===predecessor)storage.removeItem(port.key)
     }
   }
 }

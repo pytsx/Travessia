@@ -1,3 +1,4 @@
+import {mountAdventure} from './adventure.js'
 import {direction} from './direction.js'
 import {context} from './context.js'
 import {$,lab,host} from './adapter.js'
@@ -7,6 +8,7 @@ import {layout} from './layout.js'
 import {icon} from './icons.js'
 import {mountEditorTabs} from './editor-tabs.js'
 import {mountBehaviorTrace} from './behavior-trace.js'
+import {mountWorldCanvas} from './world-canvas.js'
 
 const {snapSteps,empty}=__CATALOG__
 const examples=JSON.parse($('ws-examples').textContent)
@@ -32,9 +34,11 @@ function mount(port,routes){
   panels(root,snapSteps)
   document.body.classList.remove('ws-boot')
   document.body.classList.add('ws-ready')
+  $('ws-entrance')?.remove()
   const ecologyContextChanged=()=>panel.ecologyPanel?.contextChanged()
   const ui=layout(root);mountEditorTabs(root,api,routes,ui,ecologyContextChanged)
   panel.ecologyPanel?.connect(root,ui)
+  const worldCanvas=mountWorldCanvas(root,api,ui)
   // A diagnostic transport control, not a playable action. Pause is explicit
   // through the existing authority; opening the drawer never changes time.
   const behaviorButton=document.createElement('button')
@@ -102,7 +106,7 @@ function mount(port,routes){
     root.setAttribute('aria-busy',String(value))
   }
   async function load(entry){
-    if(loading||api.playing)return
+    if(loading||api.playing||panel.closeAdventure?.()===false)return
     busy(true)
     try{
       const bytes=entry?await new Response(new Blob([Uint8Array.from(atob(entry.data),s=>s.charCodeAt(0))])
@@ -152,7 +156,7 @@ function mount(port,routes){
   $('ws-focus').onclick=()=>{api.focus();lab('canvas').focus()}
   $('ws-snap').onclick=()=>{api.command('snap')}
   for(const mode of modeNames)$('ws-'+mode).onclick=()=>{api.mode(mode)}
-  direction({root,api,ui,browse,storyMode,requestRemoval,routes})
+  direction({root,api,ui,browse,storyMode,requestRemoval,routes,worldCanvas})
   function tools(){
     const {mode,snap:snapped,selected,rotate}=api.state.transform
     for(const key of modeNames){
@@ -267,7 +271,7 @@ function mount(port,routes){
     lastField=undefined
   }
   const onKey=e=>{
-    if(panel.hidden||e.defaultPrevented||root.hasAttribute('data-document'))return
+    if(root.hasAttribute('data-adventure')||panel.hidden||e.defaultPrevented||root.hasAttribute('data-document'))return
     if(modal.open||document.querySelector('dialog[open]')||loading){
       e.stopImmediatePropagation()
       return
@@ -299,6 +303,7 @@ function mount(port,routes){
   window.addEventListener('keydown',onKey,true)
 
   refresh();transport()
+  mountAdventure(root,panel,api,()=>{refresh();transport()})
   if(examples.length){if(api.state.active)load(examples[0]);else {const off=api.subscribe(next=>{if(next.active){off();load(examples[0])}})}}
 }
 function start(){

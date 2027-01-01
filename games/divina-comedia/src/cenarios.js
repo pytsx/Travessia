@@ -144,7 +144,6 @@ export function* makeLevelSteps(scene, a, game, quality, preparation=null,pbrWor
       }
     }
   }
-  const flanks=[]
   const vegetation = flora(scene, a.tex.plants, game, high, volumes)
   preparation?.mark('flora')
   yield
@@ -263,8 +262,7 @@ export function* makeLevelSteps(scene, a, game, quality, preparation=null,pbrWor
         z = rng() * 132 - 66,
         h = rng() * 16 + 2
       const site=continuation?riverFlankSilhouette(game.field,continuation,{x,z,halfX:6,halfZ:7}):{x,z,y:game.field.bed(x,z)-3}
-      if(game.outcrops)flanks.push({...site,h})
-      else mesh(env, 'rock', dark, site.x, site.y, site.z, 6, h, 7)
+      mesh(env, 'rock', dark, site.x, site.y, site.z, 6, h, 7)
       if (i === 1 || i === 2) {
         // Distant ornaments are one local visual cluster, never independent
         // collision/mission props. Retain the base-relative pose and RNG.
@@ -474,7 +472,6 @@ export function* makeLevelSteps(scene, a, game, quality, preparation=null,pbrWor
   registerOpticalObject(scene,relic,{id:game.star,object:game.star})
   preparation?.mark('pickups')
   a.instance(env)
-  const updateOutcrops=game.outcrops?yield* game.outcrops.mount(scene,flanks,quality,pbrWorkerFactory):null
   preparation?.mark('instance')
   staticScenery(scene, env)
   preparation?.mark('static-scenery')
@@ -512,7 +509,6 @@ export function* makeLevelSteps(scene, a, game, quality, preparation=null,pbrWor
   mesh(crate, 'box', '#894c2d', 0, 0.44, 0, 0.9, 0.88, 0.9)
   for (const x of [-0.3, 0.3]) mesh(crate, 'box', '#38271f', x, 0.45, 0, 0.065, 0.93, 0.932)
   const animate = (t, dt, camera, motion=true) => {
-    updateOutcrops?.(t)
     marks(game.environment)
     const box = game.crate
     crate.visible = !!box?.strength

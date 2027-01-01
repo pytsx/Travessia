@@ -6,6 +6,14 @@
  */
 export const fixedStep = 1 / 60
 
+// Shared boundary for fixed-tick hosts. A null result means that the
+// existing remainder is not yet one tick; zero is a consumed tick.
+// Keep each host's elapsed cap, reset and callback ownership separate.
+export function consumeFixedStep(remainder) {
+  if (!Number.isFinite(remainder) || remainder < 0) throw new RangeError('Invalid fixed-step remainder')
+  return remainder + 1e-12 >= fixedStep ? Math.max(0, remainder - fixedStep) : null
+}
+
 /**
  * The caller owns component data. The world holds references only, never copies.
  * @param {System[]} systems
@@ -64,8 +72,9 @@ export function createWorld(systems = [], { onEntity } = {}) {
       remainder += Math.min(dt, 0.12)
       try {
         // Allow for rounding at exact tick boundaries, e.g. three 1/120 s frames.
-        while (remainder + 1e-12 >= fixedStep) {
-          remainder = Math.max(0, remainder - fixedStep)
+        let next
+        while ((next = consumeFixedStep(remainder)) !== null) {
+          remainder = next
           ticks++
           for (let i = 0; i < order.length; i++) {
             if (order[i].step(fixedStep, world) === false || paused || closed) {

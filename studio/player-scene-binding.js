@@ -1,3 +1,4 @@
+import {rotateView} from '@travessia/engine'
 import {studioSpec,physicalTerrainExtent} from './world.js'
 import {characterController} from '@travessia/engine/character-controller'
 import {studioInteractions} from './world-interaction.js'
@@ -16,6 +17,10 @@ export function createStudioPlayerSceneBinding({sim,field,document,sectors,topol
   attachInteractions(readBody,{onOperationPresentation,saved}={}){
    if(physicsReleased||interactions)throw Error('Vínculo de interação indisponível.')
    interactions=studioInteractions(sim,{saved,
+    contact:{radius:studioSpec.character.radius,face(yaw){
+      const body=readBody()
+      rotateView(body,Math.atan2(Math.sin(yaw-body.yaw),Math.cos(yaw-body.yaw)),0)
+    }},
     actor:()=>{const body=readBody();return body&&{x:body.x,y:field.height(body.x,body.z)+body.y+.9,z:body.z,yaw:body.yaw}},
     clearSegment:(from,to,id)=>physics.clearSegment(from,to,id),document,
     canReach:()=>{const body=readBody();return body?.grounded===true&&Math.abs(body.y)<=.45},

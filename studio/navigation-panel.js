@@ -37,6 +37,7 @@ export function navigationPanel({read,show,clear,report,build=createStudioNaviga
   }
   function sample(time,self,target){
     if(closed||!active)return null
+    if(active.current?.()===false){invalidate();report({state:'invalidated'});return null}
     // Called only by an explicit observation action or the existing fixed
     // update, not per render. No fabricated target or hidden future state.
     return active.observe(time,self,target)

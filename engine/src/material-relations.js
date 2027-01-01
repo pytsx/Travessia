@@ -128,6 +128,9 @@ export function materialInputs(){
  }}
 }
 export function applyMaterialRelations(material,recipe,inputs,atlas=null){
+ installMaterialRelations(material,recipe,inputs,atlas)
+}
+function installMaterialRelations(material,recipe,inputs,atlas=null){
  if(!material.roughnessMap||material.metalness!==0||material.aoMap!==material.roughnessMap)
   throw RangeError('Unpacked structural material required')
  const prior=material.onBeforeCompile,key=material.customProgramCacheKey(),profile=materialAffinity(recipe)
@@ -170,6 +173,14 @@ export function applyMaterialRelations(material,recipe,inputs,atlas=null){
     ${hook}`)
  }
  material.needsUpdate=true
+ // Atlas readiness changes only this hook's private variant. Later fog and
+ // daylight wrappers must remain the same functions and owners.
+ return next=>{
+  if(!next||atlas)throw Error('Invalid material atlas activation')
+  atlas=next
+  material.aoMap=null
+  material.needsUpdate=true
+ }
 }
 
 // Atlas ownership follows the existing PBR source, not the weather, camera,
@@ -210,13 +221,21 @@ export function responsiveSurface(lease,{field,position,weather}){
  const initial=getField()
  const habitat=initial?.ecology||initial?.genesis||initial?.climatology?.sampleAt
  const signals=habitat&&!recipe.morphology.coat?borrowSignals(lease):null
- let closed=false,site,x,z,revision,owner,bytes=0
+ let closed=false,site,x,z,revision,owner,ecology,genesis,climatology,bytes=0
  const update=()=>{
-  const current=getField(),next=current?.ecology?.revision
-  if(!site||owner!==current||position.x!==x||position.z!==z||revision!==next){
-   owner=current
-   site=materialSiteAt(owner,position.x,position.z)
-   x=position.x;z=position.z;revision=next
+  // The terrain wrapper may outlive a native ecological/history owner.
+  // Equal revision numbers identify time only within the same authority.
+  const current=getField(),nextEcology=current?.ecology,nextGenesis=current?.genesis,nextClimatology=current?.climatology
+  const next=nextEcology?.revision
+  if(!site||owner!==current||ecology!==nextEcology||genesis!==nextGenesis||climatology!==nextClimatology||
+     position.x!==x||position.z!==z||revision!==next){
+   // Publish the cache key only after the new authority has been read.
+   // A failed field replacement must not relabel the previous site's
+   // retained moisture and colonization as the new world's observation.
+   const nextX=position.x,nextZ=position.z
+   const observation=materialSiteAt(current,nextX,nextZ)
+   owner=current;ecology=nextEcology;genesis=nextGenesis;climatology=nextClimatology
+   site=observation;x=nextX;z=nextZ;revision=next
   }
   const sky=weather?.(x,z)
   const retained=owner?.ecology||owner?.genesis?site.moisture:sky?.wet??site.moisture
@@ -224,14 +243,11 @@ export function responsiveSurface(lease,{field,position,weather}){
   inputs.moss.value=site.moss
  }
  material.onBeforeRender=update
- const original=material.onBeforeCompile,cacheKey=material.customProgramCacheKey
- applyMaterialRelations(material,recipe,inputs)
+ const activateAtlas=installMaterialRelations(material,recipe,inputs)
  const ready=signals?signals.ready.then(atlas=>{
    if(closed)return
+   activateAtlas(atlas)
    bytes=atlas.bytes
-   material.onBeforeCompile=original
-   material.customProgramCacheKey=cacheKey
-   applyMaterialRelations(material,recipe,inputs,atlas)
  }):Promise.resolve()
  return {material,ready,inputs,get signalBytes(){return bytes},dispose(){
   if(closed)return

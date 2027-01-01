@@ -14,6 +14,8 @@ import {
   NormalBlending,
 } from 'three'
 
+import { uploadInstances } from './instances.js'
+
 const vec = () => new Vector3()
 const tau = Math.PI * 2
 // Batch surface marks, oriented cards and faceted shards on demand.
@@ -89,7 +91,10 @@ export function vfxGeometry(scene, capacity, stats) {
         m.visible = !!m.count
         if (!m.count) continue
         stats.drawCalls++
-        m.instanceMatrix.needsUpdate = m.geometry.attributes.color.needsUpdate = true
+        // Only the live prefix was written. Preserve any pending dirty span
+        // from a frame the native renderer did not upload.
+        uploadInstances(m.instanceMatrix, 0, m.count)
+        uploadInstances(m.geometry.attributes.color, 0, m.count)
       }
     },
     dispose() {

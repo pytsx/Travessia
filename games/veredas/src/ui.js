@@ -1,5 +1,7 @@
+import {edition} from './edition.js'
 import { architect } from './construction.js'
 import { mountGameCursor } from '@travessia/engine/game-cursor'
+import { browserShortcut } from '@travessia/engine'
 import { sameVoxelSelection } from '@travessia/engine/voxel-world'
 import { gameSpec } from '../game.js'
 import { isTool,recipes,labels,ingredients } from './recipes.js'
@@ -7,7 +9,7 @@ import { riverWetAt,distance,names } from './land.js'
 import { stage } from './farming.js'
 import { createTreePinTargets } from './tool-contact.js'
 import { hudIcon } from './hud-icons.js'
-import {paintValleyMap,miniValleyMap} from './local-map.js'
+import {paintValleyMap,miniValleyMap,createMapWaterAuthority} from './local-map.js'
 import {inventoryPreviews} from './inventory-previews.js'
 
 const tools=[
@@ -28,7 +30,9 @@ export function controls(g,view,save,work=null,pickup=null,options={}) {
   const pointer=mountGameCursor({root:document.body,surface:$('world'),dragButtons:[2],
     theme:{fill:'#f8ecd4',outline:'#26362d',action:'#e5b86d',build:'#b3d39e',invalid:'#e88f78',drag:'#ccd8c9',size:28,pressScale:.88,pulseMs:190,clickEffect:'ring-burst'}})
   let tool='hand',ticket=null,mouse,aim,timeout,previous='',lastMap=-1,lastMini=-1,vesselUI=null
-  const drawMini=miniValleyMap($('miniChart'))
+  const liquidMap=options.vessel?.network?options.vessel:null
+  const drawMini=miniValleyMap($('miniChart')),mapWater=createMapWaterAuthority(world,{liquid:liquidMap})
+  $('minimap').title=liquidMap?'Rio no nível médio; ponto azul: bacia com água residente. Previsão fora da área residente.':'Água no nível médio: terreno residente; previsão fora dele.'
   let brush='cell',turn=0
   const sculpting=()=>['hoe','pick','place'].includes(tool)
   const reasons={boundary:'Camada protegida',reach:'Fora de alcance',empty:'Espaço vazio',
@@ -60,12 +64,17 @@ export function controls(g,view,save,work=null,pickup=null,options={}) {
   function action(fn,confirm=true) {
     if(!work?.committing)work?.cancel()
     if(!pickup?.committing)pickup?.cancel()
+    // The durable world transaction may fail after the action selected a new tool.
+    // Keep the HUD selection paired with the committed inventory.
+    const previousTool=tool
+    let committed=false
     try {
       const note=world.atomic(fn,save)
+      committed=true
       if(confirm)pointer.reportResult('accepted')
       if(note)message(note)
       refresh();return true
-    } catch(e){denied(e.message);refresh();return false}
+    } catch(e){if(!committed)tool=previousTool;denied(e.message);refresh();return false}
   }
   const builder=architect(g,view,action,close,denied)
   function panel(id) {
@@ -225,8 +234,8 @@ export function controls(g,view,save,work=null,pickup=null,options={}) {
   const mapMarkers=()=>data.buildings.concat(data.beds,g.pieces().filter(p=>p.kind==='floor'))
   function map() {
     const {land}=world,sky=g.weather(),ctx=$('chart').getContext('2d')
-    paintValleyMap(ctx,{land,sky,player,markers:mapMarkers()})
-    $('coords').textContent='Leste '+player.x.toFixed(1)+' m　 Sul '+player.z.toFixed(1)+' m　 •　 60 × 40 m'
+    paintValleyMap(ctx,{land,sky,player,markers:mapMarkers(),authority:mapWater})
+    $('coords').textContent='Leste '+player.x.toFixed(1)+' m　 Sul '+player.z.toFixed(1)+' m　 •　 60 × 40 m · '+(liquidMap?'Rio: nível médio; ponto azul: bacia com água residente; previsão fora da área residente':'Água: nível médio; previsão fora da área residente')
     const w=sky.state
     const readings=[['Chuva',w.rain],['Umidade',w.humidity],['Índice térmico',w.temperature],['Nuvens',w.cloud]]
     $('readings').replaceChildren(...readings.map(([name,value])=>{
@@ -252,7 +261,7 @@ export function controls(g,view,save,work=null,pickup=null,options={}) {
     if(!miniVisible)lastMini=-1
     else if(lastMini!==Math.floor(data.tick/30)){
       lastMini=Math.floor(data.tick/30)
-      drawMini({land:world.land,sky:g.weather(),player,markers:mapMarkers()})
+      drawMini({land:world.land,sky:g.weather(),player,markers:mapMarkers(),authority:mapWater})
     }
     if(builder.current){
       const shown=builder.current.shown // Already consumed by view.render this frame.
@@ -342,11 +351,18 @@ export function controls(g,view,save,work=null,pickup=null,options={}) {
   // Construction finish editor owns its own close button.
   document.querySelectorAll('#pack .close,#map .close').forEach(q=>q.onclick=close)
   $('packBackdrop').onclick=close
+  $('genesisChoice').hidden=!!edition
+  $('genesisMode').checked=!!world.land.history
   document.querySelector('form').onsubmit=e=>{
     e.preventDefault()
     save()
     const url=new URL(location.href)
     url.searchParams.set('seed',$('newSeed').value)
+    if($('genesisMode').checked){
+      url.searchParams.set('genesis','1')
+      url.searchParams.delete('climatology')
+      url.searchParams.delete('import')
+    }else url.searchParams.delete('genesis')
     location.assign(url)
   }
   $('world').onpointermove=e=>{mouse={x:e.clientX,y:e.clientY}}
@@ -371,14 +387,21 @@ export function controls(g,view,save,work=null,pickup=null,options={}) {
   addEventListener('blur',()=>{keys.clear();work?.cancel();pickup?.cancel()})
   addEventListener('keyup',e=>keys.delete(e.code))
   addEventListener('keydown',e=>{
+    // Only the construction editor owns its explicit history commands.
+    // Browser modifier chords must not reach the earlier B shortcut,
+    // build camera, rotation or held gameplay keys.
+    if(browserShortcut(e)){
+      if(builder.current&&!e.repeat&&!e.altKey&&(e.ctrlKey||e.metaKey)&&['KeyZ','KeyY'].includes(e.code)){
+        e.preventDefault()
+        $(e.code==='KeyZ'&&!e.shiftKey?'undo':'redo').click()
+      }
+      return
+    }
     if(e.code==='Escape'){if(builder.current)builder.toggle();else close();return}
     if(e.target.closest?.('#helpMenu')&&['Space','Enter'].includes(e.code))return
     if(e.target.tagName!=='INPUT'&&!e.repeat&&e.code==='KeyB'){builder.toggle();return}
     if(builder.current){
-      if(!e.repeat&&(e.ctrlKey||e.metaKey)&&['KeyZ','KeyY'].includes(e.code)){
-        e.preventDefault()
-        $(e.code==='KeyZ'&&!e.shiftKey?'undo':'redo').click()
-      }else if(!e.repeat&&e.code==='KeyR')$('rotate').click()
+      if(!e.repeat&&e.code==='KeyR')$('rotate').click()
       else keys.add(e.code)
       return
     }
@@ -395,8 +418,8 @@ export function controls(g,view,save,work=null,pickup=null,options={}) {
       }
       return
     }
-    if(!e.repeat&&e.code==='KeyV')view.shoulder()
     if(e.target.tagName==='INPUT'||e.ctrlKey||e.metaKey||e.altKey)return
+    if(!e.repeat&&e.code==='KeyV')view.shoulder()
     if(e.code==='Space')e.preventDefault()
     if(e.repeat)return
     keys.add(e.code)
@@ -409,7 +432,7 @@ export function controls(g,view,save,work=null,pickup=null,options={}) {
   if(typeof __WATER_PREVIEW__!=='undefined'&&__WATER_PREVIEW__&&options.mountVesselUI)vesselUI=options.mountVesselUI({pilot:options.vessel,world,selectHand:()=>choose('hand'),action,denied,turn:p=>view.turn(p)})
   refresh()
   // Prepare the first compact raster while the game's loading cover exists.
-  drawMini({land:world.land,sky:g.weather(),player,markers:mapMarkers()})
+  drawMini({land:world.land,sky:g.weather(),player,markers:mapMarkers(),authority:mapWater})
   lastMini=Math.floor(data.tick/30)
   return {tick,keys,message,disposeCursor:pointer.dispose,...(__TEST__&& typeof __WATER_NETWORK__!=='undefined'&&__WATER_NETWORK__?{waterPresented:()=>vesselUI?.presented?.()??null}:{}),get editor(){return builder.current},get tool(){return tool},get aim(){return aim}}
 }

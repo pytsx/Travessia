@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {terrainDetailTexture} from './terrain-detail.js'
+import {geologySurfaceMetadata,copyGeologySurfaceWeights,sameGeologySurfaceIdentity,geologyCoverMetadata,copyGeologyCoverWeights} from './geology-surface.js'
 
 // Same authoritative square height field and budgeted mesh construction used
 // by the game. The application supplies the vertex mask (blend, shade,
@@ -7,6 +8,9 @@ import {terrainDetailTexture} from './terrain-detail.js'
 export function* terrainSurfaceSteps({field,extent,resolution=field?.resolution,uvScale=5,maskAt,obstacles=[]}){
   if(!(extent>0&&Number.isFinite(extent)&&Number.isInteger(resolution)&&resolution>0&&resolution<=2048&&
     field?.heights?.length===(resolution+1)**2&&Number.isFinite(uvScale)&&uvScale>0&&typeof maskAt==='function'))throw new TypeError('Invalid terrain surface')
+  const geology=field.geologySurface===undefined?null:{metadata:geologySurfaceMetadata(field.geologySurface,resolution,field.heights),weights:copyGeologySurfaceWeights(field.geologySurface,resolution,field.heights)}
+  const cover=field.geologyCover===undefined?null:{metadata:geologyCoverMetadata(field.geologyCover,resolution,field.heights,field),weights:copyGeologyCoverWeights(field.geologyCover,resolution,field.heights,field)}
+  if(geology&&cover)throw TypeError('Conflicting native geology receivers')
   const geo = new T.PlaneGeometry(extent * 2, extent * 2, resolution, resolution)
   geo.rotateX(-Math.PI / 2)
   const { position: p, uv } = geo.attributes
@@ -45,6 +49,12 @@ export function* terrainSurfaceSteps({field,extent,resolution=field?.resolution,
   yield
   geo.setAttribute('color', new T.BufferAttribute(mask, 3))
   if(deposit)geo.setAttribute('terrainDepositWeight',new T.BufferAttribute(deposit,1,true))
+  if(geology){geo.setAttribute('geologyWeights',new T.BufferAttribute(geology.weights,3));geo.userData.geologySurface=geology.metadata}
+  if(cover){
+    try{if(geologyCoverMetadata(field.geologyCover,resolution,field.heights,field)!==cover.metadata)throw Error('Stale native geology cover')}
+    catch(error){geo.dispose();throw error}
+    geo.setAttribute('geologyCoverWeight',new T.BufferAttribute(cover.weights,1,true));geo.userData.geologyCover=cover.metadata
+  }
   return geo
 }
 
@@ -55,6 +65,12 @@ export function stageTerrainSurfaceEdit({mesh,field,extent,resolution=field?.res
   const geometry=mesh?.geometry,position=geometry?.attributes?.position,normal=geometry?.attributes?.normal,color=geometry?.attributes?.color,n=resolution,stride=n+1
   if(!position||position.count!==stride**2||field?.heights?.length!==position.count||!normal||!color||
       !(extent>0&&Number.isFinite(uvScale)&&uvScale>0)||typeof maskAt!=='function'||typeof sector?.refreshPositions!=='function'||typeof horizon?.refreshHeights!=='function')throw TypeError('Terrain edit requires live grid and bounds owners')
+  if(geometry.userData.geologyCover!==undefined||geometry.attributes.geologyCoverWeight!==undefined||field.geologyCover!==undefined)throw Error('Read-only geological cover terrain')
+  const priorGeology=geometry.userData.geologySurface,geologyAttribute=geometry.attributes.geologyWeights
+  const inputGeology=field.geologySurface===undefined?undefined:geologySurfaceMetadata(field.geologySurface,n,field.heights)
+  if(Boolean(priorGeology)!==Boolean(inputGeology)||Boolean(priorGeology)!==Boolean(geologyAttribute)||
+      (priorGeology&&(!sameGeologySurfaceIdentity(priorGeology,inputGeology)||geologyAttribute.itemSize!==3||geologyAttribute.count!==position.count||
+       inputGeology.revision<priorGeology.revision||inputGeology.revision>priorGeology.revision+1)))throw new Error('Incompatible geology edit')
   const vertices=[],dirty=new Set(),vertexChanges=[]
   for(let k=0;k<position.count;k++){
     const y=field.heights[k],old=position.getY(k)
@@ -98,6 +114,12 @@ export function stageTerrainSurfaceEdit({mesh,field,extent,resolution=field?.res
   const colors=[]
   for(const [k,mask] of masks)for(let i=0;i<3;i++)if(mask[i]!==color.array[3*k+i])colors.push([3*k+i,color.array[3*k+i],mask[i]])
   const changes=[{attribute:position,changed:vertexChanges},{attribute:normal,changed:normals},{attribute:color,changed:colors}].filter(c=>c.changed.length)
+  if(priorGeology){
+    const next=copyGeologySurfaceWeights(field.geologySurface,n,field.heights),rows=[]
+    for(let i=0;i<next.length;i++)if(next[i]!==geologyAttribute.array[i])rows.push([i,geologyAttribute.array[i],next[i]])
+    if((vertices.length||rows.length)&&inputGeology.revision!==priorGeology.revision+1)throw new Error('Geology revision required')
+    if(rows.length)changes.push({attribute:geologyAttribute,changed:rows})
+  }
   // Geometry-level frustum bounds must remain conservative. The previous
   // box/sphere already contain every unchanged vertex; extend only for new
   // points rather than scanning 37k vertices again in the commit.
@@ -115,9 +137,10 @@ export function stageTerrainSurfaceEdit({mesh,field,extent,resolution=field?.res
       if(first>=0)attribute.addUpdateRange(first,last-first+1)
       attribute.needsUpdate=true
     }
+    if(priorGeology)geometry.userData.geologySurface=index===2?inputGeology:priorGeology
     geometry.boundingBox.copy(index===2?nextBox:oldBox);geometry.boundingSphere.copy(index===2?nextSphere:oldSphere);sector.refreshPositions(vertices);horizon.refreshHeights(vertices)
   }
-  return {get changedVertices(){return vertices.length},commit(){if(applied||mesh.geometry!==geometry)throw Error('Stale terrain surface stage');applied=true;write(2)},rollback(){if(applied){write(1);applied=false}}}
+  return {get changedVertices(){return vertices.length},commit(){if(applied||mesh.geometry!==geometry||(priorGeology&&geometry.userData.geologySurface!==priorGeology))throw Error('Stale terrain surface stage');applied=true;write(2)},rollback(){if(applied){if(priorGeology&&geometry.userData.geologySurface!==inputGeology)throw Error('Stale geology rollback');write(1);applied=false}}}
 }
 
 // Texture identities and biome mask policy belong to the caller; this is the

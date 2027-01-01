@@ -1,3 +1,4 @@
+import {viewmodelMetricPoint} from './brasa-arm-contact.js'
 import * as T from '@travessia/engine/three'
 import {sphericalGraspSample} from '@travessia/engine/spell-hands'
 import {brasaReleaseSource} from './brasa-ready-state.js'
@@ -9,8 +10,12 @@ const v=()=>new T.Vector3(),q=()=>new T.Quaternion(),ease=x=>{x=Math.max(0,Math.
 // then lives until the authoritative shot disappears. Existing flight graph
 // retains trail/embers; its duplicate head is disabled for adopted slots.
 export function brasaReadyOrb(world,overlay,light,overlayLight,{capacity=10}={}){
- const slots=Array.from({length:capacity},(_,i)=>({id:i,volume:createVfxEmberOrb(),from:v(),center:v(),local:v(),radius:0,gain:0,worldRadius:0}))
- const active=new Map(),normal=v(),quat=q(),measure=v(),proxyCenter=v(),scale=v()
+ let geometrySource=null
+ const slots=Array.from({length:capacity},(_,i)=>{
+  const volume=createVfxEmberOrb({shareGeometryWith:geometrySource});geometrySource??=volume
+  return {id:i,volume,from:v(),center:v(),local:v(),radius:0,gain:0,worldRadius:0}
+ })
+ const active=new Map(),normal=v(),quat=q(),measure=v(),proxyCenter=v(),scale=v(),metric=v(),metricMeasure=v(),eye=v(),desired=v()
  let held=null,known=new WeakSet(),lastTime=null,lastActor=null
  const free=()=>slots.find(s=>s!==held&&!s.volume.mesh.parent)
  function release(slot){slot.volume.hide();slot.volume.mesh.removeFromParent()}
@@ -42,7 +47,7 @@ export function brasaReadyOrb(world,overlay,light,overlayLight,{capacity=10}={})
   }
   lastTime=g.time;lastActor=g.p
  }
- function palm({socket,camera,worldCamera,gain,source,charge=0,t}){
+ function palm({socket,camera,worldCamera,gain,source,charge=0,t,worldContact=0,worldObstruction=null}){
   if(!(gain>0)||!socket||!source){hide();return false}
   // An unsupported rig/profile must never display an intersecting source.
   // The real ability still launches using its existing presentation fallback.
@@ -66,13 +71,39 @@ export function brasaReadyOrb(world,overlay,light,overlayLight,{capacity=10}={})
   slot.center.copy(slot.local);slot.worldRadius=radius;slot.gain=gain;slot.radius=radius;slot.proxyRadius=proxyRadius*sourceScale*Math.sqrt(gain)
   if(first){
    measure.setFromMatrixColumn(camera.matrixWorld,0).multiplyScalar(radius).add(slot.local)
+   const amount=T.MathUtils.clamp(worldContact,0,1)
+   if(amount>0){viewmodelMetricPoint(metric,slot.local,camera,worldCamera);viewmodelMetricPoint(metricMeasure,measure,camera,worldCamera)}
    slot.center.project(camera).unproject(worldCamera);measure.project(camera).unproject(worldCamera)
+   // Preserve the authored ray and apparent radius; use physical depth
+   // as contact rises. Free presentation stays exactly as approved.
+   if(amount>0){slot.center.lerp(metric,amount);measure.lerp(metricMeasure,amount)}
    slot.worldRadius=measure.distanceTo(slot.center)
    overlayLight.position.copy(slot.local);overlayLight.color.setHex(0xffa34c);overlayLight.intensity=.27*gain*(1+.25*charge)
   }
   // Actual native real-world source, not a camera-space overlay. Range and
   // intensity vary continuously with the same invocated orb.
-  light.position.copy(slot.center);light.intensity=6.5*gain*(1+.45*charge)
+  light.position.copy(slot.center)
+  if(first&&worldObstruction){
+   eye.setFromMatrixPosition(worldCamera.matrixWorld)
+   desired.copy(slot.center)
+   const distance=eye.distanceTo(desired)
+   if(distance>1e-8){
+    const clearance=Math.max(.01,Math.min(.5,slot.worldRadius)),hit=worldObstruction(eye,desired,clearance)
+    if(hit?.blocking&&Number.isFinite(hit.fraction)&&hit.fraction>=0&&hit.fraction<=1){
+     const blockedDepth=distance*(1-hit.fraction),skin=Math.min(.01,clearance*.1,blockedDepth)
+     const sourceFraction=Math.max(0,hit.fraction-skin/distance)
+     // The logical paid slot starts at the visible ray's clear depth, not
+     // a source inside a solid. Scaling its world radius by the same
+     // fraction preserves angular continuity on the overlay handoff.
+     if(sourceFraction>1e-5){slot.center.lerpVectors(eye,desired,sourceFraction);slot.worldRadius*=sourceFraction}
+     // Existing finite emitter idea: avoid placing a point light on the
+     // blocked surface, without altering the strength/recharge curve.
+     const emitterSetback=Math.min(clearance,blockedDepth)
+     light.position.lerpVectors(eye,desired,Math.max(0,sourceFraction-emitterSetback/distance))
+    }
+   }
+  }
+  light.intensity=6.5*gain*(1+.45*charge)
   return true
  }
  function hide(){if(held){release(held);held=null}light.intensity=0}
@@ -86,5 +117,5 @@ export function brasaReadyOrb(world,overlay,light,overlayLight,{capacity=10}={})
   target.copy(slot.center);return true
  }
  function reset(){hide();for(const slot of active.values())release(slot);active.clear();known=new WeakSet();lastTime=null;lastActor=null}
- return {begin,palm,hide,sample,reset,dispose(){reset();for(const slot of slots)slot.volume.dispose()},rebaseZ(d){if(held){held.center.z+=d;if(held.volume.mesh.parent===world){held.local.z+=d;held.volume.mesh.position.z+=d}};for(const slot of active.values()){slot.from.z+=d;slot.center.z+=d;slot.volume.mesh.position.z+=d}},get held(){return held?{serial:held.serial,center:held.center.toArray(),radius:held.radius,gain:held.gain,local:held.local.toArray(),proxyRadius:held.proxyRadius}:null},inspect(shot){const s=active.get(shot);return s?{serial:s.serial,center:s.center.toArray(),radius:s.radius,gain:s.gain}:null},get count(){return active.size+Number(!!held)}}
+ return {begin,palm,hide,sample,reset,dispose(){reset();for(const slot of slots)slot.volume.dispose()},rebaseZ(d){if(held){held.center.z+=d;if(held.volume.mesh.parent===world){held.local.z+=d;held.volume.mesh.position.z+=d}};for(const slot of active.values()){slot.from.z+=d;slot.center.z+=d;slot.volume.mesh.position.z+=d}},get held(){return held?{serial:held.serial,center:held.center.toArray(),radius:held.radius,worldRadius:held.worldRadius,gain:held.gain,local:held.local.toArray(),proxyRadius:held.proxyRadius}:null},inspect(shot){const s=active.get(shot);return s?{serial:s.serial,center:s.center.toArray(),radius:s.radius,gain:s.gain}:null},get count(){return active.size+Number(!!held)}}
 }

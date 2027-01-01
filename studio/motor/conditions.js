@@ -13,3 +13,21 @@ export function condition(split,i,fast=false){
     stepHeight:range(.07,.15),mass:range(.87,1.18),scale:range(.95,1.06),friction:range(.5,1.25),speed:fast?range(.72,split==='blind'?3.6:3.15):range(.72,1.55),...(fast?{fast:true}:{}),
     site:kind==='shoulder'?'shoulder_r':kind==='double'?'chest':'pelvis',repeat:kind==='double',turn:kind==='turn'?1:0}
 }
+
+// Frozen benchmarks. A reviewed frame from these panels never becomes a
+// training example. Keep the full generator here for both UI and headless.
+export const panels=Object.freeze({historical:72000,outside:24000,fresh:45000,shift:3600})
+export function benchmark(panel,j){
+  if(!Object.hasOwn(panels,panel)||!Number.isInteger(j)||j<0||j>=48)throw RangeError('Ensaio reservado inválido')
+  const c=condition('blind',panels[panel]+343*j,true)
+  if(panel==='historical'||panel==='fresh')return c
+  const high=Math.floor(j/12)%2
+  return {...c,mass:high?1.27:.79,scale:high?1.1:.91,
+    slope:Math.sign(c.slope)*19,stepHeight:.18,speed:c.walk?3.32+j%7*.04:c.speed}
+}
+export function isBenchmark(c){
+  return c?.split==='blind'&&Object.entries(panels).some(([key,start])=>{
+    const index=(c.seed-300000-start)/343
+    return Number.isInteger(index)&&index>=0&&index<48&&JSON.stringify(c)===JSON.stringify(benchmark(key,index))
+  })
+}

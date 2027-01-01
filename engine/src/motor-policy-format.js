@@ -23,8 +23,14 @@ const jointCount=(responsiveInputs.length+2)*width+1
 export const responsiveContract=Object.freeze({...motorContract,schema:'travessia.motor/4',schedule:'physical-response',
   input:responsiveInputs.join(' '),count:jointCount+29,slew:.12,
   cadence:'speed/4 requested/4 turn/3 planted/2 previous',cadenceHidden:4,cadenceMax:.08,cadenceSlew:.05})
+// R5 keeps all 58 sensor channels. There is no stride head, only a
+// rate-limited residual during a late or interrupted recovery.
+export const recoveryContract=Object.freeze({...motorContract,schema:'travessia.motor/5',
+  schedule:'recovery-retry',input:responsiveInputs.join(' '),count:jointCount,slew:.12})
+// Same frozen axes and joint limits, different eligibility for action.
+export const rescueContract=Object.freeze({...recoveryContract,schema:'travessia.motor/6',schedule:'support-loss'})
 export function readMotorPolicy(value){
-  const contract=[motorContract,stalledContract,plateauContract,responsiveContract].find(c=>value?.contract?.schema===c.schema)
+  const contract=[motorContract,stalledContract,plateauContract,responsiveContract,recoveryContract,rescueContract].find(c=>value?.contract?.schema===c.schema)
   if(!contract)throw RangeError('Política motora incompatível')
   if(!value||Object.keys(value).sort().join()!=='contract,generation,weights'||
     !Number.isSafeInteger(value.generation)||value.generation<0||value.generation>1e6||
@@ -36,7 +42,7 @@ export function readMotorPolicy(value){
 }
 export function motorOutput(weights,x){
   const count=weights.length===responsiveContract.count?jointCount:weights.length,stride=x.length+1
-  if(count!==(stride+1)*width+1||weights.length!==motorContract.count&&weights.length!==responsiveContract.count)throw RangeError('Motor observation shape')
+  if(count!==(stride+1)*width+1||![motorContract.count,responsiveContract.count,recoveryContract.count].includes(weights.length))throw RangeError('Motor observation shape')
   let out=weights[count-1]
   for(let j=0;j<width;j++){
     let y=weights[j*stride]

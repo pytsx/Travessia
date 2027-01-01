@@ -1,13 +1,14 @@
 import {createBrowserPbrWorkerFactory} from '@travessia/engine/pbr-worker'
 import pbrWorkerSource from 'pbr-worker-local'
-import { fixedStep } from '@travessia/engine'
+import {presentGenesis} from '@travessia/engine/genesis-view'
+import { fixedStep, consumeFixedStep } from '@travessia/engine'
 import { gameSpec } from '../game.js'
 import { farm } from './farming.js'
 import { generate } from './world.js'
 import { landscapeView } from './view.js'
 import { controls } from './ui.js'
 import { edition } from './edition.js'
-import {selectWorldSlot} from './world-slot.js'
+import {selectWorldSlot,createWorldSlotWriter} from './world-slot.js'
 import { groundToolAuthority } from './ground-tool-action.js'
 import { pickupAuthority } from './pickup-action.js'
 import {veredasWoodContact} from './tree-wood-contact.js'
@@ -15,18 +16,20 @@ import {veredasWoodContact} from './tree-wood-contact.js'
 const loading=document.getElementById('loading')
 async function boot() {
   const query=new URLSearchParams(location.search)
+  const genesis=query.get('genesis')==='1'
   const seed=Number(query.get('seed')??edition?.terrain.seed??gameSpec.world.seed)
   const waterCultivation=typeof __WATER_CULTIVATION__!=='undefined'&&__WATER_CULTIVATION__
   const waterNetwork=typeof __WATER_NETWORK__!=='undefined'&&__WATER_NETWORK__
+  const wading=waterNetwork&&typeof __WATER_PREVIEW__!=='undefined'&&__WATER_PREVIEW__&&query.get('wading')==='1'
   const basinMode=__TEST__&&(typeof __WATER_PREVIEW__==='undefined'||!__WATER_PREVIEW__)&&query.get('surfaceBasin')==='1'
   if(((typeof __WATER_PREVIEW__!=='undefined'&&__WATER_PREVIEW__)||__TEST__&&basinMode)&&(edition||!waterNetwork&&seed!==4172||query.has('import')||query.has('climatology')))throw Error('Bacia de pesquisa exige mapa normal seed 4172')
-  const {slot:worldSlot,raw,climatologyKey,accessible,importLegacy}=selectWorldSlot({seed,edition,
+  const {slot:worldSlot,raw,climatologyKey,accessible,importLegacy}=selectWorldSlot({seed,edition,genesis,
     requestedClimatology:query.get('climatology'),importMode:query.get('import'),allowDiagnostics:__TEST__,
     readSlot:key=>localStorage.getItem(typeof __WATER_PREVIEW__!=='undefined'&&__WATER_PREVIEW__?(typeof __WATER_NETWORK__!=='undefined'&&__WATER_NETWORK__?'research:water-network:v1:':typeof __WATER_CULTIVATION__!=='undefined'&&__WATER_CULTIVATION__?'research:water-cultivation:v1:':'research:water-vessel:v1:')+key:__TEST__&&basinMode?'research:water-basin:v1:'+key:key)})
   const slot=typeof __WATER_PREVIEW__!=='undefined'&&__WATER_PREVIEW__?(typeof __WATER_NETWORK__!=='undefined'&&__WATER_NETWORK__?'research:water-network:v1:':typeof __WATER_CULTIVATION__!=='undefined'&&__WATER_CULTIVATION__?'research:water-cultivation:v1:':'research:water-vessel:v1:')+worldSlot:__TEST__&&basinMode?'research:water-basin:v1:'+worldSlot:worldSlot
   if(typeof __WATER_PREVIEW__!=='undefined'&&__WATER_PREVIEW__){if(!accessible)throw Error('A prévia de água exige armazenamento local');document.title=waterNetwork?'Veredas · Rede de bacias · Prévia':waterCultivation?'Veredas · Água e cultivo · Prévia':'Veredas · Prévia de água'}
   if(edition)document.title=edition.title
-  let dataIn=raw===null?generate(seed,{climatologyKey}):JSON.parse(raw)
+  let dataIn=raw===null?generate(seed,{climatologyKey,genesis}):JSON.parse(raw)
   // Only a known original seed + authored slot can opt into v1 import.
   // Never guess the source of a detached v1 snapshot or overwrite it.
   if(importLegacy){
@@ -39,10 +42,12 @@ async function boot() {
         matter:{...legacy.matter,version:2,recipeKey:empty.world.pages.snapshot().recipeKey}}
     }finally{empty.world.dispose()}
   }
+  if((dataIn.version===4)!==genesis)throw Error('Gênese do slot incompatível')
   if((dataIn.climatologyKey??null)!==climatologyKey)throw Error('Climatologia do slot incompatível')
   let basinPilot,mountVesselUI
+  const permitWaterPlacement=((typeof __WATER_PREVIEW__!=='undefined'&&__WATER_PREVIEW__)||(__TEST__&&basinMode))?(await import('./conserved-basin-placement.js')).createConservedPlacementAuthority(()=>basinPilot):null
   const work=groundToolAuthority(),pickup=pickupAuthority()
-  const game=await farm(dataIn,{mesher:query.get('mesher')??'dual',...((typeof __WATER_PREVIEW__!=='undefined'&&__WATER_PREVIEW__)||__TEST__&&basinMode?{afterTerrainEdit:tx=>basinPilot?.edited(tx)}:{}),...(waterCultivation||waterNetwork?{soilHydrationAt:(b,tick,mode)=>basinPilot?.hydrationAt(b,tick,mode)??0}:{}),posedWoodContact:true,environmentalSchedule:__TEST__&&query.get('environmentalSchedule')==='1',authorizePickup:pickup.authorize,authorizeToolFor:(tool,selection)=>tool==='axe'||selection&&work.supports(tool,selection)?work.authorizeTool:undefined})
+  const game=await farm(dataIn,{presentGenesis:steps=>presentGenesis(steps,loading,'Veredas',seed),mesher:query.get('mesher')??'dual',...((typeof __WATER_PREVIEW__!=='undefined'&&__WATER_PREVIEW__)||__TEST__&&basinMode?{afterTerrainEdit:tx=>basinPilot?.edited(tx)}:{}),...(waterCultivation||waterNetwork?{soilHydrationAt:(b,tick,mode)=>basinPilot?.hydrationAt(b,tick,mode)??0}:{}),...(permitWaterPlacement?{permitWaterPlacement}:{}),posedWoodContact:true,environmentalSchedule:__TEST__&&query.get('environmentalSchedule')==='1',authorizePickup:pickup.authorize,authorizeToolFor:(tool,selection)=>tool==='axe'||selection&&work.supports(tool,selection)?work.authorizeTool:undefined})
   const {world}=game,{data,player}=world
   if(data.seed!==seed)throw Error('O save pertence a outra seed')
   const structural=query.get('matter')==='2',adaptiveDetail=query.get('finishDetail')==='1'
@@ -67,12 +72,15 @@ async function boot() {
   await game.settle()
   if(__TEST__||(typeof __WATER_PREVIEW__!=='undefined'&&__WATER_PREVIEW__))basinPilot?.tick()
   const view=await viewPromise
+  const writer=accessible?createWorldSlotWriter({slot,raw,readSlot:key=>localStorage.getItem(key),
+    writeSlot:(key,value)=>localStorage.setItem(key,value)}):null
+  let ui
   function save(){
-    if(!accessible)throw Error('Armazenamento local indisponível')
-    try {localStorage.setItem(slot,JSON.stringify(world.snapshot()))}
-    catch {throw Error('Gravação falhou. Ação cancelada.')}
+    if(!writer)throw Error('Armazenamento local indisponível')
+    try{writer.save(world.snapshot())}
+    catch(error){ui?.message(error.message);throw error}
   }
-  const ui=controls(game,view,accessible?save:()=>{},work,pickup,typeof __WATER_PREVIEW__!=='undefined'&&__WATER_PREVIEW__?{vessel:basinPilot,mountVesselUI}:{})
+  ui=controls(game,view,accessible?save:()=>{},work,pickup,typeof __WATER_PREVIEW__!=='undefined'&&__WATER_PREVIEW__?{vessel:basinPilot,mountVesselUI}:{})
   const persist=()=>{if(accessible)try{save()}catch(e){ui.message(e.message)}}
   addEventListener('pagehide',e=>{work?.cancel();pickup.cancel();persist();if(!e.persisted){view.disposeFeedback();ui.disposeCursor()}})
   document.addEventListener('visibilitychange',()=>{if(document.hidden){work?.cancel();pickup.cancel();persist()}})
@@ -92,7 +100,9 @@ async function boot() {
     const scale=speed*fixedStep/Math.max(1,Math.hypot(x,z))
     const editor=ui.editor
     const [dx,dz]=editor?.flat?[x,z]:view.direction(x,z)
-    while(pending>=fixedStep) {
+    let next
+    while((next=consumeFixedStep(pending))!==null) {
+      pending=next
       const moving=!!(dx||dz||held('Space')||editor)
       if(moving){work?.cancel();pickup.cancel()}
       if(editor){
@@ -101,7 +111,8 @@ async function boot() {
         world.step(0,0)
       }else {
         const request=pickup.movement()
-        const stepped=world.step(request?.dx??scale*dx,request?.dz??scale*dz,held('Space'))
+        const walkingScale=wading&&!request&&(dx||dz)?scale*basinPilot.movementPace({jump:!!held('Space')}):scale
+        const stepped=world.step(request?.dx??walkingScale*dx,request?.dz??walkingScale*dz,held('Space'))
         if(!stepped&&pickup.active){pickup.cancel();ui.message('Coleta interrompida: terreno indisponível')}
       }
       const reason=work?.advance(ui.tool,moving)??pickup.advance(ui.tool,moving)
@@ -110,7 +121,6 @@ async function boot() {
       if((waterCultivation||waterNetwork)&&data.tick%60===0)game.stepWaterCultivation(basinPilot.cultivatedBeds())
       environmentalReport(game.stepEnvironment?.()) // only opt-in slow work, after native actions
       view.stepMaterial() // bounded optical read-only field, after simulation
-      pending-=fixedStep
     }
     view.render(dt,ui.tool,ui.aim,editor,work?.frame??pickup.frame,work?.impact)
     ui.tick()

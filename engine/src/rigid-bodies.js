@@ -5,10 +5,10 @@ import R from '@dimforge/rapier3d-compat'
 export { planarWorld } from './planar.js'
 import { rapierTerrain } from './character-controller.js'
 import { bodyPool } from './articulation/dynamics.js'
-import {ArticulatedFluidStepFault} from './articulation/fluid.js'
+import {ArticulatedFluidStepFault,createSolidFluidSegment,prepareFluidBatch,validateSolidFluidGeometry} from './articulation/fluid.js'
 import {captureNativeRigidBody,restoreNativeRigidBody,validateRigidResidenceState} from './rigid-residency.js'
 import {physicalMaterialProfile} from './physical-materials.js'
-export {createRigidResidence,planRigidResidence,rigidSupportFootprint,terrainFootprintKeys,createTerrainPortGroup} from './rigid-residency.js'
+export {createRigidResidence,planRigidResidence,rigidSupportFootprint,terrainFootprintKeys,createTerrainPortGroup,validateRigidResidenceState} from './rigid-residency.js'
 
 export const rigidStep = 1 / 60
 const GROUND = 1, SOLID = 2, GHOST = 4
@@ -16,13 +16,32 @@ const groups = (member, filter) => (member << 16) | filter
 const rotation = yaw => ({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) })
 const finite = (...values) => values.every(Number.isFinite)
 
-export function rigidWorld(field, { extent = field.step * field.resolution / 2, terrainExtent = extent, limit = 120, staticOnly = false, streamedTerrain = false, residentKinematics = false, restoreBodies = false, terrainOcclusion = false, bodyLimit = 120, jointLimit = 115, contactHz, articulatedFluid, articulationBackend=null } = {}) {
+// Pre-admit the same f32 primitive that Rapier will create; admission
+// is confirmed again against the actual native collider/body mass.
+export function validateRigidFluidBody({shape,r,halfX,halfZ,height,mass,fluid},maxDensity=1000){
+  if(!fluid||typeof fluid!=='object'||Array.isArray(fluid)||![Object.prototype,null].includes(Object.getPrototypeOf(fluid))||Object.keys(fluid).length!==2||
+     !Object.hasOwn(fluid,'version')||!Object.hasOwn(fluid,'dragCoefficient')||
+     fluid.version!==1||!Number.isFinite(fluid.dragCoefficient)||fluid.dragCoefficient<0||fluid.dragCoefficient>3||
+     !['box','ball'].includes(shape))throw RangeError('Invalid solid fluid profile')
+  if(typeof mass!=='number'||typeof height!=='number'||
+     (shape==='ball'?typeof r!=='number':typeof halfX!=='number'||typeof halfZ!=='number'))
+    throw RangeError('Invalid solid fluid geometry')
+  return validateSolidFluidGeometry(shape==='ball'?{type:R.ShapeType.Ball,radius:Math.fround(r)}:
+    {type:R.ShapeType.Cuboid,halfExtents:{x:Math.fround(halfX),y:Math.fround(height/2),z:Math.fround(halfZ)}},Math.fround(mass),maxDensity)
+}
+
+export function rigidWorld(field, { extent = field.step * field.resolution / 2, terrainExtent = extent, limit = 120, staticOnly = false, streamedTerrain = false, residentKinematics = false, restoreBodies = false, terrainOcclusion = false, bodyLimit = 120, jointLimit = 115, contactHz, articulatedFluid, rigidFluid, articulationBackend=null } = {}) {
   if(articulationBackend!==null&&(articulationBackend.id!=='motor-research-v1'||typeof articulationBackend.createPool!=='function'))throw RangeError('Unknown articulation backend')
   const researchMode=articulationBackend!==null
   if(typeof restoreBodies!=='boolean'||restoreBodies&&staticOnly)throw RangeError('Dynamic host required')
   if(typeof residentKinematics!=='boolean'||residentKinematics&&!streamedTerrain)throw RangeError('Resident proxies require terrain parts')
   if(typeof terrainOcclusion!=='boolean'||terrainOcclusion&&!streamedTerrain)throw RangeError('Terrain occlusion requires streamed terrain')
   if(articulatedFluid!==undefined&&(!articulatedFluid||typeof articulatedFluid.sample!=='function'||articulatedFluid.audit!==undefined&&typeof articulatedFluid.audit!=='boolean'))throw RangeError('Invalid articulated fluid environment')
+  if(rigidFluid!==undefined&&(!rigidFluid||typeof rigidFluid.sample!=='function'||
+    !Number.isFinite(rigidFluid.maxDensity)||rigidFluid.maxDensity<=0||rigidFluid.maxDensity>2000||
+    rigidFluid.audit!==undefined&&typeof rigidFluid.audit!=='boolean'||staticOnly||streamedTerrain||
+    articulatedFluid!==undefined||researchMode))throw RangeError('Invalid ordinary rigid fluid environment')
+  const solidFluid=rigidFluid===undefined?null:Object.freeze({sample:rigidFluid.sample,maxDensity:rigidFluid.maxDensity,audit:rigidFluid.audit===true})
   if(contactHz!==undefined && (!Number.isFinite(contactHz)||contactHz<1||contactHz>240))throw RangeError('Invalid contact frequency')
   if(!Number.isSafeInteger(bodyLimit)||bodyLimit<0||bodyLimit>120||
     !Number.isSafeInteger(jointLimit)||jointLimit<0||jointLimit>115)throw RangeError('Invalid articulation budget')
@@ -32,7 +51,7 @@ export function rigidWorld(field, { extent = field.step * field.resolution / 2, 
   const events = new R.EventQueue(true)
   const objects = new Map(), ids = new Map(),terrainParts=new Map(),terrainMechanicalProfiles=new Map()
   let disposed = false, steps = 0, fluidFault=null
-  let articulated
+  let articulated,nativeHeightfield=null
   const live = () => { if (disposed) throw new Error('Rigid world disposed');if(fluidFault)throw new ArticulatedFluidStepFault(fluidFault) }
   const material = (desc, friction, restitution, collisionGroups) => desc
     .setFriction(friction).setRestitution(restitution)
@@ -46,7 +65,7 @@ export function rigidWorld(field, { extent = field.step * field.resolution / 2, 
     world.integrationParameters.numSolverIterations = 8
     world.integrationParameters.maxCcdSubsteps = 2
     const boundary = groups(GROUND, SOLID | GHOST)
-    if(!staticOnly&&!streamedTerrain)world.createCollider(material(rapierTerrain(field, terrainExtent, field.resolution), 0.65, 0, boundary))
+    if(!staticOnly&&!streamedTerrain)nativeHeightfield=world.createCollider(material(rapierTerrain(field, terrainExtent, field.resolution), 0.65, 0, boundary))
     // The inner faces lie at the authored map edge. No per-body clamp or
     // second integration; CCD and the same Rapier world own containment.
     const wallHeight = extent * 2
@@ -62,7 +81,7 @@ export function rigidWorld(field, { extent = field.step * field.resolution / 2, 
   }
   function add({ id, shape, x, y, z, r, height, halfX, halfZ, yaw = 0, dynamic = false, solid = true, mass = 1,
     sensor = false, kinematic = false, friction = shape === 'ball' ? 0.25 : 0.6,
-    restitution = shape === 'box' && dynamic ? 0.05 : 0.55, state }) {
+    restitution = shape === 'box' && dynamic ? 0.05 : 0.55, state, fluid }) {
     live()
     if (objects.size >= limit || !Number.isSafeInteger(id) || id < 1 || objects.has(id) ||
         !finite(friction, restitution) || friction < 0 || restitution < 0 || restitution > 1 ||
@@ -74,6 +93,10 @@ export function rigidWorld(field, { extent = field.step * field.resolution / 2, 
         (shape === 'box' && (!finite(halfX, halfZ) || halfX <= 0 || halfZ <= 0)) ||
         (shape === 'ball' && Math.abs(height - 2 * r) > 1e-8) ||
         typeof dynamic !== 'boolean' || typeof solid !== 'boolean' || (staticOnly&&dynamic)) throw new RangeError('Invalid rigid body')
+    if(fluid!==undefined){
+      if(!solidFluid||!dynamic||!solid||sensor||kinematic)throw RangeError('Solid fluid profile requires an ordinary dynamic collider')
+      validateRigidFluidBody({shape,r,halfX,halfZ,height,mass,fluid},solidFluid.maxDensity)
+    }
     if(state!==undefined){
       if(!dynamic||!streamedTerrain&&!restoreBodies)throw Error('Native state requires streamed dynamic body')
       state=validateRigidResidenceState(state)
@@ -91,7 +114,7 @@ export function rigidWorld(field, { extent = field.step * field.resolution / 2, 
     const group = solid ? groups(SOLID, GROUND | SOLID) : groups(GHOST, GROUND)
     const colliderDesc = material(desc, friction, restitution, group)
     if (sensor) colliderDesc.setSensor(true).setActiveEvents(R.ActiveEvents.COLLISION_EVENTS)
-    let body, collider
+    let body, collider, fluidSegment
     if (dynamic) {
       const bodyDesc = R.RigidBodyDesc.dynamic().setTranslation(x, y + half, z).setRotation(q)
         .setLinearDamping(0.45).setAngularDamping(0.15).setCcdEnabled(true).setSoftCcdPrediction(0.6)
@@ -102,13 +125,20 @@ export function rigidWorld(field, { extent = field.step * field.resolution / 2, 
       try {
         collider = world.createCollider(colliderDesc.setMass(mass).setActiveEvents(R.ActiveEvents.COLLISION_EVENTS), body)
         if(state)restoreNativeRigidBody(body,state)
+        if(fluid!==undefined){
+          // Fluid samples run before the first solver step. Rapier's
+          // restored body pose otherwise leaves its collider transform
+          // at the authored spawn until the next propagation.
+          if(state)world.propagateModifiedBodyPositionsToColliders()
+          fluidSegment=createSolidFluidSegment({body,collider,dragCoefficient:fluid.dragCoefficient,maxDensity:solidFluid.maxDensity})
+        }
       } catch (error) {
         world.removeRigidBody(body)
         throw error
       }
     } else collider = world.createCollider(colliderDesc.setTranslation(x, y + half, z).setRotation(q))
     ids.set(collider.handle, id)
-    objects.set(id, { pose, height, dynamic, solid, body, collider, sensor, kinematic, yaw, lease:null, ...(researchMode?{shape,r}:{}) })
+    objects.set(id, { pose, height, dynamic, solid, body, collider, sensor, kinematic, yaw, lease:null, ...(fluidSegment?{fluidSegment}:{}), ...(researchMode?{shape,r}:{}) })
     if(researchMode&&!body&&!sensor&&!kinematic&&shape==='cylinder')articulated?.revise({x,z,r})
   }
   function addTerrain(id,vertices,indices,mechanical){
@@ -221,7 +251,38 @@ export function rigidWorld(field, { extent = field.step * field.resolution / 2, 
     return true
   }
   const emptyFluid=Object.freeze([])
-  let lastFluid=emptyFluid
+  let lastFluid=emptyFluid,lastRigidFluidTime=null
+  function ordinaryBefore(tick,clock){
+    if(!solidFluid)return null
+    const parts=[...objects.entries()].filter(([,part])=>part.fluidSegment)
+    if(!parts.length)return null
+    if(!clock||!finite(clock.time,clock.swell)||clock.time<0||clock.swell<0||
+      lastRigidFluidTime!==null&&(clock.time<=lastRigidFluidTime||
+        Math.abs(clock.time-(lastRigidFluidTime+rigidStep))>Math.max(1e-9,Math.abs(clock.time)*Number.EPSILON*8)))
+      throw RangeError('Missing ordinary rigid fluid fixed clock')
+    const segments=parts.map(([,part])=>part.fluidSegment)
+    const prior=solidFluid.audit?parts.map(([,part])=>({force:part.body.userForce(),torque:part.body.userTorque()})):null
+    // Query all shapes before the first force/impulse; a bad sampler is
+    // retryable at the same tick, a native staging failure is not.
+    const batch=prepareFluidBatch(segments,{tick,time:clock.time,swell:clock.swell,sample:solidFluid.sample})
+    let staged=false
+    try{
+      batch.stage();staged=true
+      const receipts=batch.commit().map((r,i)=>({id:parts[i][0],volume:segments[i].displacedVolume,...r}))
+      lastRigidFluidTime=clock.time
+      return {batch,receipts,verifyCleanup:prior?()=>{
+        for(let i=0;i<parts.length;i++){
+          const {body}=parts[i][1],f=body.userForce(),t=body.userTorque(),p=prior[i]
+          receipts[i].forceResidual=Math.hypot(f.x-p.force.x,f.y-p.force.y,f.z-p.force.z)
+          receipts[i].torqueResidual=Math.hypot(t.x-p.torque.x,t.y-p.torque.y,t.z-p.torque.z)
+        }
+      }:undefined}
+    }catch(error){
+      let cause=error
+      if(staged)try{batch.finish()}catch(cleanup){cause=new AggregateError([error,cleanup],'Ordinary fluid stage cleanup failed')}
+      throw new ArticulatedFluidStepFault(cause)
+    }
+  }
   function integrate(){
     if(!researchMode||!articulated?.preciseContacts)return world.step(events,articulated?.hooks)
     const params=world.integrationParameters,previous=params.normalizedAllowedLinearError
@@ -233,7 +294,7 @@ export function rigidWorld(field, { extent = field.step * field.resolution / 2, 
   function step(onTrigger,fluidClock) {
     live()
     let fluid
-    try{fluid=articulated?.before(steps,fluidClock)}
+    try{fluid=solidFluid?ordinaryBefore(steps,fluidClock):articulated?.before(steps,fluidClock)}
     catch(error){if(error instanceof ArticulatedFluidStepFault)fluidFault=error;throw error}
     if(fluid){
       let failure
@@ -261,15 +322,23 @@ export function rigidWorld(field, { extent = field.step * field.resolution / 2, 
     for (const trigger of triggers) onTrigger(trigger)
     return contacts
   }
-  // Object-solid line of sight from the existing native colliders. A
-  // bounded direct shape ray needs no extra World, broadphase update or
-  // hidden physics tick (including before the first simulation step).
-  function clearSegment(from,to,except=null) {
+  // Existing object-only LOS remains the default. A host that certifies its
+  // monolithic surface as exposed physical terrain may explicitly request the
+  // same native heightfield collider (not a second world or a height sampler).
+  // Streamed terrain and walk-support caps require separate host authority.
+  function clearSegment(from,to,except=null,options) {
     if(disposed||!from||!to||!finite(from.x,from.y,from.z,to.x,to.y,to.z))return false
+    const withHeightfield=options?.terrain==='native-heightfield'
+    if(options!==undefined&&(!withHeightfield||!nativeHeightfield?.isValid()||
+      [from.x,from.z,to.x,to.z].some(v=>Math.abs(v)>terrainExtent)))return false
     const direction={x:to.x-from.x,y:to.y-from.y,z:to.z-from.z}
     if(!finite(direction.x,direction.y,direction.z))return false
     if(Math.hypot(direction.x,direction.y,direction.z)<1e-8)return true
     const ray=new R.Ray(from,direction)
+    if(withHeightfield){
+      const hit=nativeHeightfield.castRay(ray,1,true)
+      if(Number.isFinite(hit)&&hit>=0&&hit<=1)return false
+    }
     if(terrainOcclusion)for(const collider of terrainParts.values()){
       const hit=collider.castRay(ray,1,true)
       if(hit>=0&&hit<=1)return false
@@ -321,14 +390,16 @@ export function rigidWorld(field, { extent = field.step * field.resolution / 2, 
     attachBody(options) {
       live()
       if(staticOnly)throw Error('Static host cannot own a dynamic body')
+      if(solidFluid)throw Error('Ordinary fluid host cannot own an articulated lease')
       articulated ??= (researchMode?articulationBackend.createPool:bodyPool)(world, bodyLimit, () => !disposed && steps>0, jointLimit, articulatedFluid)
       return articulated.attach(options)
     },
     canAttachBody(count){
-      return !disposed&&!fluidFault&&!staticOnly&&Number.isInteger(count)&&count>0&&count<=24&&
+      return !disposed&&!fluidFault&&!staticOnly&&!solidFluid&&Number.isInteger(count)&&count>0&&count<=24&&
         (articulated?.count??0)+count<=bodyLimit&&(articulated?.joints??0)+count-1<=jointLimit
     },
-    get articulatedFluidReceipt(){return structuredClone(lastFluid)},
+    get articulatedFluidReceipt(){return structuredClone(solidFluid?emptyFluid:lastFluid)},
+    get rigidFluidReceipt(){return structuredClone(solidFluid?lastFluid:emptyFluid)},
     get articulatedJoints(){return articulated?.joints ?? 0},
     get articulatedCount() { return articulated?.count ?? 0 },
     addTerrain,removeTerrain,terrainMaterial,capture,removeDynamic,predictImpulseState,get terrainCount(){return terrainParts.size},

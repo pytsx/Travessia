@@ -188,6 +188,15 @@ function tile(data, n, scale) {
   map.needsUpdate = true
   return map
 }
+// Retirement is cold-path work. An independent owner must still get its
+// disposal attempt even when another native resource or worker throws.
+function retireAll(visit){
+  const errors=[]
+  const attempt=action=>{try{action()}catch(error){errors.push(error)}}
+  visit(attempt)
+  if(errors.length===1)throw errors[0]
+  if(errors.length>1)throw new AggregateError(errors,'Falha ao descartar recursos PBR')
+}
 function* buildSteps(recipe,quality,packNormalRoughness,{workerFactory,blocking=false,bakeCache=null,cooperativeFallback=false}={}) {
   const n=sizeFor(quality)
   const bakeKey=JSON.stringify(['pbr-bake-v1',quality,packNormalRoughness,recipe])
@@ -229,7 +238,11 @@ function* buildSteps(recipe,quality,packNormalRoughness,{workerFactory,blocking=
     }
     mat.normalScale.setScalar(recipe.normal);mat.name='PBR / '+recipe.preset
     completed=true
-    return {material:mat,dispose(){mat.dispose();for(const map of maps)map.dispose()}}
+    return {material:mat,dispose(attempt){
+      const visit=dispose=>{dispose(()=>mat.dispose());for(const map of maps)dispose(()=>map.dispose())}
+      if(attempt)visit(attempt)
+      else retireAll(visit)
+    }}
   }finally{if(!completed){mat?.dispose();for(const map of maps)map.dispose()}}
 }
 
@@ -239,7 +252,7 @@ export function surfacePool({budgetBytes=16*1024*1024,packNormalRoughness=false,
   const store=bakeCache===null?null:bakeStores.get(bakeCache)
   if(bakeCache!==null&&!store)throw TypeError('Invalid material bake cache')
   const live=new Map(),pending=new Map();let bytes=0,reserved=0,closed=false
-  function drop(key,item){if(live.get(key)!==item)return;live.delete(key);bytes-=item.cost;item.dispose()}
+  function drop(key,item,attempt){if(live.get(key)!==item)return;live.delete(key);bytes-=item.cost;item.dispose(attempt)}
   function retirePending(key,task){
     if(pending.get(key)!==task)return
     pending.delete(key);reserved-=task.cost
@@ -311,8 +324,13 @@ export function surfacePool({budgetBytes=16*1024*1024,packNormalRoughness=false,
     },
     dispose(){
       if(closed)return;closed=true
-      for(const [key,task] of pending){task.error=Error('Pool encerrado');retirePending(key,task)}
-      for(const [key,item] of live)drop(key,item)
+      retireAll(attempt=>{
+        for(const [key,task] of pending){
+          task.error=Error('Pool encerrado')
+          attempt(()=>retirePending(key,task))
+        }
+        for(const [key,item] of live)drop(key,item,attempt)
+      })
     },
   }
 }

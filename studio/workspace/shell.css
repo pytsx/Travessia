@@ -527,6 +527,11 @@ body.ws-ready:has(#lab-panel:not([hidden])) #studio-bar,
 
 /* A research visit is a disposable game, not a second authoring project. */
 #ws[data-motor-training-visit] .scene-view-controls > :not(#motor-return){display:none!important}
+/* Narrow windows normally float authoring panels over the viewport.
+   A disposable visit has no editable objects. Keep its menu reachable. */
+@media(max-width:990px) {
+  #ws[data-document=game][data-motor-training-visit] :is(#ws-left,#ws-right){display:none!important}
+}
 
 /* Territory replaces the inspector while leaving the official transport, undo and export live. */
 #ws[data-ecology]:not([data-document]):not([data-play]) :is(#ws-right,#ws-right-split,#ws-show-right,#ws-panels){display:none}
@@ -595,3 +600,97 @@ body.ws-ready:has(#lab-panel:not([hidden])) #studio-bar,
 #ws #map-track [data-route-scene]:hover,#ws #map-track [data-route-scene][aria-current]{background:#30404c;border-color:#f6bc77;box-shadow:0 0 0 2px #f6bc7736}
 #map-track>svg .continuous{stroke:#efbc87;stroke-width:3;stroke-dasharray:6 3}
 #map-track>svg .second{stroke:#b4a7e7}
+/* Direction in the viewport */
+#ws :is(#ws-sequence,#ws-next){position:absolute;z-index:5;top:14px;left:14px;display:grid;gap:6px;max-width:calc(100% - 28px);padding:6px;background:#151e27ed;border:1px solid #ffffff22;box-shadow:0 5px 22px #0003;border-radius:12px;color:#e5ecf4}
+#ws #ws-next{z-index:6;top:102px;padding:14px;width:min(395px,95%);gap:12px;max-height:calc(100% - 170px);overflow:auto}
+#ws #ws-next:is(.surface,.operation){top:auto;bottom:86px;left:50%;transform:translateX(-50%)}
+#ws :is(#ws-sequence,#ws-next)[hidden],#ws:is([data-adventure],[data-document],[data-play],[data-ecology]) :is(#ws-sequence,#ws-next),#ws:has(#ws-map:not([hidden])) :is(#ws-sequence,#ws-next),#ws #ws-sequence :is(nav,output):empty{display:none}
+#ws #ws-sequence :is(nav,div),#ws #ws-next :is(header,div):not(.ws-places),#ws #ws-director label{display:flex;gap:5px;align-items:center;justify-content:space-between}
+#ws #ws-sequence nav{overflow:auto;max-width:min(430px,74vw);scrollbar-width:thin;justify-content:start}
+#ws #ws-sequence nav button{max-width:155px;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:none}
+#ws #ws-sequence nav [aria-pressed=true],#ws #ws-next button[data-action]:not([data-action=routes]),#ws #ws-character [data-action=choice]{background:#f7bf79;color:#201a11}
+#ws #ws-sequence button,#ws #ws-next button{padding:7px 9px;font-size:12px;border-radius:7px}
+#ws #ws-sequence output{color:#ffd1a0;padding:5px;max-width:400px}
+#ws #ws-sequence input{width:175px}
+#ws #ws-successor{width:142px!important}
+#ws #ws-next small{color:#b2c5d7;line-height:1.4}
+#ws #ws-next label{white-space:nowrap}
+#ws #ws-depth{max-width:85px}
+#ws #ws-next .ws-places,#ws #ws-character .ws-answers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+#ws #ws-next .ws-places button,#ws #ws-popup .ws-quick button{background:#ffffff0b;text-align:left;white-space:normal;justify-content:flex-start}
+#ws #ws-next .ws-places button:hover,#ws #ws-popup .ws-quick button:hover{background:#ffffff23}
+#ws #ws-next img{width:34px;height:34px;border-radius:6px}
+#ws #ws-director label{font-size:11px;color:#ccd9e3;padding-inline:5px;white-space:nowrap}
+#ws #ws-director input{width:64px}
+#ws #ws-outfit{max-width:130px}
+#ws #ws-popup .ws-quick{display:flex;gap:3px}
+#ws #ws-popup .ws-quick button{padding:7px;flex-direction:column;font-size:11px;align-items:center}
+/* At this breakpoint the two editor panels float above the game. A motor
+   visit must leave the return button and the playable viewport reachable.
+   Keep the pane state untouched so it is restored with the study. */
+@media(max-width:990px){
+  #ws[data-document=game][data-motor-training-visit] :is(#ws-left,#ws-right){display:none!important}
+  #ws[data-document=game][data-motor-training-visit] #motor-return{max-width:100%;white-space:normal;height:auto}
+}
+
+/* The authoring sheet is mounted only while its scene is editable. */
+#lab-genesis{--line:#393f42;--gold:#f7c28a;--dim:#b4bfc1;box-sizing:border-box;background:#1b2024;color:#e8eceb;width:min(1190px,96vw);height:min(844px,95dvh);max-width:none;max-height:none;border:1px solid #42494b;border-radius:12px;box-shadow:0 32px 100px #0009;padding:0;overflow:hidden;font:13px/1.42 system-ui,sans-serif;color-scheme:dark;letter-spacing:0;text-align:left}
+#lab-genesis[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+#lab-genesis::backdrop{background:#090e11bc;backdrop-filter:blur(6px)}
+#lab-genesis *{box-sizing:border-box;min-width:0;letter-spacing:0}
+#lab-genesis [hidden]{display:none!important}
+#lab-genesis :is(button,select,input){font:inherit;border-radius:6px;padding:6px 10px;min-height:31px;width:auto;background:#292e33;border:1px solid #40474d;color:#eff3f1;cursor:pointer;margin:0;text-transform:none;line-height:1.25;box-shadow:none}
+#lab-genesis :is(button,select):hover:not(:disabled){background:#373e43;border-color:#798487}
+#lab-genesis button:disabled{opacity:.43;cursor:default}
+#lab-genesis button[aria-pressed=true]{border-color:#917354;color:#ffdbb2;background:#45382b}
+#lab-genesis .gn-head,#lab-genesis .gn-bottom,#lab-genesis .gn-views,#lab-genesis .gn-sample,#lab-genesis .gn-time>div{display:flex;align-items:center;gap:8px}
+#lab-genesis .gn-head,#lab-genesis .gn-bottom{padding:14px 22px;gap:14px;background:#22272b}
+#lab-genesis .gn-head{border-bottom:1px solid var(--line)}
+#lab-genesis .gn-head h2{font:600 20px/1.37 system-ui,sans-serif;margin:2px 0 0;color:#f1f3ed}
+#lab-genesis .gn-head small{font-size:10px;color:var(--gold);letter-spacing:.18em}
+#lab-genesis #gn-seed{margin-left:auto;color:var(--dim);font-variant-numeric:tabular-nums}
+#lab-genesis #gn-close{border:none;font-size:20px;background:none;line-height:1}
+#lab-genesis .gn-main{min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 304px}
+#lab-genesis .gn-scene{display:grid;min-height:0;grid-template-rows:auto minmax(0,1fr) auto auto;background:radial-gradient(ellipse at 45% 42%,#213c38,#131f21 77%)}
+#lab-genesis .gn-views{padding:13px 18px 6px}
+#lab-genesis #gn-layer{margin-left:auto}
+#lab-genesis .gn-stage{position:relative;min-height:0;display:grid;place-items:center;container-type:size;overflow:hidden}
+#lab-genesis #gn-square{position:relative;width:min(97cqw,96cqh);aspect-ratio:1;box-shadow:0 10px 45px #030a0d80;border:1px solid #c7cda463}
+#lab-genesis canvas{width:100%;height:100%;position:absolute;inset:0;display:block;touch-action:none;object-fit:contain}
+#lab-genesis #gn-overlay{cursor:crosshair}
+#lab-genesis .gn-sample{padding:7px 18px 13px;font-size:12px;justify-content:space-between;color:#cddbd6;font-variant-numeric:tabular-nums}
+#lab-genesis #gn-scale{color:#e2c8a3;white-space:nowrap}
+#lab-genesis .gn-time{padding:13px 18px;border-top:1px solid var(--line);background:#1c2427}
+#lab-genesis .gn-time>div{justify-content:space-between}
+#lab-genesis .gn-time b{font-weight:600}
+#lab-genesis .gn-time>div+div{margin-top:9px}
+#lab-genesis #gn-year{color:var(--gold)}
+#lab-genesis #gn-play{min-width:94px}
+#lab-genesis .gn-tools{overflow:auto;border-left:1px solid var(--line);padding:18px 17px;scrollbar-width:thin}
+#lab-genesis h3{font:600 13px system-ui;margin:13px 0 9px;color:#f7d2a6;border-top:1px solid var(--line);padding-top:11px}
+#lab-genesis h3:first-child{margin:0 0 12px;border-top:0;padding-top:0}
+#lab-genesis label{display:flex;align-items:center;margin:9px 0;color:#d5dddd;gap:8px;font-size:12px;justify-content:space-between}
+#lab-genesis label select{width:172px}
+#lab-genesis input[type=number]{width:80px;text-align:right}
+#lab-genesis input[type=range]{padding:0;min-height:20px;accent-color:var(--gold);flex:1;min-width:40px}
+#lab-genesis output{min-width:40px;text-align:right;color:var(--gold);font-variant-numeric:tabular-nums}
+#lab-genesis p{line-height:1.43;font-size:12px;color:var(--dim);margin:9px 0 0}
+#lab-genesis #gn-result{color:#d5e3da}
+#lab-genesis .gn-bottom{border-top:1px solid var(--line);gap:10px}
+#lab-genesis .gn-bottom span{margin-right:auto;color:var(--dim);font-size:12px}
+#lab-genesis #gn-apply{background:var(--gold);color:#26231e;font-weight:600;border-color:#ebbb88}
+#lab-genesis #gn-apply:hover{background:#ffd9ac}
+@media(max-width:780px){
+ #lab-genesis[open]{width:100vw;height:100dvh;border:none;border-radius:0}
+ #lab-genesis .gn-head,#lab-genesis .gn-bottom{padding:9px 12px;gap:6px}
+ #lab-genesis .gn-head h2{font-size:16px}
+ #lab-genesis .gn-head small{font-size:9px}
+ #lab-genesis .gn-main{grid-template-columns:1fr;grid-template-rows:minmax(345px,64%) minmax(140px,1fr);overflow:auto}
+ #lab-genesis .gn-tools{border-left:none;border-top:1px solid var(--line);padding:12px}
+ #lab-genesis .gn-views,#lab-genesis .gn-sample,#lab-genesis .gn-time{padding:7px 10px;font-size:11px;gap:5px}
+ #lab-genesis #gn-layer{max-width:37%}
+ #lab-genesis .gn-bottom button{white-space:nowrap;font-size:12px}
+ #lab-genesis .gn-bottom span{font-size:10px}
+}
+#ws #eco-panel #eco-genesis{width:100%;margin-top:9px;background:#43362a;border-color:#825d38;color:#ffdaab}
+#lab-genesis #gn-remove{margin-top:17px;font-size:12px;width:100%}

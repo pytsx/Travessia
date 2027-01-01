@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { turn } from './physics.js'
+import { limbSolver } from './locomotion.js'
 import { handInteractionSampler, resolveActionHands, oppositeHand } from './spell-hands.js'
 
 const { clamp, smoothstep } = T.MathUtils
@@ -94,6 +95,7 @@ export function playerGestures(bones, clips) {
   const aimFrame = new T.Quaternion()
   const twistArm = new T.Quaternion()
   let block = 0
+  let passiveArms, solve
 
   function orient(bone, gain) {
     bone.parent.getWorldQuaternion(parent)
@@ -164,7 +166,7 @@ export function playerGestures(bones, clips) {
     const zoom = camera ? clamp(halfHeight - 1 / camera.projectionMatrix.elements[5], 0, 0.2) : 0
     const stance = first ? (armed || magic ? 1 : 0.56) : 0
     const high = smoothstep(aim, 0, 1.12)
-    const step = Math.sin(gait.phase * 2 * Math.PI) * gait.move
+    const step = Math.sin(gait.phase * 2 * Math.PI) * gait.move * (first ? presentation?.stepWeight ?? 1 : 1)
     root.getWorldQuaternion(model)
     // Ease out of the running lean when looking over the chest. The
     // upper spine remains free to lead the cut and counter-rotate on cast.
@@ -277,6 +279,20 @@ export function playerGestures(bones, clips) {
       if (first && presentation) {
         const carry=side===slots.weapon?(presentation.carry ?? 0):0, lag=presentation.lag?.[side]
         rotateTorso(arm,.84*carry+(lag?.pitch ?? 0),-.88*carry+(lag?.yaw ?? 0))
+      }
+    }
+    if(first&&presentation?.stepWeight<.999){
+      // The spine changes clips on landing. Let only the passive wrist
+      // settle in view space, using the existing length-preserving solver.
+      passiveArms??=arms.map(a=>({...a,last:new T.Vector3(),target:new T.Vector3()}))
+      for(const {side,arm,elbow,wrist,last,target} of passiveArms){
+        const gain=presentation.lag?.[side]?.landing
+        wrist.getWorldPosition(target)
+        if(gain>.001){
+          solve??=limbSolver()
+          solve(arm,elbow,wrist,target.lerp(last,gain),wrist.getWorldQuaternion(rotation))
+        }
+        last.setFromMatrixPosition(wrist.matrixWorld)
       }
     }
     interactHands({handInteraction,readyHandInteraction,readyHandGain,armed,magic,charge,casting,heavy,castPhase,pitch,yaw},dt)

@@ -15,7 +15,8 @@ on:
 permissions:
   contents: read
 jobs:
-  veredas:
+  veredas-journey:
+    name: Veredas · testes, build e jornada offline
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -27,11 +28,18 @@ jobs:
       - run: npm ci
       - run: npm run test:veredas
       - run: node tools/build.mjs veredas
-      - name: Campanha offline, travessia, casa, colheita e controle climático
+      # Each original e2e script owns its browser and initial world. Keep
+      # the same test player and cases, but don't share the 40-minute clock
+      # with the two slower independent browser journeys.
+      - name: Câmera, enxada, picareta e machado nativos
         env:
           CHROME_BIN: /usr/bin/google-chrome
           VEREDAS_PROOF: temp/veredas
-        run: npm run e2e:veredas
+        run: |
+          node tools/build.mjs --test veredas &&
+          node games/veredas/tests/build-camera-browser.mjs &&
+          node games/veredas/tests/ground-tool-browser.mjs &&
+          node games/veredas/tests/axe-tool-browser.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -39,3 +47,95 @@ jobs:
           path: |
             dist/veredas.html
             temp/veredas/
+
+  veredas-cycle:
+    name: Veredas · ciclo offline, construção e clima
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - name: Ciclo offline e clima nativos
+        env:
+          CHROME_BIN: /usr/bin/google-chrome
+          VEREDAS_PROOF: temp/veredas
+        run: |
+          node tools/build.mjs --test veredas &&
+          node games/veredas/tests/browser.mjs &&
+          node games/veredas/tests/climate-browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: veredas-cycle
+          path: temp/veredas/
+
+  veredas-campaign:
+    name: Veredas · jornada completa offline e reabertura
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - name: Jornada completa nativa e persistência
+        env:
+          CHROME_BIN: /usr/bin/google-chrome
+          VEREDAS_PROOF: temp/veredas
+        run: |
+          node tools/build.mjs --test veredas &&
+          node games/veredas/tests/journey.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: veredas-campaign
+          path: temp/veredas/
+
+  veredas-inventory:
+    name: Veredas · inventário modal e rollback de gravação
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      # The original e2e command built this exact test player before the
+      # inventory proof. The independent runner must build it again.
+      - run: node tools/build.mjs --test veredas
+      - name: Inventário modal e rollback de gravação
+        env:
+          CHROME_BIN: /usr/bin/google-chrome
+          INVENTORY_PROOF: temp/veredas/inventory
+        run: node games/veredas/tests/inventory-modal-native.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: veredas-inventory
+          path: temp/veredas/inventory/
+
+  # Retain the old job ID / check name required by the branch gate.
+  veredas:
+    name: veredas
+    runs-on: ubuntu-latest
+    if: ${{ always() }}
+    needs: [veredas-journey, veredas-cycle, veredas-campaign, veredas-inventory]
+    timeout-minutes: 5
+    steps:
+      - name: Exigir todas as jornadas e inventário completos
+        shell: bash
+        env:
+          JOURNEY: ${{ needs.veredas-journey.result }}
+          CYCLE: ${{ needs.veredas-cycle.result }}
+          CAMPAIGN: ${{ needs.veredas-campaign.result }}
+          INVENTORY: ${{ needs.veredas-inventory.result }}
+        run: |
+          test "$JOURNEY" = success && test "$CYCLE" = success && test "$CAMPAIGN" = success && test "$INVENTORY" = success

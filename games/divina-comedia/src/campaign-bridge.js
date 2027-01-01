@@ -164,6 +164,9 @@ export function* attachCampaignLinkSteps(view,g,prepared){
   let bridgeStart=0,bridgeElapsed=0,climateBlend=0
   const blendedState={...sourceClimate.state}
   const bridgeClimate={state:blendedState,checkpoint:()=>sourceClimate.checkpoint?.(),
+    // A bridge save still belongs to the source visit. Both weather fields
+    // share world time, not the interpolated presentation clock.
+    get fieldTime(){return sourceClimate.fieldTime},
     fieldFor(chapter){return chapter===link.from?sourceClimate.field:chapter===link.to?arrivalClimate.field:null},
     skyFor(chapter){return blendSkyFields(sourceClimate.skyField?.(),arrivalClimate.skyField?.(),this.fieldFor(chapter),climateBlend)},
     update(t,x=g.p.x,z=g.p.z,worldTime=g.weatherEpoch+g.time){

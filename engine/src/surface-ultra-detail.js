@@ -17,8 +17,12 @@ export function createSurfaceDetailSelector(owners,{near=2,far=4,margin=.35,inte
    const candidates=cells.get(Math.floor(position.x/cellSize)+','+Math.floor(position.z/cellSize))??[];let best=null,dist=far,incumbent=Infinity
    // Evaluate promising nearby centers first; the exact nearest result then
    // tightens every challenger BVH. Center is ordering only, never authority.
-   const ordered=candidates.filter(o=>eligible(o)&&Math.hypot(o.x-position.x,o.z-position.z)<=o.radius+far).sort((a,b)=>Math.hypot(a.x-position.x,a.z-position.z)-Math.hypot(b.x-position.x,b.z-position.z)||a.id.localeCompare(b.id));
-   for(const o of ordered){const d=o.nearest(position,o===owner?far:Math.max(.001,dist));if(d==null||!Number.isFinite(d)||d<0||d>far)continue;if(o===owner)incumbent=d;if(d<dist||d===dist&&(!best||o.id<best.id)){best=o;dist=d}}
+   const ordered=candidates.filter(o=>eligible(o)&&Math.hypot(o.x-position.x,o.z-position.z)<=o.radius+far)
+   // Cache only the sort key after eligibility checks. The declared radius
+   // gates the far range; it is not an additional nearest-surface oracle.
+   for(let i=0;i<ordered.length;i++){const o=ordered[i];ordered[i]={o,distance:Math.hypot(o.x-position.x,o.z-position.z)}}
+   ordered.sort((a,b)=>a.distance-b.distance||a.o.id.localeCompare(b.o.id))
+   for(const {o} of ordered){const d=o.nearest(position,o===owner?far:Math.max(.001,dist));if(d==null||!Number.isFinite(d)||d<0||d>far)continue;if(o===owner)incumbent=d;if(d<dist||d===dist&&(!best||o.id<best.id)){best=o;dist=d}}
    if(owner&&incumbent<far&&best!==owner&&dist+margin>=incumbent){best=owner;dist=incumbent}
    lastDistance=dist;selectedDistance=owner===best?dist:incumbent
    if(best!==owner){pending=best;target=0}else{pending=owner;target=owner?1-smooth(near,far,dist):0}

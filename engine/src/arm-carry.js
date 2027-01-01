@@ -14,6 +14,8 @@ export function createArmCarry() {
     update(dt, response, roles, influences=null) {
       const delta=Math.max(0,Number.isFinite(dt)?dt:0)
       const move=M.clamp(response.move,0,1),sprint=M.clamp(response.sprint,0,1)
+      const returning=initialized&&response.stepWeight>presentation.stepWeight
+      presentation.stepWeight=response.stepWeight??1
       let carry=0
       for(const side of sides) {
         const {occupancy='free',acting=false,equipping=false}=roles[side]
@@ -30,6 +32,9 @@ export function createArmCarry() {
         const target=acting ? 1 : equipping ? .9 : M.lerp(M.lerp(idle,walk,move),run,sprint)
         presentation[side]=initialized?M.damp(presentation[side],target,acting?38:equipping?24:12,delta):target
         const passive=!(acting||equipping),lag=presentation.lag[side]
+        // The first supported interval is still the landing. Limit only
+        // passive camera-local chains, with the same decay as the step.
+        lag.landing=passive&&returning?1-presentation.stepWeight:0
         const readyWalk=ready?move*(1-sprint):0
         const readyPitch=readyWalk*(.23-.16*stride)
         const readyYaw=sign*readyWalk*(.10-.06*stride)

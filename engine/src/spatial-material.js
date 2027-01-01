@@ -94,7 +94,7 @@ export const spatialMossNormalHook=`
 // every coordinate has the same seed-derived value on re-entry. Live
 // soil is queried through the host's existing read-only physical oracle at
 // one absolute committed time. No projected cell feeds back into physics.
-export function spatialMaterialProjection({climatology,moistureAt,shade=.58,size=11,intervalTicks=180,budget=3,strideTicks=4}={}){
+export function spatialMaterialProjection({climatology,moistureAt,formationAt,shade=.58,size=11,intervalTicks=180,budget=3,strideTicks=4}={}){
  if(typeof climatology?.sampleAt!=='function'||typeof moistureAt!=='function'||!good(shade)||
     !Number.isInteger(size)||size<3||size>15||size%2!==1||
     !Number.isInteger(intervalTicks)||intervalTicks<60||intervalTicks%60!==0||
@@ -123,7 +123,10 @@ export function spatialMaterialProjection({climatology,moistureAt,shade=.58,size
   if(habitat===undefined){
    const sample=climatology.sampleAt(x,z)
    if(!sample||![sample.humidity,sample.precipitation,sample.exposure].every(good))throw RangeError('Invalid material climatology')
-   habitat=byte(mossFormationOpportunity({...sample,shade}));climateReads++
+   const base=mossFormationOpportunity({...sample,shade})
+   const formed=formationAt?formationAt(x,z,base):base
+   if(!good(formed))throw RangeError('Invalid surface formation')
+   habitat=byte(formed);climateReads++
   }
   job.habitual.set(key,habitat)
   const wet=moistureAt(x,z,job.tick);moistureReads++
@@ -186,11 +189,11 @@ export function spatialMaterialProjection({climatology,moistureAt,shade=.58,size
 // Reuse their actual bytes in two immutable arrays. Separate sRGB colour
 // from linear normals/signals so hardware interpolation and mipmaps keep
 // the original transfer function. No new PBR bakes, no shared lease release.
-export function spatialTerrainArrays(colors,normals,signals){
+export function spatialTerrainArrays(colors,normals,signals,{geologyCover=false}={}){
  const n=colors?.[0]?.image?.width,count=colors?.length
  const valid=(m,colorSpace)=>m?.isDataTexture&&m.colorSpace===colorSpace&&m.image.width===n&&m.image.height===n&&
    m.image.data instanceof Uint8Array&&m.image.data.length===n*n*4
- if(count!==3||!Array.isArray(normals)||normals.length!==count||![128,256,512].includes(n)||
+ if(typeof geologyCover!=='boolean'||count!==(geologyCover?4:3)||!Array.isArray(normals)||normals.length!==count||![128,256,512].includes(n)||
     !colors.every(m=>valid(m,T.SRGBColorSpace))||!normals.every(m=>valid(m,T.NoColorSpace))||
     !signals?.isDataArrayTexture||signals.colorSpace!==T.NoColorSpace||signals.image.width!==n||signals.image.height!==n||
     signals.image.depth!==count||!(signals.image.data instanceof Uint8Array)||signals.image.data.length!==n*n*4*count)

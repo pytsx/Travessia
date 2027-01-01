@@ -1,17 +1,20 @@
-import { climate,spatialClimate,worldClimate,fixedStep,clamp } from '@travessia/engine'
+import { climate,spatialClimate,worldClimate,fixedStep } from '@travessia/engine'
+import {livingCover} from './genesis.js'
 import {createEnvironmentalScheduler} from '@travessia/engine/environment-scheduler'
-import { regionalClimateSource,createRegionalMaterialState,regionalMaterialCell } from '@travessia/engine/regional-material-state'
+import { regionalClimateSource } from '@travessia/engine/regional-material-state'
+import { defineCropGrowthProfile,advanceCropBed } from '@travessia/engine/crop-growth'
 import { gameSpec } from '../game.js'
 import { edition } from './edition.js'
 import { check,uint } from './world.js'
 import { play } from './play.js'
 import {bindVeredasWoodContact} from './tree-wood-contact.js'
-import { riverWetAt,distance,region } from './land.js'
+import { riverHalfWidth,riverWetAt,distance,region,size } from './land.js'
 import {nativeDryFootprint,savedDryElevation} from './dry-footprint.js'
 
 export const wheat={name:'Trigo',seconds:edition?.mission.seconds??9,waterMin:.17,waterIdeal:.6,
   temperature:.56,soil:{'dry-loam':1,'river-sand':.38,'fractured-scree':0},
   stages:['Semeado','Broto','Espiga','Maduro']}
+const growthProfile=defineCropGrowthProfile({version:1,...wheat})
 const boundary=tick=>Math.floor(tick/60)*60
 const unit=n=>Number.isFinite(n)&&n>=0&&n<=1
 
@@ -25,6 +28,35 @@ export function weatherGrid(seed,x,z,size=8,climatology=null) {
   const source=regionalClimateSource(clock)
   return {originX,originZ,source,state:clock.state,
     update(tick,px=x,pz=z){clock.update(tick*fixedStep,px-originX,pz-originZ);return source}}
+}
+
+// A farm can own many separate beds in one aligned weather origin. Keep a
+// bounded cache of meteorological grids, never their soil/irrigation state.
+// Requests that rewind that origin create a fresh copy; the live observer
+// clock and unrelated farms are not shared or modified.
+export function createCropWeatherCache(seed,climatology=null,limit=32){
+  check(Number.isInteger(limit)&&limit>=1&&limit<=32,'Cache climático inválido')
+  const entries=new Map()
+  let created=0,reused=0,updates=0,rewinds=0,evicted=0
+  function sourceAt(x,z,tick){
+    check(Number.isFinite(x)&&Number.isFinite(z)&&Number.isSafeInteger(tick)&&tick>=0,'Relógio climático inválido')
+    const key=Math.round(x/10)+','+Math.round(z/10)
+    let entry=entries.get(key)
+    if(!entry||tick<entry.tick){
+      if(entry)rewinds++
+      entry={grid:weatherGrid(seed,x,z,4,climatology),tick:-1}
+      created++
+    }else reused++
+    if(entry.tick!==tick){
+      entry.grid.update(tick,x,z)
+      entry.tick=tick
+      updates++
+    }
+    entries.delete(key);entries.set(key,entry)
+    if(entries.size>limit){entries.delete(entries.keys().next().value);evicted++}
+    return entry.grid.source
+  }
+  return Object.freeze({seed,climatology,sourceAt,get stats(){return {created,reused,updates,rewinds,evicted,resident:entries.size,limit}}})
 }
 
 // Forecast only the bounded native axe action. A fresh copy of the same
@@ -56,40 +88,16 @@ export function bedAt(seed,x,y,z,material,tick,climatology=null) {
 }
 export const stage=b=>!b.planted?'Canteiro':wheat.stages[Math.floor(b.growth*3)]
 export const yieldOf=b=>b.growth<1?0:Math.max(1,Math.round(5*b.quality/b.age))
-function storage(b) {
-  // Each managed bed can be irrigated separately, even within a shared
-  // meteorological cell. Keep only the authoritative scalar and its tick.
-  const c=regionalMaterialCell(b.x,b.z)
-  const checkpoint=b.last?{version:1,tick:b.last,cells:[[c.ix,c.iz,b.moisture,b.last]],active:[c.key]}:undefined
-  return {soil:createRegionalMaterialState({initialMoisture:b.moisture,checkpoint,residentLimit:1,retainedLimit:1}),
-    bounds:[{minX:c.x-1,maxX:c.x+1,minZ:c.z-1,maxZ:c.z+1}]}
-}
-export function advanceBed(seed,b,tick,climatology=null,soilHydrationAt=null) {
+export function advanceBed(seed,b,tick,climatology=null,soilHydrationAt=null,weatherCache=null) {
   const until=boundary(tick)
   if(until<=b.last)return
-  const {soil,bounds}=storage(b), grid=weatherGrid(seed,b.x,b.z,4,climatology)
-  // Moisture keeps evolving through harvest and fallow periods. The
-  // slowest relaxation is .0675/s. After 600 s its memory is below 3e-18.
-  while(b.last<until) {
-    const growing=b.planted && b.growth<1
-    const next=growing?b.last+60:Math.max(b.last+60,until-36000)
-    const source=grid.update(next)
-    soil.step(next,bounds,source)
-    b.moisture=soil.moistureAt(b.x,b.z)
-    b.last=next
-    if(!growing)continue
-    const warmth=source.sampleAt(b.x,b.z).temperature
-    const thermal=clamp(1-1.55*Math.abs(warmth-wheat.temperature),.35,1)
-    // The optional physical reservoir is a normalized contribution, not
-    // the legacy weather moisture itself. No retroactive water injection.
-    const extra=soilHydrationAt?.(b,next)??0
-    check(unit(extra),'Umidade física inválida')
-    const hydration=clamp((Math.min(1,b.moisture+extra)-wheat.waterMin)/(wheat.waterIdeal-wheat.waterMin),0,1)
-    const suitability=thermal*wheat.soil[b.material]
-    b.growth=Math.min(1,b.growth+suitability*(.09+.91*hydration)/wheat.seconds)
-    b.quality+=suitability*hydration
-    b.age++
-  }
+  if(weatherCache)check(weatherCache.seed===seed&&weatherCache.climatology===climatology,'Cache climático incompatível')
+  let grid
+  advanceCropBed(growthProfile,b,tick,{soilHydrationAt,sourceAt(x,z,next){
+    if(weatherCache)return weatherCache.sourceAt(x,z,next)
+    grid??=weatherGrid(seed,x,z,4,climatology)
+    return grid.update(next)
+  }})
 }
 const bedBox=(x,z)=>({x,z,halfX:.62,halfZ:.62})
 function validateBeds(data,land) {
@@ -111,12 +119,26 @@ export async function farm(save,options) {
   const g=await play(save,options), {world}=g, {data,player}=world
   const climatology=world.land.climatology?.recipe??null
   const soilHydrationAt=options?.soilHydrationAt??null
-  const advance=(b,tick)=>advanceBed(data.seed,b,tick,climatology,soilHydrationAt)
+  const cropWeather=createCropWeatherCache(data.seed,climatology)
+  const advance=(b,tick)=>{
+    // The optional physical reservoir may reject after the legacy crop
+    // kernel has advanced its moisture clock. Keep that partial state out
+    // of a native bed; its scheduler can retain the existing quarantine.
+    if(!soilHydrationAt||boundary(tick)<=b.last)return advanceBed(data.seed,b,tick,climatology,soilHydrationAt,cropWeather)
+    const before={...b}
+    try{return advanceBed(data.seed,b,tick,climatology,soilHydrationAt,cropWeather)}
+    catch(error){Object.assign(b,before);throw error}
+  }
   const physicalMoisture=soilHydrationAt?b=>Math.min(1,b.moisture+soilHydrationAt(b,boundary(data.tick),'presentation')):null
   try{validateBeds(data,world.land)}catch(e){world.dispose();throw e}
   // Pilot is explicit (test-host switch or an already opted-in save).
   // The ordinary campaign retains its existing crop cadence by default.
-  const scheduled=options?.environmentalSchedule===true||data.environmentalSchedule!=null
+  let cover
+  try{
+    check(world.land.history||!Object.hasOwn(data,'coverPresentation'),'Apresentação da cobertura requer Gênese')
+    cover=world.land.history?livingCover(world,groundMoistureAt,size):null
+  }catch(e){world.dispose();throw e}
+  const scheduled=!!cover||options?.environmentalSchedule===true||data.environmentalSchedule!=null
   let scheduler,environmentReceipt=null,processedEpoch=-1
   const environmentalInterval=6
   if(scheduled)try{
@@ -126,7 +148,12 @@ export async function farm(save,options) {
     processedEpoch=scheduler.checkpoint().epoch
     check(processedEpoch<=Math.floor(data.tick/environmentalInterval),'Relógio ambiental incompatível')
     const nativeSnapshot=world.snapshot
-    world.snapshot=()=>({...nativeSnapshot(),environmentalSchedule:scheduler.checkpoint()})
+    world.snapshot=()=>{
+      const snapshot={...nativeSnapshot(),environmentalSchedule:scheduler.checkpoint()}
+      const presentation=cover?.checkpoint()
+      if(presentation)snapshot.coverPresentation=presentation
+      return snapshot
+    }
   }catch(e){world.dispose();throw e}
   const byRegion=new Map()
   let rosterDirty=true
@@ -167,6 +194,7 @@ export async function farm(save,options) {
   }
   function stepEnvironment(){
     if(!scheduler)return
+    const coverStep=cover?.step()
     if(indexed!==data.beds)reindex()
     if(rosterDirty||rosterRevision!==world.changed){
       for(const k of registered.keys())if(!world.active.has(k)||!byRegion.get(k)?.length){scheduler.removeChunk(k);registered.delete(k)}
@@ -181,7 +209,12 @@ export async function farm(save,options) {
       rosterRevision=world.changed;rosterDirty=false
     }
     const epoch=Math.floor(data.tick/environmentalInterval)
-    if(processedEpoch!==epoch){environmentReceipt=scheduler.step(data.tick);processedEpoch=epoch;return environmentReceipt}
+    if(processedEpoch!==epoch){environmentReceipt=scheduler.step(data.tick)
+      if(coverStep){
+        environmentReceipt.cover=coverStep
+        environmentReceipt.failures.push(...coverStep.failures)
+      }
+      processedEpoch=epoch;return environmentReceipt}
   }
   function update() {
     g.update()
@@ -236,18 +269,47 @@ export async function farm(save,options) {
   }
   function refill(x,z) {
     const sky=weather().state
-    if(x===undefined&&z===undefined){
+    const wetTarget=(px,pz)=>{
+      const p=g.target(px,pz)
+      check(riverWetAt(world.land,px,pz,p.y,sky),'Aproxime-se da água do rio')
+    }
+    const denied=e=>e instanceof RangeError&&['Chegue mais perto','Caminho obstruído','Aproxime-se da água do rio'].includes(e.message)
+    if(x!==undefined||z!==undefined){
+      // An explicitly selected point must never be retargeted.
+      wetTarget(x,z)
+    }else{
       z=player.z
       const river=world.land.river(z)
-      // Keep the original vertical ray. Using a sphere's contact as a new
-      // ray origin moves it up the bank and can cross the live waterline.
+      // Keep the original vertical ray and fast path. Using a sphere's
+      // contact as a new ray origin moves it up the live waterline.
       x=Array.from({length:13},(_,i)=>river-2.4+i*.4)
         .sort((a,b)=>Math.abs(a-player.x)-Math.abs(b-player.x))
         .find(at=>riverWetAt(world.land,at,z,world.surface(at,z)?.y,sky))
-      check(x!==undefined,'Aproxime-se da margem do rio')
+      let failure
+      if(x===undefined)failure=new RangeError('Aproxime-se da margem do rio')
+      else try{wetTarget(x,z)}catch(e){if(!denied(e))throw e;failure=e}
+      if(failure){
+        // Keyboard R is not an explicit aim. The former single bank ray
+        // can miss a nearer off-axis water point or be blocked by a solid.
+        // Search a bounded local lattice only on failure; use the native
+        // reach and the same vertical ray, water clock and LOS authority.
+        const stride=.4,reach=gameSpec.rules.reach,rows=Math.ceil(reach/stride),columns=Math.floor(riverHalfWidth/stride),candidates=[]
+        for(let j=-rows;j<=rows;j++){
+          const pz=player.z+j*stride,center=world.land.river(pz)
+          for(let k=-columns;k<=columns;k++){
+            const px=center+k*stride,d=Math.hypot(px-player.x,pz-player.z)
+            if(d<=reach&&(px!==x||pz!==z))candidates.push({x:px,z:pz,d})
+          }
+        }
+        candidates.sort((a,b)=>a.d-b.d||a.z-b.z||a.x-b.x)
+        let accepted=false
+        for(const q of candidates){
+          if(!riverWetAt(world.land,q.x,q.z,world.surface(q.x,q.z)?.y,sky))continue
+          try{wetTarget(q.x,q.z);accepted=true;break}catch(e){if(!denied(e))throw e}
+        }
+        if(!accepted)throw failure
+      }
     }
-    const p=g.target(x,z)
-    check(riverWetAt(world.land,x,z,p.y,sky),'Aproxime-se da água do rio')
     data.flask=3
   }
   function dig(x,z,tool) {
@@ -273,7 +335,8 @@ export async function farm(save,options) {
   const moistureAt=(x,z)=>groundMoistureAt(x,z)
   const preview=(hit,tool,ticket,brush,turn)=>g.select(hit,tool,ticket,brush,turn,moistureAt)
   const sculpt=(shown,current)=>g.sculpt(shown,current,moistureAt)
-  return {...g,preview,sculpt,update,weather,till,tend,refill,dig,residentBeds,groundMoistureAt,
+  return {...g,cover,preview,sculpt,update,weather,till,tend,refill,dig,residentBeds,groundMoistureAt,cropWeatherStats:()=>cropWeather.stats,
+    async settle(){await g.settle();cover?.restore()},
     ...(soilHydrationAt?{bedMoisture:physicalMoisture,prepareIrrigation(b){
       // The explicit metered-water action owns the selected bed's current
       // climatic pore room, not its last passive scheduler visit. Admission
@@ -285,7 +348,21 @@ export async function farm(save,options) {
     },stepWaterCultivation(beds){
       // Coupled fixed-clock boundary for physically wetted beds. The
       // generic environmental scheduler may still advance other beds.
-      if(data.tick%60===0)for(const b of beds)if(data.beds.includes(b)&&world.editable(b.x,b.z))advance(b,data.tick)
+      if(data.tick%60===0){
+        let quarantined
+        for(const b of beds)if(data.beds.includes(b)&&world.editable(b.x,b.z)){
+          const before=b.last
+          advance(b,data.tick)
+          // Explicit native basin servicing proved this exact resident bed
+          // could consume previously failed time. Do not resume a different
+          // owner, a no-op or an owner whose repair itself rejected.
+          if(scheduler&&environmentReceipt?.quarantined!==0&&b.last>before&&registered.get(region(b.x,b.z))?.includes(b)){
+            quarantined??=new Set(scheduler.checkpoint().failed)
+            const id='bed/'+b.x+','+b.z
+            if(quarantined.has(id)){scheduler.resume(id);quarantined.delete(id)}
+          }
+        }
+      }
     }}:{}),
     ...(scheduler?{stepEnvironment,environmentReceipt:()=>environmentReceipt&&structuredClone(environmentReceipt)}:{})}
 }

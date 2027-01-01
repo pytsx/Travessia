@@ -1,6 +1,7 @@
 // Run against the real offline bundle. Only keyboard and pointer events write
 // game state. The test bridge exposes projection and observation only.
 import {pressControl,pressPin,waitForVoxelFrame,workCell,walkPosition,chopTree,pressResourceSequence} from './input.mjs'
+import {installStorageDiagnostic,openGroundPersistenceContext} from './storage-diagnostic.mjs'
 import {interior} from './interior.mjs'
 import {waitForPredictedCrop} from './crop-timing.mjs'
 import {advanceBed} from '../src/farming.js'
@@ -11,10 +12,7 @@ import {execFileSync} from 'node:child_process'
 import assert from 'node:assert/strict'
 
 const out=process.env.VEREDAS_PROOF,capture=out&&process.env.VEREDAS_VIDEO==='1'
-const b=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,
- args:['--enable-unsafe-swiftshader','--enable-webgl','--enable-precise-memory-info']})
-const page=await b.newPage({viewport:{width:1100,height:700},offline:true})
-const cdp=await page.context().newCDPSession(page)
+let proofContext,b,page,cdp,storageDiagnostic,proofFailure
 const errors=[],events=[],video=[],metricEpochs=[]
 const slot='travessia:veredas:3:4172:regional-v1'
 const persistedKeys=['seed','version','generator','recipe','climatologyKey','climatology','matter','bag','plan','removed','flask','buildings']
@@ -22,7 +20,6 @@ let awayReceipt
 // Observe the actual last storage bytes BEFORE boot or any new frame. The
 // explicit save can be followed by pagehide/visibilitychange persistence.
 // No slot or runtime state is modified by this probe.
-await page.addInitScript(key=>{globalThis.__veredasSaveAtDocumentStart=localStorage.getItem(key)},slot)
 async function bootFromSaved(){
  const raw=await page.evaluate(()=>globalThis.__veredasSaveAtDocumentStart)
  assert.equal(typeof raw,'string')
@@ -36,9 +33,6 @@ function continuousBed(saved,last,seed,climatology){
  for(let tick=bed.last+60;tick<=last;tick+=60)advanceBed(seed,bed,tick,climatology)
  return bed
 }
-page.on('pageerror',e=>{errors.push(e.message);console.error(e.stack?.slice(0,500))})
-page.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(0,300))})
-page.setDefaultTimeout(60000)
 const wait=ms=>page.waitForTimeout(ms)
 const ready=()=>page.waitForFunction(()=>window.veredas?.state().player.grounded)
 const click=k=>pressControl(page,'#'+k,60000)
@@ -121,8 +115,22 @@ async function report(){
 }
 try{
  if(out)mkdirSync(out,{recursive:true})
+ // Reuse the proven isolated disk-backed context. The full journey starts
+ // from an empty profile and never owns a fixture writer or a save copy.
+ proofContext=await openGroundPersistenceContext(chromium,{executablePath:process.env.CHROME_BIN||undefined,
+   args:['--enable-unsafe-swiftshader','--enable-webgl','--enable-precise-memory-info'],viewport:{width:1100,height:700},offline:true})
+ const context=proofContext.context
+ b=context.browser();assert.ok(b,'Persistent Chromium browser required for original process diagnostics')
+ page=context.pages()[0];assert.ok(page,'Fresh profile page required')
+ cdp=await context.newCDPSession(page)
+ storageDiagnostic=await installStorageDiagnostic(page,cdp,slot)
+ page.on('pageerror',e=>{errors.push(e.message);console.error(e.stack?.slice(0,500))})
+ page.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(0,300))})
+ page.setDefaultTimeout(60000)
  await page.goto(pathToFileURL('dist/test-veredas.html').href)
  await ready()
+ await storageDiagnostic.late()
+ assert.deepEqual(await page.evaluate(()=>[globalThis.__veredasSaveAtDocumentStart,globalThis.__veredasFixtureSeededRaw]),[null,null])
  if(capture){
   mkdirSync(out+'/frames',{recursive:true})
   cdp.on('Page.screencastFrame',({data,metadata,sessionId})=>{
@@ -240,12 +248,18 @@ try{
  assert.equal(await page.evaluate(()=>veredas.height(3,5.25))??null,null)
  assert(awayBefore.matter.deltas.length>0&&awayBefore.matter.carried.length>0)
  assert(awayBefore.beds[0].planted&&awayBefore.flask===2)
+ await storageDiagnostic.sample('pre-explicit-save')
+ await storageDiagnostic.frame('before-reload')
  await click('save')
  const atClick=JSON.parse(await page.evaluate(key=>localStorage.getItem(key),slot))
+ await storageDiagnostic.sample('post-explicit-save')
+ await storageDiagnostic.requireReceipt('post-explicit-save-receipt')
  for(const key of ['matter','bag','plan','removed','beds','flask'])assert.deepEqual(atClick[key],awayBefore[key])
  metricEpochs.push(await page.evaluate(()=>veredas.metrics()))
  await page.reload()
  await ready();await page.waitForFunction(()=>!veredas.state().pending)
+ await storageDiagnostic.late()
+ await storageDiagnostic.requireReopened()
  const awayBoot=await bootFromSaved(),away=awayBoot.saved
  assert(away.tick>=atClick.tick&&away.player.x>=18)
  for(const key of persistedKeys)assert.deepEqual(away[key],atClick[key])
@@ -270,11 +284,17 @@ try{
  await waitForPredictedCrop(page,{seed:generated.seed,bed:back.beds[0],climatology:generated.climatology,returnTick:back.tick})
  await page.mouse.move(3,3)
  await log('step-5')
+ await storageDiagnostic.sample('pre-final-save')
+ await storageDiagnostic.frame('before-final-reload')
  await click('save')
  const result=await report()
  const atFinalClick=JSON.parse(await page.evaluate(key=>localStorage.getItem(key),slot))
+ await storageDiagnostic.sample('post-final-save')
+ await storageDiagnostic.requireReceipt('post-final-save-receipt')
  await page.reload()
  await ready();await page.waitForFunction(()=>!veredas.state().pending)
+ await storageDiagnostic.late()
+ await storageDiagnostic.requireReopened()
  const finalBoot=await bootFromSaved(),saved=finalBoot.saved
  result.saveBytes=Buffer.byteLength(finalBoot.raw)
  assert(saved.tick>=atFinalClick.tick)
@@ -302,14 +322,22 @@ try{
   writeFileSync(out+'/events.json',JSON.stringify(events,null,2)+'\n')
  }
 } catch(error) {
- console.error(await page.evaluate(()=>window.veredas?.state().player).catch(()=>null))
- console.error(await page.locator('#message').textContent().catch(()=>''),await page.locator('#estimate').textContent().catch(()=>''))
- if(out)await page.screenshot({path:out+'/failure.jpg'}).catch(()=>{})
+ proofFailure=error
+ if(page){
+  console.error(await page.evaluate(()=>window.veredas?.state().player).catch(()=>null))
+  console.error(await page.locator('#message').textContent().catch(()=>''),await page.locator('#estimate').textContent().catch(()=>''))
+  if(out)await page.screenshot({path:out+'/failure.jpg'}).catch(()=>{})
+ }
  throw error
 }finally{
- if(capture){
-  await cdp.send('Page.stopScreencast').catch(()=>{})
-  writeFileSync(out+'/frames.json',JSON.stringify(video))
+ const cleanup=[]
+ if(capture&&cdp){
+  try{await cdp.send('Page.stopScreencast').catch(()=>{});writeFileSync(out+'/frames.json',JSON.stringify(video))}
+  catch(error){cleanup.push(error)}
  }
- await b.close()
+ try{await proofContext?.close()}catch(error){cleanup.push(error)}
+ if(cleanup.length){
+  if(!proofFailure&&cleanup.length===1)throw cleanup[0]
+  throw new AggregateError(proofFailure?[proofFailure,...cleanup]:cleanup,'Journey proof or profile cleanup failed')
+ }
 }

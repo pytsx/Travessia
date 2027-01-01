@@ -35,6 +35,11 @@
       "version":1,"preset":"soil","seed":17012,"color":"#302921","accent":"#afa291",
       "relief":0.87,"roughness":0.71,"variation":0.95,"detail":{"version":1,"meters":1,"macro":1.31},
       "morphology":{"version":2,"substrate":"soil","widthMm":53,"depthMm":18,"compaction":0.57,"coarse":0.79,"coat":{"kind":"moss","coverage":0.73,"thicknessMm":13,"habitat":{"humidity":0.78,"precipitation":0.76,"shade":0.84,"exposure":0.18}}}
+    }},
+    {"key":"porous-tuff","label":"Tufo poroso","recipe":{
+      "version":1,"preset":"stone","seed":49337,"color":"#4a4135","accent":"#cec1a3",
+      "relief":0.81,"roughness":0.83,"variation":0.91,"detail":{"version":1,"meters":1,"micro":1.28,"chips":0.16},
+      "morphology":{"version":2,"substrate":"stone","widthMm":139,"depthMm":24,"fissility":0.26,"strata":0.16,"porosity":0.92,"coarse":0.32}
     }}
   ]
 }

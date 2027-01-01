@@ -4,6 +4,28 @@ import * as T from 'three'
 import { random } from './physics.js'
 import {updateSceneAtmosphere} from './atmosphere-runtime.js'
 
+// Validate the climate observation before touching presentation state. Live
+// climate channels are normalized; signed spatial transport remains signed.
+// Dry standalone rainfall does not consume the other presentation fields.
+const weatherUnit=x=>Number.isFinite(x)&&x>=0&&x<=1
+// solarCycle emits signed sine/cosine coordinates, not angles in radians.
+const solarUnit=x=>Number.isFinite(x)&&x>=-1&&x<=1
+const weatherFloat=x=>Number.isFinite(x)&&Number.isFinite(Math.fround(x))
+const scaledWeatherFloat=(x,scale)=>weatherFloat(x)&&weatherFloat(x*scale)
+function validRainObservation(s,flash){
+  if(!weatherUnit(s?.rain))return false
+  if(s.rain<=.005)return true
+  if(!weatherFloat(s.time)||!weatherUnit(s.day)||!weatherUnit(flash))return false
+  return s.spatial
+    ? scaledWeatherFloat(s.windTravelX,2.068)&&scaledWeatherFloat(s.windTravelZ,2.068)&&scaledWeatherFloat(s.windX,2.068)&&scaledWeatherFloat(s.windZ,2.068)
+    : scaledWeatherFloat(s.windTravel,1.9)&&scaledWeatherFloat(s.wind,1.9)
+}
+function validWeatherObservation(s,flash){
+  return validRainObservation(s,flash)&&weatherUnit(s.day)&&weatherUnit(s.twilight)&&weatherUnit(s.storm)&&weatherUnit(s.fog)&&
+    weatherUnit(flash)&&(!s.spatial||weatherUnit(s.cloud))&&solarUnit(s.altitude)&&solarUnit(s.azimuth)&&
+    weatherFloat(s.windTravel)&&weatherFloat(s.swell)&&s.swell>0
+}
+
 // Immutable pairs, in a wrapping volume centred on the eye. Drops travel in
 // world space and use the existing depth buffer, including the water surface.
 export function rainfall(scene, quality) {
@@ -70,6 +92,7 @@ export function rainfall(scene, quality) {
   drops.userData.excludeReflection = true
   scene.add(drops)
   return (s, flash) => {
+    if(!validRainObservation(s,flash))throw new RangeError('Invalid rain observation')
     drops.visible = s.rain > 0.005
     if (!drops.visible) return
     u.time.value = s.time
@@ -250,9 +273,10 @@ export function weather(
   const axis = Math.atan2(u.starDir.value.x, -u.starDir.value.z)
   const fogDay = nightPalette ? color(0xa1bdce) : baseFog
   return (s,spatialSkySource) => {
+    const flash = flashes ? s?.flash : 0
+    if(!validWeatherObservation(s,flash))throw new RangeError('Invalid weather observation')
     sky.updateSpatialWeather?.(spatialSkySource)
     const { day, twilight, storm, fog } = s
-    const flash = flashes ? s.flash : 0
     nightLightingSample(nightProfile,day,s.altitude,nightScale)
     precipitationLightingSample(precipitationProfile,s,precipitationScale)
     const baseCloud = Math.min(1, s.rain * 0.69 + fog * 0.48 + storm * 0.15)

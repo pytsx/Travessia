@@ -19,11 +19,12 @@ import {createOperationAssetResolver,requireOperationModelBindings} from './oper
 import {dispose as disposeScene} from '@travessia/engine/graphics'
 import {studioAssetAdmission} from './asset-admission.js'
 import { navigationPanel, navigationReportText, navigationMemoryText } from './navigation-panel.js'
+import {createStudioNavigationPorts} from './navigation.js'
 import { publishedGameHtml } from './published-game-shell.js'
 import { defaultStudioSessionMenu } from './session-menu-profile.js'
 import { actorOutfit, studioActorOutfits } from './wardrobe-catalog.js'
 import { environmentValues,studioSurfaceWeather } from './environment.js'
-import { createReleaseLatch, checkpointChecksum } from '@travessia/engine'
+import { createReleaseLatch, checkpointChecksum, fixedStep, consumeFixedStep } from '@travessia/engine'
 import { createPosePreview, previewPoseProgress } from './pose-preview.js'
 import {livingSession} from './living-session.js'
 import {vegetationCatalogue} from '@travessia/engine/vegetation-catalogue'
@@ -36,7 +37,7 @@ import { loadModel, viewport } from './viewport.js'
 
 const $ = (id) => document.getElementById('lab-' + id)
 const limit = 12 * 1024 * 1024
-const dt = 1 / 60
+const dt = fixedStep
 const transforms = ['x', 'y', 'z', 'yaw', 'scale', 'solid', 'dynamic']
 
 function downloadWorld(parts, type, extension, name='mundo-studio') {
@@ -217,6 +218,7 @@ export async function laboratory(published) {
     leave: leavePlayer,
     camera: () => view.turnCamera(),
     operationPresentation: receipt => view.operationCue(receipt),
+    ecologyPresentation: presentEcologyContact,
   })
   const playProfilePanel=editor?mountPlayProfilePanel($('play-profile-mount'),{
     document:()=>edits.document,edit:fn=>change(fn),hardware:()=>({...player.hardware,hdrActive:view.opticalAvailable}),
@@ -287,7 +289,7 @@ export async function laboratory(published) {
   const publicationPanel=editor?mountStudioPublicationPanel($('publication-mount'),{document:()=>edits.document,edit:fn=>change(fn),canEdit:editAllowed}):null
   const hudPanel=editor?mountStudioHudPanel($('hud-mount'),{document:()=>edits.document,edit:fn=>change(fn),canEdit:editAllowed}):null
   const ecologyPanel=editor?authorPorts.mountEcologyPanel({
-    doc:()=>edits.document,terrain:()=>field,extent:worldExtent,allowed:editAllowed,
+    assets:()=>assets,doc:()=>edits.document,terrain:()=>field,extent:worldExtent,allowed:editAllowed,
     prepare:()=>view.prepareVegetation(),edit:fn=>change(fn),frame:mode=>view.ecologicalView(mode),stats:()=>view.environmentalStats()
   }):null
   const terrainPanel=editor?mountTerrainProfilePanel($('terrain-profile-mount'),{document:()=>edits.document,edit:fn=>change(fn),legacyProfile:legacyTerrainProfile,canEdit:()=>editAllowed()&&!edits.document.voxelTerrain,canDiagnose:()=>editAllowed()&&!edits.document.voxelTerrain}):null
@@ -374,10 +376,7 @@ export async function laboratory(published) {
   const navigation=editor?mountNavigationPanel($('nav-mount'),{
     document:()=>edits.document,
     edit:fn=>change(fn),
-    ports:()=>{
-      const current=sim
-      return {field,entities:doc.entities,colliders:current.colliders(),clearSegment:current.clearSegment,extent:worldExtent(doc)}
-    },
+    ports:()=>createStudioNavigationPorts({field,entities:doc.entities,sim,extent:worldExtent(doc)}),
     observe:()=>({time,self:doc.navigation.start,target:doc.navigation.end}),
     show:view.navigation.show,clear:view.navigation.clear,
     canEdit:()=>active&&!busy&&!posePreview.blocked&&!player.body&&!transforming&&!pending,
@@ -390,7 +389,7 @@ export async function laboratory(published) {
   }):publishedNavigation()
   function publishedNavigation(){
     const output=$('player-navigation');let routeText=''
-    const panel=navigationPanel({read:()=>({config:doc?.navigation,ports:{field,entities:doc.entities,colliders:sim.colliders(),clearSegment:sim.clearSegment,extent:worldExtent(doc)}}),
+    const panel=navigationPanel({read:()=>({config:doc?.navigation,ports:createStudioNavigationPorts({field,entities:doc.entities,sim,extent:worldExtent(doc)})}),
       show:route=>{if(publicationPolicy?.allows('diagnostics')!==false)view.navigation.show(route)},clear:view.navigation.clear,report(r){
         output.dataset.state=r.state
         routeText=navigationReportText(r);output.value=routeText+' · Sem observação.'
@@ -715,6 +714,7 @@ export async function laboratory(published) {
     $('fire').disabled=posePreview.blocked||!!doc?.voxelTerrain
     syncTransform()
   }
+  let warnings=[]
   function refresh(rebuild = true,scene,saved) {
     if(editor&&posePreview.blocked)endPosePreview(true)
     view.cancelTransform()
@@ -738,6 +738,10 @@ export async function laboratory(published) {
     view.releaseTerrain()
     sim?.dispose?.()
     sim = simulate(doc, terrain, assets,saved)
+    if(editor&&!scene){
+      try{warnings=authorPorts.approachWarnings(doc,sim,field)}
+      catch{warnings=[{label:'Verificação física indisponível'}]}
+    }
     time = saved?.time??0;fired = 0
     setRunning(false)
     if(audioPanel)audioPanel.invalidate();else audio.stop()
@@ -886,16 +890,19 @@ export async function laboratory(published) {
   }
   let lastEcologyDay=0,ecoHint='',hintUntil=0
   if(!editor)window.addEventListener('pagehide',()=>{if(ecosystemSave&&player.body)ecosystemSave.save(field.ecology,climate)})
-  window.addEventListener('keydown',event=>{
-    if(!running||!player.body||!field?.ecology||event.repeat||event.ctrlKey||event.altKey||event.metaKey||
-       !['KeyH','KeyJ'].includes(event.code)||event.target?.matches?.('input,textarea,select,[contenteditable]'))return
-    if(field.voxelDatum&&Math.abs(field.ecology.sample('height',player.body.x,player.body.z)-player.body.y)>1.2)return
-    const take=event.code==='KeyH'
-    const changed=field.ecology.interact(player.body,take?'take':'place')
-    if(changed)ecosystemSave?.save(field.ecology,climate)
-    ecoHint=take?(changed?'Pedra recolhida':'Aproxime-se de uma pedra'):(changed?'Pedra depositada':'Recolha uma pedra e procure espaço livre')
+  function presentEcologyContact(action,changed){
+    const take=action==='take'
+    let saved=true
+    if(changed){
+      // Only a committed physical ecology mutation retires the old route;
+      // the climate scheduler's moisture/tint revisions do not.
+      if(doc.navigation){navigation.invalidate();void navigation.calculate()}
+      if(ecosystemSave)saved=ecosystemSave.save(field.ecology,climate)
+    }
+    ecoHint=take?(changed?'Pedra recolhida':'Aproxime-se de uma pedra sem obstáculos'):(changed?'Pedra depositada':'Recolha uma pedra e procure espaço livre')
+    if(changed&&!saved)ecoHint+=' · alteração ainda não salva'
     hintUntil=time+3
-  })
+  }
   function step() {
     if(doc?.voxelTerrain&&!player.body)throw Error('Inicie Jogar para explorar o terreno volumétrico.')
     if(editor&&posePreview.blocked)return
@@ -924,7 +931,10 @@ export async function laboratory(published) {
       return
     }
     actions?.step()
-    sim.step(dt)
+    // The outer host already advances one fixed step at a time during
+    // catch-up. Pass that same weather/phase, never one sample per frame.
+    if(sim.rigidFluidEnabled)sim.step(dt,{time:next,swell:climate?climate.state.swell:1})
+    else sim.step(dt)
     if(trip&&player.body&&!crossing&&!travelTo){
       const chapter=trip.id
       travelTo=trip.step(player.body,combat,player.interaction?.operations,transition,field,sim.interactionPosition)
@@ -940,6 +950,7 @@ export async function laboratory(published) {
     }
   }
   function tick(now) {
+    if(editor&&$('panel').hasAttribute('data-adventure')){last=now;frame=requestAnimationFrame(tick);return}
     const wall = (now - (last ?? now)) / 1000
     const elapsed = Math.min(0.1,wall)
     view.vfx?.elapsed(elapsed)
@@ -961,9 +972,10 @@ export async function laboratory(published) {
       }
     }else if (running) {
       accumulator += elapsed
-      while (accumulator >= dt) {
+      let next
+      while ((next = consumeFixedStep(accumulator)) !== null) {
+        accumulator = next
         step()
-        accumulator -= dt
       }
     }
     if (now >= metricAt) {
@@ -1042,6 +1054,7 @@ export async function laboratory(published) {
     frame = requestAnimationFrame(tick)
   }
   function takeHistory(key) {
+    if(!active||busy||player.body||posePreview.blocked)return
     view.cancelTransform()
     const available = key === 'undo' ? edits.canUndo : edits.canRedo
     if (!available) return
@@ -1230,6 +1243,7 @@ export async function laboratory(published) {
     if(active&&previewHeld.held(event.code)){event.preventDefault();return}
     if (
       !active ||
+      busy ||
       player.body ||
       event.defaultPrevented ||
       event.repeat ||
@@ -1341,37 +1355,13 @@ export async function laboratory(published) {
     // exact remapped collider footprint before admitting history or assets.
     validate(world,remappedAssets)
     if(editor)edits.edit((draft) => {
-      delete draft.campaign
-      delete draft.bridgeCourse
-      delete draft.sequence
-      delete draft.mission
-      delete draft.spell
-      delete draft.model
-      delete draft.movementProfile
-      delete draft.playProfile
-      delete draft.ecology
-      delete draft.environment
-      delete draft.water
-      delete draft.navigation
-      delete draft.npcPatrols
-      delete draft.riverCrossing
-      delete draft.boundaryTopology
-      delete draft.sceneSegments
-      delete draft.terrainProfile
-      delete draft.voxelTerrain
-      delete draft.playerSpawn
-      delete draft.worldSize
-      delete draft.audio
-      delete draft.operations
-      delete draft.hud
-      delete draft.sessionMenu
-      delete draft.localLights
-      delete draft.publicationProfile
-      delete draft.studioRecipes
-      delete draft.building
-      delete draft.prefabs
-      delete draft.stormEvent
-      Object.assign(draft, world)
+      // Import replaces the entire admitted author document. A growing
+      // allowlist of deletions leaks previous-project extension metadata.
+      for(const key of Object.keys(draft))delete draft[key]
+      // JSON keys are data, not inherited properties or prototype setters.
+      for(const key of Object.keys(world))Object.defineProperty(draft,key,{
+        value:world[key],writable:true,enumerable:true,configurable:true
+      })
     });else publishedDocument=validate(world,remappedAssets)
     commitAssets(batch)
     admitted=true
@@ -1405,7 +1395,10 @@ export async function laboratory(published) {
   }
 
   if(editor){
-  $('file').onchange = () => {const file=$('file').files[0];$('file').value='';return importWorld(file)}
+  $('file').onchange = async () => {
+    const file=$('file').files[0];$('file').value=''
+    if(file&&!await $('panel').openAdventure?.(file))return importWorld(file)
+  }
   $('command').onsubmit = (event) => {
     event.preventDefault()
     safely(() => {
@@ -1613,12 +1606,69 @@ export async function laboratory(published) {
         if(ticket===dragTicket&&revision===stamp&&editAllowed())view.tools.preview(type,at)
       }catch(error){if(ticket===dragTicket)status(error.message,true)}
     }
+    // Imported material authoring is explicit per instance and native slot.
+    // This code runs in the editor host, never in the workspace shell.
+    const modelFor=id=>assets.get(id)?.model
+    const surfaceRecord=(entity,slot)=>{
+      const lib=doc.studioRecipes
+      const bound=!!lib?.links.some(l=>l.target===entity.id&&l.anchor===slot.id&&lib.items.find(i=>i.key===l.key)?.kind==='surface')
+      return {...slot,bound}
+    }
+    function editImportedSurface(stamp,action,id){
+      if(!editAllowed()||stamp!==revision||id!==selected||group.size)return false
+      const keys=action.type==='material'?['type','target','asset','slot','key']:['type','target','asset','slot']
+      if(!Number.isSafeInteger(id)||Object.getPrototypeOf(action)!==Object.prototype||
+         keys.length!==Object.keys(action).length||!keys.every(k=>Object.hasOwn(action,k)))
+        throw Error('Escolha uma superfície importada explícita da seleção atual.')
+      const request=structuredClone(action)
+      if(request.target!==id)throw Error('Escolha uma superfície importada explícita da seleção atual.')
+      const current=()=>editAllowed()&&stamp===revision&&id===selected&&!group.size&&
+        doc.entities.some(e=>e.id===id&&e.kind==='glb'&&e.asset===request.asset)
+      if(!current())return false
+      const draft=edits.document
+      // A no-op or invalid candidate must not create Undo history.
+      if(!authorPorts.sceneAction(draft,request,id,operationAssets,modelFor))return false
+      validate(draft,assets)
+      checkModels(draft,modelFor)
+      requireOperationModelBindings(draft,operationAssets)
+      let release,committed=false,failure
+      try{
+        if(request.type==='material'){
+          const lib=draft.studioRecipes,link=lib.links.find(l=>l.target===id&&l.anchor===request.slot&&lib.items.find(i=>i.key===l.key)?.kind==='surface')
+          const item=lib.items.find(i=>i.key===link?.key&&i.kind==='surface')
+          if(!item)throw Error('Material importado indisponível.')
+          release=view.prepareImportedSurfaceMaterial(item.data)
+          if(typeof release!=='function')throw Error('Reserva de material indisponível.')
+        }
+        // Borrowing the actual pool is conservative: no known budget
+        // rejection can happen after history due to this new recipe alone.
+        if(!current())return false
+        try{change(d=>{d.studioRecipes=structuredClone(draft.studioRecipes)},id);committed=true}
+        catch(error){
+          if(revision!==stamp){
+            committed=true
+            const text='Material gravado; prévia falhou. Desfaça se necessário. · '+error.message
+            status(text,true);throw Error(text,{cause:error})
+          }
+          throw error
+        }
+        return true
+      }catch(error){failure=error;throw error}
+      finally{
+        if(typeof release==='function')try{release()}catch(error){
+          const text=(committed?'Material gravado; ':'')+'Falha ao liberar a reserva de material. · '+error.message
+          status(text,true)
+          if(failure)throw new AggregateError([failure,error],text+' · '+failure.message)
+          throw Error(text,{cause:error})
+        }
+      }
+    }
     const {port,notify}=workspacePort(()=>({
       group:[...group].map(String),placing:pending?.type?{type:pending.type,yaw:pending.yaw,scale:pending.scale}:null,
       revision,selected:selected==null?'':String(selected),
       objects:doc.entities.map(e=>({id:String(e.id),type:e.kind==='vegetation'?e.asset:e.kind,
         name:e.kind==='vegetation'?vegetationCatalogue[e.asset].label:e.character?.name??kinds[e.kind],
-        character:!!e.character,role:e.character?.role,line:e.character?.line,asset:e.asset??null,kind:e.kind,x:e.x,y:e.y,z:e.z,yaw:e.yaw,scale:e.scale,solid:e.solid,dynamic:e.dynamic===true})),
+        model:e.model??(e.id%2?"man":"woman"),character:!!e.character,role:e.character?.role,line:e.character?.line,asset:e.asset??null,kind:e.kind,x:e.x,y:e.y,z:e.z,yaw:e.yaw,scale:e.scale,solid:e.solid,dynamic:e.dynamic===true})),
       catalogue,documents:(doc.studioRecipes?.items??[]).map(({kind,key})=>({kind,key})),playing:!!player.body||crossing,running,posing:posePreview.blocked,busy,active,behaviorIds:[...(agents?.actorIds()??[]),...(patrols?.actorIds()??[])],
       elapsed:time,canEdit:available()&&!running&&!pending,
       canUndo:edits.canUndo,canRedo:edits.canRedo,
@@ -1627,6 +1677,30 @@ export async function laboratory(published) {
       fps:fps<10?Number(fps.toFixed(1)):Math.round(fps),message
     }),{
       outline:()=>story.outline(),dragOver,
+      sceneInfo:()=>structuredClone({...authorPorts.sceneInfo(doc),warnings}),
+      sceneAction:guard(async(stamp,action)=>{
+        const id=selected
+        if(!editAllowed()||stamp!==revision)return false
+        if(action.type==='append'&&action.location||action.type==='open')
+          await collectionOperation(()=>Promise.all([view.prepareTerrain(),view.prepareVegetation(),view.prepareActor()]))
+        if(!editAllowed()||stamp!==revision||id!==selected)throw Error('A cena mudou. Selecione novamente.')
+        const entity=doc.entities.find(e=>e.id===id)
+        if(action.type==='restore-imported-material'||action.type==='material'&&(entity?.kind==='glb'||['target','asset','slot'].some(k=>Object.hasOwn(action,k))))
+          return editImportedSurface(stamp,action,id)
+        change(d=>authorPorts.sceneAction(d,structuredClone(action),id,operationAssets),['append','open'].includes(action.type)?null:id)
+        return true
+      }),
+      placeAt:guard(async(kind,at)=>{
+        if(!editAllowed()||doc.voxelTerrain)return
+        const stamp=revision
+        if(Object.hasOwn(authorPorts.roles,kind))await collectionOperation(()=>prepareType(kind))
+        if(stamp===revision&&editAllowed())place(kind,at.x,at.z)
+      }),
+      measure:guard((key,value)=>{
+        if(!editAllowed()||!selected)return
+        const entity=doc.entities.find(e=>e.id===selected)
+        if(entity&&entity[key]!==value)transformSelection(selected,{...entity,[key]:value})
+      }),
       approaches:()=>authorPorts.approaches(story.outline(),doc.campaign?.active),
       locateBeat:guard(id=>{
         if(!editAllowed())return
@@ -1656,11 +1730,20 @@ export async function laboratory(published) {
       }),
       hit:guard((clientX,clientY)=>{
         if(!editAllowed())return
-        const event={clientX,clientY},id=view.pick(event,'object')
-        const at=groundPoint(event),m=doc.mission
+        const event={clientX,clientY},detail=view.pick(event,'detail'),id=detail?.id
+        const at=groundPoint(event),m=doc.mission,entity=doc.entities.find(e=>e.id===id)
         const exit=at&&m&&Math.hypot(at.x-m.x,at.z-m.z)<=m.radius
+        // Explicit null distinguishes an unmapped imported ray from a
+        // keyboard/dock request to choose a native surface deliberately.
+        const surface=entity?.kind==='glb'?{surface:detail.asset===entity.asset&&detail.slot?surfaceRecord(entity,detail.slot):null}:{}
         return {id:id?String(id):'',at,handle:view.overHandle(),exit:exit?m.title:null,
-          campaign:!!doc.campaign,mission:!!doc.mission,canMark:!!doc.campaign&&doc.bridgeCourse?.from!==doc.campaign.active}
+          campaign:!!doc.campaign,mission:!!doc.mission,canMark:!!doc.campaign&&doc.bridgeCourse?.from!==doc.campaign.active,...surface}
+      }),
+      surfaceSlots:guard(id=>{
+        if(!editAllowed()||group.size||String(selected)!==id)return null
+        const entity=doc.entities.find(e=>e.id===selected&&e.kind==='glb')
+        if(!entity)return null
+        return {target:entity.id,asset:entity.asset,slots:view.surfaceSlots(entity.id,entity.asset).map(slot=>surfaceRecord(entity,slot))}
       }),
       insertAt:guard((type,p)=>{
         if(!editAllowed()||doc.voxelTerrain)return
@@ -1705,6 +1788,9 @@ export async function laboratory(published) {
       restore:guard(resetSimulation),
       inspectBehavior:id=>player.body&&!running&&!busy?(agents?.inspect(id)??patrols?.inspectActor(id)??null):null
     },{
+      sceneAction:[Number.isSafeInteger,a=>a&&typeof a.type==='string'],
+      placeAt:[k=>['target','block','guide','enemy','ally'].includes(k),point],
+      measure:[k=>['yaw','scale'].includes(k),Number.isFinite],
       locateBeat:[id=>typeof id==='string'&&id.length<=48],
       rehearse:[Number.isSafeInteger,k=>typeof k==='string'&&k.length<=1024],
       reviseBeat:[Number.isSafeInteger,id=>typeof id==='string',op=>['save','remove','up','down'].includes(op),b=>b&&typeof b.id==='string'&&b.id.length<=48],
@@ -1714,6 +1800,7 @@ export async function laboratory(published) {
       adjust:[a=>['turn','smaller','larger','confirm','cancel'].includes(a)],
       landscapeAt:[t=>['brush','path','spawn','arch'].includes(t),point,k=>k==='mixed'||Object.hasOwn(vegetationCatalogue,k)],
       select:[id=>typeof id==='string'&&(id===''||/^[1-9]\d*$/.test(id))],
+      surfaceSlots:[id=>typeof id==='string'&&/^[1-9]\d*$/.test(id)&&Number.isSafeInteger(Number(id))],
       mode:[mode=>['translate','rotate','scale'].includes(mode)],
       drop:[type=>catalogue.some(entry=>entry.type===type&&type!=='import'&&!entry.material),Number.isFinite,Number.isFinite],
       insert:[type=>catalogue.some(entry=>entry.type===type&&!entry.material)],

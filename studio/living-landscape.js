@@ -5,6 +5,8 @@ import {materialCatalogue} from '@travessia/engine/material-catalogue'
 const assets={riparian:'tree_small_02',crooked:'forest_oak_crooked',spreading:'forest_oak_spreading',
  oak:'forest_oak_mature',sapling:'forest_oak_young',shrub:'shrub_02',boulder:'rock_07',grass:'tussock',rush:'grass_bermuda_01'}
 
+export const livingAsset=kind=>assets[kind]
+
 // A strip cropped by the real bed. No refraction pass, depth texture or
 // replacement clock. The velocity in the shader is also the drift direction.
 function channel(surface,river){

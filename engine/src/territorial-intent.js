@@ -1,8 +1,9 @@
 // World coordinates are metres. Only the brush transactions are authored.
 // Neither a raster nor the draw order of resident sectors defines identity.
+import {genesisRecipe} from './world-genesis.js'
 import {createRegionalClimatology} from './regional-climatology.js'
 
-export const intentions=Object.freeze(['forest','meadow','marsh','stone','river','reserve'])
+export const intentions=Object.freeze(['forest','meadow','marsh','stone','river','reserve','raise','lower'])
 export const biomes=Object.freeze(['temperate','humid','arid'])
 export const regimes=Object.freeze(['rain','dry','spring','summer','autumn','winter'])
 const check=(ok,why)=>{if(!ok)throw new RangeError(why)}
@@ -14,10 +15,32 @@ export function territory(seed=42){
  return {version:1,seed,biome:'temperate',density:1,strokes:[],history:[]}
 }
 export function validateTerritory(d,extent){
- check(range(extent,8,160)&&record(d,['version','seed','biome','density','strokes','history'])&&d.version===1&&
+ check(range(extent,8,160)&&record(d,['version','seed','biome','density','strokes','history','genesis','hydraulics'])&&d.version===1&&
    Number.isInteger(d.seed)&&range(d.seed,0,0xffffffff)&&biomes.includes(d.biome)&&range(d.density,.1,1.75)&&
    Array.isArray(d.strokes)&&d.strokes.length<=192&&Array.isArray(d.history)&&d.history.length<=64,
    'Região inválida. Confira a semente, o bioma e o limite de 192 pinceladas.')
+ if(d.genesis!==undefined)genesisRecipe(d.genesis)
+ if(d.hydraulics!==undefined){
+  const h=d.hydraulics,area=4*extent*extent
+  check(record(h,['version','mode','apronM','outlet','maxExcavationM3','maxWetAreaM2','maxWaterCapacityM3','access','banks'])&&
+   d.genesis===undefined&&h.version===1&&h.mode==='section-flow-v1'&&h.outlet==='boundary-or-confluence-v1'&&
+   range(h.apronM,0,Math.min(10,extent))&&Number.isFinite(h.maxExcavationM3)&&h.maxExcavationM3>0&&
+   range(h.maxWetAreaM2,Number.MIN_VALUE,area)&&range(h.maxWaterCapacityM3,Number.MIN_VALUE,area*.83),
+   'Perfil hidráulico inválido: declare versão, corredor, saída e limites de escavação, área e capacidade geométrica. A formação histórica ainda não pode ser combinada com este modo.')
+  if(h.banks!==undefined){
+   const b=h.banks
+   check(record(b,['version','mode','minWetAreaM2','minWaterCapacityM3'])&&b.version===1&&b.mode==='native-graded-bank-v1'&&
+    range(b.minWetAreaM2,Number.MIN_VALUE,h.maxWetAreaM2)&&range(b.minWaterCapacityM3,Number.MIN_VALUE,h.maxWaterCapacityM3),
+    'Margens graduadas inválidas: declare versão e limites mínimos da área e capacidade geométrica.')
+  }
+  if(h.access!==undefined){
+   const a=h.access
+   check(record(a,['version','mode','points','halfWidthM'])&&a.version===1&&a.mode==='kcc-traverse-v1'&&range(a.halfWidthM,.75,Math.min(12,extent))&&
+    Array.isArray(a.points)&&a.points.length>=2&&a.points.length<=32&&Array.from(a.points).every(p=>Array.isArray(p)&&p.length===2&&Array.from(p).every(n=>range(n,-extent,extent)))&&
+    a.points.every((p,i)=>i===0||Math.hypot(p[0]-a.points[i-1][0],p[1]-a.points[i-1][1])>.01),
+    'Travessia hidráulica inválida: declare trajeto e largura física.')
+  }
+ }
  let total=0,water=0,days=0
  for(const s of d.strokes){
   check(record(s,['kind','radius','strength','softness','erase','points'])&&intentions.includes(s.kind)&&

@@ -80,8 +80,12 @@ export function instance(root) {
   const buckets = new Map()
   root.traverse((o) => {
     if (!o.isMesh || o.isSkinnedMesh || o.material.transparent) return
+    local.multiplyMatrices(inverse, o.matrixWorld)
     if (o.visible && o.material.depthWrite && !o.material.alphaTest)
-      collectOccluders(root, o, local.multiplyMatrices(inverse, o.matrixWorld))
+      collectOccluders(root, o, local)
+    // Three chooses front-face winding per draw, not per instance. A
+    // mirrored child must retain its own Mesh (relative to this root).
+    if (local.determinantAffine() < 0) return
     const id = o.geometry.id + '-' + o.material.id
     if (!buckets.has(id)) buckets.set(id, [])
     buckets.get(id).push(o)
@@ -134,6 +138,7 @@ export function* disposeSteps(root, shared = new Set(), batch=32, released=new S
   // surviving scene requires a different ownership contract.
   for (const resource of owned)
     if (shared.has(resource)) throw Error('Scene-private lease retained elsewhere')
+  let failed = false, failure
   try {
     daylightFor(root)?.dispose()
     const free = new Set(), stack=[root]
@@ -155,14 +160,24 @@ export function* disposeSteps(root, shared = new Set(), batch=32, released=new S
     }
     let count=0
     for (const r of free) if (!owned.has(r)&&!shared.has(r)&&!released.has(r)) {released.add(r);r.dispose();if(++count%batch===0)yield}
+  } catch (error) {
+    failed = true
+    failure = error
   } finally {
     // Incremental teardown may be interrupted after the old scene is retired.
-    // Close every lease exactly once, including on generator.return().
+    // Close every lease exactly once, including on generator.return(). An
+    // owner may fail after disposing some resources; never retry that owner,
+    // interrupt later independent leases, or mask the original failure.
     for (const lease of leases) if (!lease.closed) {
       lease.closed = true
-      lease.release()
-      for (const resource of lease.owned) released.add(resource)
+      try {
+        lease.release()
+        for (const resource of lease.owned) released.add(resource)
+      } catch (error) {
+        if (!failed) { failed = true; failure = error }
+      }
     }
+    if (failed) throw failure
   }
 }
 export function dispose(root, shared = new Set()) {

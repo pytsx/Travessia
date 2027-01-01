@@ -19,22 +19,69 @@ function solidShape(o){
   if(o.mesh)return new R.TriMesh(o.mesh.vertices,o.mesh.indices)
   return o.halfX&&o.halfZ?new R.Cuboid(o.halfX,half,o.halfZ):o.shape==='ball'?new R.Ball(o.r):new R.Cylinder(half,o.r)
 }
+// Static meshes are immutable buffers by default. A host may revise an
+// existing buffer in place by supplying a new nonnegative mesh.revision.
+// Compare identities only on ordinary sync frames; validate arrays when
+// creating a native shape, never by hashing or walking them per frame.
+function meshRevision(o){
+  const revision=o.mesh?.revision
+  if(revision!==undefined&&(!Number.isSafeInteger(revision)||revision<0))
+    throw RangeError('Invalid static mesh revision')
+  return revision
+}
+const solidDimensions=o=>[Math.round((o.top-o.bottom)*1e5),o.r,o.halfX,o.halfZ,o.shape].join('/')
+const solidSignature=(o,dimensions)=>[o.x,o.z,o.bottom,o.yaw,dimensions].join('/')
+function matchesShape(old,o,dimensions,revision){
+  return old?.dimensions===dimensions&&old.hasMesh===!!o.mesh&&
+    old.vertices===o.mesh?.vertices&&old.indices===o.mesh?.indices&&old.meshRevision===revision
+}
+function geometryRecord(o,dimensions,revision,signature,collider){
+  return {signature,dimensions,hasMesh:!!o.mesh,vertices:o.mesh?.vertices,indices:o.mesh?.indices,
+    meshRevision:revision,collider}
+}
+function checkedPose(o){
+  const pose=solidPose(o)
+  if(![...Object.values(pose.position),...Object.values(pose.rotation)].every(Number.isFinite))
+    throw RangeError('Invalid static solid pose')
+  return pose
+}
+function createStaticCollider(world,o,{position,rotation}){
+  if(o.mesh){
+    const {vertices,indices}=o.mesh
+    const array=v=>Array.isArray(v)||ArrayBuffer.isView(v)&&!(v instanceof DataView)
+    if(!array(vertices)||!array(indices)||vertices.length<9||vertices.length%3||
+       indices.length<3||indices.length%3)throw RangeError('Invalid static mesh buffers')
+    for(let i=0;i<vertices.length;i++)if(!Number.isFinite(vertices[i]))throw RangeError('Invalid static mesh vertex')
+    for(let i=0;i<indices.length;i++)if(!Number.isSafeInteger(indices[i])||indices[i]<0||indices[i]>=vertices.length/3)
+      throw RangeError('Invalid static mesh index')
+  }
+  return world.createCollider(new R.ColliderDesc(solidShape(o))
+    .setTranslation(position.x,position.y,position.z).setRotation(rotation))
+}
 // Query-only native mesh resources. The cache owns no moving bodies, does not
 // step a simulation, and never changes the navigation/KCC world. Build each
-// static BVH once per pose; release it with the host map.
+// static BVH once per mesh identity; release it with the host map.
 export function staticSolidContactCache(){
   let world
   const entries=new Map()
   return {
     collider(target,solid){
-      const old=entries.get(target)
-      if(old?.solid===solid)return old.collider
-      if(old)world.removeCollider(old.collider,false)
-      const {position,rotation}=solidPose(solid)
-      const desc=new R.ColliderDesc(solidShape(solid)).setTranslation(position.x,position.y,position.z).setRotation(rotation)
+      const old=entries.get(target),dimensions=solidDimensions(solid),revision=meshRevision(solid),
+        signature=solidSignature(solid,dimensions),same=matchesShape(old,solid,dimensions,revision)
+      if(same&&old.signature===signature)return old.collider
+      const pose=checkedPose(solid)
+      if(same){
+        old.collider.setTranslation(pose.position)
+        old.collider.setRotation(pose.rotation)
+        old.signature=signature
+        return old.collider
+      }
       world??=new R.World({x:0,y:0,z:0})
-      const collider=world.createCollider(desc)
-      entries.set(target,{solid,collider})
+      // Cook the replacement first: failure still leaves the accepted BVH
+      // and its native identity available to the caller.
+      const collider=createStaticCollider(world,solid,pose)
+      if(old)world.removeCollider(old.collider,false)
+      entries.set(target,geometryRecord(solid,dimensions,revision,signature,collider))
       return collider
     },
     dispose(){entries.clear();world?.free();world=undefined}
@@ -249,44 +296,53 @@ export function characterWorld(field, {
     return true
   }
   function sync(solids, { retain = null } = {}) {
-    const seen = new Set()
-    for (const o of solids) {
-      const id = o.id ?? o
-      seen.add(id)
-      const dimensions = [Math.round((o.top - o.bottom) * 1e5), o.r, o.halfX, o.halfZ, o.shape].join('/')
-      const signature = [o.x, o.z, o.bottom, o.yaw, dimensions].join('/')
-      const old = objects.get(id)
-      if (old?.signature === signature) continue
-      const {position,rotation}=solidPose(o)
-      if (old?.dimensions === dimensions) {
-        old.signature = signature
-        old.collider.setTranslation(position)
-        old.collider.setRotation(rotation)
-        dirty = true
-        continue
+    // Last descriptor wins, just like the old sequential sync. Native
+    // construction is staged before modifying any accepted obstacle or pose.
+    const requested=new Map()
+    for(const o of solids)requested.set(o.id??o,o)
+    const staged=[],moves=[]
+    try{
+      for(const [id,o] of requested){
+        const dimensions=solidDimensions(o),revision=meshRevision(o),signature=solidSignature(o,dimensions),
+          old=objects.get(id),same=matchesShape(old,o,dimensions,revision)
+        if(same&&old.signature===signature)continue
+        const pose=checkedPose(o)
+        if(same){moves.push({old,signature,pose});continue}
+        const collider=createStaticCollider(world,o,pose)
+        staged.push({id,old,next:geometryRecord(o,dimensions,revision,signature,collider)})
       }
-      if (old) {
-        contacts.delete(old.collider.handle)
-        world.removeCollider(old.collider, false)
-      }
-      const desc=new R.ColliderDesc(solidShape(o))
-      const collider = world.createCollider(desc
-        .setTranslation(position.x, position.y, position.z).setRotation(rotation))
-      objects.set(id, { signature, dimensions, collider })
-      contacts.set(collider.handle, id)
-      dirty = true
+    }catch(error){
+      // No accepted reference or pose was changed and no simulation tick
+      // has occurred; discard only the private replacements made so far.
+      for(const {next} of staged.reverse())world.removeCollider(next.collider,false)
+      throw error
     }
-    for (const [id, old] of objects)
-      if (!seen.has(id) && !retain?.has(id)) {
+    for(const {old,signature,pose} of moves){
+      old.collider.setTranslation(pose.position)
+      old.collider.setRotation(pose.rotation)
+      old.signature=signature
+      dirty=true
+    }
+    for(const {id,old,next} of staged){
+      if(old){
         contacts.delete(old.collider.handle)
-        world.removeCollider(old.collider, false)
-        objects.delete(id)
-        dirty = true
+        world.removeCollider(old.collider,false)
       }
-    if (dirty) {
+      objects.set(id,next)
+      contacts.set(next.collider.handle,id)
+      dirty=true
+    }
+    for(const [id,old] of objects)
+      if(!requested.has(id)&&!retain?.has(id)){
+        contacts.delete(old.collider.handle)
+        world.removeCollider(old.collider,false)
+        objects.delete(id)
+        dirty=true
+      }
+    if(dirty){
       // Refit broadphase only when geometry changes, not once per character.
       world.step()
-      dirty = false
+      dirty=false
     }
   }
   function resolveMovement({controller,probe,contactSeen,supportBall},body,dt,{dx=body.vx*dt,dz=body.vz*dt,jump=false,descent=0,ramp=false,onContact,onSupport,exceptId}={}){

@@ -45,6 +45,8 @@ function planarCapture(plane, clip) {
     camera.layers.mask = eye.layers.mask
     captured = false
     const old = gl.getRenderTarget(),
+      face = gl.getActiveCubeFace?.() ?? 0,
+      mip = gl.getActiveMipmapLevel?.() ?? 0,
       alpha = gl.getClearAlpha(),
       xr = gl.xr.enabled,
       shadow = gl.shadowMap.autoUpdate
@@ -63,14 +65,19 @@ function planarCapture(plane, clip) {
     try {
       gl.setClearColor(0, 0)
       driver.gl = gl
+      driver.oldTarget = old
+      driver.oldFace = face
+      driver.oldMip = mip
       reflector.onBeforeRender(driver, scene, input)
     } finally {
       driver.gl = null
+      driver.oldTarget = null
       reflector.visible = true
       while (restores.length) restores.pop()()
       for (const o of hidden) o.visible = true
       gl.setClearColor(color, alpha)
-      if (gl.getRenderTarget() !== old) gl.setRenderTarget(old)
+      if (gl.getRenderTarget() !== old || (gl.getActiveCubeFace?.() ?? 0) !== face ||
+          (gl.getActiveMipmapLevel?.() ?? 0) !== mip) gl.setRenderTarget(old, face, mip)
       gl.shadowMap.autoUpdate = shadow
       gl.xr.enabled = xr
     }
@@ -93,7 +100,10 @@ function planarCapture(plane, clip) {
       return this.gl.getRenderTarget()
     },
     setRenderTarget(value) {
-      this.gl.setRenderTarget(value)
+      // Three's Reflector restores the target identity but defaults face/layer
+      // and mip to 0. Preserve the complete caller attachment in both paths.
+      if (value === this.oldTarget) this.gl.setRenderTarget(value, this.oldFace, this.oldMip)
+      else this.gl.setRenderTarget(value)
     },
     autoClear: false,
     clear() {
@@ -130,6 +140,29 @@ function planarCapture(plane, clip) {
 export function mirror(scene, mesh, uniforms, plane, clip = .025, bounds) {
   registerReflection(scene, mesh, uniforms, plane, clip, bounds, planarCapture)
 }
+// An independent camera rig may live outside the rendered scene (Studio,
+// preview or a carried camera). Unlike updateMatrixWorld, updateWorldMatrix
+// can resolve its ancestors. Update just that chain, not unrelated siblings;
+// force propagates a changed parent through manually mounted local matrices.
+// A frozen matrixWorld remains authoritative in Three.
+function updateExternalEyeAncestors(node) {
+  if(node.parent)updateExternalEyeAncestors(node.parent)
+  node.updateWorldMatrix(false,false,true)
+}
+function updateRenderCamera(scene,camera) {
+  if(camera.parent){
+    let parent=camera.parent
+    while(parent&&parent!==scene)parent=parent.parent
+    if(!parent){
+      updateExternalEyeAncestors(camera.parent)
+      camera.updateWorldMatrix(false,true,true)
+      return
+    }
+  }
+  // The usual scene traversal below owns scene-mounted cameras. Preserve
+  // the original path also for detached/root and manually frozen scenes.
+  camera.updateMatrixWorld()
+}
 // Both cameras sample a single simulation pose. Three normally walks the
 // whole scene again on each render, including skeletons and hidden children.
 function renderWorldNative(scene, gl, camera, quality, mainView, gpu) {
@@ -138,7 +171,7 @@ function renderWorldNative(scene, gl, camera, quality, mainView, gpu) {
   const auto = scene.matrixWorldAutoUpdate
   try {
     monitor.mark('render: entrada')
-    camera.updateMatrixWorld()
+    updateRenderCamera(scene,camera)
     monitor.mark('matrizes: câmera')
     const fogSky=!!scene.fog&&hasFogSkyRadiance(scene)
     if (mirrors || light || fogSky || hasScenery(scene)) {

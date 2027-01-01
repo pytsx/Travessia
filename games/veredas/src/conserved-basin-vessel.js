@@ -7,7 +7,7 @@ const CAPACITY=.001,SOURCE='veredas-native-river-inflow-v1'
 const idFor=(kind,n)=>(kind==='source'?'river-inflow':kind==='collect'?'vessel-collect':kind==='irrigate'?'vessel-irrigate':'vessel-deposit')+'-'+n
 export function createVesselPilot(game,record=null,{cultivation=false}={}){
  const w=game.world,player=w.player,soil=cultivation?createBedWaterPort(game):null
- const runtime=createBasinRuntime(w,record,{source:SOURCE,capacity:CAPACITY,protectBoundary:true,soilEnabled:cultivation,soilReceivers:()=>soil?.receivers()??[],surfaceEvaporation:()=>soil?.surfaceEvaporation(),validateRecord:s=>{
+ const runtime=createBasinRuntime(w,record,{source:SOURCE,capacity:CAPACITY,protectBoundary:true,soilEnabled:cultivation,soilReceivers:tick=>soil?.receivers(tick)??[],surfaceEvaporation:tick=>soil?.surfaceEvaporation(tick),validateRecord:s=>{
   const v=s.water
   return (cultivation?v.version===3&&soil.validate(v.soil):v.version===2)&&v.cargoCapacityM3===CAPACITY&&Array.isArray(v.transfers)&&Array.isArray(v.receipts)&&
     v.transfers.every((row,i)=>Array.isArray(row)&&(['source','collect','deposit'].includes(row[1])||cultivation&&row[1]==='irrigate')&&row[0]===idFor(row[1],i+1))&&

@@ -7,50 +7,17 @@ import { surfacePool,surfaceBakeCache } from '@travessia/engine/pbr-surfaces'
 import { materialCatalogue } from '@travessia/engine/material-catalogue'
 import { decodeVegetationPack,createVegetationCatalogue } from '@travessia/engine/vegetation-catalogue'
 import pack from '@travessia/engine/vegetation-pack'
-import { voxelGeometry,raycastVoxel } from '@travessia/engine/voxel-world'
+import { raycastVoxel } from '@travessia/engine/voxel-world'
+import {ground} from './ground-view.js'
 import { noise } from '@travessia/engine'
 import { gameSpec } from '../game.js'
 import { grower,undergrowth,plot,loose } from './art.js'
 import { constructionView } from './construction.js'
 import { workFeedback } from './work-feedback.js'
 import { blueprint } from './recipes.js'
-import { water,riverWaves,riverHalfWidth,riverSurfaceAt,cell,distance,region } from './land.js'
+import { water,riverWaves,riverHalfWidth,riverSurfaceAt,distance,region } from './land.js'
 
 import {veredasTreeKey,veredasTreeScale,veredasTreeBaseY,veredasTreeLod} from './tree-wood-contact.js'
-// Smooth only the optical boundary. The engine still owns each triangle's
-// group, physical profile and contacts. Sample the global lattice, including
-// actual deposits on either side of the core, to avoid a page-local phase.
-function ground(page,materials,tone,world) {
-  const geo=voxelGeometry(page.mesh)
-  const {position:p,normal,uv}=geo.attributes
-  const colors=new Float32Array(p.count*3),weights=new Float32Array(p.count*3)
-  const samples=new Map()
-  function palette(x,z) {
-    const k=x+','+z
-    if(!samples.has(k)){
-      const v=world.pages.revision?world.land.materials.indexOf(world.top(x*cell,z*cell).material):
-        world.land.materialAt(x*cell,z*cell)
-      samples.set(k,v)
-    }
-    return samples.get(k)
-  }
-  for(let i=0;i<p.count;i++){
-    const x=p.getX(i),z=p.getZ(i),y=p.getY(i)
-    const a=tone(x*.36,z*.36),b=tone(x*1.9,z*1.9)
-    const grass=Math.max(0,Math.min(1,(normal.getY(i)-.72)*4.2))*Math.min(1,Math.max(0,(y-water)*5))
-    const sx=x/cell,sz=z/cell,ix=Math.floor(sx),iz=Math.floor(sz)
-    const u=sx-ix,v=sz-iz
-    for(let j=0;j<2;j++)for(let k=0;k<2;k++)
-      weights[i*3+palette(ix+j,iz+k)]+=(j?u:1-u)*(k?v:1-v)
-    colors.set([1+.22*a-.25*grass,1+.23*a+grass*1.13,.84+grass*.12+b*.11],i*3)
-    uv.setXY(i,x*.42,z*.42)
-  }
-  geo.setAttribute('color',new T.BufferAttribute(colors,3))
-  geo.setAttribute('weights',new T.BufferAttribute(weights,3))
-  const mesh=new T.Mesh(geo,materials)
-  mesh.receiveShadow=true
-  return mesh
-}
 function riverSurface(scene,land) {
   const mat=new T.MeshPhongMaterial({color:0x248e99,transparent:true,opacity:.75,
     shininess:34,specular:0xfff8d8,side:T.DoubleSide,depthWrite:false,vertexColors:true})
@@ -113,7 +80,8 @@ export async function landscapeView(canvas,game,options={}) {
   scene.add(fill,sun,sun.target)
   const pool=surfacePool({workerFactory,packNormalRoughness:structural})
   const projection=structural&&world.land.climatology?spatialMaterialProjection({
-    climatology:world.land.climatology,moistureAt:game.groundMoistureAt
+    climatology:world.land.climatology,moistureAt:game.groundMoistureAt,
+    formationAt:world.land.history?(x,z,base)=>.55*base+.45*world.land.history.sampleAt(x,z).moss:undefined
   }):null
   let structured=null,materialProjectionFault=null
   try{
@@ -141,12 +109,8 @@ export async function landscapeView(canvas,game,options={}) {
     return m
   })
   const wind=createVegetationWindClock(),tone=noise(data.seed)
-  let assets,hero,stones
-  try{
-    ;[assets,hero]=await Promise.all([decodeVegetationPack(pack),grower(scene,world)])
-    if(__TEST__&&new URLSearchParams(globalThis.location?.search).get('outcrops')==='1')
-      stones=await (await import('./rock-items.js')).rockItems(game,workerFactory)
-  }
+  let assets,hero
+  try{[assets,hero]=await Promise.all([decodeVegetationPack(pack),grower(scene,world)])}
   catch(error){structured?.release();projection?.dispose();pool.dispose();throw error}
   // Native per-pass culling of conservative, wind-padded prefab bounds.
   const conservativeCulling=!(typeof __TEST__!=='undefined'&&__TEST__&&new URLSearchParams(globalThis.location?.search).get('vegetationCull')==='0')
@@ -209,8 +173,10 @@ export async function landscapeView(canvas,game,options={}) {
         if(layer)scene.add(layer)
         tiles.set(k,{mesh,layer,page:p})
       }
-      for(const q of p.items) {
-        if(p.lod&&q.kind!=='tree')continue
+      for(const authored of p.items) {
+        if(p.lod&&authored.kind!=='tree')continue
+        const q=world.itemPose(authored)
+        if(!q)continue
         wanted.add(q.id)
         if(!items.has(q.id)) {
           let o
@@ -219,18 +185,18 @@ export async function landscapeView(canvas,game,options={}) {
             trees.set(q.id,tree)
             o=tree.root
             o.scale.setScalar(veredasTreeScale(q))
-          } else o=stones&&q.kind==='stone'?stones.add(q):loose(q)
+          } else o=loose(q)
           o.position.set(q.x,q.kind==='tree'?veredasTreeBaseY(q):q.y,q.z)
           o.rotation.y=q.yaw
           items.set(q.id,o)
           scene.add(o)
         }
+        if(q.kind!=='tree')items.get(q.id).position.y=q.y
         trees.get(q.id)?.select(p.lod?2:veredasTreeLod)
       }
     }
     for(const [id,o] of items)if(!wanted.has(id)){
       o.removeFromParent()
-      stones?.remove(id)
       items.delete(id)
       trees.delete(id)
     }
@@ -292,7 +258,6 @@ export async function landscapeView(canvas,game,options={}) {
     return [x*Math.cos(yaw)-z*Math.sin(yaw),x*Math.sin(yaw)+z*Math.cos(yaw)]
   }
   function stepMaterial(){
-    stones?.step()
     if(projection&&!materialProjectionFault)try{projection.step(data.tick,player.x,player.z)}
     catch(error){materialProjectionFault=error.message;console.warn('Material climate projection paused:',materialProjectionFault)}
   }
@@ -317,6 +282,7 @@ export async function landscapeView(canvas,game,options={}) {
   function render(dt,tool,target,editor,work,impact) {
     if(lastChange!==world.changed||lastBeds!==data.beds.length||lastBuild!==data.buildings.length||lastStructure!==game.structureRevision())reconcile()
     else if(lastPlan!==data.plan){construction.reconcile();lastPlan=data.plan}
+    if(game.cover)for(const [key,tile] of tiles)tile.layer?.userData.evolve?.(game.cover.at(key))
     crops()
     const t=data.tick/60,w=game.weather().state
     wind.update(t,w.wind)
@@ -402,7 +368,7 @@ export async function landscapeView(canvas,game,options={}) {
   function constructionFinishReceipt(key,bytes=false){
     return {piece:construction.finishReceipt(key,bytes),bakeCache:finishBakeCache.stats,terrain:[...tiles].map(([key,t])=>[key,t.mesh.geometry.id]),structural:game.structureRevision(),worldRevision:world.changed}
   }
-  return {gl,finishBakeCache,render,pick,project,buildPoint,direction,shoulder,visibility,stepMaterial,...(__TEST__?{basinReceipt:()=>basin?.receipt()??null}:{}),disposeFeedback:()=>{stones?.dispose();if(__TEST__||(typeof __WATER_PREVIEW__!=='undefined'&&__WATER_PREVIEW__))basin?.dispose();construction.dispose();finishBakeCache.dispose();impacts.dispose();structured?.release();projection?.dispose()},
+  return {gl,finishBakeCache,render,pick,project,buildPoint,direction,shoulder,visibility,stepMaterial,...(__TEST__?{basinReceipt:()=>basin?.receipt()??null}:{}),disposeFeedback:()=>{if(__TEST__||(typeof __WATER_PREVIEW__!=='undefined'&&__WATER_PREVIEW__))basin?.dispose();construction.dispose();finishBakeCache.dispose();impacts.dispose();structured?.release();projection?.dispose()},
     get impactStats(){return impacts.stats},...(typeof __TEST__!=='undefined'&&__TEST__?{woodPresentation,vegetationCullingReceipt,constructionFinishReceipt,materialHabitat}:{}),
     get workReceipt(){return hero.workReceipt},get presentedSelection(){return presentedSelection},turn:p=>hero.turn(p,data.tick/60)}
 }

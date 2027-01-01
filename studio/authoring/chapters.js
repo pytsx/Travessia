@@ -54,7 +54,7 @@ function blankChapter(doc,data,from,location){
   if(previous.world.movementProfile!==undefined)next.movementProfile=previous.world.movementProfile
   if(doc.environment)next.environment=structuredClone(doc.environment)
   if(doc.model)next.model=doc.model
-  if(doc.playProfile)next.playProfile=structuredClone(doc.playProfile)
+  if(previous.world.playProfile!==undefined)next.playProfile=structuredClone(previous.world.playProfile)
   if(doc.hud)next.hud=structuredClone(doc.hud)
   if(location&&location!=='bridge')populateLocation(next,location)
   return next

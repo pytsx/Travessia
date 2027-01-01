@@ -1,11 +1,12 @@
 // Transient marks are bounded. Games own world coordinates, collisions and saves.
-export function environment({ surface = () => 'soil', capacity = 48, saved, regional = null } = {}) {
+export function environment({ surface = () => 'soil', capacity = 48, saved, regional = null, initialWet = 0 } = {}) {
   if (!Number.isInteger(capacity) || capacity < 1 || capacity > 256)
     throw new RangeError('capacity')
+  if (!Number.isFinite(initialWet)||initialWet<0||initialWet>1) throw new RangeError('initial wetness')
   const effects = [],
     objects = new Map()
   let cursor = 0,
-    wet = 0,
+    wet = initialWet,
     time = 0
   function register(id, pose, { strength = 2, flammable = true } = {}) {
     if (objects.has(id) || objects.size >= 64) throw new RangeError('object')
@@ -62,15 +63,34 @@ export function environment({ surface = () => 'soil', capacity = 48, saved, regi
     } else return false
     return true
   }
+  function burn(o,dt,cool) {
+    if (cool) o.heat = Math.max(0, o.heat - dt * 1.6)
+    else react({ type: 'hit', object: o, amount: dt * 0.58 * o.heat })
+  }
   function update(dt, rain = 0) {
     if (!(dt >= 0 && Number.isFinite(dt))) throw new RangeError('dt')
-    time += dt
-    wet += (rain - wet) * -Math.expm1(-dt * (rain > wet ? 0.75 : 0.15))
-    for (const o of objects.values())
-      if (o.heat) {
-        if (local('rainAt',o,rain) > 0.7 || moistureAt(o) >= 0.85) o.heat = Math.max(0, o.heat - dt * 1.6)
-        else react({ type: 'hit', object: o, amount: dt * 0.58 * o.heat })
+    // Climate producers publish normalized rain. Reject an invalid scalar
+    // before advancing wetness, time, regional reads or burning objects.
+    if (!Number.isFinite(rain)||rain<0||rain>1) throw new RangeError('Invalid rain observation')
+    const nextWet = wet + (rain - wet) * -Math.expm1(-dt * (rain > wet ? 0.75 : 0.15))
+    // A regional read can reject a stale or unavailable weather sample.
+    // Admit every burning object's decision before publishing elapsed
+    // time, wetness or an earlier object's damage. The normal dry/no-port
+    // path allocates nothing and still uses the same updated wetness.
+    let decisions
+    if (regional) {
+      for (const o of objects.values()) if (o.heat) {
+        const cool = local('rainAt',o,rain) > 0.7 || local('moistureAt',o,nextWet) >= 0.85
+        ;(decisions ??= []).push(o,cool)
       }
+    }
+    time += dt
+    wet = nextWet
+    if (decisions) {
+      for (let i = 0; i < decisions.length; i += 2) burn(decisions[i],dt,decisions[i+1])
+    } else if (!regional) {
+      for (const o of objects.values()) if (o.heat) burn(o,dt,rain > 0.7 || wet >= 0.85)
+    }
   }
   function snapshot() {
     return {

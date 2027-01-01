@@ -12,6 +12,7 @@ execFileSync(process.execPath, ['tools/build.mjs', '--test', ...targets], { stdi
 if(games.includes('divina-comedia')){
   await import('../games/divina-comedia/tests/native-voice-smoke-browser.mjs')
   execFileSync(process.execPath,['tools/build.mjs','--test','--voice-fixture','divina-comedia'],{stdio:'inherit'})
+  await import('../games/divina-comedia/tests/brasa-arm-contact-browser.mjs')
 }
 // The compiled Studio proofs are independent of the game browser sessions.
 // Run them first for faster failure feedback; all game/renderer proofs below
@@ -65,6 +66,6 @@ if(games.includes('divina-comedia'))await import('../games/divina-comedia/tests/
 
 // One genuine campaign crossing guards the bridge lifecycle on every Divina
 // browser run. The explicit seven-region harness remains available separately.
-if(games.includes('divina-comedia'))execFileSync(process.execPath,['games/divina-comedia/tests/all-bridges-browser.mjs'],{stdio:'inherit',env:{...process.env,BRIDGE_CASES:process.env.BRIDGE_CASES||'0'}})
+if(games.includes('divina-comedia')&&process.env.TRAVESSIA_BRIDGE_JOB!=='dedicated')execFileSync(process.execPath,['games/divina-comedia/tests/all-bridges-browser.mjs'],{stdio:'inherit',env:{...process.env,BRIDGE_CASES:process.env.BRIDGE_CASES||'0'}})
 
 if(games.includes('divina-comedia'))await import('../games/divina-comedia/tests/world-interactions-browser.mjs')

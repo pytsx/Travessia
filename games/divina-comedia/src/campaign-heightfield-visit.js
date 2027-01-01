@@ -5,6 +5,8 @@ import {prototypePhysicalMaterials as profiles,prototypeResistance as resistance
 import {contactStimulus,orderedStimuli} from '@travessia/engine/physical-stimuli'
 import {chapterEdit} from './mundo.js'
 
+class MaterialObservationError extends Error {}
+
 export function campaignHeightfieldVisit(game,base){
  const previous=game.heightfieldVisit
  if(previous?.base===base)return previous
@@ -32,7 +34,31 @@ export function campaignHeightfieldVisit(game,base){
   return true
  }
  let visit
- const receiver=createHeightfieldImpactReceiver({base,recipeId,alignment:2,profiles,resistance,materialAt,admit,checkpoint:saved?.receiver??null})
+ function moistureAt(x,z){
+  const region=game.materialRegion,coordinator=game.materialState
+  // A pre-capability visit or a genuinely nonresident cell retains the
+  // receiver's existing per-material baseline. Never use the visual wetness
+  // fallback or read a staged/foreign region when a physical owner exists.
+  if(region==null){
+   if(coordinator&&game.climate?.state?.spatial)throw new MaterialObservationError('Missing active terrain material region')
+   return undefined
+  }
+  const backing=region.climate?.field,source=coordinator?.moisture
+  if(game.field!==visit.field||region.coordinator!==coordinator||
+   !Array.isArray(coordinator?.regions)||!coordinator.regions.includes(region)||region.climate!==game.climate||
+   region.receiverId!=='crate:'+game.i+':'+game.seed||
+   !Number.isFinite(region.originX)||!Number.isFinite(region.originZ)||
+   region.originX!==backing?.originX||region.originZ!==backing?.originZ||
+   typeof source?.moistureAt!=='function')
+   throw new MaterialObservationError('Foreign terrain material region')
+  let value
+  try{value=source.moistureAt(x+region.originX,z+region.originZ)}
+  catch(error){throw new MaterialObservationError('Terrain material observation failed',{cause:error})}
+  if(value!==undefined&&(!Number.isFinite(value)||value<0||value>1))
+   throw new MaterialObservationError('Invalid terrain material moisture')
+  return value
+ }
+ const receiver=createHeightfieldImpactReceiver({base,recipeId,alignment:2,profiles,resistance,materialAt,admit,moistureAt,checkpoint:saved?.receiver??null})
  let visual=null,bridge=null,tick=0,last=null
  visit={base,field:receiver.field,sourceId,get receiver(){return receiver},get last(){return last},
   attachVisual(port){visual=port},attachBridge(port){bridge=port},detachBridge(port){if(bridge===port)bridge=null},
@@ -48,7 +74,12 @@ export function campaignHeightfieldVisit(game,base){
     return contactStimulus(terminal,{...s,version:1,sourceId,tick:currentTick,direction:[b.vx/v,b.vy/v,b.vz/v],shape:'sphere'})
    }),currentTick)}catch(error){if(error instanceof TypeError||error instanceof RangeError){last={status:'denied',reason:'invalid-batch'};return}throw error}
    for(const packet of packets){
-    const plan=receiver.prepare(packet)
+    let plan
+    try{plan=receiver.prepare(packet)}
+    catch(error){
+     if(!(error instanceof MaterialObservationError))throw error
+     last={status:'denied',reason:'material-state-unavailable'};continue
+    }
     if(plan.status!=='prepared'){last=plan;continue}
     last=plan.commit([{stage:(field,result)=>game.character.stageHeightfieldEdit(field,result.bounds)},visual,bridge])
     game.level.heightfieldImpact={epoch,receiver:receiver.snapshot()}

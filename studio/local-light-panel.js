@@ -2,6 +2,20 @@
 // selection; this panel does not own a scene, renderer, simulation or clock.
 import {validateStudioLocalLights} from './local-light-authoring.js'
 import {localLightBudget} from '@travessia/engine/local-lights'
+// The already mounted native panel owns its existing document/history ports.
+// The canvas can request one precise placement, never create another author.
+const placementOwners=new WeakMap()
+function precisePoint(at){
+ if(!at||Object.getPrototypeOf(at)!==Object.prototype||!Object.hasOwn(at,'x')||!Object.hasOwn(at,'z')||
+   Object.keys(at).length!==2||!Number.isFinite(at.x)||!Number.isFinite(at.z))throw Error('Escolha um ponto válido no terreno.')
+ return {x:at.x,y:1.5,z:at.z}
+}
+export function canPlaceLocalLight(container){return placementOwners.get(container)?.available()===true}
+export function placeLocalLight(container,kind,at){
+ const owner=placementOwners.get(container)
+ if(!owner)throw Error('Editor de luz indisponível.')
+ return owner.place(kind,at)
+}
 const empty=Object.freeze({version:1,lights:Object.freeze([])})
 const anchorable=e=>['block','glb','platform'].includes(e.kind)&&e.dynamic!==true&&e.wind!==true
 const fields=Object.freeze([
@@ -21,10 +35,11 @@ export function createLocalLightAuthor({document:readDocument,extent,edit,canEdi
   edit(doc=>{if(normalized===undefined)delete doc.localLights;else doc.localLights=structuredClone(normalized)})
   return true
  }
- function add(kind){
+ function add(kind,at){
   if(!['point','spot'].includes(kind))throw Error('Tipo de luz desconhecido.')
+  const position=at===undefined?{x:0,y:1.5,z:0}:precisePoint(at)
   const before=read().lights,ids=new Set(before.map(l=>l.id));let n=1;while(ids.has('light-'+n))n++
-  const item={id:'light-'+n,kind,color:0xffad52,intensity:8,range:4,position:{x:0,y:1.5,z:0},...(kind==='spot'?{spot:{yaw:0,pitch:-45,halfAngle:30,penumbra:.3}}:{})}
+  const item={id:'light-'+n,kind,color:0xffad52,intensity:8,range:4,position,...(kind==='spot'?{spot:{yaw:0,pitch:-45,halfAngle:30,penumbra:.3}}:{})}
   commit([...before,item]);return item.id
  }
  function set(id,key,value){
@@ -67,5 +82,28 @@ export function mountLocalLightPanel(container,ports){
   status.value=lights.length+' / '+localLightBudget+' luzes autoradas'
  }
  function attempt(action){if(disposed)return;try{action();error.value=''}catch(e){error.value=e.message}sync()}
- container.append(details);sync();return {element:details,sync,dispose(){if(disposed)return;disposed=true;details.remove()}}
+ // An explicit canvas request without a point must not silently add at origin.
+ const ownsPlacement=()=>!disposed&&placementOwners.get(container)===placement
+ const placement=Object.freeze({
+  available:()=>ownsPlacement()&&(ports.canEdit?.()??true)&&author.read().lights.length<localLightBudget,
+  place(kind,at){
+   if(!ownsPlacement())throw Error('Editor de luz indisponível.')
+   try{
+    precisePoint(at)
+    const id=author.add(kind,at)
+    selected=id;error.value='';return id
+   }catch(e){error.value=e.message;throw e}
+   finally{sync()}
+  }
+ })
+ container.append(details);sync();placementOwners.set(container,placement)
+ // The separately built workspace consumes only a ready native host port.
+ // It must never import the panel or engine into its shell bundle.
+ Object.defineProperty(container,'localLightPlacement',{value:placement,configurable:true})
+ return {element:details,sync,dispose(){
+  if(disposed)return;disposed=true
+  if(placementOwners.get(container)===placement){placementOwners.delete(container);if(container.localLightPlacement===placement)delete container.localLightPlacement}
+  details.remove()
+ }}
+
 }

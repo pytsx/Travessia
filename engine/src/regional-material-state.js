@@ -47,6 +47,9 @@ function climateTick(time){
  const tick=Math.round(time/fixedStep);check(validTick(tick),'weather tick')
  return tick
 }
+// A rounded fixed tick is an address, not proof of the same observation.
+// Allow only floating roundoff from equivalent elapsed-time arithmetic.
+const sameWeatherTime=(a,b)=>a===b||Math.abs(a-b)<=4*Number.EPSILON*Math.max(1,Math.abs(a),Math.abs(b))
 // Existing spatialClimate facade: sampleAt is local-grid input, but the
 // generated weather is global. Use its authoritative clock/envelope for all
 // aligned, already updated grids. Nearest covering origin with stable tie
@@ -67,11 +70,20 @@ export function regionalClimateSource(climate,neighbors=[]){
   if(!old)byOrigin.set(key,{owner,field:f})
  }
  const aligned=[...byOrigin.values()].sort((a,b)=>a.field.originX-b.field.originX||a.field.originZ-b.field.originZ)
+ // Native meteorology exposes its actual sampled time independently of
+ // the facade. A streaming owner must never label older field bytes with
+ // the facade's new tick. Existing adapters with no backing clock retain
+ // their explicit owner-time contract.
+ function observationTime(owner,field){
+  const time=owner.fieldTime
+  if('fieldTime' in field)check(field.fieldTime===time,'weather backing clock')
+  return time
+ }
  return Object.freeze({
-  get tick(){return climateTick(climate.fieldTime)},
+  get tick(){return climateTick(observationTime(climate,climate.field))},
   sampleAt(x,z,out={}){
    regionalMaterialCell(x,z)
-   const tick=climateTick(climate.fieldTime)
+   const time=observationTime(climate,climate.field),tick=climateTick(time)
    let chosen,score=Infinity
    for(const source of aligned){
     const f=source.field,lx=x-f.originX,lz=z-f.originZ
@@ -79,9 +91,12 @@ export function regionalClimateSource(climate,neighbors=[]){
     const d=lx*lx+lz*lz
     if(d<score){chosen=source;score=d}
    }
-   check(chosen&&climateTick(chosen.owner.fieldTime)===tick,'weather coverage/clock')
-   const f=chosen.field
-   return typeof chosen.owner.sampleAt=='function'?chosen.owner.sampleAt(x-f.originX,z-f.originZ,out,f):climate.sampleAt(x-f.originX,z-f.originZ,out,f)
+   check(chosen,'weather coverage/clock')
+   const f=chosen.field,selectedTime=observationTime(chosen.owner,f)
+   check(climateTick(selectedTime)===tick&&sameWeatherTime(selectedTime,time),'weather coverage/clock')
+   const result=typeof chosen.owner.sampleAt=='function'?chosen.owner.sampleAt(x-f.originX,z-f.originZ,out,f):climate.sampleAt(x-f.originX,z-f.originZ,out,f)
+   check(observationTime(climate,climate.field)===time&&observationTime(chosen.owner,f)===selectedTime,'weather changed during sample')
+   return result
   },
  })
 }
@@ -128,7 +143,7 @@ export function createRegionalMaterialState({initialMoisture=.12,residentLimit=L
  }
  restore(checkpoint)
  function result(status,updated=0,evicted=0){return Object.freeze({status,tick,updated,evicted,resident:active.size,retained:cells.size})}
- function step(next,footprints,source){
+ function step(next,footprints,source,formationAt){
   check(!busy&&validTick(next),'step clock')
   if(source===undefined||source===null)return result('unsupported')
   if(next<tick)return result('stale')
@@ -146,7 +161,8 @@ export function createRegionalMaterialState({initialMoisture=.12,residentLimit=L
     // across elapsed ticks. This is not reconstruction of missing weather.
     // A newly admitted/evicted cell starts at authored baseline for .25s.
     const elapsed=(previous?next-previous.tick:L.intervalTicks)*fixedStep
-    nextCells.set(cell.key,row(cell.ix,cell.iz,relaxMaterialMoisture(previous?.moisture??initialMoisture,local,elapsed),next))
+    const initial=previous?.moisture??formationAt?.(cell.x,cell.z)??initialMoisture
+    nextCells.set(cell.key,row(cell.ix,cell.iz,relaxMaterialMoisture(initial,local,elapsed),next))
    }
    check(source.tick===next,'weather changed during sample')
    const remove=Math.max(0,nextCells.size-retainedLimit)

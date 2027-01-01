@@ -87,7 +87,7 @@ export function pickupAuthority(){
   // Fixed authentic crouch/kneel pose; actual palm trajectory is clipped
   // to the contact window and queries the live native world.
   const make=goal=>beginAimedToolAction(pickupPose,{origin,target:goal,yaw,startTick:world.data.tick,durationTicks,
-   fixedStep,contactWindow:[.12,.8],radius:.055,contactFraction:0,maxError:.035,query,
+   fixedStep,contactWindow:[.12,.8],radius:.055,contactFraction:0,maxError:.035,query,originAt:live=>live,
    validate(live){return planted(live)&&close(live,origin)&&
      (p.committed||world.pages.revision===revision&&!!resident(p))}})
   let action=null,targetMode='nominal'

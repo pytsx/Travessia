@@ -1,0 +1,85 @@
+[
+  {
+    "steps": [
+      {
+        "stage": "relief",
+        "year": "0"
+      },
+      {
+        "stage": "water",
+        "year": "3000"
+      },
+      {
+        "stage": "water",
+        "year": "6000"
+      },
+      {
+        "stage": "water",
+        "year": "9000"
+      },
+      {
+        "stage": "water",
+        "year": "12000"
+      },
+      {
+        "stage": "water",
+        "year": "15000"
+      },
+      {
+        "stage": "water",
+        "year": "18000"
+      },
+      {
+        "stage": "soil",
+        "year": "18000"
+      },
+      {
+        "stage": "pioneers",
+        "year": "18160.469667318983"
+      },
+      {
+        "stage": "pioneers",
+        "year": "18481.40900195695"
+      },
+      {
+        "stage": "forest",
+        "year": "19123.287671232876"
+      },
+      {
+        "stage": "forest",
+        "year": "20407.045009784735"
+      },
+      {
+        "stage": "forest",
+        "year": "22974.559686888453"
+      },
+      {
+        "stage": "forest",
+        "year": "28109.58904109589"
+      },
+      {
+        "stage": "forest",
+        "year": "38379.64774951076"
+      },
+      {
+        "stage": "forest",
+        "year": "58919.765166340505"
+      },
+      {
+        "stage": "present",
+        "year": "100000"
+      }
+    ],
+    "seed": 234890,
+    "age": 100000,
+    "formed": "divina/2/0/234890/100000/234890",
+    "scene": "INFERNO · I\nSelva Escura\nEspaço Pular cena\nVIRGÍLIO\nNão suba a colina. Há três feras entre você e o sol."
+  },
+  {
+    "steps": [],
+    "seed": 234890,
+    "age": 100000,
+    "formed": "divina/2/0/234890/100000/234890",
+    "scene": "INFERNO · I\nSelva Escura\nEspaço Pular cena\nVIRGÍLIO\nNão suba a colina. Há três feras entre você e o sol."
+  }
+]

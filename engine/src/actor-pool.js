@@ -16,6 +16,7 @@ export class ActorPool {
     this.creates = 0
     this.acquisitions = 0
     this.leased = new WeakSet()
+    this.failedBinding = new WeakSet()
     this.reuses = 0
     this.releases = 0
     this.retires = 0
@@ -45,18 +46,31 @@ export class ActorPool {
     if (!this.keys.has(slot) || key !== this.archetype(actor)) throw Error('Incompatible actor slot')
     const id = this.identity(actor), previous = this.active.get(id)
     if (previous && previous !== slot) throw Error('Duplicate active actor')
-    if (slot.actor === actor) return slot
-    const wasFree=slot.actor==null
+    if (slot.actor === actor && !this.failedBinding.has(slot)) return slot
+    const oldActor = slot.actor, wasFree = oldActor == null
+    const oldId = wasFree ? undefined : this.identity(oldActor)
+    if (wasFree) this.freeSlots(key).delete(slot)
+    else this.active.delete(oldId)
+    slot.actor = actor
+    this.active.set(id,slot)
+    try {
+      this.bind(slot,actor,{wasFree})
+    } catch (error) {
+      // Restore the registry, not arbitrary external callback effects. Even
+      // the former actor must bind again before a partially reset rig is used.
+      this.active.delete(id)
+      slot.actor = oldActor
+      if (wasFree) this.freeSlots(key).add(slot)
+      else this.active.set(oldId,slot)
+      this.failedBinding.add(slot)
+      throw error
+    }
+    this.failedBinding.delete(slot)
     if(wasFree){
       this.acquisitions++
       if(this.leased.has(slot))this.reuses++
       this.leased.add(slot)
     }
-    if (slot.actor != null) this.active.delete(this.identity(slot.actor))
-    else this.freeSlots(key).delete(slot)
-    slot.actor = actor
-    this.active.set(id,slot)
-    this.bind(slot,actor,{wasFree})
     return slot
   }
   acquire(actor) {
@@ -71,9 +85,19 @@ export class ActorPool {
   release(slot) {
     if (!this.keys.has(slot)) throw Error('Unknown actor slot')
     if (slot.actor == null) return false
-    this.active.delete(this.identity(slot.actor))
+    const actor = slot.actor, id = this.identity(actor)
+    this.active.delete(id)
     slot.actor = null
-    this.detach(slot)
+    try {
+      this.detach(slot)
+    } catch (error) {
+      // Keep the lease discoverable so release/retire can be retried.
+      slot.actor = actor
+      this.active.set(id,slot)
+      this.failedBinding.add(slot)
+      throw error
+    }
+    this.failedBinding.delete(slot)
     this.freeSlots(this.keys.get(slot)).add(slot)
     this.releases++
     return true

@@ -1,8 +1,8 @@
 // Portable boundary for an external Python/PyTorch trainer. No network or
 // trainer is implied by exporting this request. The game never reads a request.
-import {readMotorPolicy,responsiveContract} from '@travessia/engine/motor-policy-format'
+import {readMotorPolicy} from '@travessia/engine/motor-policy-format'
 import {proposals,fitPreferences} from '@travessia/engine/motor-learning'
-import {fingerprint,restoreExperiment,suggestedEpisode} from './experiment.js'
+import {pythonPolicy,fingerprint,restoreExperiment,suggestedEpisode} from './experiment.js'
 import {condition} from './conditions.js'
 import {compileNpc} from '../body-npc-document.js'
 const schema='travessia.training.request/1',responseSchema='travessia.training.result/1'
@@ -10,7 +10,7 @@ export function makeTrainerRequest(experiment,scenario,objective='control'){
   const study=restoreExperiment(structuredClone(experiment))
   if(!['control','contact','smooth'].includes(objective))throw Error('Objetivo inválido')
   const policy=readMotorPolicy(study.policies[study.selected])
-  if(policy.contract===responsiveContract)throw Error('R4 usa o treinador local conectado. Exporte o estudo para continuar em outro Studio.')
+  if(pythonPolicy(policy))throw Error('R4 a R6 usam o treinador local conectado. Exporte o estudo para continuar em outro Studio.')
   const reviews=study.reviews.filter(r=>r.authorized===true&&r.split==='train'&&r.scenario.split==='train'&&r.vote!=='unsure')
   if(scenario?.split==='train'){
     if(scenario.document){if(scenario.seed!==400000+parseInt(fingerprint(scenario.document),16))throw Error('Seed de autoria inválida');compileNpc(scenario.document)}
@@ -20,7 +20,7 @@ export function makeTrainerRequest(experiment,scenario,objective='control'){
   if(!cases.length)cases.push(suggestedEpisode(study).scenario)
   // Deduplicate by complete scenario identity (not only its numerical seed).
   const scenarios=[...new Map(cases.map(c=>[fingerprint(c),c])).values()]
-  const rounds=study.rounds.filter(r=>readMotorPolicy(r.policy).contract!==responsiveContract).map(r=>{
+  const rounds=study.rounds.filter(r=>!pythonPolicy(readMotorPolicy(r.policy))).map(r=>{
     const parent=study.policies.find(p=>fingerprint(p)===r.parent)
     if(!parent)throw Error('Política ancestral ausente do histórico')
     const candidates=proposals(parent,r.seed,1)
@@ -39,6 +39,7 @@ export function readTrainerRequest(request){
     request.authority!=='travessia-rapier-headless-v1'||!Array.isArray(request.scenarios)||!request.scenarios.length||!Array.isArray(request.feedback)||!Array.isArray(request.rounds))throw Error('Lote incompatível')
   const {id,...body}=request
   if(id!==fingerprint(body)||request.parent!==fingerprint(readMotorPolicy(request.policy)))throw Error('Identidade do lote divergente')
+  if(pythonPolicy(request.policy))throw Error('Use o treinador local conectado')
   for(const scenario of request.scenarios){
     if(scenario?.split!=='train')throw Error('Partição reservada')
     if(scenario.document){if(scenario.seed!==400000+parseInt(fingerprint(scenario.document),16))throw Error('Seed de autoria inválida');compileNpc(scenario.document)}

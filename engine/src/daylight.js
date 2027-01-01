@@ -201,14 +201,16 @@ function hook(mat, uniforms, high, beam, fogOnly=false) {
   const prior = mat.onBeforeCompile,
     beforeRender = mat.onBeforeRender,
     oldKey = mat.customProgramCacheKey,
-    key = oldKey.call(mat)
+    // Snapshot Three's default source-derived key. Explicit prior keys
+    // can follow a changing receiver variant without replacing our hook.
+    key = oldKey === T.Material.prototype.customProgramCacheKey ? oldKey.call(mat) : null
   const interpolate = mat.userData.vertexDaylight && !high
   const linked = uniformBinding(mat, uniforms)
   // Only choices which actually change generated GLSL belong in this key.
   // The base shader key and Three's native material/lights/target parameters
   // remain untouched; all rig-specific values are uniforms.
   const variant = [high,!!beam,!!interpolate,!!mat.userData.water,!!mat.userData.sky,!!mat.userData.transitionMist,!!fogOnly].map(Number).join('')
-  mat.customProgramCacheKey = () => key + '-daylight-v2-' + variant + '-'+layeredAtmosphereVariant(mat)
+  mat.customProgramCacheKey = () => (key ?? oldKey.call(mat)) + '-daylight-v2-' + variant + '-'+layeredAtmosphereVariant(mat)
   // Three r186 caches shader programs by key but keeps a single uniform
   // table per material. Prewarming a native-only variant can replace it.
   // Returning to an already compiled daylight program then skips
@@ -558,6 +560,7 @@ export function daylight(
     time = 0,
     frames = 0
   const focus = new T.Vector3(),
+    worldEye = new T.Vector3(),
     axis = new T.Vector3(),
     previous = new T.Vector3()
   function bind(mat) {
@@ -683,14 +686,19 @@ export function daylight(
         canvas.addEventListener?.('webglcontextrestored', reset)
         reset()
       }
-      const old = gl.getRenderTarget()
+      const old = gl.getRenderTarget(),
+        face = gl.getActiveCubeFace?.() ?? 0,
+        mip = gl.getActiveMipmapLevel?.() ?? 0
       const w = gl.domElement.width,
         h = gl.domElement.height
       const width = Math.min([88, 144, 240][quality], Math.max(1, Math.ceil(w / 4)))
       fog.setSize(width, Math.max(1, Math.round((width * h) / w)))
       pixel.set(0, 0)
+      // getWorldDirection already updates the ancestor chain. Use the same
+      // rendered world eye for shadow focus, fog origin and the fog cache.
       eye.getWorldDirection(axis)
-      focus.copy(eye.position).addScaledVector(axis, span * 0.225)
+      worldEye.setFromMatrixPosition(eye.matrixWorld)
+      focus.copy(worldEye).addScaledVector(axis, span * 0.225)
       sun.position.copy(dir)
       sun.updateMatrixWorld()
       const cause = shadow.autoUpdate || shadow.needsUpdate ? 'invalidated'
@@ -794,20 +802,20 @@ export function daylight(
           depthLayers: baked ? 2 : 1, captures: frames,
         })
         monitor.mark('sombras')
-        uniforms.eye.value.copy(eye.position)
+        uniforms.eye.value.copy(worldEye)
         uniforms.viewToWorld.value
           .extractRotation(eye.matrixWorld)
           .multiply(eye.projectionMatrixInverse)
         if (!incrementalShadows || beam || fogFrame !== frames || fogWidth !== fog.width ||
             fogHeight !== fog.height || fogRange !== uniforms.solarRange.value ||
             !fogRay.equals(uniforms.viewToWorld.value) || !fogSun.equals(uniforms.solarDir.value) ||
-            !fogEye.equals(eye.position)) {
+            !fogEye.equals(worldEye)) {
           gl.setRenderTarget(fog)
           gl.render(quad, eye)
           if (incrementalShadows && !beam) {
             fogRay.copy(uniforms.viewToWorld.value)
             fogSun.copy(uniforms.solarDir.value)
-            fogEye.copy(eye.position)
+            fogEye.copy(worldEye)
             fogFrame = frames
             fogWidth = fog.width
             fogHeight = fog.height
@@ -824,7 +832,9 @@ export function daylight(
           objects[i].material = original[i]
         }
         objects.length = masks.length = original.length = moving.length = still.length = 0
-        gl.setRenderTarget(old)
+        // Restore the caller's whole attachment, not just the texture
+        // target identity, before the mirror and visible world passes.
+        gl.setRenderTarget(old, face, mip)
       }
     },
     main(gl) {

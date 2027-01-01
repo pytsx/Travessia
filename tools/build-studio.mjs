@@ -9,6 +9,7 @@ import { layout, regions } from '../games/divina-comedia/src/mundo.js'
 import { schema } from '../games/divina-comedia/schema.js'
 import { previewSpeech } from '../games/divina-comedia/tools/preview-speech.mjs'
 import { actorMeshes } from './optimize-actors.mjs'
+import {adventureAssets} from './adventure-build.mjs'
 import { workspaceHtml } from '../studio/workspace/bundle.mjs'
 import {publishedGameBundle} from './published-game-bundle.mjs'
 const testing = process.argv.includes('--test')
@@ -100,9 +101,10 @@ const licenseNotice = '<script type="text/plain" id="studio-dependency-licenses"
 const speech = JSON.stringify(previewSpeech(readFileSync(prefix+'index.html','utf8'))).replaceAll('<','\\u003c')
 const worker=await build({entryPoints:['studio/motor/worker.js'],bundle:true,minify:true,write:false,target:'es2022',
   define:{__TEST__:'false'},plugins:[actorMeshes],loader:{'.gz':'binary','.webp':'empty'}})
-const policies=['responsive','seed','candidate','late','plateau'].map(name=>JSON.parse(readFileSync('docs/articulated/neural/'+name+'.json')))
+const policies=['responsive','seed','candidate','late','plateau','recovery','rescue'].map(name=>JSON.parse(readFileSync('docs/articulated/neural/'+name+'.json')))
 const motorAssets='<style>'+readFileSync('studio/motor/lab.css','utf8')+'</style>'+
   '<script type="application/octet-stream" id="studio-motor-references">'+readFileSync('engine/assets/mocap.gz').toString('base64')+'</script>'+
+  '<script type="application/json" id="studio-motor-rise">'+readFileSync('docs/articulated/neural/rise-train.json','utf8')+'</script>'+
   '<script type="application/json" id="studio-motor-models">'+JSON.stringify(policies).replaceAll('<','\\u003c')+'</script>'
 const motorSource='<script type="application/octet-stream" id="studio-motor-worker">'+gzipSync(worker.outputFiles[0].contents).toString('base64')+'</script>'
 const html =
@@ -120,6 +122,7 @@ const html =
   payload('veredas', 'veredas') +
   motorAssets + motorSource + licenseNotice +
   '<script type="application/json" id="studio-game-package">'+gamePackage+'</script>' +
+  await adventureAssets() +
   '<script id="studio-runtime">' +
   outputFiles[0].text.replace(/<\/script/gi, '<\\/script') +
   '</script></body></html>'

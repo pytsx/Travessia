@@ -1,10 +1,34 @@
+import {sceneStrip} from './scene-strip.js'
 import {beatEditor} from './story-beats.js'
 import {$,lab} from './adapter.js'
 import {icon} from './icons.js'
 import {revealControl} from './context.js'
 import {storyMap} from './story-map.js'
 
-export function direction({root,api,ui,browse,storyMode,requestRemoval,routes}){
+// A contextual click belongs to the pointer that began it. A new scene or
+// unavailable authoring surface cancels that intent; unrelated pointers do not.
+export function contextPointerPress(){
+  let press=null
+  const owner=e=>press!==null&&press.id===e.pointerId
+  const distant=e=>Math.hypot(press.x-e.clientX,press.y-e.clientY)>=5
+  return {
+    start(e,canEdit){
+      if(press&&!owner(e))return
+      press=e.button===2&&canEdit?{x:e.clientX,y:e.clientY,id:e.pointerId}:null
+    },
+    move(e){if(owner(e)&&distant(e))press=null},
+    cancel(e){if(owner(e))press=null},
+    release(e,canEdit){
+      if(!owner(e))return false
+      const click=e.button===2&&canEdit&&!distant(e)
+      press=null
+      return click
+    },
+    reset(){press=null}
+  }
+}
+
+export function direction({root,api,ui,browse,storyMode,requestRemoval,routes,worldCanvas}){
   const view=$('ws-view'),canvas=lab('canvas')
   const mount=(name,parent=view)=>{
     const node=document.createElement('div')
@@ -51,6 +75,7 @@ export function direction({root,api,ui,browse,storyMode,requestRemoval,routes}){
   $('ws-property').addEventListener('focus',clear)
   const editBeat=beatEditor(root,api)
   const graph=storyMap({api,ui,storyMode,inspect,clear,editBeat})
+  const strip=sceneStrip({root,api,button,view,graph})
   const catalogue=(category='',at)=>{
     clear();ui.open('content');browse(category,at)
   }
@@ -63,6 +88,49 @@ export function direction({root,api,ui,browse,storyMode,requestRemoval,routes}){
     menu.hidden=true
     if(restore)canvas.focus({preventScroll:true})
   }
+  // A single instance form, docked at the point of work or in the inspector.
+  // Keep the original contract, validation, undo, keyboard and error states.
+  const card=mount('character',root)
+  const personFields=$('cast-person'),origin=document.createComment('character')
+  personFields.before(origin)
+  card.hidden=true
+  const closeCard=()=>{
+    if(card.hidden)return
+    origin.after(personFields);card.hidden=true
+  }
+  function motion(learn){
+    const who=selected()
+    closeCard()
+    const title=who?.kind==='actor'?who.name.split(' · ')[0]:'Personagem'
+    routes.body({title:title+(learn?' · Tomadas':' · Movimento'),model:who?.model,trial:true,learn})
+  }
+  button($('ws-projects'),'Avaliar movimentos · A/B','marks',()=>motion(true),'review')
+  function character(x,y){
+    const who=selected()
+    if(who?.kind!=='actor')return
+    clear();storyMode(false)
+    const title=document.createElement('strong')
+    title.textContent=who.name
+    const head=document.createElement('header')
+    head.append(title);button(head,'Fechar','x',closeCard)
+    const actions=document.createElement('div')
+    actions.className='ws-person-actions'
+    const task=(title,symbol,fn,key)=>button(actions,title,symbol,()=>{closeCard();fn()},key)
+    task('Aparência','actor',()=>inspect('lab-actor-model','Aparência'),'look')
+    task('Comportamento','path',person,'behavior')
+    task('Movimento','move',()=>motion(false),'motion')
+    task('Avaliar A/B','marks',()=>motion(true),'review')
+    const reply=document.createElement('small');reply.setAttribute('role','status')
+    card.replaceChildren(head,personFields,reply,actions);card.hidden=false
+    strip.choices(card,closeCard)
+    card.style.left=Math.max(8,Math.min(innerWidth-card.offsetWidth-8,x-130))+'px'
+    card.style.top=Math.max(54,Math.min(innerHeight-card.offsetHeight-16,y-100))+'px'
+    $('cast-name').focus({preventScroll:true})
+  }
+  $('cast-actor').addEventListener('click',()=>{
+    if(!card.hidden)card.querySelector('small').textContent=$('cast-error').value||'Personagem atualizado na cena.'
+  })
+  window.addEventListener('pointerdown',e=>{if(!card.contains(e.target))closeCard()},true)
   const person=()=>inspect('cast-line','Diálogo e reação')
   const landscape=()=>inspect('land-biome','Paisagem')
   function storyActor(){
@@ -79,7 +147,7 @@ export function direction({root,api,ui,browse,storyMode,requestRemoval,routes}){
   }
   button($('cast-person'),'Ligar fala à história','path',()=>{
     $('cast-actor').click()
-    if(!$('cast-error').value)queueMicrotask(storyActor)
+    if(!$('cast-error').value){closeCard();queueMicrotask(storyActor)}
   },'connect')
   function popup(x,y,entity,at,hitInfo={}){
     if(!api.state.canEdit||graph.visible()||root.hasAttribute('data-document'))return
@@ -97,6 +165,7 @@ export function direction({root,api,ui,browse,storyMode,requestRemoval,routes}){
       const b=button(menu,name,glyph,()=>{dismiss(true);fn()},key)
       b.setAttribute('role','menuitem')
       if(hint){const k=document.createElement('small');k.textContent=hint;b.append(k)}
+      return b
     }
     const line=()=>menu.append(document.createElement('hr'))
     if(!entity){
@@ -105,10 +174,18 @@ export function direction({root,api,ui,browse,storyMode,requestRemoval,routes}){
           add('editExit','Editar acontecimento','flag',graph.open)
           line()
         }
+        if(at){
+          const row=document.createElement('div');row.className='ws-quick';menu.append(row)
+          for(const [kind,name,glyph] of [['target','Alvo','target'],['block','Bloco','cube'],['guide','Guia','actor'],['enemy','Inimigo','actor']]){
+            button(row,name,glyph,()=>{dismiss(true);api.command('placeAt',kind,at)?.catch(e=>{$('ws-sequence').querySelector('output').textContent=e.message})},kind)
+          }
+          add('event','Criar acontecimento aqui','flag',()=>strip.operation(at))
+        }
         add('insert',at?'Adicionar aqui':'Adicionar à cena','plus',()=>catalogue('',at),'A')
         add('actor','Colocar personagem','actor',()=>catalogue('Personagens',at))
         add('trees','Plantar vegetação','tree',()=>catalogue('Natureza',at))
         line()
+        if($('ws-ecology')&&!$('ws-ecology').disabled)add('biome','Pintar região','grass',()=>$('ws-ecology').click())
         add('land','Modelar paisagem','hill',landscape)
         if(at){
           const paint=tool=>api.command('landscapeAt',tool,at,'mixed')
@@ -125,16 +202,18 @@ export function direction({root,api,ui,browse,storyMode,requestRemoval,routes}){
         }
         add('river','Rio e ponte','waves',()=>inspect('land-width','Rio e ponte'))
         line()
-        add('ambient','Luz, clima e superfície','world',()=>inspect('lab-env-mode','Atmosfera'))
+        add('ambient','Luz, clima e superfície','world',()=>worldCanvas.open())
         add('lights','Iluminar a cena','fx',()=>inspect('lab-local-lights-mount','Luzes locais'))
         add('story','Dirigir a história','flag',graph.open,'G')
       }else add('voxel','Editar volume','cube',()=>ui.select('world'))
     }else{
+      if(['target','block'].includes(entity.kind))add('switch','Criar interação','flag',()=>strip.operation())
       add('frame','Enquadrar','focus',api.focus,'F')
       add('move','Posicionar no solo','move',()=>lab('move').click())
       add('transform','Ajustar medidas','scale',()=>inspect('lab-x','Transformação'))
       line()
       if(entity.kind==='actor'){
+        add('person','Editar personagem','actor',()=>character(x,y))
         if(entity.character&&api.command('outline').find(c=>c.active)?.mission){
           add('say','Adicionar fala à cena','actor',()=>editBeat({kind:'say',actor:entity.id,x,y}))
           if(entity.role==='enemy')add('fight','Incluir combate','flag',()=>editBeat({kind:'fight',actor:entity.id,x,y}))
@@ -154,6 +233,21 @@ export function direction({root,api,ui,browse,storyMode,requestRemoval,routes}){
         add('wind','Física e colisão','sphere',()=>inspect('lab-solid','Física'))
       }else{
         if(entity.kind!=='glb')add('materials','Escolher material','blocks',()=>catalogue('Materiais'))
+        else if(!api.state.group.length){
+          const owner=strip.surfaceOwner(entity)
+          if(Object.hasOwn(hitInfo,'surface')){
+            const slot=hitInfo.surface
+            if(slot?.eligible){
+              const item=add('imported-material','Material · '+slot.label+' · '+slot.id,'blocks',()=>strip.importedMaterial(owner,slot))
+              Object.assign(item.style,{whiteSpace:'normal',overflowWrap:'anywhere',minWidth:'0'})
+            }
+            else {
+              const explanation=document.createElement('small')
+              explanation.textContent=strip.surfaceReason(slot)
+              explanation.setAttribute('role','status');menu.append(explanation)
+            }
+          }else add('imported-slots','Escolher superfície importada','blocks',()=>strip.importedSlots(owner))
+        }
         add('physics','Física e colisão','sphere',()=>inspect('lab-solid','Física'))
         add('event','Criar interação','flag',()=>inspect('ops-panel','Interações'))
       }
@@ -169,6 +263,7 @@ export function direction({root,api,ui,browse,storyMode,requestRemoval,routes}){
 
   function refresh(){
     const {placing,group,canEdit,voxelWorld}=api.state,entity=selected()
+    strip.refresh()
     dock.replaceChildren()
     dock.hidden=(!canEdit&&!placing)||voxelWorld
     if(dock.hidden)return
@@ -189,9 +284,13 @@ export function direction({root,api,ui,browse,storyMode,requestRemoval,routes}){
     if(entity){
       label(group.length?(group.length+1)+' selecionados':entity.name.split(' · ')[0])
       if(group.length)item('reset','Desagrupar seleção','group',()=>api.choose(entity.id))
-      else if(entity.kind==='actor')item('talk','Conversar','actor',person)
+      else if(entity.kind==='actor')item('talk','Personagem','actor',e=>{
+        const r=e.currentTarget.getBoundingClientRect();character(r.left,r.top)
+      })
       else if(entity.kind==='vegetation')item('species','Espécie','tree',()=>inspect('land-species','Vegetação'))
-      else if(entity.kind!=='glb')item('materials','Material','blocks',()=>catalogue('Materiais'))
+      else if(entity.kind!=='glb')item('materials','Material','blocks',()=>strip.material(()=>catalogue('Materiais')))
+      else {const owner=strip.surfaceOwner(entity);item('imported-slots','Material','blocks',()=>strip.importedSlots(owner))}
+      if(!group.length)strip.tools(dock,entity)
       item('actions','Ações','more',e=>{const r=e.currentTarget.getBoundingClientRect();popup(r.left,r.top-330,entity)})
       item('clear','Limpar','x',()=>api.choose(''))
     }else{
@@ -201,14 +300,15 @@ export function direction({root,api,ui,browse,storyMode,requestRemoval,routes}){
       item('story','História','path',graph.open)
     }
   }
-  let press,hover
+  let hover
+  const contextPress=contextPointerPress()
   const hit=e=>api.command('hit',e.clientX,e.clientY)
   canvas.addEventListener('contextmenu',e=>e.preventDefault())
   canvas.addEventListener('pointerdown',e=>{
-    press=e.button===2&&api.state.canEdit?{x:e.clientX,y:e.clientY,id:e.pointerId}:null
+    contextPress.start(e,api.state.canEdit)
   },true)
   canvas.addEventListener('pointermove',e=>{
-    if(press&&Math.hypot(press.x-e.clientX,press.y-e.clientY)>=5)press=null
+    contextPress.move(e)
     if(e.buttons||!api.state.canEdit||hover)return
     hover=requestAnimationFrame(()=>{
       hover=0
@@ -216,19 +316,24 @@ export function direction({root,api,ui,browse,storyMode,requestRemoval,routes}){
       canvas.style.cursor=api.command('hover',e.clientX,e.clientY)??'default'
     })
   })
-  canvas.addEventListener('pointercancel',()=>{press=null})
+  for(const type of ['pointercancel','lostpointercapture','pointerleave'])canvas.addEventListener(type,e=>contextPress.cancel(e))
   canvas.addEventListener('pointerup',e=>{
-    const origin=press;press=null
-    if(e.button!==2||origin?.id!==e.pointerId||Math.hypot(origin.x-e.clientX,origin.y-e.clientY)>=5||!api.state.canEdit)return
+    if(!contextPress.release(e,api.state.canEdit))return
     const h=hit(e)
     if(!h)return
+    const revision=api.state.revision
     if(h.id!==api.selected)api.choose(h.id)
-    queueMicrotask(()=>popup(e.clientX,e.clientY,selected(),h.at,h))
+    queueMicrotask(()=>{
+      if(api.state.revision!==revision||api.selected!==h.id||!api.state.canEdit)return
+      popup(e.clientX,e.clientY,selected(),h.at,h)
+    })
   })
   window.addEventListener('pointerdown',e=>{if(!menu.contains(e.target))dismiss()},true)
   window.addEventListener('resize',()=>dismiss(true))
-  window.addEventListener('blur',()=>{press=null;dismiss()})
+  window.addEventListener('blur',()=>{contextPress.reset();dismiss()})
   window.addEventListener('keydown',e=>{
+    if(root.hasAttribute('data-adventure'))return
+    if(!card.hidden&&e.key==='Escape'){closeCard();e.preventDefault();e.stopImmediatePropagation();return}
     if(api.playing||api.posing||root.hasAttribute('data-document')||document.querySelector('dialog[open]'))return
     const stop=()=>{e.preventDefault();e.stopImmediatePropagation()}
     if(!menu.hidden){
@@ -255,7 +360,8 @@ export function direction({root,api,ui,browse,storyMode,requestRemoval,routes}){
   },true)
   api.subscribe((a,b)=>{
     if(a.playing||a.posing||!a.active)canvas.style.cursor=''
-    if(a.playing||a.posing||!a.active||a.revision!==b.revision||a.selected!==b.selected||!a.canEdit)dismiss()
+    if(a.playing||a.posing||!a.active||a.revision!==b.revision||a.selected!==b.selected||!a.canEdit){contextPress.reset();dismiss()}
+    if(a.selected!==b.selected||a.active!==b.active||a.playing||a.posing)closeCard()
     if(a.selected!==b.selected||a.active!==b.active)clear()
     if(a.canEdit!==b.canEdit||a.revision!==b.revision||a.selected!==b.selected||a.group.join()!==b.group.join()||
        JSON.stringify(a.placing)!==JSON.stringify(b.placing))refresh()

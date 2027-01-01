@@ -1,8 +1,11 @@
+import {saveVisit,resumeVisit} from './campaign-player-state.js'
+import {production} from './adventure-content.js'
+import {initialLithologicExposureRecipe} from '@travessia/engine/geology-surface'
 import {createCampaignMossEvolution,mossCell} from './campaign-moss-evolution.js'
 import {prepareCampaignWoodContact,campaignWoodContactPass} from './campaign-wood-contact.js'
 import {campaignHeightfieldVisit} from './campaign-heightfield-visit.js'
 import {createCampaignForestVisit} from './campaign-forest-visit.js'
-import {campaignMaterialState,campaignMaterialRegion} from './campaign-material-state.js'
+import {campaignMaterialState,campaignMaterialRegion,campaignEnvironmentInitialWet,campaignEnvironmentSnapshot} from './campaign-material-state.js'
 import {rockVegetationContact,rockVegetationContactOverhang} from '@travessia/engine/vegetation-contact'
 import { acceptedImpactEvent } from '@travessia/engine/camera-effects'
 import { gameSpec } from '../game.js'
@@ -21,7 +24,7 @@ import { characterController, prepareCharacters, sweepSolidContact, staticSolidC
 import { projectileRuntime } from '@travessia/engine/projectiles'
 import { Guardian, guardians } from './guardioes.js'
 import { Duel } from './duelo.js'
-import { monitor } from '@travessia/engine'
+import { monitor, checkpointJSON } from '@travessia/engine'
 import {
   worldClimate,
   footfallEvents,
@@ -63,15 +66,7 @@ import {
 } from './mundo.js'
 import { dialogue, memory, style } from './memoria.js'
 
-const profile = {
-  onça: [56, 3.8, 11],
-  leão: [92, 2.55, 17],
-  loba: [64, 4.1, 12],
-  guarda: [90, 2.45, 15],
-  arauto: [66, 2.25, 10],
-  Carcereiro: [1320, 2.4, 24],
-  Eco: [1380, 2.9, 23],
-}
+import {profile} from './adventure-content.js'
 function actor(kind, x, z, r = 0.39) {
   return {
     kind,
@@ -91,21 +86,28 @@ export class Game {
   #interactions
   #saveScope
   #environmentSurface
-  constructor(data, dispatch = () => {}, {prepareOutcrops=null,physicalBrasa=false,defeatMastery=true,stormHazard=true,dizimoPreview=false,dizimoBodyEnabled=false,motorSession=null,forestOwnership=true,posedWoodContact=true,heightfieldImpact=false,heightfieldMutationAllowed=true,mossEvolutionEnabled=!(typeof __TEST__!=='undefined'&&__TEST__&&new URLSearchParams(globalThis.location?.search).get('mossEvolution')==='0')}={}) {
+  constructor(data, dispatch = () => {}, {geologyStudy=false,geologyFormation,physicalBrasa=false,defeatMastery=true,stormHazard=true,dizimoPreview=false,dizimoBodyEnabled=false,motorSession=null,forestOwnership=true,posedWoodContact=true,heightfieldImpact=false,heightfieldMutationAllowed=true,mossEvolutionEnabled=!(typeof __TEST__!=='undefined'&&__TEST__&&new URLSearchParams(globalThis.location?.search).get('mossEvolution')==='0')}={}) {
+    if(typeof geologyStudy!=='boolean'||geologyFormation!==undefined&&!geologyStudy)throw TypeError('Invalid geological research admission')
+    if(geologyStudy){
+      const researchBuild=(typeof __TEST__!=='undefined'&&__TEST__)||(typeof __RESEARCH_PREVIEW__!=='undefined'&&__RESEARCH_PREVIEW__)
+      if(!researchBuild||data.chapter!==0||data.genesis!==1||data.free!==false||chapterEdit(0)||data.formed!==undefined||data.weatherFieldCheckpoint!==undefined||data.regionalMaterialState!==undefined||Object.keys(data.levels??{}).length||dizimoPreview||dizimoBodyEnabled||motorSession!==null)
+        throw RangeError('Estudo geológico requer uma nova Selva de pesquisa sem save')
+      this.geologyStudy=true
+      this.geologyFormation=geologyFormation===undefined?undefined:initialLithologicExposureRecipe(geologyFormation)
+    }
     if(motorSession!==null){if(dizimoBodyEnabled!==true)throw Error('Sessão neural exige corpo experimental');this.motorSession=motorSession}
     this.dizimoPreview=dizimoPreview===true
     this.dizimoBodyEnabled=this.dizimoPreview||dizimoBodyEnabled===true
     this.forestOwnership=forestOwnership===true&&!this.dizimoBodyEnabled
     this.mossEvolutionEnabled=mossEvolutionEnabled===true
-    this.heightfieldMutationAllowed=heightfieldMutationAllowed===true
+    this.heightfieldMutationAllowed=heightfieldMutationAllowed===true&&!geologyStudy
     this.heightfieldImpactRequested=this.heightfieldMutationAllowed&&heightfieldImpact===true
     this.heightfieldVisit=null
     this.forestVisit=null
     this.posedWoodContact=posedWoodContact===true
-    this.physicalBrasa = physicalBrasa === true
+    this.physicalBrasa = physicalBrasa === true&&!geologyStudy
     this.stormHazardEnabled=stormHazard===true
     this.defeatMastery=defeatMastery===true
-    this.prepareOutcrops=prepareOutcrops
     this.data = data
     this.send = dispatch
     this.audioSequence = 0
@@ -175,14 +177,10 @@ export class Game {
     this.character = this.motionSolids = undefined
   }
   motionSolid(o) {
-    const rock=this.outcrops?.rocks.get(o)
-    if(rock)return rock.solid
     const bottom=this.voxelSelva?o.y:this.field.height(o.x,o.z)
     return {id:o,x:o.x,z:o.z,r:o.r,bottom,top:bottom+(o.stepHeight||o.h||1.2)}
   }
   projectileSolid(o) {
-    const rock=this.outcrops?.rocks.get(o)
-    if(rock)return rock.solid
     return o.kind==='rock'&&!this.voxelSelva ? rockVegetationContact(o)??this.motionSolid(o):this.motionSolid(o)
   }
   syncMotion() {
@@ -205,6 +203,7 @@ export class Game {
     this.bindEnvironmentSurface(next.field)
   }
   load(i) {
+    if(this.geologyStudy&&i!==0)throw RangeError('Estudo geológico restrito à Selva')
     if(this.i===5&&this.mossHabitat)this.saveMossEvolution()
     this.heightfieldVisit=null
     resetStormHazard(this)
@@ -245,7 +244,7 @@ export class Game {
         }
       : regions[i]
     const level = (this.level = s.levels[i] ??= { taken: [], dead: [], heard: false })
-    const map = layout(i, s.seeds[i])
+    const map = layout(i, s.seeds[i],s.genesis,s.genesisAge,s.genesisWindSeed,this.geologyFormation)
     Object.assign(this, map)
     this.riverLoop=gameRiverLoop(this)
     this.canSee = (a, b) => !blocked(this.obstacles, a, b)
@@ -259,16 +258,32 @@ export class Game {
     }
     // Campaign maps share one deterministic meteorological continuum. The
     // normal map uses 32×32 samples over an 806m continuum, aligned on the bridge's 260m stride.
-    const skySpec=this.prepareOutcrops?{...this.field.spec,hour:12}:this.field.spec
-    this.climate = worldClimate(skySpec, !edit&&!s.free ? {
-      spatial:{seed:s.seeds[0]??s.seeds[i],originZ:-260*i,cell:26,frontProfile:"air-mass-v2",sky:true,phaseTime:this.weatherEpoch+this.time,x:0,z:start,
-        checkpoint:!this.climate&&s.weatherFieldCheckpoint?.chapter===i&&s.weatherFieldCheckpoint?.seed===s.seeds[0]?s.weatherFieldCheckpoint.value:null},
+    const regional=!edit&&!s.free&&this.field.genesis
+    const weatherSpec=regional?{...this.field.spec,climatology:this.field.climatology.recipe}:this.field.spec
+    const savedWeather=!edit&&!s.free&&!this.climate&&s.weatherFieldCheckpoint?.chapter===i&&s.weatherFieldCheckpoint?.seed===s.seeds[0]?s.weatherFieldCheckpoint.value:null
+    this.climate = worldClimate(weatherSpec, !edit&&!s.free ? {
+      spatial:{terrainHistory:regional||undefined,seed:s.seeds[0]??s.seeds[i],originZ:-260*i,cell:26,frontProfile:"air-mass-v2",sky:true,phaseTime:this.weatherEpoch+this.time,x:0,z:start,
+        checkpoint:savedWeather},
     } : {})
     this.climate.fieldChapter=i
     if (edit) this.climate.set(edit.terrain.weather)
+    else if(production&&this.region.weather!=='auto'){
+      // Authored weather initializes a visit, not a manual G transition
+      // already admitted by the native spatial clock. Partial fallback or
+      // foreign/invalid time must not qualify as a restored observation.
+      const fieldTime=s.weatherFieldTime,baseTime=savedWeather?.base?.time
+      let restored=false
+      if(savedWeather&&Number.isFinite(fieldTime)&&fieldTime>=0&&fieldTime<=1e9&&
+         this.climate.fieldTime===fieldTime&&Number.isFinite(baseTime)&&baseTime>=0&&baseTime<=fieldTime+1e-7){
+        try{restored=checkpointJSON(this.climate.checkpoint())===checkpointJSON(savedWeather)}catch{}
+      }
+      if(!restored)this.climate.set(this.region.weather)
+    }
     const regionalSurface=this.#environmentSurface={field:this.field,owner:this}
+    const savedProps=level.propSeed===this.seed?level.props:null
     this.environment = environment({
-      saved: level.propSeed === this.seed ? level.props : null,
+      saved: savedProps,
+      initialWet: campaignEnvironmentInitialWet(this,savedProps),
       surface: ({ x, z }) => {
         const {field:f,owner}=regionalSurface
         if (f.bridge(x, z)) return 'stone'
@@ -324,9 +339,8 @@ export class Game {
       swordAction:null,swordFrame:null,
       hit: 0,
     })
-    this.outcrops=this.prepareOutcrops?.(this)
     this.p.items.equip('r', { use: (game) => game.swingSword() })
-    this.guide = Object.assign(actor('friend', -1.45, start - 3.2), {
+    this.guide = Object.assign(actor('friend', this.region.guideAt?.x??-1.45, this.region.guideAt?.z??start - 3.2), {
       face: this.region.guide,
       heal: 4,
     })
@@ -360,6 +374,7 @@ export class Game {
     this.mode = s.free ? 'play' : 'intro'
     this.quiet = 0
     this.entered = 0
+    if(production)resumeVisit(this,id=>this.#equip(id))
     this.send('level', i)
   }
   enemy(type, x, z, id) {
@@ -381,9 +396,9 @@ export class Game {
       beast: ['onça', 'leão', 'loba'].includes(type),
       awake: false,
       senses: awareness({
-        range: boss ? 18 : 12,
+        range: this.region.perception?.[type]?.range??(boss ? 18 : 12),
         halfAngle: boss ? Math.PI : 1.68,
-        memory: boss ? 8 : 4,
+        memory: this.region.perception?.[type]?.memory??(boss ? 8 : 4),
       }),
       travel: null,
       firing: false,
@@ -569,6 +584,22 @@ export class Game {
     if (this.links.length >= 8) this.links.shift()
     this.links.push(link)
   }
+  // Additive, idempotent consequences use the same ledger and dialogue
+  // channel as mission rewards. A new document revision has its own saves.
+  cue(when) {
+    this.region.cues?.forEach((cue,index)=>{
+      if(cue.when!==when)return
+      if(cue.after){
+        const [chapter,choice]=cue.after.split(':')
+        if(this.data.choices[chapter]!==Number(choice))return
+      }
+      const seen=this.level.cues??=[]
+      if(seen.includes(index))return
+      seen.push(index)
+      if(cue.reward)this.book.reward('cue-'+this.i+'-'+index,cue.reward)
+      this.say(cue.line.replaceAll('{n}',()=>this.data.name),this.guide.face,true)
+    })
+  }
   progress() {
     this.mission.refresh()
     this.waves?.progress(this)
@@ -597,7 +628,7 @@ export class Game {
     this.send('sparks', { at, kind, n, ...(contact ? {contact} : {}),...(presentation?{presentation}:{}),...(receipt?{receipt}:{}) })
   }
   storeProps() {
-    this.level.props = this.environment.snapshot()
+    this.level.props = campaignEnvironmentSnapshot(this)
     this.level.propSeed = this.seed
   }
   changeCrate(type, at) {
@@ -634,7 +665,7 @@ export class Game {
     else if(this.i===5)this.level.mossEvolution=evolution.checkpoint(now)
   }
   save() {
-    if(this.voxelMode||this.dizimoBodyEnabled)return
+    if(this.geologyStudy||this.voxelMode||this.dizimoBodyEnabled)return
     if(this.#saveScope){this.#saveScope.requested=true;return}
     if(this.climate.state.spatial){
       if(this.materialRegion&&this.materialState)this.data.regionalMaterialState=this.materialState.checkpoint()
@@ -644,6 +675,7 @@ export class Game {
     this.saveMossEvolution()
     saveStormHazard(this)
     this.connection?.recordCheckpoint()
+    if(production)saveVisit(this)
     this.storeProps()
     this.send('save', this.data)
   }
@@ -759,6 +791,7 @@ export class Game {
       this.sparks(o, 'ice', 55)
       this.fx('bell')
       this.say(memory(s, 'star'), this.guide.face, true)
+      this.cue('star')
       this.send(
         'toast',
         stars[this.i][2] + '  ·  Vida máxima +4' + (this.trial ? ' · +1 memória' : ''),
@@ -807,6 +840,7 @@ export class Game {
           '/' +
           this.items.length,
       )
+    this.cue('item:'+o.id)
     this.progress()
   }
   answer(choice) {
@@ -818,9 +852,11 @@ export class Game {
     }
     if (this.i === 2 && choice === 2) this.book.reward('wind', 2)
     this.level.heard = true
+    this.cue('choice:'+choice)
     this.progress()
   }
   advance() {
+    if(this.geologyStudy){this.mode='play';this.send('toast','Estudo da Selva sem travessia para outro capítulo.');return false}
     if (this.i === 7) {
       this.data.done = true
       this.mode = 'ending'
@@ -829,7 +865,10 @@ export class Game {
     this.save()
   }
   equip(id) {
-    if (this.mode !== 'play' || !this.loadout.select(id)) return false
+    return this.mode==='play'&&this.#equip(id)
+  }
+  #equip(id) {
+    if(!this.loadout.select(id))return false
     const p = this.p
     p.equippedRank = id==='sword'?1:this.book.rank(id)
     p.equippedSublevel=id==='sword'?1:this.book.sublevel(id)
@@ -996,6 +1035,7 @@ export class Game {
         this.effects.apply('restore', this.p, this.time, { amount: 9 }, m)
       }
       if (m.boss && !this.data.free) {
+        this.cue('victory')
         this.progress()
         return
       }
@@ -1120,7 +1160,7 @@ export class Game {
     if(this.shots.length&&(!this.projectileContactCache||this.projectileContactObstacles!==this.obstacles)){
       this.projectileContactCache?.dispose();this.projectileContactCache=staticSolidContactCache()
       this.projectileContactObstacles=this.obstacles
-      this.projectileRockMargin=this.obstacles.reduce((margin,o)=>o.kind==='rock'?Math.max(margin,rockVegetationContactOverhang(o.r),(this.outcrops?.rocks.get(o)?.solid.r??o.r)-o.r):margin,0)
+      this.projectileRockMargin=this.obstacles.reduce((margin,o)=>o.kind==='rock'?Math.max(margin,rockVegetationContactOverhang(o.r)):margin,0)
     }
     this.shots = this.shots.filter((b) => this.withDefeatResolution(()=>{
       if (b.life <= 0) return false

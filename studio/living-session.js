@@ -1,22 +1,26 @@
 import {checkpointStorage,checkpointJSON,checkpointChecksum} from '@travessia/engine'
+import {validStudioSpatialWeatherCheckpoint} from './environment.js'
 
 // A standalone export has no campaign slot. Keep the world revision and
 // concurrent writer check from the native checkpoint store, including file://.
 export function livingSession(doc,storage=()=>globalThis.localStorage){
  const revision=checkpointChecksum(checkpointJSON(doc))
  const port=checkpointStorage({storage,app:'travessia-studio',schema:'ecosystem-v1',revision,type:'world',
-  validate:v=>v?.ecology?.version===1&&v.sky?.version===1&&Number.isFinite(v.elapsed)&&v.elapsed>=0})
+  validate:v=>v?.ecology?.version===1&&validStudioSpatialWeatherCheckpoint(doc,v.elapsed,v.sky)})
  const entry=port.read()
- let serial=entry.serial??0,status=entry.status
+ let serial=entry.serial??0,predecessor=entry.raw??null,status=entry.status
  return {
   initial:entry.value,get status(){return status},
   reject(){status='incompatible'},
   save(env,climate){
    if(!['ok','missing'].includes(status))return false
-   const r=port.write({ecology:env.checkpoint(),sky:climate.checkpoint(),elapsed:climate.elapsed},{expectedSerial:serial})
+   // A cleared and recreated standalone slot can reuse a serial. Preserve
+   // the exact predecessor admitted by this owner, even after the other
+   // owner reuses the same serial. This is not a cross-tab lock.
+   const r=port.write({ecology:env.checkpoint(),sky:climate.checkpoint(),elapsed:climate.elapsed},{expectedSerial:serial,expectedRaw:predecessor})
    status=r.status
    if(status!=='ok')return false
-   serial=r.serial
+   serial=r.serial;predecessor=r.raw
    return true
   }
  }

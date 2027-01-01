@@ -4,6 +4,40 @@ import {createSurfaceWaterBed,createSurfaceBasin,triangleLevelAt,validateSurface
 import {basinDomainKeys,basinDomainResident,surveyBasinBed,basinSafeRim} from './conserved-basin-domain.js'
 export const pilotBounds=Object.freeze([1,5,1,6])
 export const basinRequire=(ok,message)=>{if(!ok)throw Error('Bacia de pesquisa: '+message)}
+const fixedSolver=Object.freeze({stepTicks:6,conductance:.32,maxDepth:.62})
+// A parked checkpoint is owned by the runtime. It must never alias the
+// caller's save or expose mutable state through the resting balance cache.
+function freezeCheckpoint(value,seen=new WeakSet()){
+ if(value&&typeof value==='object'&&!seen.has(value)){seen.add(value);for(const item of Object.values(value))freezeCheckpoint(item,seen);Object.freeze(value)}
+ return value
+}
+function validateStoredGeometry(water,bounds,protectBoundary){
+ const req=basinRequire
+ req(water.stepTicks===fixedSolver.stepTicks&&water.conductance===fixedSolver.conductance&&water.maxDepth===fixedSolver.maxDepth,'configuração física salva')
+ req(typeof water.bedKey==='string'&&water.bedKey.length<=2000000,'identidade geométrica salva')
+ let decoded
+ try{decoded=JSON.parse(water.bedKey)}catch{}
+ req(Array.isArray(decoded)&&decoded.length===2&&JSON.stringify(decoded[0])===JSON.stringify(bounds)&&Array.isArray(decoded[1])&&decoded[1].length===water.volumes.length,'contagem geométrica salva')
+ const [x0,x1,z0,z1]=bounds,keys=decoded[1],cells=[]
+ for(let i=0;i<keys.length;i++){
+  const key=keys[i]
+  req(typeof key==='string'&&(i===0||keys[i-1]<key),'chave de triângulo salva')
+  let points
+  try{points=key.split(';').map(p=>JSON.parse(p))}catch{}
+  req(Array.isArray(points)&&points.length===3&&points.every(p=>Array.isArray(p)&&p.length===3&&p.every(Number.isFinite)&&p[0]>=x0-1e-6&&p[0]<=x1+1e-6&&p[2]>=z0-1e-6&&p[2]<=z1+1e-6),'coordenadas geométricas salvas')
+  const [a,b,c]=points,area=Math.abs((b[0]-a[0])*(c[2]-a[2])-(b[2]-a[2])*(c[0]-a[0]))*.5
+  req(area>1e-9&&points.map(p=>JSON.stringify(p)).sort().join(';')===key,'triângulo salvo inválido')
+  const y=points.map(p=>p[1]).sort((a,b)=>a-b)
+  cells.push({points,area,y,mean:(y[0]+y[1]+y[2])/3})
+ }
+ const rim=protectBoundary?basinSafeRim({bounds,cells}):Infinity
+ for(let i=0;i<cells.length;i++)if(water.volumes[i]>1e-9){
+  const c=cells[i],limit=Math.min(rim,c.y[0]+fixedSolver.maxDepth)
+  req(triangleLevelAt(c,water.volumes[i])<=limit+1e-8,'capacidade geométrica salva')
+ }
+ // This is a bounded capacity/schema witness, NOT a reconstructed world.
+ // Reacquisition still verifies native bed.key and its real geometry.
+}
 export function createBasinRuntime(world,record,{source,capacity=0,validateRecord,protectBoundary=false,soilEnabled=false,soilReceivers=()=>[],surfaceEvaporation=()=>undefined,boundaryEnabled=false,bounds=pilotBounds,initialBed=null}){
  const w=world,req=basinRequire
  if(!boundaryEnabled)req(w.data.seed===4172&&w.data.climatologyKey==='regional-v1','seed/clima')
@@ -17,15 +51,19 @@ export function createBasinRuntime(world,record,{source,capacity=0,validateRecor
   }
   return createSurfaceWaterBed({bounds,revision:w.pages.revision,meshes:[...w.active.values()].filter(p=>!p.lod).map(p=>p.mesh)})
  }
- let basin=null,stored=record,paused=true,revision=-1,charged=!!record,rim=Infinity
+ let basin=null,stored=null,paused=true,revision=-1,charged=!!record,rim=Infinity
  const safeLevel=bed=>protectBoundary?basinSafeRim(bed):Infinity
- if(stored)req(stored.version===1&&stored.source===source&&stored.water?.poured>0&&stored.water.tick<=w.data.tick&&validateRecord(stored)&&validateSurfaceBasinLedger(stored.water,{cargoCapacityM3:capacity,soilEnabled,boundaryEnabled}),'save')
+ if(record){
+  req(record.version===1&&record.source===source&&record.water?.poured>0&&record.water.tick<=w.data.tick&&validateRecord(record)&&validateSurfaceBasinLedger(record.water,{cargoCapacityM3:capacity,soilEnabled,boundaryEnabled}),'save')
+  validateStoredGeometry(record.water,bounds,protectBoundary)
+  stored=freezeCheckpoint(structuredClone(record))
+ }
  const snapshot=()=>basin?{version:1,source,water:basin.checkpoint()}:stored
- const open=(bed,checkpoint=null)=>createSurfaceBasin({bed,checkpoint,cargoCapacityM3:capacity,soilEnabled,boundaryEnabled})
+ const open=(bed,checkpoint=null)=>createSurfaceBasin({bed,checkpoint,...fixedSolver,cargoCapacityM3:capacity,soilEnabled,boundaryEnabled})
  function park(){
   // Dynamic domains retain their exact checkpoint but release native
   // triangles/solver while the host region is not resident.
-  if(boundaryEnabled&&basin){stored=snapshot();basin=null}
+  if(boundaryEnabled&&basin){stored=freezeCheckpoint(snapshot());basin=null}
   paused=true
  }
  function acquire(){
@@ -75,7 +113,8 @@ export function createBasinRuntime(world,record,{source,capacity=0,validateRecor
  function tick(){
   if(!acquire())return false
   if(w.data.tick-basin.tick>=6){
-   basin.step(basin.tick+6,...(soilEnabled?[charged?soilReceivers():[],charged?surfaceEvaporation():undefined]:[]))
+   const targetTick=basin.tick+6
+   basin.step(targetTick,...(soilEnabled?[charged?soilReceivers(targetTick):[],charged?surfaceEvaporation(targetTick):undefined]:[]))
    return true
   }
   return false

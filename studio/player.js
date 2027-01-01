@@ -6,6 +6,7 @@ import { studioMotion } from './player-motion.js'
 import {createStudioBoundaryTopology,resolveStudioBoundaryStep} from './boundary-authoring.js'
 import {createStudioPlayerSceneBinding} from './player-scene-binding.js'
 import {operationVfxTarget} from './operation-vfx.js'
+import {studioEcologyContact} from './ecology-contact.js'
 import { prepareCharacters } from '@travessia/engine/character-controller'
 import {
   blocked,
@@ -14,18 +15,20 @@ import {
   activateViewport,
 } from '@travessia/engine'
 
-export function studioPlayer(canvas, { fire, leave, camera, operationPresentation }) {
+export function studioPlayer(canvas, { fire, leave, camera, operationPresentation, ecologyPresentation }) {
   const cameraContacts = createContactCameraImpact({profile:{maxTranslation:.10,maxRotation:0}})
   const contactCameraRequested=new URLSearchParams(globalThis.location?.search).get('contactCamera')!=='0'
   const reducedMotion=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')
   const hardware=()=>({contactCameraRequested,reducedMotion:reducedMotion?.matches===true})
-  let profile=validatePlayProfile(undefined),control,body,motion,binding,running=false,dragging=false,voxelMode=false,voxelSpawn=null
+  let profile=validatePlayProfile(undefined),control,body,motion,binding,running=false,dragging=false,pointerOwner,voxelMode=false,voxelSpawn=null
   const contactCameraEnabled=()=>resolvePlayFeedback(profile,hardware()).contact
   const neutralize=()=>{motion?.clear(body);cameraContacts.reset();binding?.interactions?.cancel();dragging=false}
-  const clear=(focusLost=false)=>{control?.suspend({focusLost});neutralize()}
+  const clear=(focusLost=false)=>{control?.suspend({focusLost});if(focusLost)pointerOwner=undefined;neutralize()}
   const focused=()=>document.hasFocus()&&(document.activeElement===canvas||document.pointerLockElement===canvas)
   function context(){
-    const result=control?.context({playing:!!body,running,focused:focused(),visible:!document.hidden})
+    const focus=focused(),visible=!document.hidden
+    if(!focus||!visible)pointerOwner=undefined
+    const result=control?.context({playing:!!body,running,focused:focus,visible})
     if(result?.neutralize)neutralize()
     return result?.active===true
   }
@@ -33,6 +36,7 @@ export function studioPlayer(canvas, { fire, leave, camera, operationPresentatio
     if(!body)return
     if(event.code==='Escape'&&!event.repeat){event.preventDefault();leave();return}
     context()
+    if(binding?.field.ecology&&['KeyH','KeyJ'].includes(event.code)&&event.target?.matches?.('input,textarea,select,[contenteditable]'))return
     const result=control.keyDown(event)
     if(result.neutralize)neutralize()
     if(result.camera)camera()
@@ -51,9 +55,10 @@ export function studioPlayer(canvas, { fire, leave, camera, operationPresentatio
     if(response.result==='reject'&&locked)document.exitPointerLock()
   })
   canvas.addEventListener('pointerdown',event=>{
-    if(!body||event.button!==0)return
+    if(!body||event.button!==0||pointerOwner!==undefined)return
     canvas.focus({preventScroll:true})
     context()
+    pointerOwner=event.pointerId
     const result=control.pointerDown(event.button,{locked:document.pointerLockElement===canvas})
     if(result.fire)fire()
     else if(result.capture){
@@ -63,8 +68,17 @@ export function studioPlayer(canvas, { fire, leave, camera, operationPresentatio
       activateViewport(canvas,{pointerLock:!event.shiftKey})
     }
   })
-  window.addEventListener('pointerup',event=>{control?.pointerUp(event.button);if(event.button===0)dragging=false})
-  canvas.addEventListener('pointercancel',event=>{control?.pointerUp(event.button);dragging=false})
+  // The press owns the logical primary button until its own release. Native
+  // pointercancel/lostpointercapture report no released button (-1).
+  const releasePointer=event=>{
+    if(pointerOwner===undefined||pointerOwner!==event.pointerId)return
+    pointerOwner=undefined
+    control?.pointerUp(0)
+    dragging=false
+  }
+  window.addEventListener('pointerup',event=>{if(event.button===0)releasePointer(event)})
+  window.addEventListener('pointercancel',releasePointer)
+  canvas.addEventListener('lostpointercapture',releasePointer)
   window.addEventListener('mousemove',event=>{
     if(!body)return
     context()
@@ -99,10 +113,11 @@ export function studioPlayer(canvas, { fire, leave, camera, operationPresentatio
     async prepare() { await prepareCharacters() },
     enter(sim, field, profileId, saved = null, sectors=null, document=null) {
       clear()
+      pointerOwner=undefined
       if(binding)binding.support=null
       profile=validatePlayProfile(document?.playProfile)
       const movement=movementProfile(profileId)
-      control=createStudioControlProfile(profile,{dashEnabled:!!movement.dash})
+      control=createStudioControlProfile(profile,{dashEnabled:!!movement.dash,ecologyEnabled:!!field.ecology})
       motion=studioMotion(movement)
       const topology=createStudioBoundaryTopology(document?.boundaryTopology,field)
       const obstacles=sim.colliders(true)
@@ -141,7 +156,7 @@ export function studioPlayer(canvas, { fire, leave, camera, operationPresentatio
       if(binding)binding.support=null
       clear()
       binding?.releaseInteractions()
-      binding = body = motion = control = undefined;voxelMode=false;voxelSpawn=null
+      binding = body = motion = control = undefined;pointerOwner=undefined;voxelMode=false;voxelSpawn=null
       if (document.pointerLockElement === canvas) document.exitPointerLock()
     },
     step(dt, sim, field, waterClock) {
@@ -167,7 +182,7 @@ export function studioPlayer(canvas, { fire, leave, camera, operationPresentatio
         }
         return result
       }}:physics
-      const {x,z,fast,jump,use,dash}=control.consumeTick()
+      const {x,z,fast,jump,use,dash,ecology}=control.consumeTick()
       if(dash)motion.request(dash)
       cameraContacts.begin()
       motion.step(body,dt,{x,z,fast,jump},field,motionPhysics,(id,vx,vz)=>{
@@ -175,7 +190,12 @@ export function studioPlayer(canvas, { fire, leave, camera, operationPresentatio
         if(contactCameraEnabled())cameraContacts.contact(id,vx,vz,{x:body.x,y:field.height(body.x,body.z)+body.y,z:body.z,yaw:body.yaw,pitch:body.pitch,kind:'feet'})
       },waterClock,resolvePlayFeedback(profile,hardware()).motion?normal=>{binding.support=normal}:undefined)
       cameraContacts.end(dt,contactCameraEnabled())
+      const activeInteraction=ecology&&interactions?.status?.active
       interactions?.step(use)
+      if(ecology&&!use&&!activeInteraction&&!interactions?.status?.active){
+        const changed=studioEcologyContact({body,field,physics,action:ecology})
+        ecologyPresentation?.(ecology,changed)
+      }
       if(voxelMode&&body.y<-.5){Object.assign(body,spawnCharacter(studioSpec,voxelSpawn),{pitch:-.04,grounded:true,support:voxelSpawn.support});motion.clear(body);cameraContacts.reset()}
     },
   }

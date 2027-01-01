@@ -8,6 +8,7 @@ import {playback} from './authoring/playback.js'
 import {studioSurfaceDetail} from './surface-detail.js'
 import {responsiveSurface} from '@travessia/engine/material-relations'
 import {surfacePool} from '@travessia/engine/pbr-surfaces'
+import {mountImportedSurfaceMaterials} from './glb-material-presentation.js'
 import {mountRiverCrossing} from '@travessia/engine/river-crossing'
 import {createLocalLights} from '@travessia/engine/local-lights'
 import {compileStudioLocalLights} from './local-light-authoring.js'
@@ -29,7 +30,7 @@ import {
   fittedOutfit,
   humanCharacter,
 } from '@travessia/engine/humans'
-import { instantiateModel } from '@travessia/engine/assets'
+import { instantiateModel, modelSurfaceSlots, modelSurfaceSlotAt } from '@travessia/engine/assets'
 import {mountStudioVoxelPreview} from './voxel-preview.js'
 import {createTerrainPortGroup} from '@travessia/engine/rigid-bodies'
 import {terrainEntityLimit} from "./terrain-profile.js"
@@ -249,8 +250,21 @@ export function viewport(canvas, assets, onTransform = {}) {
       for(let node=object;node;node=node.parent)if(!node.visible)return false
       return true
     })?.object
+    const hitMesh=obj
     while (obj && obj.parent !== objects) obj = obj.parent
-    return obj?.userData.id
+    const id=obj?.userData.id
+    if(mode==='detail'&&id!==undefined){
+      const imported=visuals.get(id)?.importedModel
+      const slot=imported&&modelSurfaceSlotAt(imported.root,hitMesh)
+      return {id,...(imported?{asset:imported.asset,slot:slot&&surfaceSlots(id).find(s=>s.id===slot.id)}:{})}
+    }
+    return id
+  }
+  function surfaceSlots(id,expectedAsset){
+    const imported=visuals.get(id)?.importedModel
+    if(!imported||expectedAsset!==undefined&&imported.asset!==expectedAsset)return Object.freeze([])
+    const slots=modelSurfaceSlots(imported.root)
+    return imported.wind?Object.freeze(slots.map(s=>Object.freeze({...s,eligible:false,reasons:Object.freeze([...s.reasons,'wind'])}))):slots
   }
   let grab
   function releaseGrab(){
@@ -446,13 +460,19 @@ export function viewport(canvas, assets, onTransform = {}) {
   const tools=editor?onTransform.authorPorts.sceneTools({scene,gl,create:previewObject,visuals,
     height:(x,z)=>worldField.height(x,z)}):null
   function removeObj(visual) {
-    objects.remove(visual.root)
-    releasePresentationResources(visual.owned)
+    if(!visual.importedModel){objects.remove(visual.root);releasePresentationResources(visual.owned);return}
+    // Imported surface, wind and rig/mixer leases are independent. A
+    // failed disposer cannot strand the other private presentation owners.
+    const errors=[],released=new Set()
+    try{objects.remove(visual.root)}catch(error){errors.push(error)}
+    for(const resource of visual.owned)try{releasePresentationResources([resource],undefined,released)}catch(error){errors.push(error)}
+    if(errors.length===1)throw errors[0]
+    if(errors.length)throw new AggregateError(errors,'Imported model release failed')
   }
   function put(e, foundation, field) {
     const root = new T.Group()
     const owned = []
-    let animate, poseRig, wind, vegetation
+    let animate, poseRig, wind, vegetation, importedSurface, importedModel
     if (e.kind === 'actor') {
       const model = e.model ?? (e.id % 2 ? 'man' : 'woman')
       const rig=humanCharacter(root,actorData,actorSpec,{model})
@@ -507,6 +527,11 @@ export function viewport(canvas, assets, onTransform = {}) {
       wind={weighted,base,padding,policy:vegetationPolicy({...definition,smallRadius:0}),item:{x:0,z:0,bounds:new T.Sphere()}}
     } else if (e.kind === 'glb') {
       const source=assets.get(e.asset).model,instance=instantiateModel(source)
+      importedModel={root:instance.root,asset:e.asset,wind:e.wind===true,ownsInstance:instance.ownsInstance}
+      if(instance.ownsInstance)owned.push(instance)
+      try{
+      importedSurface=mountImportedSurfaceMaterials(instance,e,library,materials)
+      if(importedSurface)owned.push(importedSurface)
       root.add(instance.root)
       animate=instance.animate
       if(e.wind&&!instance.animate){
@@ -521,6 +546,10 @@ export function viewport(canvas, assets, onTransform = {}) {
           wind={weighted:bindings.length,base:bounds,padding:Math.max(...bindings.map(b=>b.padding)),
             item:{x:0,z:0,bounds:new T.Sphere()}}
         }
+      }
+      }catch(error){
+        try{removeObj({root,owned,importedModel})}catch(cleanup){throw new AggregateError([error,cleanup],'Imported model preparation failed')}
+        throw error
       }
     } else {
       const surface=library?.bindings.find(l=>l.kind==='surface'&&l.target===e.id)
@@ -544,12 +573,17 @@ export function viewport(canvas, assets, onTransform = {}) {
         root.add(footing)
       }
     }
+    try{
     if(outdoor&&!vegetation)root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}})
     root.userData.id = e.id
     root.scale.setScalar(e.scale)
     root.rotation.y = T.MathUtils.degToRad(e.kind === 'platform' ? 0 : e.yaw)
     objects.add(root)
-    visuals.set(e.id, { root, owned, animate, poseRig, wind, vegetation })
+    visuals.set(e.id, { root, owned, animate, poseRig, wind, vegetation, ...(importedModel?{importedModel}:{}), ...(importedSurface?{importedSurface:true}:{}) })
+    }catch(error){
+      if(importedModel)try{removeObj({root,owned,importedModel})}catch(cleanup){throw new AggregateError([error,cleanup],'Imported model installation failed')}
+      throw error
+    }
   }
   const vfx = editor ? vfxPreview({
     scene, canvas, gl, cam, particles: studioSpec.budgets.particles,
@@ -728,7 +762,7 @@ export function viewport(canvas, assets, onTransform = {}) {
       worldField = field
       disposeSectors();activeDoc=doc;activeExtent=worldExtent(doc);const renderExtent=physicalTerrainExtent(doc);terrain.visible=!authoredVoxel&&!isSectorWorld(doc);orbit.maxDistance=doc.terrainProfile===undefined?(activeExtent===128?120:60):Math.max(60,renderExtent*.94)
       climate=clock;basin=authoredWater;disposeWater()
-      const values=environmentValues(doc), key=JSON.stringify(values.surface==='procedural'?{...values,weather:undefined,hour:undefined,ecology:doc.ecology?[doc.ecology.seed,activeExtent]:undefined,proceduralSeed:doc.terrainProfile?.seed??doc.seed}:values)
+      const values=environmentValues(doc), key=JSON.stringify((doc.ecology||values.surface==='procedural')?{...values,weather:undefined,hour:undefined,ecology:doc.ecology?[doc.ecology.seed,activeExtent]:undefined,proceduralSeed:doc.terrainProfile?.seed??doc.seed}:values)
       if(key!==environmentKey){
         outdoor?.dispose();outdoor=undefined
         scene.remove(sun,hemi)
@@ -752,7 +786,7 @@ export function viewport(canvas, assets, onTransform = {}) {
         if(field.bindHabitat){
           let spawn
           try{spawn=voxelPreview.resolveSpawn(doc.playerSpawn)}catch{/* keep the existing no-spawn diagnostic */}
-          field.bindHabitat(voxelPreview.navigationInput(),spawn)
+          field.bindHabitat(voxelPreview.habitatInput(),spawn)
         }
       }else if(isSectorWorld(doc)){
         sectorPhysics=characterController(studioSpec,field,{extent:activeExtent,streamedTerrain:true,splitSupport:false})
@@ -800,6 +834,8 @@ export function viewport(canvas, assets, onTransform = {}) {
       for(const [id,visual] of visuals)if(!visual.bind)removeObj(visual)
       construction=mountConstruction(scene,doc,materials)
       visuals.clear();windObjects=0
+      const importedPresentations=[]
+      try{
       for(const e of doc.entities){
         if(e.kind==='actor'){
           let visual=actorPool.get(e)
@@ -815,7 +851,9 @@ export function viewport(canvas, assets, onTransform = {}) {
           objects.add(root)
           visuals.set(e.id,visual)
         }else put(e,foundations.get(e.id),field)
-        visuals.get(e.id).root.position.set(e.x,(foundations.get(e.id)?.level??field.height(e.x,e.z))+(e.kind==='platform'?0:e.y),e.z)
+        const visual=visuals.get(e.id)
+        if(visual.importedSurface||visual.importedModel?.ownsInstance)importedPresentations.push([e.id,visual])
+        visual.root.position.set(e.x,(foundations.get(e.id)?.level??field.height(e.x,e.z))+(e.kind==='platform'?0:e.y),e.z)
       }
       localLights.sync(compileStudioLocalLights(doc,activeExtent,field))
       showExit()
@@ -861,13 +899,31 @@ export function viewport(canvas, assets, onTransform = {}) {
       enableLayeredAtmosphere(scene)
       outdoor?.invalidate()
       updateGizmo()
+      }catch(error){
+        // A failed rebuild retires only newly-owned GLB presentations. Their
+        // pool leases are not stranded if a later entity or scene step fails.
+        const errors=[error]
+        for(const [id,visual] of importedPresentations){
+          if(visuals.get(id)===visual){
+            try{removeObj(visual)}catch(cleanup){errors.push(cleanup)}finally{visuals.delete(id)}
+          }
+        }
+        if(errors.length>1)throw new AggregateError(errors,'Imported model rebuild failed')
+        throw error
+      }
     },
     select(id) {
       if (id !== selected) cancelTransform()
       selected = id
       updateGizmo()
     },
-    pick,
+    pick,surfaceSlots,
+    // Hold one lease from the real scene pool before committing an explicit
+    // imported material. The host releases it after its existing refresh.
+    prepareImportedSurfaceMaterial(recipe){
+      const lease=materials.acquire(recipe,1)
+      return ()=>lease.release()
+    },
     startPosePreview(id,action){
       this.endPosePreview()
       const rig=visuals.get(id)?.poseRig,clip=actorData?.clips?.[action]
@@ -1007,7 +1063,10 @@ export function viewport(canvas, assets, onTransform = {}) {
         windPolicy.fog(vegetationFogRange(sceneAtmosphereDensity(scene)))
         for(const v of visuals.values())if(v.wind){
           const {base,item,padding}=v.wind
-          v.root.updateMatrixWorld(true)
+          // Catalogue LOD reads only the root transform. The normal scene
+          // draw updates all descendants before its light/mirror/main passes.
+          // Keep imported rigs and manually frozen scenes on the old path.
+          if(v.vegetation&&scene.matrixWorldAutoUpdate)v.root.updateWorldMatrix(false,false,true);else v.root.updateMatrixWorld(true)
           item.bounds.copy(base).applyMatrix4(v.root.matrixWorld)
           item.bounds.radius+=padding
           item.x=item.bounds.center.x;item.z=item.bounds.center.z
