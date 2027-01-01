@@ -1,7 +1,7 @@
 // The campaign binds actual weather facades and receiver identities to the
 // optional engine capability. No render observer advances the physical clock.
 import {createRegionalMaterialState,regionalClimateSource,regionalMaterialCell} from '@travessia/engine/regional-material-state'
-import {createThermalMaterialState,thermalMaterialProfile} from '@travessia/engine/thermal-material-state'
+import {createThermalMaterialState,thermalMaterialProfile,thermalMaterialLimits,validateThermalWeather} from '@travessia/engine/thermal-material-state'
 import {contactStimulus,physicalStimulus} from '@travessia/engine/physical-stimuli'
 
 const crateProfile=Object.freeze({version:1,heatCapacityJPerK:120,coolingHalfLifeSeconds:12,maxRiseK:80,rainCooling:4,windCooling:1})
@@ -53,11 +53,30 @@ export function campaignMaterialState(data){
   if(!source)return
   const tick=source.tick,footprints=[...regions.map(r=>r.bounds),...extra]
   for(const r of regions)if(r.crate?.strength){const c=regionalMaterialCell(r.crate.x+r.originX,r.crate.z+r.originZ);if(covered(c.x,c.z))footprints.push({minX:c.x-1,maxX:c.x+1,minZ:c.z-1,maxZ:c.z+1})}
+  // Both stores retain durable clocks. Admit the few active thermal
+  // samples before moisture can publish a new quarter; otherwise a failed
+  // thermal observation would leave an unreopenable moisture>thermal save.
+  // The existing meteorological source is pure. Cache only the two
+  // channels consumed by thermal.advance, not any material state.
+  let samples
+  if(tick>thermal.tick&&tick%thermalMaterialLimits.intervalTicks===0){
+   samples=new Map()
+   const scratch={}
+   for(const r of [...regions].sort((a,b)=>a.receiverId<b.receiverId?-1:a.receiverId>b.receiverId?1:0)){
+    if(!r.crate?.strength||samples.has(r.receiverId)||!thermal.sample(r.receiverId))continue
+    const x=r.crate.x+r.originX,z=r.crate.z+r.originZ
+    if(!covered(x,z)){samples.set(r.receiverId,null);continue}
+    scratch.rain=scratch.wind=NaN
+    const observed=source.sampleAt(x,z,scratch)
+    if(observed===null)samples.set(r.receiverId,null)
+    else{
+     const sample=observed??scratch
+     samples.set(r.receiverId,validateThermalWeather({rain:sample.rain,wind:sample.wind}))
+    }
+   }
+  }
   const wet=moisture.step(tick,footprints,source,formationAt)
-  const cooled=thermal.advance(tick,{tick,sampleAtReceiver(id,out){
-   const r=regions.find(r=>r.receiverId===id&&r.crate?.strength)
-   return r&&covered(r.crate.x+r.originX,r.crate.z+r.originZ)?source.sampleAt(r.crate.x+r.originX,r.crate.z+r.originZ,out):null
-  }})
+  const cooled=thermal.advance(tick,{tick,sampleAtReceiver:id=>samples?.get(id)??null})
   return {wet,cooled}
  }
  function impact(terminal,packet,frameOrigin){

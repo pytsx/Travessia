@@ -36,8 +36,12 @@ export function thermalMaterialProfile(input){
  return Object.freeze({version:1,heatCapacityJPerK:capacity,coolingHalfLifeSeconds:p.coolingHalfLifeSeconds,
    maxRiseK:p.maxRiseK,rainCooling,windCooling})
 }
-function climateScale(profile,local){
+export function validateThermalWeather(local){
  check(range(local?.rain,0,1)&&range(local?.wind,0,2.54),'normalized rain/wind')
+ return local
+}
+function climateScale(profile,local){
+ validateThermalWeather(local)
  return 1+profile.rainCooling*local.rain+profile.windCooling*local.wind/2.54
 }
 function state(id,profile,heatJ,updatedTick,coolingScale){

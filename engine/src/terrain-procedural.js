@@ -183,7 +183,7 @@ function attachSpatialTerrain(shader,arrays,profiles,activeDeposit,living){
  shader.fragmentShader=spatialMossShader+'uniform highp sampler2DArray terrainMaterialColors; uniform vec2 soilCoatProfile,trailCoatProfile,rockCoatProfile;\n'+body
 }
 export function proceduralTerrainMaterial(options){return finishSteps(proceduralTerrainMaterialSteps(options,{cooperative:false}))}
-export function* proceduralTerrainMaterialSteps({recipe,quality=1,color=0xffffff,bumpScale=.19,pool,bakeCache,regionalWetness,depositMaterial,preparationMark,workerFactory,onTextureUpload}={},{cooperative=true}={}){
+export function* proceduralTerrainMaterialSteps({recipe,quality=1,color=0xffffff,bumpScale=.19,pool,bakeCache,regionalWetness,depositMaterial,preparationMark,workerFactory,onTextureUpload,cooperativeFallback=false}={},{cooperative=true}={}){
   const r=proceduralTerrainRecipe(recipe)
   if(!Number.isFinite(bumpScale)||bumpScale<0||bumpScale>.3)throw RangeError('Invalid terrain relief')
   const authoredDeposit=depositMaterial===undefined?null:materialCatalogue[depositMaterial]?.recipe
@@ -196,7 +196,7 @@ export function* proceduralTerrainMaterialSteps({recipe,quality=1,color=0xffffff
   const budgetBytes=ownedPool?surfaceBytes(quality)*count:0
   const workerBatch=ownedPool&&cooperative&&typeof workerFactory?.beginBatch==='function'?workerFactory.beginBatch():null
   let cache
-  try{cache=pool??surfacePool({budgetBytes,packNormalRoughness:true,workerFactory:workerBatch??workerFactory,bakeCache})}
+  try{cache=pool??surfacePool({budgetBytes,packNormalRoughness:true,workerFactory:workerBatch??workerFactory,bakeCache,cooperativeFallback})}
   catch(error){workerBatch?.close();throw error}
   const leases=[]
   let material,regional,spatialArrays,profiles,closed=false,delivered=false
