@@ -51,8 +51,21 @@ export function createLocalLightAuthor({document:readDocument,extent,edit,canEdi
   else next[key]=value
   return commit(before.map(l=>l.id===id?next:l))
  }
+ // A free light moves in the horizontal world plane as one authored
+ // operation. Keep its terrain-relative height and every other property;
+ // an anchored position is local to the object, never reinterpret it.
+ function move(id,at){
+  if(!canEdit())throw Error('Saia do modo de jogo antes de editar a luz.')
+  const before=read().lights,item=before.find(l=>l.id===id)
+  if(!item)throw Error('Luz não encontrada.')
+  if(item.anchor!==undefined)throw Error('Luz ancorada: ajuste a posição local no objeto.')
+  const {x,z}=precisePoint(at)
+  if(item.position.x===x&&item.position.z===z)return false
+  const next={...item,position:{...item.position,x,z}}
+  return commit(before.map(l=>l.id===id?next:l))
+ }
  function remove(id){const before=read().lights;if(!before.some(l=>l.id===id))return false;return commit(before.filter(l=>l.id!==id))}
- return {read,anchors,add,set,remove}
+ return {read,anchors,add,set,move,remove}
 }
 export function mountLocalLightPanel(container,ports){
  if(!container?.ownerDocument)throw TypeError('Invalid local light panel')
@@ -96,13 +109,38 @@ export function mountLocalLightPanel(container,ports){
    finally{sync()}
   }
  })
+ // A second narrow capability on the same owner, not another author.
+ // Moving does not consume a slot and is valid at the four-light budget.
+ const movement=Object.freeze({
+  describe:()=>Object.freeze(ownsPlacement()?author.read().lights.map(l=>Object.freeze({id:l.id,kind:l.kind,color:l.color,anchored:l.anchor!==undefined})):[]),
+  available:id=>ownsPlacement()&&(ports.canEdit?.()??true)&&author.read().lights.some(l=>l.id===id&&l.anchor===undefined),
+  move(id,at){
+   if(!ownsPlacement())throw Error('Editor de luz indisponível.')
+   const before=author.read().lights.find(l=>l.id===id)
+   try{
+    const changed=author.move(id,at)
+    if(changed)selected=id
+    error.value='';return changed
+   }catch(e){
+    const after=author.read().lights.find(l=>l.id===id)
+    // The host can commit the history and then fail refreshing the preview.
+    // Do not report that committed edit as a rollback.
+    if(before&&after&&before.anchor===undefined&&after.anchor===undefined&&at&&
+       (before.position.x!==after.position.x||before.position.z!==after.position.z)&&after.position.x===at.x&&after.position.z===at.z){
+      selected=id;error.value='Luz movida; prévia falhou. '+e.message;throw Error(error.value,{cause:e})
+    }
+    error.value=e.message;throw e
+   }finally{sync()}
+  }
+ })
  container.append(details);sync();placementOwners.set(container,placement)
  // The separately built workspace consumes only a ready native host port.
  // It must never import the panel or engine into its shell bundle.
  Object.defineProperty(container,'localLightPlacement',{value:placement,configurable:true})
+ Object.defineProperty(container,'localLightMovement',{value:movement,configurable:true})
  return {element:details,sync,dispose(){
   if(disposed)return;disposed=true
-  if(placementOwners.get(container)===placement){placementOwners.delete(container);if(container.localLightPlacement===placement)delete container.localLightPlacement}
+  if(placementOwners.get(container)===placement){placementOwners.delete(container);if(container.localLightPlacement===placement)delete container.localLightPlacement;if(container.localLightMovement===movement)delete container.localLightMovement}
   details.remove()
  }}
 
