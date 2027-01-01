@@ -45,7 +45,12 @@ export function studioAssetAdmission({assets,assetId,assetBytes,limit,loadModel,
   discard(){
    if(closed)return
    closed=true
-   try{for(const entry of staged.values())disposeModel(entry.model)}finally{staged.clear()}
+   // Each new model owns separate resources. Do not strand its peers if
+   // retirement throws, nor retry a disposer that may have partly completed.
+   const errors=[]
+   try{for(const entry of staged.values())try{disposeModel(entry.model)}catch(error){errors.push(error)}}finally{staged.clear()}
+   if(errors.length===1)throw errors[0]
+   if(errors.length)throw new AggregateError(errors,'Descarte de modelos incompleto.')
   }
  })
 }
