@@ -2,6 +2,10 @@
 
 Na [#567](https://github.com/pytsx/Travessia/pull/567), o guarda se levantou do chão e retomou a perseguição em uma tomada de desenvolvimento com a campanha completa. Foram 5,62 s entre a aquisição física e a devolução ao KCC, com assistência externa de postura e elevação igual a zero. O padrão continua selecionado. Há falhas de recuperação, interpenetração e generalização que impedem a promoção.
 
+Veja a [versão anterior e a atual](subida.mp4) e compare o [padrão com a candidata](padrao.mp4). As duas gravações são do jogo e mostram a mesma candidata à direita.
+
+[![Apoio, elevação e marcha na versão anterior e na atual](subida.jpg)](subida.mp4)
+
 O [registro da prova](transfer.json) separa a tomada filmada, as nove visitas originais e as quatro novas entradas de verificação. A [auditoria anterior](README.md) documenta a autoridade, a calibração, o Studio e as pesquisas preservadas.
 
 ## Onde o movimento parava
