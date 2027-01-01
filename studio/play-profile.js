@@ -117,13 +117,13 @@ const neutral=()=>({x:0,z:0,fast:false,jump:false,use:false,dash:null})
 // browser shortcuts and pointer capture observation. Adapter packages the
 // existing Studio fixed-tick inputs and one-shot edges. The host still owns
 // physics, interaction, leave/play/editor, real pointer lock, and clear().
-export function createStudioControlProfile(definition,{dashEnabled=true}={}){
+export function createStudioControlProfile(definition,{dashEnabled=true,ecologyEnabled=false}={}){
   const profile=validatePlayProfile(definition)
-  if(typeof dashEnabled!=='boolean')error('gesto de locomoção')
-  const session=createControlSession({bindings:studioControlBindings,
+  if(typeof dashEnabled!=='boolean'||typeof ecologyEnabled!=='boolean')error('gesto de locomoção')
+  const session=createControlSession({bindings:ecologyEnabled?{...studioControlBindings,KeyH:'ecology-take',KeyJ:'ecology-place'}:studioControlBindings,
     doubleTap:{windowMs:profile.input.doubleTapMs,bindings:dashBindings}})
-  let pendingJump=false,pendingUse=false,pendingDash=null
-  const clearEdges=()=>{pendingJump=pendingUse=false;pendingDash=null}
+  let pendingJump=false,pendingUse=false,pendingDash=null,pendingEcology=null
+  const clearEdges=()=>{pendingJump=pendingUse=false;pendingDash=pendingEcology=null}
   function suspend({focusLost=false}={}){
     if(focusLost)session.focusLost();else session.suspend()
     clearEdges()
@@ -144,15 +144,18 @@ export function createStudioControlProfile(definition,{dashEnabled=true}={}){
     if(result.first){
       if(result.action==='jump')pendingJump=true
       if(result.action==='use')pendingUse=true
+      if(!pendingEcology&&result.action==='ecology-take')pendingEcology='take'
+      if(!pendingEcology&&result.action==='ecology-place')pendingEcology='place'
     }
     if(result.gesture?.action==='dash')pendingDash=[...result.gesture.direction]
     return {...result,neutralize:false,camera:result.first===true&&result.action==='camera'}
   }
   function consumeTick(){
-    if(!session.active){clearEdges();return neutral()}
+    if(!session.active){clearEdges();return ecologyEnabled?{...neutral(),ecology:null}:neutral()}
     const input={x:Number(session.down('right'))-Number(session.down('left')),
       z:Number(session.down('forward'))-Number(session.down('back')),
-      fast:session.down('run'),jump:pendingJump,use:pendingUse,dash:pendingDash}
+      fast:session.down('run'),jump:pendingJump,use:pendingUse,dash:pendingDash,
+      ...(ecologyEnabled?{ecology:pendingUse?null:pendingEcology}:{})}
     clearEdges()
     return input
   }

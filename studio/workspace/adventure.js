@@ -30,20 +30,22 @@ export function mountAdventure(root,panel,api,refresh){
  const note=s=>{$('adv-note').textContent=s}
  const hint='Arraste para ver ao redor  ·  Roda para aproximar  ·  Botão direito para criar'
  const frame=title=>Object.assign(document.createElement('iframe'),{title})
- let session,score,baseline,idx=0,scene,pose,code,resources,player,pointer,brush,token=0,loading=false
+ let session,score,baseline,idx=0,scene,pose,code,resources,player,pointer,brush,token=0,loading=false,preparation=null
  let tab='',key='',gift=0,rank=0,point,anchor,radius=5,objects=new Map()
  function sync(){
    if(!session)return
    score=session.document
    $('adv-chapter').innerHTML=score.regions.map((r,k)=>'<option value="'+k+'">'+String(k+1).padStart(2,'0')+'　'+safe(r.name)+'</option>').join('')
    $('adv-chapter').value=idx
-   for(const id of ['play','save','publish','undo','redo'])lab(id).disabled=!!player||id==='undo'&&!session.canUndo||id==='redo'&&!session.canRedo
-   $('ws-stop').disabled=!player
-   $('ws-transport').classList.toggle('is-running',!!player)
+   for(const id of ['play','save','publish','undo','redo'])lab(id).disabled=!!player||id==='play'&&!!preparation||id==='undo'&&!session.canUndo||id==='redo'&&!session.canRedo
+   $('ws-stop').disabled=!player&&!preparation
+   $('ws-transport').classList.toggle('is-running',!!player||!!preparation)
    root.toggleAttribute('data-rehearsal',!!player)
  }
+ function cancelPreparation(){if(preparation){preparation=null;sync()}}
  const clear=()=>{pop.hidden=tree.hidden=true;brush=tab='';surface.classList.remove('painting')}
  const stop=()=>{
+   preparation=null
    player?.remove();player=null;sync()
    if(scene)scene.draw()
    note('De volta à cena · seleção e histórico preservados')
@@ -51,6 +53,7 @@ export function mountAdventure(root,panel,api,refresh){
  function close(){
    if(!session)return true
    if(serialize(score)!==baseline&&!confirm('Fechar sem salvar as alterações da campanha?'))return false
+   preparation=null
    token++;session=scene=pointer=code=resources=null
    player?.remove();player=null;world.replaceChildren();surface.replaceChildren();clear();host.hidden=true
    root.removeAttribute('data-adventure');root.removeAttribute('data-rehearsal');panel.removeAttribute('data-adventure')
@@ -63,6 +66,7 @@ export function mountAdventure(root,panel,api,refresh){
    if(!session)return
    const away=root.hasAttribute('data-document')
    if(away===host.hidden)return
+   if(away)cancelPreparation()
    host.hidden=away
    root.toggleAttribute('data-adventure',!away)
    if(!away){sync();note('De volta a '+score.regions[idx].name)}
@@ -129,6 +133,7 @@ export function mountAdventure(root,panel,api,refresh){
  }
  function edit(fn,rebuild=false){
    try{
+     cancelPreparation()
      session.edit(d=>fn(d,d.regions[idx]));sync()
      if(rebuild)render()
      else if(scene)pins(scene.view,scene.g)
@@ -139,9 +144,11 @@ export function mountAdventure(root,panel,api,refresh){
  function undo(redo=false){
    if(!session||player)return
    if(redo?!session.canRedo:!session.canUndo)return
+   cancelPreparation()
    redo?session.redo():session.undo();clear();sync();render()
  }
  function navigate(i){
+   cancelPreparation()
    clear();idx=i;key='';pose=initial();sync();render()
  }
  $('adv-chapter').onchange=e=>navigate(+e.target.value)
@@ -186,27 +193,43 @@ export function mountAdventure(root,panel,api,refresh){
    if(path.endsWith('/mode')||path.includes('/spawns/'))show(tab)
  }
  async function play(chapter){
-   if(player)return
-   const previous=session
+   if(player||preparation||!session||host.hidden||root.hasAttribute('data-document'))return
+   // The pending request owns the exact author snapshot and chapter at the
+   // time of Play. Editing, changing document, or canceling releases it.
+   const owner={session,score:session.document,chapter}
+   preparation=owner;sync()
+   const current=()=>preparation===owner&&session===owner.session&&!host.hidden&&!root.hasAttribute('data-document')
+   let launched
    try{
      note('Preparando o jogo…')
-     code??=await unpack('adv-code')
-     resources??=JSON.parse(await unpack('adv-resources'))
-     if(previous!==session||player)return
-     const html=assemble(score,code,resources,chapter)
-     player=frame('Jogo');player.id='adv-player';host.append(player);sync()
+     const nextCode=code??await unpack('adv-code')
+     if(!current())return
+     code=nextCode
+     const nextResources=resources??JSON.parse(await unpack('adv-resources'))
+     if(!current())return
+     resources=nextResources
+     const html=assemble(owner.score,code,resources,owner.chapter)
+     if(!current())return
+     launched=frame('Jogo');player=launched;preparation=null
+     player.id='adv-player';host.append(player);sync()
      writeFrame(player,html);player.contentWindow.focus()
-     if(chapter>=0){
+     if(owner.chapter>=0){
        const win=player.contentWindow,doc=win.document
        // The game creates its entry menu asynchronously.
        const enter=()=>{
+         if(player!==launched||session!==owner.session){observer.disconnect();return}
          const play=[...doc.querySelectorAll('#menu button')].find(btn=>btn.textContent.includes('Jogar capítulo'))
          if(play){observer.disconnect();play.click()}
        }
        const observer=new win.MutationObserver(enter)
        observer.observe(doc.body,{childList:true,subtree:true});enter()
      }
-   }catch(e){stop();note(e.message)}
+   }catch(e){
+     if(preparation!==owner&&(!launched||player!==launched))return
+     stop();note(e.message)
+   }finally{
+     if(preparation===owner){preparation=null;sync()}
+   }
  }
  async function download(publish){
    const snapshot=score,name=snapshot.title.replace(/[^\p{L}0-9_-]+/gu,'-')
@@ -232,7 +255,7 @@ export function mountAdventure(root,panel,api,refresh){
  window.addEventListener('keydown',e=>{
    if(!session||host.hidden||$('ws-modal').open||player)return
    e.stopImmediatePropagation()
-   if(e.key==='Escape'){clear();return}
+   if(e.key==='Escape'){if(preparation){e.preventDefault();stop()}else clear();return}
    if(e.target.matches('textarea,input,select'))return
    if(e.ctrlKey||e.metaKey){
      if(['z','y','s'].includes(e.key.toLowerCase())){

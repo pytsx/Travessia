@@ -210,16 +210,21 @@ export function responsiveSurface(lease,{field,position,weather}){
  const initial=getField()
  const habitat=initial?.ecology||initial?.genesis||initial?.climatology?.sampleAt
  const signals=habitat&&!recipe.morphology.coat?borrowSignals(lease):null
- let closed=false,site,x,z,revision,owner,bytes=0
+ let closed=false,site,x,z,revision,owner,ecology,genesis,climatology,bytes=0
  const update=()=>{
-  const current=getField(),next=current?.ecology?.revision
-  if(!site||owner!==current||position.x!==x||position.z!==z||revision!==next){
+  // The terrain wrapper may outlive a native ecological/history owner.
+  // Equal revision numbers identify time only within the same authority.
+  const current=getField(),nextEcology=current?.ecology,nextGenesis=current?.genesis,nextClimatology=current?.climatology
+  const next=nextEcology?.revision
+  if(!site||owner!==current||ecology!==nextEcology||genesis!==nextGenesis||climatology!==nextClimatology||
+     position.x!==x||position.z!==z||revision!==next){
    // Publish the cache key only after the new authority has been read.
    // A failed field replacement must not relabel the previous site's
    // retained moisture and colonization as the new world's observation.
    const nextX=position.x,nextZ=position.z
    const observation=materialSiteAt(current,nextX,nextZ)
-   owner=current;site=observation;x=nextX;z=nextZ;revision=next
+   owner=current;ecology=nextEcology;genesis=nextGenesis;climatology=nextClimatology
+   site=observation;x=nextX;z=nextZ;revision=next
   }
   const sky=weather?.(x,z)
   const retained=owner?.ecology||owner?.genesis?site.moisture:sky?.wet??site.moisture

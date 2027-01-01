@@ -218,6 +218,7 @@ export async function laboratory(published) {
     leave: leavePlayer,
     camera: () => view.turnCamera(),
     operationPresentation: receipt => view.operationCue(receipt),
+    ecologyPresentation: presentEcologyContact,
   })
   const playProfilePanel=editor?mountPlayProfilePanel($('play-profile-mount'),{
     document:()=>edits.document,edit:fn=>change(fn),hardware:()=>({...player.hardware,hdrActive:view.opticalAvailable}),
@@ -889,21 +890,19 @@ export async function laboratory(published) {
   }
   let lastEcologyDay=0,ecoHint='',hintUntil=0
   if(!editor)window.addEventListener('pagehide',()=>{if(ecosystemSave&&player.body)ecosystemSave.save(field.ecology,climate)})
-  window.addEventListener('keydown',event=>{
-    if(!running||!player.body||!field?.ecology||event.repeat||event.ctrlKey||event.altKey||event.metaKey||
-       !['KeyH','KeyJ'].includes(event.code)||event.target?.matches?.('input,textarea,select,[contenteditable]'))return
-    if(field.voxelDatum&&Math.abs(field.ecology.sample('height',player.body.x,player.body.z)-player.body.y)>1.2)return
-    const take=event.code==='KeyH'
-    const changed=field.ecology.interact(player.body,take?'take':'place')
+  function presentEcologyContact(action,changed){
+    const take=action==='take'
+    let saved=true
     if(changed){
       // Only a committed physical ecology mutation retires the old route;
       // the climate scheduler's moisture/tint revisions do not.
       if(doc.navigation){navigation.invalidate();void navigation.calculate()}
-      ecosystemSave?.save(field.ecology,climate)
+      if(ecosystemSave)saved=ecosystemSave.save(field.ecology,climate)
     }
-    ecoHint=take?(changed?'Pedra recolhida':'Aproxime-se de uma pedra'):(changed?'Pedra depositada':'Recolha uma pedra e procure espaço livre')
+    ecoHint=take?(changed?'Pedra recolhida':'Aproxime-se de uma pedra sem obstáculos'):(changed?'Pedra depositada':'Recolha uma pedra e procure espaço livre')
+    if(changed&&!saved)ecoHint+=' · alteração ainda não salva'
     hintUntil=time+3
-  })
+  }
   function step() {
     if(doc?.voxelTerrain&&!player.body)throw Error('Inicie Jogar para explorar o terreno volumétrico.')
     if(editor&&posePreview.blocked)return

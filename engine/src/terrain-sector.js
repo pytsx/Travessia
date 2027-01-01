@@ -144,5 +144,22 @@ export function createTerrainResidency({field,scene,material,physics,cells=128,r
   }
   return {update,ready,desiredKeys,get readyKeys(){return [...resident.keys()]},get backlog(){return stream.backlog+queue.pending.length},get failed(){return failure},
     get stats(){return {resident:resident.size,render:group.children.length,created,released,peak,physics:physics.terrainCount,queue:queue.metrics}},
-    dispose(){if(disposed)return;disposed=true;stream.dispose();queue.dispose();for(const [key,value] of resident)unload(key,value);group.removeFromParent()}}
+    dispose(){
+      if(disposed)return
+      disposed=true
+      // Each owner still needs retirement when another owner reports failure.
+      // The resident ledger also covers resources admitted by loadSector but
+      // not yet published by the stream's asynchronous continuation.
+      const errors=[],retire=fn=>{try{fn()}catch(error){errors.push(error)}}
+      retire(()=>stream.dispose())
+      retire(()=>queue.dispose())
+      for(const [key,value] of resident)retire(()=>unload(key,value))
+      // A stream that stopped on a release error may still hold references to
+      // retired peers. Clear those entries; unload's lease fence prevents a
+      // second release. With complete stream retirement this is a no-op.
+      if(stream.count)retire(()=>stream.dispose())
+      retire(()=>group.removeFromParent())
+      if(errors.length===1)throw errors[0]
+      if(errors.length)throw new AggregateError(errors,'Terrain residency disposal failed')
+    }}
 }
