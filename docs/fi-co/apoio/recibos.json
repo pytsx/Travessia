@@ -140,7 +140,7 @@
       "queries": 1548
     },
     "divinaDefaultAfter": {
-      "peakMm": 268.84172053314035,
+      "peakMm": 0,
       "lengthError": 5.58417147283885e-06,
       "maxRadius": 0.6588507298199447,
       "flight": 50,
@@ -195,6 +195,64 @@
         "geometries": 100,
         "textures": 61
       }
-    ]
+    ],
+    "divinaDefaultAfterPartial": {
+      "peakMm": 268.84172053314035,
+      "lengthError": 5.58417147283885e-06,
+      "maxRadius": 0.6588507298199447,
+      "flight": 50,
+      "land": 82,
+      "queries": 1988
+    },
+    "brasa": {
+      "pass": true,
+      "errors": [],
+      "network": [],
+      "far": {
+        "phase": "01-free",
+        "time": 0.6833333333333338,
+        "clearance": 1.8001896795178445,
+        "grounded": true,
+        "spells": 0,
+        "orbClear": true,
+        "lightClear": true
+      },
+      "near": {
+        "phase": "02-near",
+        "time": 1.4499999999999997,
+        "clearance": 0.3951101916787294,
+        "grounded": true,
+        "spells": 0,
+        "orbClear": true,
+        "lightClear": true
+      },
+      "tap": {
+        "phase": "03-tap",
+        "time": 1.4666666666666663,
+        "clearance": 0.3951002729013504,
+        "grounded": true,
+        "spells": 1,
+        "orbClear": null,
+        "lightClear": true
+      },
+      "release": {
+        "phase": "06-release",
+        "time": 2.8999999999999946,
+        "clearance": 0.39530531080391507,
+        "grounded": true,
+        "spells": 2,
+        "orbClear": null,
+        "lightClear": true
+      },
+      "gateNear": {
+        "phase": "09-gate-near",
+        "time": 4.849999999999988,
+        "clearance": 0.3951031078695416,
+        "grounded": true,
+        "spells": 2,
+        "orbClear": true,
+        "lightClear": true
+      }
+    }
   }
 }
