@@ -55,18 +55,63 @@ export function remember(slot) {
 export function saveSettings(settings){
   return settingsStore.writeLegacy([{key:'comedia.settings',value:settings}]).status==='ok'
 }
-export function save(data) {
-  if(!record(data)||typeof data.name!=='string')return false
-  // Recovery is explicit on save, never on inspection. Names are generated
-  // from the prior consistent view, then saved alongside the original slot.
-  if(campaignStore.recoverLegacy().status!=='ok')return false
+// The real profile chooser admits an owner against exactly the bytes it
+// observed, even if the player explicitly chooses to restart. Game retains
+// the same data object across chapter/atlas/seed transitions. Do not add
+// owner metadata to legacy saves or silently re-admit a stale data object.
+const owners=new WeakMap()
+export function openCampaignSlot(name,free=false){
+  const slot=scope+key(name,free),entry=campaignStore.readLegacy(slot)
+  return Object.freeze({
+    value:entry.status==='ok'?entry.value:null,
+    admit(data){
+      if(!record(data)||typeof data.name!=='string'||scope+key(data.name,data.free)!==slot)
+        throw Error('Perfil de campanha incompatível.')
+      if(!owners.has(data))owners.set(data,{slot,raw:entry.raw??null,
+        blocked:['missing','ok'].includes(entry.status)?null:entry.status})
+      return data
+    }
+  })
+}
+function saveRecord(data,owner=null) {
+  if(!record(data)||typeof data.name!=='string')return 'invalid'
+  const slot=scope+key(data.name,data.free)
+  if(owner&&(owner.slot!==slot||owner.blocked))return owner.blocked??'invalid'
+  // Recovery is explicit on save, never on inspection. The exact
+  // predecessor must still belong to this owner after recovery, before
+  // any new journal/slot or profile list is written. Not a cross-tab lock.
+  const recovered=campaignStore.recoverLegacy()
+  if(recovered.status!=='ok')return recovered.status
+  let expected
+  if(owner){
+    const current=campaignStore.readLegacy(slot)
+    if(!['missing','ok'].includes(current.status))return current.status
+    if((current.raw??null)!==owner.raw)return owner.blocked='conflict'
+    try{expected=JSON.stringify(data)}catch{return 'invalid'}
+  }
   const names=campaignStore.readLegacy(scope+'comedia.names',profileList)
-  if(!['missing','ok'].includes(names.status))return false
+  if(!['missing','ok'].includes(names.status))return names.status
   const profiles=names.value??[]
-  return campaignStore.writeLegacy([
-    {key:scope+key(data.name,data.free),value:data},
+  const result=campaignStore.writeLegacy([
+    {key:slot,value:data},
     {key:scope+'comedia.names',value:[data.name,...profiles.filter(n=>n!==data.name)],validate:profileList}
-  ]).status==='ok'
+  ])
+  if(result.status!=='ok'||!owner)return result.status
+  // The legacy journal retains its existing rollback/retry behavior. On a
+  // successful commit, however, an uncertain receipt cannot authorize a
+  // later overwrite. Reopen the slot instead of accepting a stale owner.
+  const written=campaignStore.readLegacy(slot)
+  if(written.status!=='ok')return owner.blocked=written.status==='missing'?'conflict':written.status
+  if(written.raw!==expected)return owner.blocked='conflict'
+  owner.raw=written.raw
+  return 'ok'
+}
+// Preserve non-owner legacy callers; the production Game dispatch explicitly
+// uses the owned admission contract for every ordinary campaign/atlas visit.
+export function save(data){return saveRecord(data)==='ok'}
+export function saveOwnedCampaign(data){
+  const owner=owners.get(data)
+  return owner?saveRecord(data,owner):'unavailable'
 }
 export function count(n, one, many) {
   return n + ' ' + (n === 1 ? one : many)
