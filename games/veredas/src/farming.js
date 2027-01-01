@@ -120,7 +120,15 @@ export async function farm(save,options) {
   const climatology=world.land.climatology?.recipe??null
   const soilHydrationAt=options?.soilHydrationAt??null
   const cropWeather=createCropWeatherCache(data.seed,climatology)
-  const advance=(b,tick)=>advanceBed(data.seed,b,tick,climatology,soilHydrationAt,cropWeather)
+  const advance=(b,tick)=>{
+    // The optional physical reservoir may reject after the legacy crop
+    // kernel has advanced its moisture clock. Keep that partial state out
+    // of a native bed; its scheduler can retain the existing quarantine.
+    if(!soilHydrationAt||boundary(tick)<=b.last)return advanceBed(data.seed,b,tick,climatology,soilHydrationAt,cropWeather)
+    const before={...b}
+    try{return advanceBed(data.seed,b,tick,climatology,soilHydrationAt,cropWeather)}
+    catch(error){Object.assign(b,before);throw error}
+  }
   const physicalMoisture=soilHydrationAt?b=>Math.min(1,b.moisture+soilHydrationAt(b,boundary(data.tick),'presentation')):null
   try{validateBeds(data,world.land)}catch(e){world.dispose();throw e}
   // Pilot is explicit (test-host switch or an already opted-in save).
@@ -301,7 +309,21 @@ export async function farm(save,options) {
     },stepWaterCultivation(beds){
       // Coupled fixed-clock boundary for physically wetted beds. The
       // generic environmental scheduler may still advance other beds.
-      if(data.tick%60===0)for(const b of beds)if(data.beds.includes(b)&&world.editable(b.x,b.z))advance(b,data.tick)
+      if(data.tick%60===0){
+        let quarantined
+        for(const b of beds)if(data.beds.includes(b)&&world.editable(b.x,b.z)){
+          const before=b.last
+          advance(b,data.tick)
+          // Explicit native basin servicing proved this exact resident bed
+          // could consume previously failed time. Do not resume a different
+          // owner, a no-op or an owner whose repair itself rejected.
+          if(scheduler&&environmentReceipt?.quarantined!==0&&b.last>before&&registered.get(region(b.x,b.z))?.includes(b)){
+            quarantined??=new Set(scheduler.checkpoint().failed)
+            const id='bed/'+b.x+','+b.z
+            if(quarantined.has(id)){scheduler.resume(id);quarantined.delete(id)}
+          }
+        }
+      }
     }}:{}),
     ...(scheduler?{stepEnvironment,environmentReceipt:()=>environmentReceipt&&structuredClone(environmentReceipt)}:{})}
 }

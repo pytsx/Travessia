@@ -6,6 +6,8 @@ import {createNavigationMesh,navigationGeometry,routePlanner} from '@travessia/e
 import {staticNavigationSolids} from '../navigation.js'
 const finite=(n,a,b)=>Number.isFinite(n)&&n>=a&&n<=b
 const keys=(o,fields)=>o&&Object.getPrototypeOf(o)===Object.prototype&&Object.keys(o).length===fields.length&&fields.every(k=>Object.hasOwn(o,k))
+const paintedWade='wade-painted-river-v1'
+const paintedRecipe=doc=>Array.isArray(doc.ecology?.strokes)&&doc.ecology.strokes.some(s=>s?.kind==='river')
 export function validateNpcPatrols(doc,extent){
   const profile=doc.npcPatrols
   if(profile===undefined)return []
@@ -16,12 +18,14 @@ export function validateNpcPatrols(doc,extent){
   const ids=new Set()
   for(const p of profile.actors){
     const e=doc.entities.find(e=>e.id===p?.actorId)
-    if(!keys(p,['actorId','points','speed','range','halfAngle','memory',...(p?.chase===true?['chase']:[])])||!e||ids.has(p.actorId)||e.kind!=='actor'||!e.solid||e.scale!==1||e.y!==0||
+    if(!keys(p,['actorId','points','speed','range','halfAngle','memory',...(p?.chase===true?['chase']:[]),...(p?.waterMovement===paintedWade?['waterMovement']:[])])||!e||ids.has(p.actorId)||e.kind!=='actor'||!e.solid||e.scale!==1||e.y!==0||
       !Array.isArray(p.points)||p.points.length<2||p.points.length>8||
       !p.points.every(q=>keys(q,['x','z'])&&finite(q.x,-30,30)&&finite(q.z,-30,30))||
       p.points.some((q,i)=>Math.hypot(q.x-p.points[(i+1)%p.points.length].x,q.z-p.points[(i+1)%p.points.length].z)<.8)||
       !finite(p.speed,.3,2)||!finite(p.range,1,12)||!finite(p.halfAngle,.2,Math.PI)||!finite(p.memory,.2,6))
       throw Error('Patrulha inválida: use humano sólido, escala 1, dois a oito pontos separados e limites de movimento.')
+    if(p.waterMovement===paintedWade&&(!paintedRecipe(doc)||valley))
+      throw Error('A locomoção aquática desta patrulha requer rio pintado residente.')
     if(doc.studioRecipes?.links.some(link=>link.target===p.actorId&&['body','behavior'].includes(doc.studioRecipes.items.find(x=>x.key===link.key)?.kind)))
       throw Error('Uma patrulha não pode competir com um vínculo de corpo ou comportamento.')
     ids.add(p.actorId)
@@ -41,6 +45,12 @@ export async function createNpcPatrolSession(doc,{sim,field,physics,extent=32,sa
   const profiles=validateNpcPatrols(doc,extent)
   if(!profiles.length)return null
   if(!physics?.sync||!physics?.step||!sim?.claimNpcPose)throw Error('Patrulha sem porta física residente.')
+  // The opt-in uses the actual committed painted river's stage. Native
+  // valley waves need their own authoritative clock and are not this mode.
+  const aquatic=profiles.some(p=>p.waterMovement===paintedWade)
+  const river=aquatic?field.ecology?.river:null
+  if(aquatic&&(!river||field.riverWater!==river||typeof river.pace!=='function'||typeof river.drift!=='function'))
+    throw Error('Patrulha sem autoridade do rio pintado.')
   const geometry=navigationGeometry(field,staticNavigationSolids(doc.entities,sim.colliders()),{extent,spacing:.5})
   const mesh=await createNavigationMesh({...geometry,cellSize:.25,cellHeight:.15,radius:.36,height:1.8,maxStep:.28,maxSlope:45})
   if(!mesh)throw Error('Patrulha sem navegação nativa.')
@@ -67,12 +77,25 @@ export async function createNpcPatrolSession(doc,{sim,field,physics,extent=32,sa
       rows.push(row)
       if(restore)lease.move({...body,y:self.y-1.5,travel:body.travel??body.yaw})
       row.behavior=createBehavior(recipe(p),{actor,visit,seed:doc.seed,home:{x:e.x,z:e.z},checkpoint:restore?.behavior})
-      row.movement=behaviorMovement({actor,visit,body,planner,index:rows.length-1,controller:{step(body,dt,opts){physics.step(body,dt,{...opts,exceptId:e.id})}}})
+      row.movement=behaviorMovement({actor,visit,body,planner,index:rows.length-1,controller:{step(body,dt,opts){
+        // Same native pace/current used by Studio player movement. No new
+        // route engine, support solver, wave clock or swimming policy.
+        if(p.waterMovement===paintedWade){
+          const pace=river.pace(body),flow=river.drift(body,tick/60,dt)
+          if(!finite(pace,0,1)||![flow?.dx,flow?.dz].every(Number.isFinite))
+            throw Error('Resposta aquática inválida para patrulha.')
+          if(pace!==1||flow.dx!==0||flow.dz!==0)
+            opts={...opts,dx:(opts.dx??0)*pace+flow.dx,dz:(opts.dz??0)*pace+flow.dz}
+        }
+        physics.step(body,dt,{...opts,exceptId:e.id})
+      }}})
     }
     return Object.freeze({
       intent(id){return rows.find(r=>r.id===id)?.intent},
       step(player,disabled){
         if(disposed)throw Error('Patrulha encerrada.')
+        if(aquatic&&(field.riverWater!==river||field.ecology?.river!==river))
+          throw Error('Autoridade aquática da patrulha mudou.')
         if(!player||![player.x,player.y,player.z,player.r].every(Number.isFinite))throw Error('Jogador inválido para patrulha.')
         point.x=player.x;point.z=player.z;point.y=field.height(player.x,player.z)+player.y+1.5
         const occupied={id:playerCollider,x:player.x,z:player.z,r:player.r,bottom:point.y-1.5,top:point.y+.3}
