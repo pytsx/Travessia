@@ -18,11 +18,11 @@ export function sceneStrip({api,root,button,view,graph}){
     n.id='ws-'+id;n.type=type;n.setAttribute('aria-label',text);n.placeholder=text;n.value=value
     return n
   }
-  let info,stamp,kind
-  const hide=()=>{panel.hidden=true;kind=null}
-  const open=(task,title)=>{
-    if(kind===task)return false
-    kind=task;panel.hidden=false;panel.replaceChildren()
+  let info,stamp,kind,context
+  const hide=()=>{panel.hidden=true;kind=null;context=null}
+  const open=(task,title,key='')=>{
+    if(kind===task&&context===key)return false
+    kind=task;context=key;panel.hidden=false;panel.replaceChildren()
     panel.className=task
     const header=node('header',panel)
     node('b',header,title);button(header,'Fechar','x',hide)
@@ -36,7 +36,7 @@ export function sceneStrip({api,root,button,view,graph}){
     }catch(e){note.textContent=e.message;return false}
   }
   const start=()=>{
-    open('create','Transformar esta cena em campanha')
+    if(!open('create','Transformar esta cena em campanha'))return
     const title=input(panel,'film','Nome da campanha'),chapter=input(panel,'first','Nome desta cena')
     button(panel,'Iniciar campanha','flag',()=>act({type:'start',id:crypto.randomUUID(),title:title.value.trim(),chapter:chapter.value.trim()}),'start')
     title.focus()
@@ -102,14 +102,14 @@ export function sceneStrip({api,root,button,view,graph}){
     button(fields,'Mapa','path',graph.open,'map')
   }
   function operation(at){
-    open('operation',at?'Quando chegar ao ponto':'Quando interagir com o alvo')
+    if(!open('operation',at?'Quando chegar ao ponto':'Quando interagir com o alvo',at?JSON.stringify([at.x,at.z]):'selection'))return
     const label=input(panel,'operation','Nome do acontecimento',at?'Chegar ao local':'Acender o farol')
     node('small',panel,[...info.steps,'Esta etapa',info.mission.when==='operation'?'Liberar saída':'Concluir percurso'].join(' → '))
     button(panel,'Adicionar etapa','flag',()=>act({type:at?'marker':'interact',...at,label:label.value.trim()}),'step')
     label.select()
   }
   function material(more){
-    open('surface','Aplicar à seleção')
+    if(!open('surface','Aplicar à seleção'))return
     button(panel,'Criar ou ajustar material','blocks',()=>{hide();more()})
     const options=node('div',panel);options.className='ws-places'
     for(const item of api.catalog().filter(c=>c.material)){

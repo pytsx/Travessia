@@ -11,30 +11,45 @@ export function configureSceneAtmosphere(scene,spec){
   if(!scene?.isScene||!spec||!Number.isInteger(spec.color)||spec.color<0||spec.color>0xffffff)throw new TypeError('Invalid scene atmosphere')
   const {density,near,far,layer,hdrFogComposition='linear'}=spec
   if(!['linear','display'].includes(hdrFogComposition))throw new TypeError('Invalid HDR fog composition')
-  if(density!=null){if(!finite(density)||density<=0)throw new RangeError('Invalid exponential atmosphere');scene.fog=new T.FogExp2(spec.color,density)}
-  else{if(!finite(near)||near<0||!finite(far)||far<=near)throw new RangeError('Invalid linear atmosphere');scene.fog=new T.Fog(spec.color,near,far)}
+  let fog
+  if(density!=null){if(!finite(density)||density<=0)throw new RangeError('Invalid exponential atmosphere');fog=new T.FogExp2(spec.color,density)}
+  else{if(!finite(near)||near<0||!finite(far)||far<=near)throw new RangeError('Invalid linear atmosphere');fog=new T.Fog(spec.color,near,far)}
+  let policy
   if(layer){
     const {height,dryHeight=height,variation=.08,frequency=.05,strength=.75,clear=0,optics='legacy-v1'}=layer
     if(!['legacy-v1','column-v1'].includes(optics)||!finite(height)||height<=0||!finite(dryHeight)||dryHeight<=0||dryHeight>height||!finite(variation)||variation<0||variation>.45||!finite(frequency)||frequency<=0||!finite(strength)||strength<0||strength>1||!finite(clear)||clear<0)throw new RangeError('Invalid atmosphere layer policy')
-    configureAtmosphereOptics(scene,optics)
+    policy=Object.freeze({height,dryHeight,variation,frequency,strength,clear,optics})
+  }
+  // Native fog and its layer policy are admitted as one configuration.
+  scene.fog=fog
+  if(policy){
+    configureAtmosphereOptics(scene,policy.optics)
     enableLayeredAtmosphere(scene)
-    scenes.set(scene,{policy:Object.freeze({height,dryHeight,variation,frequency,strength,clear,optics}),fogAmount:0,heightOrigin:0,time:0,worldOffset:[0,0,0],envelope:null})
+    scenes.set(scene,{policy,fogAmount:0,heightOrigin:0,time:0,worldOffset:[0,0,0],envelope:null})
   }else{scenes.delete(scene);configureAtmosphereOptics(scene,'legacy-v1')}
   configureHDRFogComposition(scene,hdrFogComposition)
-  return scene.fog
+  return fog
 }
 export function updateSceneAtmosphere(scene,{color,density,near,far,heightOrigin,time,worldOffset,fogAmount}={}){
   const fog=scene.fog,state=scenes.get(scene)
   if(!fog)return
   if(fogAmount!==undefined&&(!finite(fogAmount)||fogAmount<0||fogAmount>1))throw new RangeError('Invalid atmospheric fog amount')
-  if(color!==undefined)fog.color.set(color)
-  if(density!==undefined){if(!fog.isFogExp2||!finite(density)||density<=0)throw new RangeError('Invalid atmosphere density');fog.density=density}
+  // Validate the whole observation before changing the native fog or its
+  // persistent optical field. Rejected updates must not leave a mixed scene.
+  if(density!==undefined&&(!fog.isFogExp2||!finite(density)||density<=0))throw new RangeError('Invalid atmosphere density')
+  const n=near??fog.near,f=far??fog.far
   if(near!==undefined||far!==undefined){
-    const n=near??fog.near,f=far??fog.far
     if(!fog.isFog||!finite(n)||n<0||!finite(f)||f<=n)throw new RangeError('Invalid atmosphere range')
-    fog.near=n;fog.far=f
   }
-  if(state){if(fogAmount!==undefined)state.fogAmount=fogAmount;if(heightOrigin!==undefined&&finite(heightOrigin))state.heightOrigin=heightOrigin;if(time!==undefined&&finite(time))state.time=time;if(worldOffset!==undefined){if(worldOffset.length!==3||!worldOffset.every(finite))throw new RangeError('Invalid atmosphere world offset');state.worldOffset=[...worldOffset]}}
+  let offset
+  if(state&&worldOffset!==undefined){
+    if(worldOffset.length!==3||!worldOffset.every(finite))throw new RangeError('Invalid atmosphere world offset')
+    offset=[...worldOffset]
+  }
+  if(color!==undefined)fog.color.set(color)
+  if(density!==undefined)fog.density=density
+  if(near!==undefined||far!==undefined){fog.near=n;fog.far=f}
+  if(state){if(fogAmount!==undefined)state.fogAmount=fogAmount;if(heightOrigin!==undefined&&finite(heightOrigin))state.heightOrigin=heightOrigin;if(time!==undefined&&finite(time))state.time=time;if(offset)state.worldOffset=offset}
 }
 // Optional temporary context (bridge, cinematic, etc.), never stored in save.
 export function setSceneAtmosphereEnvelope(scene,profile,amount,options={}){
