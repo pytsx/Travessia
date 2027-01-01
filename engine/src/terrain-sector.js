@@ -31,7 +31,28 @@ export function* terrainSectorSteps({field,x,z,cells=128,uvScale=5,maskAt=(_x,_z
   const geometry=yield* terrainSurfaceSteps({field:{heights,resolution:cells,materialBlendAtVertex:k=>field.materialBlendAtVertex?.((top+Math.floor(k/localStride))*stride+left+k%localStride)??-1,...(field.terrainDeposit?{terrainDeposit:{byteAtVertex:k=>field.terrainDeposit.byteAtVertex((top+Math.floor(k/localStride))*stride+left+k%localStride)}}:{})},extent:size/2,resolution:cells,uvScale,
     maskAt:(u,v,ny,out,k)=>maskAt(u+cx,v+cz,ny,out,(top+Math.floor(k/localStride))*stride+left+k%localStride)})
   geometry.translate(cx,0,cz)
-  const {position,uv,normal,color}=geometry.attributes,sample=[0,1,1],v=new T.Vector3()
+  const {position,uv,normal,color}=geometry.attributes,sample=[0,1,1]
+  // Match the monolithic native terrain's area-weighted triangle stars at
+  // shared edges. Central finite differences disagree on nonlinear terrain,
+  // and a different normalY also alters the authored material blend.
+  // Use the same global Float32 positions, triangle order and accumulation
+  // as terrainSurfaceSteps/Three.computeVertexNormals. No extra mesh or
+  // per-frame work: at most six incident triangles per edge vertex.
+  const a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3(),cb=new T.Vector3(),ab=new T.Vector3(),sum=new T.Vector3()
+  const read=(v,gx,gz)=>v.set(Math.fround(gx*field.step-extent),Math.fround(field.heights[gz*stride+gx]),Math.fround(gz*field.step-extent))
+  function edgeNormal(gx,gz){
+    sum.set(0,0,0)
+    const k=gz*stride+gx
+    function triangle(x1,z1,x2,z2,x3,z3){
+      if(z1*stride+x1!==k&&z2*stride+x2!==k&&z3*stride+x3!==k)return
+      read(a,x1,z1);read(b,x2,z2);read(c,x3,z3);cb.subVectors(c,b).cross(ab.subVectors(a,b))
+      sum.set(Math.fround(sum.x+cb.x),Math.fround(sum.y+cb.y),Math.fround(sum.z+cb.z))
+    }
+    for(let z=Math.max(0,gz-1);z<=Math.min(field.resolution-1,gz);z++)for(let x=Math.max(0,gx-1);x<=Math.min(field.resolution-1,gx);x++){
+      triangle(x,z,x,z+1,x+1,z);triangle(x,z+1,x+1,z+1,x+1,z)
+    }
+    return sum.normalize()
+  }
   for(let j=0;j<=cells;j++){
     for(let i=0;i<=cells;i++){
       const k=j*localStride+i,gx=left+i,gz=top+j
@@ -39,11 +60,8 @@ export function* terrainSectorSteps({field,x,z,cells=128,uvScale=5,maskAt=(_x,_z
       position.setX(k,px);position.setZ(k,pz)
       uv.setXY(k,px/uvScale,pz/uvScale)
       if(i===0||i===cells||j===0||j===cells){
-        const a=Math.max(0,gx-1),b=Math.min(field.resolution,gx+1),c=Math.max(0,gz-1),d=Math.min(field.resolution,gz+1)
-        const dx=(field.heights[gz*stride+b]-field.heights[gz*stride+a])/((b-a)*field.step)
-        const dz=(field.heights[d*stride+gx]-field.heights[c*stride+gx])/((d-c)*field.step)
-        v.set(-dx,1,-dz).normalize()
-        normal.setXYZ(k,v.x,v.y,v.z);maskAt(px,pz,v.y,sample,gz*stride+gx);const substrate=field.materialBlendAtVertex?.(gz*stride+gx)??-1;if(substrate>=0)sample[0]=substrate;color.setXYZ(k,...sample)
+        const v=edgeNormal(gx,gz)
+        normal.setXYZ(k,v.x,v.y,v.z);maskAt(position.getX(k),position.getZ(k),normal.getY(k),sample,gz*stride+gx);const substrate=field.materialBlendAtVertex?.(gz*stride+gx)??-1;if(substrate>=0)sample[0]=substrate;color.setXYZ(k,...sample)
       }
     }
     if((j+1)%16===0)yield

@@ -558,6 +558,7 @@ export function daylight(
     time = 0,
     frames = 0
   const focus = new T.Vector3(),
+    worldEye = new T.Vector3(),
     axis = new T.Vector3(),
     previous = new T.Vector3()
   function bind(mat) {
@@ -689,8 +690,11 @@ export function daylight(
       const width = Math.min([88, 144, 240][quality], Math.max(1, Math.ceil(w / 4)))
       fog.setSize(width, Math.max(1, Math.round((width * h) / w)))
       pixel.set(0, 0)
+      // getWorldDirection already updates the ancestor chain. Use the same
+      // rendered world eye for shadow focus, fog origin and the fog cache.
       eye.getWorldDirection(axis)
-      focus.copy(eye.position).addScaledVector(axis, span * 0.225)
+      worldEye.setFromMatrixPosition(eye.matrixWorld)
+      focus.copy(worldEye).addScaledVector(axis, span * 0.225)
       sun.position.copy(dir)
       sun.updateMatrixWorld()
       const cause = shadow.autoUpdate || shadow.needsUpdate ? 'invalidated'
@@ -794,20 +798,20 @@ export function daylight(
           depthLayers: baked ? 2 : 1, captures: frames,
         })
         monitor.mark('sombras')
-        uniforms.eye.value.copy(eye.position)
+        uniforms.eye.value.copy(worldEye)
         uniforms.viewToWorld.value
           .extractRotation(eye.matrixWorld)
           .multiply(eye.projectionMatrixInverse)
         if (!incrementalShadows || beam || fogFrame !== frames || fogWidth !== fog.width ||
             fogHeight !== fog.height || fogRange !== uniforms.solarRange.value ||
             !fogRay.equals(uniforms.viewToWorld.value) || !fogSun.equals(uniforms.solarDir.value) ||
-            !fogEye.equals(eye.position)) {
+            !fogEye.equals(worldEye)) {
           gl.setRenderTarget(fog)
           gl.render(quad, eye)
           if (incrementalShadows && !beam) {
             fogRay.copy(uniforms.viewToWorld.value)
             fogSun.copy(uniforms.solarDir.value)
-            fogEye.copy(eye.position)
+            fogEye.copy(worldEye)
             fogFrame = frames
             fogWidth = fog.width
             fogHeight = fog.height

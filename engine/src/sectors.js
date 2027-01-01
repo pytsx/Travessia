@@ -13,11 +13,19 @@ export function sectors(
   padding = 0,
   lights = null,
   visibleBounds = null,
+  excludedCells = null,
 ) {
   const geo = mesh.geometry,
     src = geo.index.array,
     tiles = [],
     point = new T.Vector3()
+  // Optional immutable row-major cell exclusions for replacement surfaces.
+  // Compile only real surviving triangle indices; do not draw degenerate
+  // placeholders or change the bounded per-view compaction contract.
+  if (excludedCells !== null && (!(excludedCells instanceof Uint8Array) ||
+      excludedCells.length !== columns*rows || excludedCells.some(v=>v>1) ||
+      src.length !== columns*rows*6)) throw RangeError('Invalid sector cell mask')
+  const masked = excludedCells !== null && excludedCells.some(v=>v!==0)
   if (lights) mesh.material = [mesh.material, unlitByPoints(mesh.material)]
   const positions = geo.attributes.position
   // A tile's bounds are the union of its distinct indexed vertices. Triangle
@@ -41,6 +49,7 @@ export function sectors(
         let at = 0
         for (let j = z; j < endZ; j++)
           for (let k = x; k < endX; k++) {
+            if (masked && excludedCells[j*columns+k]) continue
             const index = (columnMajor ? k * rows + j : j * columns + k) * 6
             for (let t = 0; t < 6; t++) {
               const id = src[index + t]
@@ -56,7 +65,7 @@ export function sectors(
             }
           }
         bounds.expandByScalar(padding)
-        tiles.push({ bounds, ids, visible: null })
+        tiles.push({ bounds, ids:at===ids.length?ids:ids.subarray(0,at), visible:masked?(at?1:0):null })
       }
   }
   const frustum = new T.Frustum(),
@@ -83,12 +92,14 @@ export function sectors(
     }
     frustum.setFromProjectionMatrix(vp)
     // A world-space horizon cannot classify a translated or reflected grid.
-    choose(frustum, offsetXZ, false, offsetXZ ? null : hidden)
+    // A cut replacement may invalidate the old continuous height-grid proof.
+    // Preserve frustum and light culling, but never use that horizon on holes.
+    choose(frustum, offsetXZ, false, masked || offsetXZ ? null : hidden)
   }
   function choose(view, offsetXZ, temporary, hidden) {
     let changed = false
     for (const tile of tiles) {
-      const visible = !view.intersectsBox(tile.bounds) || hidden?.(tile.bounds)
+      const visible = !tile.ids.length || !view.intersectsBox(tile.bounds) || hidden?.(tile.bounds)
         ? 0
         : lights &&
             !lights.intersectsBox(offsetXZ ? moved.copy(tile.bounds).translate(shift) : tile.bounds)
@@ -135,6 +146,7 @@ export function sectors(
   // scene preparation. No new map or cost for non-editable sector users.
   let gridEdits=false
   select.enableGridPositionEdits=()=>{
+    if(masked)throw Error('Masked sector topology requires replacement-aware edits')
     if(positions.count!==(columns+1)*(rows+1))throw Error('Invalid editable sector topology')
     let at=0
     for(let z=0;z<rows;z+=dz)for(let x=0;x<columns;x+=dx){
@@ -167,5 +179,8 @@ export function sectors(
     if (tiles[0]?.visible == null) return unchanged
     return choose(view, null, true) ? restore : unchanged
   }
+  // The first draw must not contain the replaced cells, even before the
+  // host supplies an eye. Retain all surviving sectors until that selection.
+  if(masked)compact()
   return select
 }
