@@ -1,6 +1,6 @@
 import {materialCatalogue} from '@travessia/engine/material-catalogue'
 import {surfaceRecipe,surfacePool,surfaceBytes} from '@travessia/engine/pbr-surfaces'
-import {saveRecipe,bindRecipe,surfaces,check} from './authoring/library.js'
+import {saveRecipe,bindRecipe,surfaces,check,checkImportedSurfaceSlot,checkLibraryLimits,recipeKey,importedSurfaceAnchor} from './authoring/library.js'
 const type=key=>'material:'+key
 const familyLabels={soil:'Terra',stone:'Pedra',metal:'Metal',ceramic:'Cerâmica',fabric:'Tecido',wood:'Madeira',glass:'Vidro'}
 export const studioMaterialAssets=Object.freeze(Object.values(materialCatalogue).map(entry=>Object.freeze({
@@ -18,11 +18,36 @@ export function materialDraftKey(doc,entry){
   }
   throw Error('Não foi possível criar o nome de material.')
 }
-export function applySurfaceSelection(doc,key,data,target){
-  check(surfaces.includes(doc.entities.find(e=>e.id===target)?.kind),'Selecione um bloco, uma esfera, uma plataforma ou um alvo.')
+export function applySurfaceSelection(doc,key,data,target,options={}){
+  const entity=doc.entities.find(e=>e.id===target)
+  const imported=entity?.kind==='glb'
+  if(imported)checkImportedSurfaceSlot(entity,options.slot,options.modelFor)
+  else check(surfaces.includes(entity?.kind)&&options.slot===undefined,'Selecione um bloco, uma esfera, uma plataforma ou um alvo.')
   const recipe=surfaceRecipe(data)
-  saveRecipe(doc,'surface',key,recipe)
-  bindRecipe(doc,key,target,'root',false)
+  if(imported){
+    // Fail before the caller's document can acquire a half-added recipe.
+    // The existing history/compileLibrary still owns all other validation.
+    check(recipeKey(key),'Nome de receita inválido ou repetido.')
+    const next={...doc,studioRecipes:structuredClone(doc.studioRecipes)}
+    saveRecipe(next,'surface',key,recipe)
+    bindRecipe(next,key,target,options.slot,false)
+    checkLibraryLimits(next.studioRecipes)
+    doc.studioRecipes=next.studioRecipes
+  }else{
+    saveRecipe(doc,'surface',key,recipe)
+    bindRecipe(doc,key,target,'root',false)
+  }
+}
+// Restoring the original PBR donor removes this exact instance-slot binding,
+// not the shared reusable recipe or other authored surfaces.
+export function removeImportedSurfaceSelection(doc,target,slot){
+  check(doc.entities.find(e=>e.id===target)?.kind==='glb'&&importedSurfaceAnchor(slot),'Escolha uma superfície importada explícita.')
+  const lib=doc.studioRecipes
+  if(!lib)return false
+  const links=lib.links.filter(l=>!(l.target===target&&l.anchor===slot&&lib.items.find(i=>i.key===l.key)?.kind==='surface'))
+  if(links.length===lib.links.length)return false
+  doc.studioRecipes={...lib,links}
+  return true
 }
 // Lazy, bounded CPU thumbnails: actual engine albedo bytes, no render pass
 // or new material generator. Release all three native map leases immediately.

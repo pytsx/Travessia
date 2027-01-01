@@ -1606,6 +1606,63 @@ export async function laboratory(published) {
         if(ticket===dragTicket&&revision===stamp&&editAllowed())view.tools.preview(type,at)
       }catch(error){if(ticket===dragTicket)status(error.message,true)}
     }
+    // Imported material authoring is explicit per instance and native slot.
+    // This code runs in the editor host, never in the workspace shell.
+    const modelFor=id=>assets.get(id)?.model
+    const surfaceRecord=(entity,slot)=>{
+      const lib=doc.studioRecipes
+      const bound=!!lib?.links.some(l=>l.target===entity.id&&l.anchor===slot.id&&lib.items.find(i=>i.key===l.key)?.kind==='surface')
+      return {...slot,bound}
+    }
+    function editImportedSurface(stamp,action,id){
+      if(!editAllowed()||stamp!==revision||id!==selected||group.size)return false
+      const keys=action.type==='material'?['type','target','asset','slot','key']:['type','target','asset','slot']
+      if(!Number.isSafeInteger(id)||Object.getPrototypeOf(action)!==Object.prototype||
+         keys.length!==Object.keys(action).length||!keys.every(k=>Object.hasOwn(action,k)))
+        throw Error('Escolha uma superfície importada explícita da seleção atual.')
+      const request=structuredClone(action)
+      if(request.target!==id)throw Error('Escolha uma superfície importada explícita da seleção atual.')
+      const current=()=>editAllowed()&&stamp===revision&&id===selected&&!group.size&&
+        doc.entities.some(e=>e.id===id&&e.kind==='glb'&&e.asset===request.asset)
+      if(!current())return false
+      const draft=edits.document
+      // A no-op or invalid candidate must not create Undo history.
+      if(!authorPorts.sceneAction(draft,request,id,operationAssets,modelFor))return false
+      validate(draft,assets)
+      checkModels(draft,modelFor)
+      requireOperationModelBindings(draft,operationAssets)
+      let release,committed=false,failure
+      try{
+        if(request.type==='material'){
+          const lib=draft.studioRecipes,link=lib.links.find(l=>l.target===id&&l.anchor===request.slot&&lib.items.find(i=>i.key===l.key)?.kind==='surface')
+          const item=lib.items.find(i=>i.key===link?.key&&i.kind==='surface')
+          if(!item)throw Error('Material importado indisponível.')
+          release=view.prepareImportedSurfaceMaterial(item.data)
+          if(typeof release!=='function')throw Error('Reserva de material indisponível.')
+        }
+        // Borrowing the actual pool is conservative: no known budget
+        // rejection can happen after history due to this new recipe alone.
+        if(!current())return false
+        try{change(d=>{d.studioRecipes=structuredClone(draft.studioRecipes)},id);committed=true}
+        catch(error){
+          if(revision!==stamp){
+            committed=true
+            const text='Material gravado; prévia falhou. Desfaça se necessário. · '+error.message
+            status(text,true);throw Error(text,{cause:error})
+          }
+          throw error
+        }
+        return true
+      }catch(error){failure=error;throw error}
+      finally{
+        if(typeof release==='function')try{release()}catch(error){
+          const text=(committed?'Material gravado; ':'')+'Falha ao liberar a reserva de material. · '+error.message
+          status(text,true)
+          if(failure)throw new AggregateError([failure,error],text+' · '+failure.message)
+          throw Error(text,{cause:error})
+        }
+      }
+    }
     const {port,notify}=workspacePort(()=>({
       group:[...group].map(String),placing:pending?.type?{type:pending.type,yaw:pending.yaw,scale:pending.scale}:null,
       revision,selected:selected==null?'':String(selected),
@@ -1627,6 +1684,9 @@ export async function laboratory(published) {
         if(action.type==='append'&&action.location||action.type==='open')
           await collectionOperation(()=>Promise.all([view.prepareTerrain(),view.prepareVegetation(),view.prepareActor()]))
         if(!editAllowed()||stamp!==revision||id!==selected)throw Error('A cena mudou. Selecione novamente.')
+        const entity=doc.entities.find(e=>e.id===id)
+        if(action.type==='restore-imported-material'||action.type==='material'&&(entity?.kind==='glb'||['target','asset','slot'].some(k=>Object.hasOwn(action,k))))
+          return editImportedSurface(stamp,action,id)
         change(d=>authorPorts.sceneAction(d,structuredClone(action),id,operationAssets),['append','open'].includes(action.type)?null:id)
         return true
       }),
@@ -1670,11 +1730,20 @@ export async function laboratory(published) {
       }),
       hit:guard((clientX,clientY)=>{
         if(!editAllowed())return
-        const event={clientX,clientY},id=view.pick(event,'object')
-        const at=groundPoint(event),m=doc.mission
+        const event={clientX,clientY},detail=view.pick(event,'detail'),id=detail?.id
+        const at=groundPoint(event),m=doc.mission,entity=doc.entities.find(e=>e.id===id)
         const exit=at&&m&&Math.hypot(at.x-m.x,at.z-m.z)<=m.radius
+        // Explicit null distinguishes an unmapped imported ray from a
+        // keyboard/dock request to choose a native surface deliberately.
+        const surface=entity?.kind==='glb'?{surface:detail.asset===entity.asset&&detail.slot?surfaceRecord(entity,detail.slot):null}:{}
         return {id:id?String(id):'',at,handle:view.overHandle(),exit:exit?m.title:null,
-          campaign:!!doc.campaign,mission:!!doc.mission,canMark:!!doc.campaign&&doc.bridgeCourse?.from!==doc.campaign.active}
+          campaign:!!doc.campaign,mission:!!doc.mission,canMark:!!doc.campaign&&doc.bridgeCourse?.from!==doc.campaign.active,...surface}
+      }),
+      surfaceSlots:guard(id=>{
+        if(!editAllowed()||group.size||String(selected)!==id)return null
+        const entity=doc.entities.find(e=>e.id===selected&&e.kind==='glb')
+        if(!entity)return null
+        return {target:entity.id,asset:entity.asset,slots:view.surfaceSlots(entity.id,entity.asset).map(slot=>surfaceRecord(entity,slot))}
       }),
       insertAt:guard((type,p)=>{
         if(!editAllowed()||doc.voxelTerrain)return
@@ -1731,6 +1800,7 @@ export async function laboratory(published) {
       adjust:[a=>['turn','smaller','larger','confirm','cancel'].includes(a)],
       landscapeAt:[t=>['brush','path','spawn','arch'].includes(t),point,k=>k==='mixed'||Object.hasOwn(vegetationCatalogue,k)],
       select:[id=>typeof id==='string'&&(id===''||/^[1-9]\d*$/.test(id))],
+      surfaceSlots:[id=>typeof id==='string'&&/^[1-9]\d*$/.test(id)&&Number.isSafeInteger(Number(id))],
       mode:[mode=>['translate','rotate','scale'].includes(mode)],
       drop:[type=>catalogue.some(entry=>entry.type===type&&type!=='import'&&!entry.material),Number.isFinite,Number.isFinite],
       insert:[type=>catalogue.some(entry=>entry.type===type&&!entry.material)],

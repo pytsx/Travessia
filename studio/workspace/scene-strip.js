@@ -18,11 +18,11 @@ export function sceneStrip({api,root,button,view,graph}){
     n.id='ws-'+id;n.type=type;n.setAttribute('aria-label',text);n.placeholder=text;n.value=value
     return n
   }
-  let info,stamp,kind,context
-  const hide=()=>{panel.hidden=true;kind=null;context=null}
+  let info,stamp,kind,context,importedTicket
+  const hide=()=>{panel.hidden=true;kind=null;context=null;importedTicket=null}
   const open=(task,title,key='')=>{
     if(kind===task&&context===key)return false
-    kind=task;context=key;panel.hidden=false;panel.replaceChildren()
+    kind=task;context=key;importedTicket=null;panel.hidden=false;panel.replaceChildren()
     panel.className=task
     const header=node('header',panel)
     node('b',header,title);button(header,'Fechar','x',hide)
@@ -120,6 +120,90 @@ export function sceneStrip({api,root,button,view,graph}){
       b.onclick=()=>act({type:'material',key:item.material})
     }
   }
+  const surfaceScene=()=>api.command('outline').find(c=>c.active)?.id
+  function surfaceOwner(entity){
+    return Object.freeze({revision:api.state.revision,actor:entity.id,asset:entity.asset,scene:surfaceScene()})
+  }
+  function ownsSurface(owner){
+    const entity=api.objects().find(e=>e.id===owner.actor)
+    return api.state.canEdit&&!api.state.group.length&&api.state.revision===owner.revision&&api.selected===owner.actor&&
+      entity?.kind==='glb'&&entity.asset===owner.asset&&surfaceScene()===owner.scene
+  }
+  function importedTitle(slot){return slot.label+' · '+slot.id}
+  const surfaceReasons={uv0:'sem coordenadas UV',normal:'sem normais válidas',animated:'modelo animado',skinned:'rig articulado',wind:'vento ativo',morph:'deformação animada',lod:'níveis de detalhe',material:'tipo de material',unmapped:'slot não reconhecido',instanced:'instâncias agrupadas','instance-mismatch':'instância incompatível','non-triangle':'geometria não triangular'}
+  function surfaceReason(slot){
+    return 'Material original preservado · '+(slot?.reasons?.map(reason=>surfaceReasons[reason]??'superfície incompatível').join(', ')||'superfície indisponível')+'.'
+  }
+  function importedMaterial(owner,slot){
+    if(!ownsSurface(owner)||!slot?.eligible)return false
+    const key=JSON.stringify([owner.revision,owner.actor,owner.asset,owner.scene,slot.id])
+    if(!open('surface','Material · '+importedTitle(slot),key))return false
+    const ticket={};importedTicket=ticket
+    Object.assign(panel.querySelector('header b').style,{overflowWrap:'anywhere',minWidth:'0'})
+    const feedback=node('output',panel);feedback.setAttribute('role','alert')
+    Object.assign(feedback.style,{display:'block',fontSize:'12px',lineHeight:'1.35',minHeight:'1.35em'})
+    let applying=false
+    const current=()=>importedTicket===ticket&&!panel.hidden&&root.contains(panel)&&kind==='surface'&&context===key&&ownsSurface(owner)
+    const controls=[]
+    const actImported=async action=>{
+      if(applying||!current())return false
+      applying=true;for(const c of controls)c.disabled=true
+      try{
+        const ok=await api.command('sceneAction',owner.revision,{...action,target:Number(owner.actor),asset:owner.asset,slot:slot.id})
+        if(importedTicket===ticket&&!panel.hidden&&context===key){
+          if(ok)hide()
+          else feedback.textContent=ownsSurface(owner)?'Material já está nessa condição.':'A cena mudou. Selecione novamente.'
+        }
+        return ok
+      }catch(e){if(importedTicket===ticket&&!panel.hidden)feedback.textContent=e.message;return false}
+      finally{applying=false;if(current())for(const c of controls)c.disabled=c.dataset.unavailable==='true'}
+    }
+    if(slot.bound){
+      controls.push(button(panel,'Restaurar material importado','rotate',()=>actImported({type:'restore-imported-material'}),'restore-imported-material'))
+    }
+    const options=node('div',panel);options.className='ws-places'
+    for(const item of api.catalog().filter(c=>c.material)){
+      const b=node('button',options,item.name);b.type='button'
+      b.dataset.surface=item.material
+      const image=node('img',b);image.alt='';b.prepend(image)
+      try{image.src=api.command('materialThumbnail',item.material)}
+      catch(e){b.dataset.unavailable='true';b.disabled=true;feedback.textContent=e.message}
+      b.onclick=()=>actImported({type:'material',key:item.material})
+      controls.push(b)
+    }
+    return true
+  }
+  function importedSlots(owner){
+    if(!ownsSurface(owner))return false
+    const payload=api.command('surfaceSlots',owner.actor)
+    if(!payload||payload.target!==Number(owner.actor)||payload.asset!==owner.asset||!Array.isArray(payload.slots))return false
+    const slots=payload.slots,key=JSON.stringify([owner.revision,owner.actor,owner.asset,owner.scene])
+    if(!open('surface','Escolher superfície importada',key))return false
+    const ticket={};importedTicket=ticket
+    const count=node('small',panel)
+    const options=node('div',panel);options.className='ws-places'
+    const pages=node('div',panel),pageSize=12
+    let page=0,pageEpoch=0
+    const current=()=>importedTicket===ticket&&!panel.hidden&&root.contains(panel)&&kind==='surface'&&context===key&&ownsSurface(owner)
+    function render(){
+      const epoch=++pageEpoch
+      options.replaceChildren();pages.replaceChildren()
+      const from=page*pageSize,to=Math.min(from+pageSize,slots.length)
+      count.textContent=slots.length?(from+1)+'–'+to+' de '+slots.length:'Nenhuma superfície importada reconhecida.'
+      for(const slot of slots.slice(from,to)){
+        const b=node('button',options,importedTitle(slot));b.type='button';b.dataset.importedSlot=slot.id
+        Object.assign(b.style,{overflowWrap:'anywhere',minWidth:'0'})
+        b.disabled=!slot.eligible
+        if(!slot.eligible){b.title=surfaceReason(slot);b.setAttribute('aria-label',importedTitle(slot)+' · '+b.title)}
+        else b.onclick=()=>{if(current()&&epoch===pageEpoch)importedMaterial(owner,slot)}
+      }
+      const previous=button(pages,'Anterior','left',()=>{if(current()&&epoch===pageEpoch&&page>0){page--;render()}},'previous-slot-page')
+      previous.disabled=page===0
+      const next=button(pages,'Próxima','right',()=>{if(current()&&epoch===pageEpoch&&to<slots.length){page++;render()}},'next-slot-page')
+      next.disabled=to===slots.length
+    }
+    render();return true
+  }
   function tools(dock,e){
     if(e.kind==='target'||e.kind==='block')button(dock,'Interação','flag',()=>operation(),'interaction')
 
@@ -170,5 +254,5 @@ export function sceneStrip({api,root,button,view,graph}){
   window.addEventListener('keydown',e=>{
     if(!panel.hidden&&e.key==='Escape'){hide();e.preventDefault();e.stopImmediatePropagation();lab('canvas').focus()}
   },true)
-  return {refresh,choices,operation,tools,material}
+  return {refresh,choices,operation,tools,material,surfaceOwner,surfaceReason,importedMaterial,importedSlots}
 }

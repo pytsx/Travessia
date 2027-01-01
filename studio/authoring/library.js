@@ -4,6 +4,7 @@ import {compileBodyRecipe} from '@travessia/engine/body-catalog'
 import {compileNpc} from '../body-npc-document.js'
 import {compileHandSequence} from '@travessia/engine/hand-poses'
 import {surfaceRecipe} from '@travessia/engine/pbr-surfaces'
+import {modelSurfaceSlots} from '@travessia/engine/assets'
 import {compilePosture} from './behavior.js'
 import {facialScore} from '../animation-score.js'
 import {compilePerformance} from './performance.js'
@@ -25,6 +26,20 @@ export const kinds=Object.freeze({
   surface:{label:'Material',compile:surfaceRecipe},
 })
 export const surfaces=['block','target','platform','ball']
+// Primitive bindings retain root; imported surfaces address only one native
+// decoded material slot within the exact asset belonging to the entity.
+export function importedSurfaceAnchor(anchor){
+  if(typeof anchor!=='string')return false
+  const parts=anchor.split(':')
+  if(!(parts[0]==='material'&&parts.length===2||parts[0]==='primitive'&&parts.length===3))return false
+  return parts.slice(1).every(n=>/^(0|[1-9][0-9]*)$/.test(n)&&Number.isSafeInteger(Number(n)))
+}
+export function checkImportedSurfaceSlot(entity,anchor,modelFor){
+  check(entity?.kind==='glb'&&entity.wind!==true&&importedSurfaceAnchor(anchor)&&typeof modelFor==='function','Escolha uma superfície importada explícita.')
+  const slot=modelSurfaceSlots(modelFor(entity.asset)).find(s=>s.id===anchor)
+  check(slot?.eligible,'Superfície importada indisponível para material procedural.')
+  return slot
+}
 export const handAnchors=['hand_l','hand_r','focus']
 export const emptyLibrary=()=>({version:1,items:[],links:[]})
 export function check(ok,message){
@@ -50,16 +65,23 @@ export function palmPair(root){
     return pair
   }
 }
-export function compileLibrary(doc,capabilities=[]){
-  const lib=doc.studioRecipes
-  if(lib===undefined)return
+export const recipeKey=key=>typeof key==='string'&&/^[a-zA-Z][a-zA-Z0-9_-]{0,47}$/.test(key)
+export function checkLibraryLimits(lib){
   check(fields(lib,lib?.performance===undefined?['version','items','links']:['version','items','links','performance'])&&
     lib.version===1&&Array.isArray(lib.items)&&lib.items.length<=48&&Array.isArray(lib.links)&&
     lib.links.length<=48&&JSON.stringify(lib).length<=524288,'Biblioteca inválida ou acima do limite de 48 receitas e 512 Ki caracteres.')
+  const materials=new Set(lib.items.filter(item=>item?.kind==='surface').map(item=>item.key))
+  check(new Set(lib.links.filter(link=>materials.has(link?.key)).map(link=>link.key)).size<=12,
+    'Use até 12 materiais em objetos geométricos ou superfícies importadas explícitas.')
+}
+export function compileLibrary(doc,capabilities=[]){
+  const lib=doc.studioRecipes
+  if(lib===undefined)return
+  checkLibraryLimits(lib)
   const byKey=new Map(),bindings=[],operationBindings=[],occupied=new Set()
-  let effects=0,materials=new Set()
+  let effects=0
   for(const item of lib.items){
-    check(fields(item,['kind','key','data'])&&typeof item.key==='string'&&/^[a-zA-Z][a-zA-Z0-9_-]{0,47}$/.test(item.key)&&
+    check(fields(item,['kind','key','data'])&&recipeKey(item.key)&&
       !byKey.has(item.key)&&typeof item.kind==='string'&&Object.hasOwn(kinds,item.kind),'Nome de receita inválido ou repetido.')
     const plan=item.kind==='behavior'?compilePosture(item.data,capabilities):kinds[item.kind].compile(item.data)
     byKey.set(item.key,{...item,plan})
@@ -71,7 +93,7 @@ export function compileLibrary(doc,capabilities=[]){
     const {kind,plan}=item,{target,anchor}=link
     const entity=doc.entities.find(e=>e.id===target)
     const human=entity?.kind==='actor'||target==='player'
-    const slot=kind+':'+target+':'+(kind==='vfx'?link.key:'')
+    const slot=kind+':'+target+':'+(kind==='vfx'?link.key:kind==='surface'&&entity?.kind==='glb'?anchor:'')
     check(!occupied.has(slot),'Já existe um vínculo para este alvo.')
     occupied.add(slot)
     const operationTarget=operationVfxTarget(target)
@@ -82,8 +104,8 @@ export function compileLibrary(doc,capabilities=[]){
       continue
     }
     if(kind==='surface'){
-      materials.add(link.key)
-      check(surfaces.includes(entity?.kind)&&anchor==='root'&&!link.loop&&materials.size<=12,'Use até 12 materiais em objetos geométricos.')
+      check((surfaces.includes(entity?.kind)&&anchor==='root'||entity?.kind==='glb'&&importedSurfaceAnchor(anchor))&&
+        !link.loop,'Use até 12 materiais em objetos geométricos ou superfícies importadas explícitas.')
     }else if(kind==='face'){
       check(entity?.kind==='actor'&&anchor==='root','A expressão requer um humano.')
     }else if(kind==='body'){
@@ -109,6 +131,7 @@ export function checkModels(doc,modelFor){
     const entity=doc.entities.find(e=>e.id===link.target)
     if(entity?.kind!=='glb')continue
     const item=doc.studioRecipes.items.find(i=>i.key===link.key)
+    if(item?.kind==='surface'){checkImportedSurfaceSlot(entity,link.anchor,modelFor);continue}
     socketBindings(modelFor(entity.asset),compileStudioVfx(item.data))
   }
 }
@@ -124,7 +147,9 @@ export function bindRecipe(world,key,target,anchor='root',loop=true){
   const lib=world.studioRecipes
   const item=lib?.items.find(i=>i.key===key)
   check(item,'Salve uma receita antes de vincular.')
+  const importedSurface=item.kind==='surface'&&world.entities.find(e=>e.id===target)?.kind==='glb'
+  if(importedSurface)check(importedSurfaceAnchor(anchor),'Escolha uma superfície importada explícita.')
   lib.links=lib.links.filter(l=>l.target!==target||(item.kind==='vfx'?l.key!==key:
-    lib.items.find(i=>i.key===l.key)?.kind!==item.kind))
+    lib.items.find(i=>i.key===l.key)?.kind!==item.kind||importedSurface&&l.anchor!==anchor))
   lib.links.push({key,target,anchor,loop:['surface','behavior'].includes(item.kind)||target==='impact'||operationVfxTarget(target)!==undefined?false:loop})
 }
