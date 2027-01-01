@@ -203,10 +203,14 @@ export function makeWorld(doc,ecologySnapshot=null,weather=null,{assets,collecti
   if(voxel){
     const field=voxelPreviewDatum(voxel),extent=worldExtent(doc)
     if(origin)field.bindHabitat=(triangles,spawn)=>{
-      // Native surface first. Leave the zero reference of the voxel KCC untouched.
-      field.ecology=livingEnvironment({field:exposedSurface(triangles,extent),recipe:doc.ecology,extent,
+      // One native surface serves habitat AND cartography. Publish both
+      // only after successful binding; the KCC's zero datum is unchanged.
+      const surface=exposedSurface(triangles,extent)
+      const ecology=livingEnvironment({field:surface,recipe:doc.ecology,extent,
         climatology:origin,readOnlyBed:true,snapshot:ecologySnapshot,
         protectedSites:spawn?[{x:spawn.x,z:spawn.z,radius:1.55}]:[]})
+      field.ecology=ecology
+      field.cartographicSurface=surface
     }
     return {field,foundations:new Map(),voxel,climate}
   }

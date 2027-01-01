@@ -30,17 +30,67 @@ function riverMapSource(field){
  return null
 }
 
+// Voxel habitat channels live on a deliberately coarse ecological grid.
+// Topographic coverage and altitude must instead read its exact native
+// exposed-surface source. Cache only the presentation shade/coverage for
+// this static map; an edited/reopened surface has a fresh identity.
+const voxelReliefCache=new WeakMap()
+function surfaceHeight(surface,x,z,extent){
+ if(!surface||!Number.isFinite(x)||!Number.isFinite(z)||Math.abs(x)>extent||Math.abs(z)>extent)return null
+ // The exact native height API returns zero for absence. A real zero
+ // elevation is also valid, so confirm presence only for that sentinel.
+ // Nonzero finite heights already witness an exposed native triangle.
+ const y=surface.height(x,z)
+ return Number.isFinite(y)&&(y!==0||surface.hasSurface(x,z))?y:null
+}
+function contourHeight(surface,x,z,extent){
+ if(Math.abs(x)<=extent&&Math.abs(z)<=extent)return surfaceHeight(surface,x,z,extent)
+ // Presentation-only derivative halo: preserve the existing exposed
+ // neighbour check and boundary-height sample at the exact map rim. This
+ // cannot publish an out-of-domain height or coverage tile.
+ if(!surface.hasSurface(x,z))return null
+ const y=surface.height(Math.max(-extent,Math.min(extent,x)),Math.max(-extent,Math.min(extent,z)))
+ return Number.isFinite(y)?y:null
+}
+function voxelRelief(surface,extent){
+ if(!surface)return null
+ const old=voxelReliefCache.get(surface)
+ if(old?.extent===extent)return old
+ const side=size/2,count=side*side,coverage=new Uint8Array(count),shade=new Float32Array(count),height=new Float64Array(count)
+ const units=size/(2*extent),step=2/units
+ // Every interior contour neighbour is the next published map sample.
+ // Reuse it instead of casting another native query per raster block.
+ for(let j=0,k=0;j<size;j+=2)for(let i=0;i<size;i+=2,k++){
+  const h=surfaceHeight(surface,(i+.5)/units-extent,(j+.5)/units-extent,extent)
+  if(h!==null){coverage[k]=1;height[k]=h}
+ }
+ for(let j=0,k=0;j<size;j+=2)for(let i=0;i<size;i+=2,k++){
+  if(!coverage[k])continue
+  const x=(i+.5)/units-extent,z=(j+.5)/units-extent,h=height[k],next=k+side+1
+  const light=contourHeight(surface,x+.3,z+.3,extent),
+   contour=i+2<size&&j+2<size?(coverage[next]?height[next]:null):contourHeight(surface,x+step,z+step,extent)
+  shade[k]=Math.max(-35,Math.min(35,(h-(light??h))*76))+
+    (contour!==null&&Math.floor(h*2)!==Math.floor(contour*2)?14:0)
+ }
+ const next={extent,coverage,shade}
+ voxelReliefCache.set(surface,next)
+ return next
+}
 // The cartographic canvas is an editor overlay. All data come from the same
 // committed world used for Play, including the actual channel and exclusions.
 function cartography(c,field,doc,extent,layer){
  const env=field.ecology,units=size/(2*extent),at=x=>(x+extent)*units,coord=i=>(i+.5)/units-extent
- const sample=(x,z)=>field.voxelDatum&&env?env.sample('height',x,z):field.height(x,z)
+ const sample=(x,z)=>field.height(x,z),voxel=!!field.voxelDatum
+ const relief=voxel?voxelRelief(field.cartographicSurface,extent):null
  const step=2/units,scale=layers[layer].slice(1).map(rgb),water=riverMapSource(field)
  const raster=c.createImageData(size,size),data=raster.data
- for(let j=0;j<size;j+=2)for(let i=0;i<size;i+=2){
-  const x=coord(i),z=coord(j),h=sample(x,z)
-  const light=Math.max(-35,Math.min(35,(h-sample(x+.3,z+.3))*76))
-  const line=Math.floor(h*2)!==Math.floor(sample(x+step,z+step)*2)
+ for(let j=0,k=0;j<size;j+=2)for(let i=0;i<size;i+=2,k++){
+  // Do not colour holes or an unbound native surface as inhabited ground.
+  // ImageData starts transparent; pointer() clears the old map underneath.
+  if(voxel&&!relief?.coverage[k])continue
+  const x=coord(i),z=coord(j),h=voxel?0:sample(x,z)
+  const light=voxel?relief.shade[k]:Math.max(-35,Math.min(35,(h-sample(x+.3,z+.3))*76))
+  const line=!voxel&&Math.floor(h*2)!==Math.floor(sample(x+step,z+step)*2)
   let r=75,g=88,b=77
   if(env&&layer!=='intent'){
    const v=clamp(env.sample(layer,x,z)),[a,q]=scale
@@ -162,7 +212,7 @@ export function mountEcologyPanel({doc,assets,terrain,extent,prepare,allowed,edi
   mapWater.textContent=water?.label??'Rio: contorno indisponível'
 
   el('balance').textContent='Umidade '+pct('moisture')+'   ·   Musgo '+pct('moss')+'   ·   Verde '+pct('cover')
-  el('distance').textContent=2*sizeM()+' × '+2*sizeM()+' m'
+  el('distance').textContent=2*sizeM()+' × '+2*sizeM()+' m'+(terrain().voxelDatum?(terrain().cartographicSurface?' · vazio: sem superfície':' · superfície indisponível'):'')
   el('title').textContent=layers[layer][0]
   el('ramp').hidden=layer==='intent'
   if(layer!=='intent')el('gradient').style.background='linear-gradient(90deg,'+layers[layer].slice(1).join(',')+')'
@@ -170,6 +220,7 @@ export function mountEcologyPanel({doc,assets,terrain,extent,prepare,allowed,edi
  }
  function pointer(point){
   if(!ctx)return
+  if(terrain().voxelDatum)ctx.clearRect(0,0,size,size)
   ctx.drawImage(bed,0,0)
   const px=x=>(x/sizeM()+1)*size*.5
   const r=mark?14:Number(el('radius').value)*size/(2*sizeM())
@@ -182,9 +233,11 @@ export function mountEcologyPanel({doc,assets,terrain,extent,prepare,allowed,edi
   const [x,z]=point
   ctx.beginPath();ctx.arc(px(x),px(z),r,0,Math.PI*2);ctx.lineWidth=2
   ctx.strokeStyle=erase?'#ffb07e':'#fff';ctx.stroke()
-  const env=terrain().ecology,layer=el('layer').value
-  el('xy').textContent='X '+x.toFixed(1)+'    Z '+z.toFixed(1)+'   ·   '+(terrain().voxelDatum&&env?env.sample('height',x,z):terrain().height(x,z)).toFixed(1)+' m'+
-   (env&&layer!=='intent'?'   ·   '+Math.round(100*env.sample(layer,x,z))+'%':'')
+  const field=terrain(),env=field.ecology,layer=el('layer').value
+  const height=field.voxelDatum?surfaceHeight(field.cartographicSurface,x,z,sizeM()):field.height(x,z)
+  const readout=height===null?(field.cartographicSurface?'Sem superfície':'Superfície indisponível'):height.toFixed(1)+' m'
+  el('xy').textContent='X '+x.toFixed(1)+'    Z '+z.toFixed(1)+'   ·   '+readout+
+   (height!==null&&env&&layer!=='intent'?'   ·   '+Math.round(100*env.sample(layer,x,z))+'%':'')
  }
  function ensureTerritory(d){
   if(!d.ecology){
