@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Game} from '../src/jogo.js'
-import {fresh} from '../src/memoria.js'
+import {fresh,key,save,remember} from '../src/memoria.js'
 import {mossCellCenter} from '../src/campaign-moss-evolution.js'
 import {prepareCampaignLink} from '../src/campaign-bridge-state.js'
 const seed=234890
@@ -30,7 +30,11 @@ test('new Gênese Selva owner saves v2 formation; same owner exact, foreign age 
   assert.equal(record.version,2)
   assert.deepEqual([record.chapter,record.seed,record.formation,record.weatherSeed],[0,seed,old.formation,seed])
   freshNew=new Game({...structuredClone(base),genesisAge:630})
-  foreign=new Game({...structuredClone(saved),genesisAge:630})
+  // Isolate moss ownership: a foreign physical v2 record correctly disables
+  // the material region (and hence its moss consumer). Test that separately.
+  const foreignData={...structuredClone(saved),genesisAge:630}
+  delete foreignData.regionalMaterialState
+  foreign=new Game(structuredClone(foreignData))
   reopened=new Game(structuredClone(saved))
   const normal=freshNew.prepareForestVisit().mossEvolution,imported=foreign.prepareForestVisit().mossEvolution,same=reopened.prepareForestVisit().mossEvolution
   assert.deepEqual(same.checkpoint(),record)
@@ -52,7 +56,7 @@ test('new Gênese Selva owner saves v2 formation; same owner exact, foreign age 
   const legacySame=legacyGame.prepareForestVisit().mossEvolution
   assert.deepEqual(legacySame.checkpoint(),oldFormat)
   legacyGame.save();assert.deepEqual(legacyGame.data.mossEvolution,oldFormat)
-  legacyForeign=new Game({...structuredClone(saved),genesisAge:630,mossEvolution:oldFormat})
+  legacyForeign=new Game({...structuredClone(foreignData),mossEvolution:oldFormat})
   const legacyImport=legacyForeign.prepareForestVisit().mossEvolution
   assert(changed.every(k=>rows(legacyImport).get(k)===a.get(k)))
   legacyForeign.save();assert.equal(legacyForeign.data.mossEvolution.version,1);assert(!Object.hasOwn(legacyForeign.data.mossEvolution,'formation'))
@@ -120,4 +124,48 @@ test('malformed v2 identity, rows or scheduler reject before any native factor i
   reopened=new Game(structuredClone(normal.data))
   assert.deepEqual(reopened.prepareForestVisit().mossEvolution.checkpoint(),plain)
  }finally{[original,normal,reopened].forEach(dispose)}
+})
+
+
+test('foreign physical and moss formation records fail closed together, preserving the persisted records on save',()=>{
+ const original=new Game(structuredClone(base))
+ let foreign,reopened
+ const prior=Object.getOwnPropertyDescriptor(globalThis,'localStorage'),entries=new Map()
+ Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{
+  getItem:k=>entries.get(k)??null,setItem:(k,v)=>entries.set(k,String(v)),removeItem:k=>entries.delete(k)
+ }})
+ try{
+  const habitat=original.prepareForestVisit().mossEvolution
+  original.save()
+  const saved=structuredClone(original.data),physical=saved.regionalMaterialState,moss=saved.mossEvolution
+  assert.equal(physical.version,2);assert.equal(moss.version,2)
+  assert.deepEqual(moss,habitat.checkpoint())
+  const foreignData={...structuredClone(saved),genesisAge:630},slot=key(saved.name,saved.free)
+  assert(save(foreignData))
+  const raw=entries.get(slot)
+  assert(raw)
+  const assertRejected=g=>{
+   assert.notEqual(g.formation,original.formation)
+   assert.equal(g.materialState,null)
+   assert.equal(g.materialRegion,null)
+   assert.equal(g.prepareForestVisit().mossEvolution,null)
+   assert.deepEqual(g.data.regionalMaterialState,physical)
+   assert.deepEqual(g.data.mossEvolution,moss)
+  }
+  // Exercise the native save event as the host does, through its real store.
+  foreign=new Game(remember(slot),(event,data)=>{if(event==='save')assert(save(data))})
+  assertRejected(foreign)
+  assert.equal(entries.get(slot),raw,'read and failed admission must not write')
+  foreign.save()
+  assertRejected(foreign)
+  const durable=remember(slot)
+  assert.deepEqual(durable.regionalMaterialState,physical)
+  assert.deepEqual(durable.mossEvolution,moss)
+  assert.equal(JSON.stringify(durable.regionalMaterialState),JSON.stringify(physical))
+  assert.equal(JSON.stringify(durable.mossEvolution),JSON.stringify(moss))
+  reopened=new Game(durable);assertRejected(reopened)
+ }finally{
+  [original,foreign,reopened].forEach(dispose)
+  if(prior)Object.defineProperty(globalThis,'localStorage',prior);else delete globalThis.localStorage
+ }
 })
