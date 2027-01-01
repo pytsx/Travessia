@@ -172,7 +172,9 @@ export class Display {
   // cannot warm driver pipelines specialized by attachment format.
   prime(scene, camera) {
     const gl = this.gl,
-      previous = gl.getRenderTarget()
+      previous = gl.getRenderTarget(),
+      face = gl.getActiveCubeFace?.() ?? 0,
+      mip = gl.getActiveMipmapLevel?.() ?? 0
     const target = new T.WebGLRenderTarget(64, 36, {
       type: this.post ? T.HalfFloatType : T.UnsignedByteType,
     })
@@ -208,7 +210,9 @@ export class Display {
       }
     } finally {
       if (rain) rain.visible = visible
-      gl.setRenderTarget(previous)
+      // Preserve the exact attachment owned by a caller of the prewarm,
+      // including cube faces, array layers and nonzero mip levels.
+      gl.setRenderTarget(previous, face, mip)
       target.dispose()
     }
   }
