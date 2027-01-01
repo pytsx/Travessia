@@ -2,7 +2,7 @@ import {runStore} from './run-save.js'
 import {rewardSources} from './reward-links.js'
 import {campaignOrder,isGraph,checkGraph,routeLink} from './campaign-graph.js'
 import {expandCourse,packCourse} from './bridge-course.js'
-import {chapterRun,validateBeats} from './story-beats.js'
+import {chapterRun,validateBeats,playsOn} from './story-beats.js'
 import {validateStudioSceneCollection} from './scene-collection-authoring.js'
 import {terrainDocumentBounds} from './terrain-profile.js'
 import {resolvePlayerSpawn} from './player-spawn.js'
@@ -179,8 +179,12 @@ export function campaignVisit(data,{storage,restore=false,models=[],preview}={})
     warn(text){notice=text},
     dormant:actor=>{
       if(actor===mission.opponent)return run.current==='event'||alternates.includes(id)
-      const gate=mission.beats?.find(b=>b.kind==='fight'&&b.actor===actor)
-      return !!gate&&run.current!==gate.id
+      let gated=false
+      for(const beat of mission.beats??[])if(beat.kind==='fight'&&beat.actor===actor){
+        gated=true
+        if(run.current===beat.id&&playsOn(beat,alternates.includes(id)))return false
+      }
+      return gated
     },
     get stage(){return run.current},get id(){return id},get region(){return region},get world(){return world},get done(){return done},
     get items(){return [...rewards]},get title(){return title},
