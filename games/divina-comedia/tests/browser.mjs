@@ -331,7 +331,12 @@ try {
         hero.getObjectByName('Humano') &&
         scene.getObjectByName('Firmamento') &&
         scene.getObjectByName('Water')?.material.uniforms.ice.value === 1 &&
-        scene.children.filter((o) => o.name === 'Cordilheira').length === 2 &&
+        !scene.getObjectByName('Cordilheira') &&
+        scene.fog?.isFogExp2 && Number.isFinite(scene.fog.density) &&
+        scene.children.some((o) => o.isMesh && o.receiveShadow &&
+          o.geometry?.attributes?.position?.count === lab.game.field.heights.length &&
+          o.geometry.index?.count === lab.game.field.resolution**2*6) &&
+        scene.getObjectByName('Visual river bank continuation') &&
         JSON.parse(localStorage.getItem('comedia.settings')).third
       )
     }),
