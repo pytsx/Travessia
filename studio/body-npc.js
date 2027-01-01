@@ -4,7 +4,7 @@ import * as research from '@travessia/engine/articulated-research-v1'
 import {researchNpc,walkSpeed} from './body-npc-document.js'
 export * from './body-npc-document.js'
 const backend = npc => researchNpc(npc) ? research : standard
-export function driveNpc({rig,mesh,sim,person,spec,sample,resetMotion,referenceOnly=false}){
+export function driveNpc({rig,mesh,sim,person,spec,sample,resetMotion,referenceOnly=false,activeControl=false}){
   const {npc,articulation,walk,event,at,commands}=spec
   const place=(b,headingDelta)=>{
     person.position.set(b.x,sim.field.height(b.x,b.z)+b.y+b.support,b.z)
@@ -16,11 +16,12 @@ export function driveNpc({rig,mesh,sim,person,spec,sample,resetMotion,referenceO
       b.yaw=Math.PI-person.rotation.y
     }
   }
+  if(activeControl&&researchNpc(npc))throw Error('Select one physical controller')
   const {createArticulatedContacts,prepareHumanoidIntentProfile,createIntentBody}=backend(npc)
   const contacts=createArticulatedContacts({rig,mesh})
   const profile=prepareHumanoidIntentProfile(articulation,rig,mesh,{rocker:!!commands,contacts})
   if(npc.bilateralReplant===true)Object.assign(profile.recovery,{bilateralReplant:true,loadFeedback:true})
-  const model=createIntentBody({id:1,rig,recipe:profile,...(researchNpc(npc)?{motorPolicy:referenceOnly?undefined:npc.motorPolicy,internalOnly:npc.internalOnly,adaptiveReach:npc.adaptiveReach===true}:{}),planSteps:true,walkingResponse:!!commands,loadGait:!!commands,
+  const model=createIntentBody({id:1,rig,activeControl,recipe:profile,...(researchNpc(npc)?{motorPolicy:referenceOnly?undefined:npc.motorPolicy,internalOnly:npc.internalOnly,adaptiveReach:npc.adaptiveReach===true}:{}),planSteps:true,walkingResponse:!!commands,loadGait:!!commands,
     freeHands:!!commands&&spec.recipe.steps.every(s=>s.action==='rest'),character:sim.character,physics:sim.physics,
     body:sim.body,place,contacts})
   const toes=articulation.supports.map(({bones})=>{

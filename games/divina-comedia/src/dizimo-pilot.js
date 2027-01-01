@@ -44,6 +44,7 @@ function createActorPilot(cast,shared){
     const contacts=createArticulatedContacts({rig,mesh})
     const recipe=prepareHumanoidIntentProfile(authored,rig,mesh,{rocker:true,contacts})
     if(g.motorSession)Object.assign(recipe.recovery,{bilateralReplant:true,loadFeedback:true})
+    const activeControl=shared.activeControl
     const physics=shared.physics
     if(!physics||!shared.covers(a))return null
     const physical={...a}
@@ -53,7 +54,7 @@ function createActorPilot(cast,shared){
         const local=bind(foot).clone().multiply(bind(toe).clone().invert())
         return {toe,q:new Quaternion().setFromRotationMatrix(local.extractRotation(local))}
       })
-      const model=createIntentBody({id:a.id+1,rig,recipe,character,physics,body:physical,...(g.motorSession?{motorPolicy:g.motorSession.policy,adaptiveReach:true}:{}),
+      const model=createIntentBody({activeControl,id:a.id+1,rig,recipe,character,physics,body:physical,...(g.motorSession?{motorPolicy:g.motorSession.policy,adaptiveReach:true}:{}),
         place:slot.run.articulated.place,contacts,planSteps:false,impactFirst:true,
         resolveMove:(b,{x,z,dt,impactDisposition})=>{
           let dx=x*dt,dz=z*dt
@@ -212,7 +213,13 @@ export function createDizimoPilot(cast){
   const eligible=a=>selectedDizimo(g,a)&&a.hp>0&&dist(a,g.p)<36
   const covered=a=>!!physics&&g.field===field&&g.character===character&&
     g.obstacles.every(o=>dist(o,a)>=18+o.r||solids.get(o)===stamp(o))
-  const shared={get physics(){return physics},covers:covered,finish:fn=>pending.push(fn)}
+  // Only the disposable preview/test host mounts this pilot. Never mix
+  // physical feedback with a motor-training session, including a saved one.
+  const preview=(typeof __TEST__!=='undefined'&&__TEST__)||
+    (typeof __RESEARCH_PREVIEW__!=='undefined'&&__RESEARCH_PREVIEW__)
+  const activeControl=!!(preview&&!g.motorSession&&g.dizimoBodyEnabled&&
+    (g.activeControl===true||new URLSearchParams(globalThis.location?.search).get('active-control')==='1'))
+  const shared={activeControl,get physics(){return physics},covers:covered,finish:fn=>pending.push(fn)}
   function retire(a,lease){
     lease.dispose();const r=lease.releaseReceipt;if(r)releases.set(a.id,r)
     actors.delete(a)

@@ -1,5 +1,6 @@
 import { Vector3, Quaternion } from 'three'
 import { clamp } from '../physics.js'
+import {balanceFeedback} from './balance-feedback.js'
 import { driveAxis } from './motors.js'
 
 const V=()=>new Vector3()
@@ -10,7 +11,7 @@ const hipPitch=(hip,knee,bend)=>-Math.atan2(knee.length*Math.sin(bend),hip.lengt
 
 // A policy on top of the same joint motors, active only for the opted-in
 // protective anatomy. Use anatomical responsibilities, not bone names.
-export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
+export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces,activeControl=false){
   const guard=r.protection
   const root=parts[0],chest=parts.find(p=>p.s.id===guard.counterpart)
   const weight=parts.reduce((w,p)=>w+p.s.mass,0)*gravity
@@ -76,6 +77,7 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
       foot.home=-Math.atan2(normal.dot(forward),normal.y)-hip.home-knee.home
     }
   }
+  const feedback=activeControl?balanceFeedback({groups,forward,side,surfaces,gravity,scale,weight,slope:r.recovery.slope}):null
   let assistNm=0,state,age=0,loss=false,bend=0,recruit=0,shock=0,touch=-1,land=-1
   let direction=0,lateral=0,stage='balance',held=0,progress=0,face=1
   const support=new Set()
@@ -88,6 +90,7 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
     direction=v.dot(forward)/Math.max(.01,v.length())
     lateral=v.dot(side)/Math.max(.01,v.length())
     loss=false
+    feedback?.reset()
   }
   let riseSide=side,riseForward=forward,initialPose
   let lost=0,restarts=0,pressStart=0,replant=0,suspended=0,unroll=0
@@ -136,12 +139,12 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
     }
     for(const c of f.contacts){
       const p=parts.find(p=>p.s.id===c.id)
-      if(!p||c.signed>.002||(current==='rising'&&!p.normal))continue
+      if(!p||c.signed>.002||((activeControl||current==='rising')&&!p.normal))continue
       support.add(p.role)
       p.loaded=true
     }
     if(current==='rising'){rise(f,height);return}
-    if(!loss&&(f.margin<-.115*scale||f.tilt>.36||current==='falling'))loss=true
+    if(!loss)loss=feedback?feedback.update(f,height,current):f.margin<-.115*scale||f.tilt>.36||current==='falling'
     if(!loss)return
     for(const p of groups.palm){
       const closing=-p.body.linvel().y
@@ -295,7 +298,7 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
       arm.pitch=clamp(zero+.26,-.2,1.2)
       arm.abduct=clamp(-Math.atan2(rest.x,Math.hypot(rest.y,rest.z)) + arm.sign*.09,-.6,.6)
     }
-    if(!active.length)return
+    if(activeControl||!active.length)return
     // A previously level stance may still be off-centre when
     // it settles on a different tread. Use the same feedback as
     // a staggered stance, smoothly, while a loaded base remains.
@@ -446,6 +449,12 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
       }
       if(state==='resting')stiff=0
     }
+    if(feedback&&!loss&&state!=='rising'){
+      const correction=feedback.drive(p,i)
+      aim+=correction.angle
+      stiff*=correction.tone
+      damp*=Math.sqrt(correction.tone)
+    }
     t.stiffness=Math.min(j.stiffness,stiff)
     t.damping=Math.min(j.damping,damp)
     const gain=r.control*(state==='rising'?r.recovery.strength:1)
@@ -453,6 +462,6 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
     if(i===0){p.k=m.k;p.d=m.d}
     return effort
   }
-  return {impact,begin,update,drive,get committed(){return loss},get settled(){return land>=0&&age-land>.55},
-    get strength(){return recruit*(1-bend)},status:()=>({stage,held,face,progress,assistNm,tuck,stand,loadToe,restarts,split,replant,recenter,edge,balance,load:[...support]})}
+  return {impact,begin,update,drive,rebase:feedback?.rebase,get stepping(){return !loss&&feedback?.stepping},get committed(){return loss},get settled(){return land>=0&&age-land>.55},
+    get strength(){return recruit*(1-bend)},status:()=>({stage,held,face,progress,assistNm,tuck,stand,loadToe,restarts,split,replant,recenter,edge,balance,load:[...support],...(feedback?{active:feedback.status()}:{})})}
 }
