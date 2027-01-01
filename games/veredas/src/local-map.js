@@ -13,9 +13,10 @@ export function terrainMapTile(land,x,z,authority=null){
 // Only resident native triangles can establish an edited river margin.
 // The unresident overview remains a procedural forecast, never a claim of
 // live water. No new material, hydraulic field or native collision query.
-export function createMapWaterAuthority(world){
+export function createMapWaterAuthority(world,{liquid=null}={}){
  const land=world?.land
  if(!land||!(world.active instanceof Map)||typeof world.surface!=='function')throw TypeError('Native map water authority')
+ if(liquid!==null&&typeof liquid.mapBasins!=='function')throw TypeError('Native basin map authority')
  const ids=new WeakMap(),cache=new WeakMap(),bounds=new WeakMap(),rayMeshes=new WeakMap();let serial=0
  // Observe durable voxel deltas only at a revision/change boundary. A
  // rollback can reuse a revision number; native owner change invalidates
@@ -84,16 +85,35 @@ export function createMapWaterAuthority(world){
   }
   return meshes
  }
- function token(x,z){
+ // Optional research port. Snapshot only resident domains once per map
+ // draw; map queries consume the same solver sample, never a renderer.
+ let domains=[],liquidRevision=''
+ function prepareLiquid(){
+  if(!liquid)return
+  domains=liquid.mapBasins().map(row=>({...row,token:'b:'+id(row.basin)+':'+row.basin.generation}))
+  liquidRevision=domains.map(row=>row.id+':'+row.token).join(';')
+ }
+ function liquidAt(x,z){
+  return domains.find(row=>x>=row.bounds[0]&&x<row.bounds[1]&&z>=row.bounds[2]&&z<row.bounds[3])
+ }
+ function liquidMarkers(){return domains.flatMap(row=>row.point?[row.point]:[])}
+ function terrainToken(x,z){
   const edited=affected(x,z)
   if(!edited&&riverSurfaceAt(land,x,z)===null)return ''
   const meshes=residentMeshes(x,z)
   return meshes.length?(edited?'m:':'w:')+meshes.map(id).join(','):''
  }
- function revision(){
-  return [...world.active].filter(([,p])=>p.lod===0).map(([key,p])=>key+':'+id(p.mesh)).sort().join(';')
+ function token(x,z){
+  const base=terrainToken(x,z),row=liquidAt(x,z)
+  return row&&native(region(x,z))?base+'|'+row.token:base
  }
- function sample(x,z,source=token(x,z)){
+ function revision(){
+  prepareLiquid()
+  const base=[...world.active].filter(([,p])=>p.lod===0).map(([key,p])=>key+':'+id(p.mesh)).sort().join(';')
+  return liquid?base+'|'+liquidRevision:base
+ }
+ function sample(x,z,source){
+  if(source===undefined){prepareLiquid();source=token(x,z)}
   if(!source)return null
   const primary=native(region(x,z))
   if(!primary)return null
@@ -104,6 +124,8 @@ export function createMapWaterAuthority(world){
   // A bounded cache per live mesh handles the 0.5 m chart at unchanged
   // position. Weak keys release evicted pages; no durable rival terrain.
   if(!values.has(key)&&values.size>=1024)values.delete(values.keys().next().value)
+  const row=liquidAt(x,z)
+  if(row?.basin.sample(x,z)?.depth>0){values.set(key,{source,tile:3});return 3}
   const edited=source.startsWith('m:'),water=riverSurfaceAt(land,x,z)!==null
   // Preserve the rest-water decision and the exact #528 physical cast.
   // No additional physical queries in the dry geological edit halo.
@@ -114,7 +136,7 @@ export function createMapWaterAuthority(world){
   values.set(key,{source,tile})
   return tile
  }
- return Object.freeze({token,revision,sample})
+ return Object.freeze({token,revision,sample,...(liquid?{prepareLiquid,liquidMarkers}:{})})
 }
 
 // Stable, bounded north-up overview. Reuse the overlapping previous window
@@ -147,16 +169,22 @@ const percent=n=>Math.round(n*100)+'%'
 
 // Existing full-size map retains its exact sampling, palette, weather label
 // and marker coordinates. The compact map uses the same tile authority.
+function drawBasinPoint(ctx,x,z){
+ ctx.beginPath();ctx.arc(x,z,3,0,7);ctx.fillStyle=palette[3];ctx.fill();ctx.strokeStyle='#f7eccb';ctx.lineWidth=1;ctx.stroke()
+}
 export function paintValleyMap(ctx,{land,sky,player,markers,authority=null}){
+ authority?.prepareLiquid?.()
  for(let i=0;i<120;i++)for(let j=0;j<80;j++){
   const x=player.x+(i-60)*.5,z=player.z+(j-40)*.5
-  ctx.fillStyle=palette[terrainMapTile(land,x,z,authority)]
+  const tile=authority?.prepareLiquid?authority.sample(x,z,authority.token(x,z))??terrainMapTile(land,x,z):terrainMapTile(land,x,z,authority)
+  ctx.fillStyle=palette[tile]
   ctx.fillRect(i*4,j*4,4,4)
  }
  for(let i=-2;i<=2;i++)for(let j=-1;j<=1;j++){
   const w=sky.source.sampleAt(player.x+i*10,player.z+j*10)
   if(w.rain>.02){ctx.fillStyle='#f5f6e9';ctx.font='bold 14px Inter';ctx.fillText('☁ '+percent(w.rain),218+80*i,140+80*j)}
  }
+ for(const p of authority?.liquidMarkers?.()??[]){const x=240+8*(p.x-player.x),z=160+8*(p.z-player.z);if(x>=0&&x<=480&&z>=0&&z<=320)drawBasinPoint(ctx,x,z)}
  for(const b of markers){ctx.fillStyle=b.kind?'#5b381b':'#fbe277';ctx.fillRect(235+8*(b.x-player.x),155+8*(b.z-player.z),10,10)}
  ctx.beginPath();ctx.arc(240,160,6,0,7);ctx.fillStyle='#cd402f';ctx.fill()
  ctx.strokeStyle='white';ctx.lineWidth=2;ctx.stroke()
@@ -185,6 +213,7 @@ export function miniValleyMap(canvas){
    ctx.beginPath();ctx.arc(px-4,pz,3,0,7);ctx.arc(px,pz-2,4,0,7);ctx.arc(px+4,pz,3,0,7);ctx.fillStyle='#f5f6e9';ctx.fill()
    ctx.strokeStyle='#f0f8ed';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(px-3,pz+4);ctx.lineTo(px-4,pz+7);ctx.moveTo(px+2,pz+4);ctx.lineTo(px+1,pz+7);ctx.stroke();ctx.restore()
   }
+  for(const p of authority?.liquidMarkers?.()??[]){const [x,z]=point(p.x,p.z);if(x>=0&&x<=canvas.width&&z>=0&&z<=canvas.height)drawBasinPoint(ctx,x,z)}
   for(const b of markers){const [x,z]=point(b.x,b.z);if(x<0||x>canvas.width||z<0||z>canvas.height)continue
    ctx.fillStyle=b.kind?'#5b381b':'#fbe277';ctx.strokeStyle='#f7eccb';ctx.lineWidth=1.1
    ctx.fillRect(x-2.5,z-2.5,5,5);ctx.strokeRect(x-2.5,z-2.5,5,5)
