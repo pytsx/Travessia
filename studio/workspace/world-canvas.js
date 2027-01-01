@@ -143,11 +143,24 @@ export function mountWorldCanvas(root,api,ui){
     if(b.dataset.mode)void commit('env-mode',b.dataset.mode)
     if(b.dataset.weather)void commit('env-weather',b.dataset.weather)
     if(b.dataset.brush){
+      const tool=$('ws-ecology'),panel=$('eco-panel'),brush=$('eco-'+b.dataset.brush),erase=$('eco-erase')
+      const revision=api.state.revision
+      const current=()=>!root.inert&&canEdit()&&!pending&&api.state.revision===revision&&
+        !!tool&&!tool.disabled&&!!panel&&!panel.hasAttribute('aria-busy')
+      if(card.hidden||!brush||!erase||!current())return
       close(false)
-      if($('ws-ecology').getAttribute('aria-pressed')!=='true')$('ws-ecology').click()
-      // Native map painting keeps its existing coordinates, transaction,
-      // eligibility checks and history; no change to water/terrain semantics.
-      $('eco-'+b.dataset.brush)?.click()
+      if(tool.getAttribute('aria-pressed')!=='true')tool.click()
+      const available=()=>current()&&tool.getAttribute('aria-pressed')==='true'&&!panel.hidden&&!brush.disabled&&!brush.hidden
+      if(!available())return
+      // This card explicitly promises painting, not the map's previously
+      // remembered eraser. Use the same native toggle only when needed.
+      // Manual erasing inside Ambiente keeps its original behaviour.
+      if(erase.getAttribute('aria-pressed')==='true'){
+        if(erase.disabled||erase.hidden)return
+        erase.click()
+      }
+      // Native map painting owns coordinates, validation and history.
+      if(available()&&erase.getAttribute('aria-pressed')!=='true')brush.click()
     }
   })
   hour.oninput=()=>displayHour(hour.value)
