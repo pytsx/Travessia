@@ -24,10 +24,13 @@ const parcels=16,framesPerSlot=120
 const forcing={rain:[.94,.04],dry:[0,.32],summer:[.19,.26],winter:[.4,-.26],spring:[.56,-.04],autumn:[.27,-.10]}
 const hex=Array.from({length:256},(_,i)=>i.toString(16).padStart(2,'0'))
 
-export function livingEnvironment({recipe:d,field,extent,climatology,protectedSites=[],paths=[],snapshot=null,readOnlyBed=false,genesisFrame=null,riparianMode='legacy'}){
+export function livingEnvironment({recipe:d,field,extent,climatology,protectedSites=[],paths=[],snapshot=null,readOnlyBed=false,genesisFrame=null,riparianMode='legacy',abrasionMode='legacy'}){
  validateTerritory(d,extent)
  if(!['legacy','stage-v1'].includes(riparianMode))throw RangeError('Invalid riparian ecology mode')
  const stageAware=riparianMode==='stage-v1'
+ if(!['legacy','native-substrate-v1'].includes(abrasionMode))throw RangeError('Invalid ecology abrasion mode')
+ const nativeAbrasion=abrasionMode==='native-substrate-v1'
+ if(snapshot&&(nativeAbrasion?snapshot.abrasionMode!==abrasionMode||!Object.hasOwn(snapshot,'abrasionSource'):Object.hasOwn(snapshot,'abrasionMode')||Object.hasOwn(snapshot,'abrasionSource')))invalid()
  if(!field||typeof field.height!=='function')throw TypeError('Falta a superfície física.')
  // Versioned voxel substrate authority is optional. A snapshot with no
  // marker predates it: keep its original mineral fallback and identity for
@@ -38,9 +41,30 @@ export function livingEnvironment({recipe:d,field,extent,climatology,protectedSi
  if(marked&&(substrate===undefined||snapshot.substrateIdentity!==substrate))invalid()
  const activeSubstrate=(!snapshot||marked)?substrate:undefined
  const legacySubstrate=substrate!==undefined&&!activeSubstrate
+ // Opt-in normalized abrasion can borrow a physical material only from
+ // an explicitly admitted, read-only native substrate. No geometry edits.
+ if(nativeAbrasion&&(!activeSubstrate||!readOnlyBed||d.genesis||typeof field.hasSurface!=='function'||typeof field.surfaceMaterialAt!=='function'||!Number.isSafeInteger(field.revision)||field.revision<0))
+  throw RangeError('Native abrasion requires a known read-only substrate')
  const climate=climatology??regionalOrigin(d)
  const n=extent<=40?32:64,map=masks(d,extent,n),f=map.fields,w=map.width,N=n*n
  const sample=(key,x,z)=>fieldSample(map,f[key],x,z)
+ const materialKeys=Object.keys(prototypeResistance)
+ let abrasionCells=null,abrasionSource,abrasionOwner
+ if(nativeAbrasion){
+  abrasionOwner={revision:field.revision,materialAt:field.surfaceMaterialAt,hasSurface:field.hasSurface}
+  abrasionCells=new Uint8Array(N)
+  for(let i=0;i<N;i++){
+   const x=map.at(i%n),z=map.at(Math.floor(i/n)),present=field.hasSurface(x,z),id=field.surfaceMaterialAt(x,z)
+   if(present===false&&id===null){abrasionCells[i]=255;continue} // certified void has no physical abrasion
+   const k=materialKeys.indexOf(id)
+   if(present!==true||k<0)throw RangeError('Unknown native abrasion material')
+   abrasionCells[i]=k
+  }
+  if(field.substrateIdentity!==activeSubstrate||field.revision!==abrasionOwner.revision||field.surfaceMaterialAt!==abrasionOwner.materialAt||field.hasSurface!==abrasionOwner.hasSurface)
+   throw RangeError('Native abrasion substrate changed')
+  abrasionSource=checkpointChecksum(checkpointJSON({materials:materialKeys,cells:checkpointChecksum(abrasionCells)}))
+  if(snapshot&&snapshot.abrasionSource!==abrasionSource)invalid()
+ }
  const rockNoise=noise(d.seed^0x2f243),fractures=noise(d.seed^0x61a2f),variation=noise(d.seed^0x53121)
  // Authored physical corridors may reserve an aligned rectangular support
  // without clearing a circular halo around the entire structure. Circle
@@ -57,8 +81,8 @@ export function livingEnvironment({recipe:d,field,extent,climatology,protectedSi
   for(const p of paths)if(segmentDistance(x,z,p.from,p.to)<=p.width/2+pad)return true
   return false
  }
- const rocks=(x,z)=>{
-  const mineral=legacySubstrate?undefined:field.surfaceMaterialAt?.(x,z)
+ const rocks=(x,z,i)=>{
+  const mineral=nativeAbrasion?materialKeys[abrasionCells[i]]:legacySubstrate?undefined:field.surfaceMaterialAt?.(x,z)
   const base=mineral==='fractured-scree'?.82:mineral==='river-sand'?.04:.28
   return unit(base+.36*rockNoise(x*.066,z*.066)+.31*fractures(x*.2,z*.15)+sample('stone',x,z)*.78)
  }
@@ -125,7 +149,7 @@ export function livingEnvironment({recipe:d,field,extent,climatology,protectedSi
   for(const r of [2,5,10])horizon=Math.max(horizon,(field.height(x+r*.6,z-r*.8)-y)/r)
   const crown=unit(f.forest[i]*(1-.78*f.meadow[i])*(1-.64*slope)*(1-f.reserve[i]))
   const sun=unit(.48+profile.exposure*.43-.35*dx+.25*dz-.57*crown-.58*horizon)
-  const rock=unit(rocks(x,z)+.65*slope-.22*f.marsh[i])
+  const rock=unit(rocks(x,z,i)+.65*slope-.22*f.marsh[i])
   const cracks=unit(.14+.53*rock+.4*Math.abs(fractures(x*.32,z*.19)))
   const pores=unit(.67-.34*rock+.23*porous+.18*cracks)
   const flow=unit(Math.log2(basin[i])/5)
@@ -207,7 +231,7 @@ export function livingEnvironment({recipe:d,field,extent,climatology,protectedSi
   }
  }
  seedLayer(0,3.7);seedLayer(1,2.12);seedLayer(2,.79)
- const identity='territory/1/'+checkpointChecksum(checkpointJSON({d,extent,protectedSites,paths,revision:field.revision,climate:climate.recipe,bed:checkpointChecksum(new Uint8Array(f.height.buffer)),...(stageAware?{riparianMode}:{}),...(activeSubstrate===undefined?{}:{substrate:activeSubstrate})}))
+ const identity='territory/1/'+checkpointChecksum(checkpointJSON({d,extent,protectedSites,paths,revision:field.revision,climate:climate.recipe,bed:checkpointChecksum(new Uint8Array(f.height.buffer)),...(stageAware?{riparianMode}:{}),...(activeSubstrate===undefined?{}:{substrate:activeSubstrate}),...(nativeAbrasion?{abrasionMode,abrasionSource}:{})}))
  let revision=0,geometryRevision=0,slots=0,frames=0,forcingNow=null,live=null
  const owners=cells.map((items,id)=>({id:String(id),value:{items,tick:0}}))
  let local={}
@@ -228,8 +252,11 @@ export function livingEnvironment({recipe:d,field,extent,climatology,protectedSi
    const film=relaxMaterialMoisture(wet,{rain,temperature,humidity},1.8)
    const reserve=.22*near+.11*f.marsh[i]+.086*pores+.088*f.drainage[i]
    const next=unit(wet+(film-wet)*(.23+.25*sun+.14*sl)+.14*reserve-.034*temperature*sun)
-   const material=f.rock[i]>.65?'fractured-scree':f.sediment[i]>.37?'river-sand':'dry-loam'
-   const abrasion=rain*sl*(1-green)*.052*(1-prototypeResistance[material].cohesion)
+   // Native material is known independently of optical sediment/rock
+   // indexes. This remains the same normalized ecological susceptibility,
+   // not a volume, hydraulic coefficient or terrain mutation.
+   const material=nativeAbrasion?materialKeys[abrasionCells[i]]:f.rock[i]>.65?'fractured-scree':f.sediment[i]>.37?'river-sand':'dry-loam'
+   const abrasion=material===undefined?0:rain*sl*(1-green)*.052*(1-prototypeResistance[material].cohesion)
    const sediment=unit(f.sediment[i]+rain*(1-sl)*(.014*f.drainage[i]+.009*near)-abrasion-.001)
    const carrying=unit((.09+Math.max(f.meadow[i],f.marsh[i],f.canopy[i],near)*.96)*(.04+1.26*next)*(1-.39*f.rock[i])*(.7+.43*temperature))
    const shelter=unit(.56*pores+.46*fr+.39*(1-sun)+.14*sediment)
@@ -279,7 +306,11 @@ export function livingEnvironment({recipe:d,field,extent,climatology,protectedSi
  }
  let scheduler=makeScheduler(snapshot?.clock??null),advancing=false
  let admittingResource=false
- function requireIdle(){if(advancing||admittingResource)throw Error('Living environment update reentry')}
+ function requireIdle(){
+  if(advancing||admittingResource)throw Error('Living environment update reentry')
+  if(nativeAbrasion&&(field.substrateIdentity!==activeSubstrate||field.revision!==abrasionOwner.revision||field.surfaceMaterialAt!==abrasionOwner.materialAt||field.hasSurface!==abrasionOwner.hasSurface))
+   throw RangeError('Native abrasion substrate changed')
+ }
  function waterLevel(){
   if(!river)return
   let volume=0
@@ -329,7 +360,7 @@ export function livingEnvironment({recipe:d,field,extent,climatology,protectedSi
   const bytes=new Uint8Array(N*channels.length*4),view=new DataView(bytes.buffer)
   let i=0
   for(const key of channels)for(const x of f[key]){view.setFloat32(i,x,true);i+=4}
-  return {version:1,identity,...(activeSubstrate===undefined?{}:{substrateIdentity:activeSubstrate}),frames,slots,clock:scheduler.checkpoint(),ticks:owners.map(x=>x.value.tick),
+  return {version:1,identity,...(activeSubstrate===undefined?{}:{substrateIdentity:activeSubstrate}),...(nativeAbrasion?{abrasionMode,abrasionSource}:{}),frames,slots,clock:scheduler.checkpoint(),ticks:owners.map(x=>x.value.tick),
    removed:[...taken],added:[...dropped.values()].map(o=>[o.id,o.x,o.z]),values:Array.from(bytes,b=>hex[b]).join('')}
  }
  // Admission observes the exact selected native shape before custody or
