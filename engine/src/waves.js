@@ -47,6 +47,13 @@ export function waves(components, sharpness = 0) {
   return Object.freeze({ at, float, sharpness, coefficients: () => data.slice() })
 }
 
+// Shared legacy shallow-water locomotion factor, using depth above feet.
+// Keep the existing smoothstep and knee-to-waist saturation exactly.
+export function wadingPace(depth) {
+  const x = Math.max(0, Math.min(1, depth / .57))
+  return 1 - .43 * (x * x * (3 - 2 * x))
+}
+
 // Water-relative current and drag. Bodies in air, on bridges or ice receive no impulse.
 export function wade(depth, current, dt) {
   const fraction = Math.min(1, Math.max(0, depth / 0.62))

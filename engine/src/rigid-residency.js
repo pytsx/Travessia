@@ -103,7 +103,16 @@ export function createRigidResidence({capture,remove,restore,limit=120,capacity=
     entry.state=state;entry.active=false;active--;return true
   }
   function unregister(id){const entry=get(id);if(entry.active&&!suspend(id))return false;records.delete(id);return true}
-  return {register,activate,suspend,unregister,state(id){const entry=get(id);return entry.active?validateRigidResidenceState(capture(id)):entry.state},isActive(id){return get(id).active},get stats(){return {total:records.size,active,suspended:records.size-active}},dispose(){if(disposed)return;for(const id of [...records.keys()])if(!unregister(id))throw Error('Native rigid removal refused');disposed=true}}
+  return {register,activate,suspend,unregister,state(id){const entry=get(id);return entry.active?validateRigidResidenceState(capture(id)):entry.state},isActive(id){return get(id).active},get stats(){return {total:records.size,active,suspended:records.size-active}},dispose(){
+    if(disposed)return
+    // Retire independent leases even if one host removal fails. Only the
+    // unsuccessful lease stays registered for an explicit subsequent retry.
+    const errors=[]
+    for(const id of [...records.keys()])try{if(!unregister(id))throw Error('Native rigid removal refused')}catch(error){errors.push(error)}
+    if(errors.length===1)throw errors[0]
+    if(errors.length)throw new AggregateError(errors,'Native rigid residence disposal incomplete')
+    disposed=true
+  }}
 }
 
 // Finite, deterministic admission/pin proposal for an existing terrain

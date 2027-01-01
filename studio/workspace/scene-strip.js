@@ -136,6 +136,8 @@ export function sceneStrip({api,root,button,view,graph}){
     }
   }
   function choices(parent,close){
+    const scene=()=>api.command('outline').find(c=>c.active)?.id
+    const owner={revision:stamp,actor:api.selected,scene:scene()}
     const r=info.mission.reply
     node('small',parent,'Respostas e recompensas de cada caminho')
     const box=node('div',parent);box.className='ws-answers'
@@ -143,7 +145,18 @@ export function sceneStrip({api,root,button,view,graph}){
     const b=input(box,'answer-b','Segunda resposta',r?.second??'Seguir sozinho')
     const yes=input(box,'gain-a','Receber com A',info.mission.reward||'Amuleto')
     const no=input(box,'gain-b','Receber com B',r?.reward??'Coragem')
+    const feedback=node('output',parent);feedback.setAttribute('role','alert')
+    // Reserve two compact lines before the card is positioned; adding an
+    // alert must not move its confirmation button beyond the viewport.
+    Object.assign(feedback.style,{display:'block',fontSize:'12px',lineHeight:'1.35',minHeight:'2.7em'})
     button(parent,info.title?'Ligar escolha à cena':'Iniciar campanha com escolha','path',async()=>{
+      // The fields belong to the projected actor and chapter at opening.
+      // refresh() may advance stamp while the character card stays open.
+      if(!api.state.canEdit||api.state.revision!==owner.revision||stamp!==owner.revision||
+         api.selected!==owner.actor||scene()!==owner.scene||parent.hidden||!root.contains(parent)){
+        feedback.textContent='Cena alterada. Reabra as escolhas. Rascunho preservado.'
+        return
+      }
       const read=k=>$('cast-'+k).value,name=read('name')
       const ok=await act({type:'dialogue',role:read('role'),options:{name,line:read('line'),response:read('response'),life:+read('life'),strike:+read('strike'),range:+read('sight'),memory:+read('memory')},
         start:info.title?null:{id:crypto.randomUUID(),title:'A jornada',chapter:'Encontro'},

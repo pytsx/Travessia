@@ -29,7 +29,7 @@ import {loadFormation,cacheFormation} from './formation-cache.js'
 import {formationId,campaignFormation} from './campaign-genesis.js'
 import {presentGenesis} from '@travessia/engine/genesis-view'
 import { layoutSteps, custom, campaign, dist, stars, regions, acts, names, clamp, exit } from './mundo.js'
-import { fresh, clean, key, remember, save, saveSettings, memory, count } from './memoria.js'
+import { fresh, clean, remember, openCampaignSlot, saveOwnedCampaign, saveSettings, memory, count } from './memoria.js'
 import { recordings } from './falas.js'
 import { AudioDirector } from './audio.js'
 import { createRankSequence, rankChange, rankFrame } from './rank-vignette.js'
@@ -120,7 +120,7 @@ let connectionIntro=null,connectionRuntime=null
 let caption = null,
   notice = 0,
   levelStart = 0,
-  saved = true,
+  saveStatus = 'ok',
   building = false
 let left = false,
   right = false
@@ -425,10 +425,12 @@ function entry(free) {
   for (const name of profiles) $('profiles').append(new Option(name, name))
   function refresh() {
     const name = clean(field.value),
-      slot = remember(key(name, free)),
+      profile = openCampaignSlot(name, free),
+      slot = profile.value,
       choices = $('choices')
     choices.replaceChildren()
     const start = (data) => {
+      profile.admit(data)
       data.difficulty = Number($('diff').value)
       if (free) atlasMenu(data, () => entry(true))
       else begin(data)
@@ -457,7 +459,7 @@ function entry(free) {
           if (slot && !slot.done) {
             modal('Recomeçar?', 'Campanha de ' + name, () => entry(free))
             paragraph('O progresso desta campanha será substituído ao entrar na selva.')
-            button('Recomeçar', () => begin(s), true)
+            button('Recomeçar', () => begin(profile.admit(s)), true)
           } else start(s)
         },
         !slot || slot.done,
@@ -974,11 +976,16 @@ function pausePresent() {
   paragraph(
     (voxelMode||dizimoBodyRequested)?'Prévia descartável · sem salvamento da campanha.':custom || studioTest
       ? 'Cena do Studio · sem salvamento automático.'
-      : saved
+      : saveStatus === 'ok'
         ? 'Progresso salvo neste dispositivo.'
-        : 'O navegador bloqueou o salvamento local.',
+        : campaignSaveNotice(),
     'muted',
   )
+}
+function campaignSaveNotice() {
+  return saveStatus === 'conflict'
+    ? 'Outra sessão salvou este perfil. Reabra a partida para preservar o progresso.'
+    : 'O salvamento local não foi confirmado. Reabra a última partida salva.'
 }
 function pauseMenu() {
   close()
@@ -1087,7 +1094,7 @@ function dispatch(type, data) {
     ;(data.formed??={})[game.i]=game.formation
     cacheFormation(game.formation,game.field.genesis)
   }
-  if (type === 'save') saved = motorTrainingPreview || custom || studioTest || bridgeMode || voxelMode || dizimoBodyRequested ? true : save(data)
+  if (type === 'save') saveStatus = motorTrainingPreview || custom || studioTest || bridgeMode || voxelMode || dizimoBodyRequested ? 'ok' : saveOwnedCampaign(data)
   if (type === 'toast') toast(data)
   if (type === 'say') say(data.line, data.face)
   if (type === 'dialog') dialogue(data)
@@ -1130,7 +1137,7 @@ function dispatch(type, data) {
     caption = null
     modal('Você caiu', game.region.name, null)
     paragraph(
-      dizimoBodyRequested?'Encontro experimental sem salvamento. Reinicie para repetir.':'As marcas e vitórias desta travessia foram guardadas. O que restou do Eco ainda espera por você.',
+      dizimoBodyRequested?'Encontro experimental sem salvamento. Reinicie para repetir.':saveStatus==='ok'?'As marcas e vitórias desta travessia foram guardadas. O que restou do Eco ainda espera por você.':campaignSaveNotice(),
     )
     stats(game.data)
     button(
@@ -1168,7 +1175,10 @@ function dispatch(type, data) {
     audio.say(memory(s, 'end'), 4)
     button(
       'Explorar em modo livre',
-      () => atlasMenu(remember(key(s.name, true)) || fresh(s.name, true), home),
+      () => {
+        const profile=openCampaignSlot(s.name, true)
+        atlasMenu(profile.admit(profile.value || fresh(s.name, true)), home)
+      },
       true,
     )
     button('Exportar diagnóstico', monitor.download)

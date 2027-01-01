@@ -80,8 +80,12 @@ export function instance(root) {
   const buckets = new Map()
   root.traverse((o) => {
     if (!o.isMesh || o.isSkinnedMesh || o.material.transparent) return
+    local.multiplyMatrices(inverse, o.matrixWorld)
     if (o.visible && o.material.depthWrite && !o.material.alphaTest)
-      collectOccluders(root, o, local.multiplyMatrices(inverse, o.matrixWorld))
+      collectOccluders(root, o, local)
+    // Three chooses front-face winding per draw, not per instance. A
+    // mirrored child must retain its own Mesh (relative to this root).
+    if (local.determinantAffine() < 0) return
     const id = o.geometry.id + '-' + o.material.id
     if (!buckets.has(id)) buckets.set(id, [])
     buckets.get(id).push(o)

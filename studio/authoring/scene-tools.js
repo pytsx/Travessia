@@ -34,7 +34,7 @@ export function sceneTools({gl,scene,create,height,visuals}){
     stage.add(root,light,new T.HemisphereLight(0xe2f0ff,0xaca28a,1.95))
     const camera=new T.OrthographicCamera(-1,1,1,-1,.01,300)
     const target=new T.WebGLRenderTarget(size,size,{colorSpace:T.SRGBColorSpace})
-    const previous=gl.getRenderTarget()
+    const previous=gl.getRenderTarget(),face=gl.getActiveCubeFace?.()??0,mip=gl.getActiveMipmapLevel?.()??0
     try{
       const box=new T.Box3().setFromObject(root),center=box.getCenter(new T.Vector3())
       const span=box.getSize(new T.Vector3())
@@ -57,7 +57,7 @@ export function sceneTools({gl,scene,create,height,visuals}){
       ctx.putImageData(image,0,0)
       return canvas.toDataURL()
     }finally{
-      gl.setRenderTarget(previous)
+      gl.setRenderTarget(previous,face,mip)
       target.dispose()
       releasePresentationResources(owned)
     }

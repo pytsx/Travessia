@@ -20,6 +20,7 @@ async function boot() {
   const seed=Number(query.get('seed')??edition?.terrain.seed??gameSpec.world.seed)
   const waterCultivation=typeof __WATER_CULTIVATION__!=='undefined'&&__WATER_CULTIVATION__
   const waterNetwork=typeof __WATER_NETWORK__!=='undefined'&&__WATER_NETWORK__
+  const wading=waterNetwork&&typeof __WATER_PREVIEW__!=='undefined'&&__WATER_PREVIEW__&&query.get('wading')==='1'
   const basinMode=__TEST__&&(typeof __WATER_PREVIEW__==='undefined'||!__WATER_PREVIEW__)&&query.get('surfaceBasin')==='1'
   if(((typeof __WATER_PREVIEW__!=='undefined'&&__WATER_PREVIEW__)||__TEST__&&basinMode)&&(edition||!waterNetwork&&seed!==4172||query.has('import')||query.has('climatology')))throw Error('Bacia de pesquisa exige mapa normal seed 4172')
   const {slot:worldSlot,raw,climatologyKey,accessible,importLegacy}=selectWorldSlot({seed,edition,genesis,
@@ -110,7 +111,8 @@ async function boot() {
         world.step(0,0)
       }else {
         const request=pickup.movement()
-        const stepped=world.step(request?.dx??scale*dx,request?.dz??scale*dz,held('Space'))
+        const walkingScale=wading&&!request&&(dx||dz)?scale*basinPilot.movementPace({jump:!!held('Space')}):scale
+        const stepped=world.step(request?.dx??walkingScale*dx,request?.dz??walkingScale*dz,held('Space'))
         if(!stepped&&pickup.active){pickup.cancel();ui.message('Coleta interrompida: terreno indisponível')}
       }
       const reason=work?.advance(ui.tool,moving)??pickup.advance(ui.tool,moving)
