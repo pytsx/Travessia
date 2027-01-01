@@ -100,17 +100,32 @@ function shapeModel(shape){
 export class ArticulatedFluidStepFault extends Error {
   constructor(cause){super('Native articulated fluid integration failed; dispose owning world',{cause});this.name='ArticulatedFluidStepFault'}
 }
+// Single-collider solid: its native geometric volume is the displaced
+// volume. This path never substitutes anatomical/calibrated proxy volume.
+export function validateSolidFluidGeometry(shape,mass,maxDensity=MAX_DENSITY){
+  if(!shape||![R.ShapeType.Ball,R.ShapeType.Cuboid].includes(shape.type)||
+     !positive(mass)||!positive(maxDensity)||maxDensity>MAX_DENSITY)
+    throw RangeError('Invalid solid fluid geometry')
+  const volume=shapeModel(shape).volume
+  if(maxDensity*volume>mass*MAX_BUOYANCY_RATIO)throw RangeError('Unbounded displaced volume relative to geometry/mass')
+  return volume
+}
+export function createSolidFluidSegment({body,collider,dragCoefficient,maxDensity}){
+  if(!body||!collider)throw RangeError('Invalid solid fluid body')
+  const displacedVolume=validateSolidFluidGeometry(collider.shape,body.mass(),maxDensity)
+  return createFluidSegment({body,collider,displacedVolume,dragCoefficient,maxDensity})
+}
 const receiptZero=()=>({wetVolume:0,displacedMass:0,center:null,current:null,buoyancyImpulse:0,dragImpulse:[0,0,0],dragWork:0})
 
 // Precompute once per native segment. The physical volume is mandatory and
 // versioned by the anatomy/host, rather than guessing from overlapping
 // collision proxies. Density ratio bounds acceleration without a lift target.
-export function createFluidSegment({body,collider,displacedVolume,dragCoefficient,step=1/60,gravity=9.81}){
+export function createFluidSegment({body,collider,displacedVolume,dragCoefficient,step=1/60,gravity=9.81,maxDensity=MAX_DENSITY}){
   if(!body?.isDynamic?.()||!collider||collider.isSensor()||collider.parent()?.handle!==body.handle||
     !positive(displacedVolume)||!finite(dragCoefficient,step,gravity)||dragCoefficient<0||dragCoefficient>3||
-    step<=0||step>1/30||gravity<0||gravity>30)throw RangeError('Invalid fluid segment')
+    step<=0||step>1/30||gravity<0||gravity>30||!positive(maxDensity)||maxDensity>MAX_DENSITY)throw RangeError('Invalid fluid segment')
   const model=shapeModel(collider.shape), mass=body.mass()
-  if(!positive(mass)||displacedVolume>model.volume*4||MAX_DENSITY*displacedVolume>mass*MAX_BUOYANCY_RATIO)
+  if(!positive(mass)||displacedVolume>model.volume*4||maxDensity*displacedVolume>mass*MAX_BUOYANCY_RATIO)
     throw RangeError('Unbounded displaced volume relative to geometry/mass')
   let lastTick=-1,pending=null,prepared=null
   const q=new Quaternion(),inv=new Quaternion(),at=V(),world=V(),up=V(0,1,0),center=V(),current=V(),relative=V(),localDir=V()
@@ -128,7 +143,7 @@ export function createFluidSegment({body,collider,displacedVolume,dragCoefficien
       world.copy(site.p).applyQuaternion(q).add(at)
       const fluid=sample(world.x,world.z,time,swell)
       if(fluid==null){uniformPlane=false;continue}
-      if(!Number.isFinite(fluid.surface)||!positive(fluid.density)||fluid.density>MAX_DENSITY||
+      if(!Number.isFinite(fluid.surface)||!positive(fluid.density)||fluid.density>maxDensity||
          !vector(fluid.velocity)||Math.hypot(fluid.velocity.x,fluid.velocity.y,fluid.velocity.z)>100)
         throw RangeError('Invalid native fluid sample')
       if(uniformPlane){

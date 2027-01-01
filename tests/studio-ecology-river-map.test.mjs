@@ -17,14 +17,27 @@ function fixture(doc,field,extent){
   get id(){return this._id}
   set value(v){this._value=String(v)}
   get value(){return this._value}
+  get ownerDocument(){return globalThis.document}
+  get options(){return this.children.filter(child=>child.tag==='option')}
+  querySelector(tag){
+   for(const child of this.children){if(child.tag===tag)return child;const match=child.querySelector(tag);if(match)return match}
+   return null
+  }
   set innerHTML(html){
-   for(const match of html.matchAll(/<([a-z][\w-]*)\b([^>]*)>/gi)){
-    const id=/\bid="([^"]+)"/.exec(match[2])?.[1];if(!id)continue
-    const child=new Node(match[1]);child.id=id
-    child.value=/\bvalue="([^"]*)"/.exec(match[2])?.[1]??''
-    if(match[1]==='select')child.value=/^<option value="([^"]*)"/.exec(html.slice(match.index+match[0].length))?.[1]??''
-    this.append(child)
+   // The native chart header and select options also exist when they have
+   // no ID. Preserve actual parent/child structure for the wind projection.
+   const stack=[this],voidTags=new Set(['input','br','img','hr','meta','link'])
+   for(const match of html.matchAll(/<(\/?)([a-z][\w-]*)\b([^>]*)>/gi)){
+    const [,closing,tag,attributes]=match
+    if(closing){assert.equal(stack.pop().tag,tag);continue}
+    const child=new Node(tag),id=/\bid="([^"]+)"/.exec(attributes)?.[1],parent=stack.at(-1)
+    if(id)child.id=id
+    child.value=/\bvalue="([^"]*)"/.exec(attributes)?.[1]??''
+    parent.append(child)
+    if(tag==='option'&&parent.options.length===1)parent.value=child.value
+    if(!voidTags.has(tag))stack.push(child)
    }
+   assert.equal(stack.length,1)
   }
   append(...children){for(const child of children){child.remove();this.children.push(child);child.parent=this}}
   insertBefore(child,before){child.remove();const i=this.children.indexOf(before);assert(i>=0);this.children.splice(i,0,child);child.parent=this}
