@@ -8,7 +8,7 @@ import { generate } from './world.js'
 import { landscapeView } from './view.js'
 import { controls } from './ui.js'
 import { edition } from './edition.js'
-import {selectWorldSlot} from './world-slot.js'
+import {selectWorldSlot,createWorldSlotWriter} from './world-slot.js'
 import { groundToolAuthority } from './ground-tool-action.js'
 import { pickupAuthority } from './pickup-action.js'
 import {veredasWoodContact} from './tree-wood-contact.js'
@@ -70,12 +70,15 @@ async function boot() {
   await game.settle()
   if(__TEST__||(typeof __WATER_PREVIEW__!=='undefined'&&__WATER_PREVIEW__))basinPilot?.tick()
   const view=await viewPromise
+  const writer=accessible?createWorldSlotWriter({slot,raw,readSlot:key=>localStorage.getItem(key),
+    writeSlot:(key,value)=>localStorage.setItem(key,value)}):null
+  let ui
   function save(){
-    if(!accessible)throw Error('Armazenamento local indisponível')
-    try {localStorage.setItem(slot,JSON.stringify(world.snapshot()))}
-    catch {throw Error('Gravação falhou. Ação cancelada.')}
+    if(!writer)throw Error('Armazenamento local indisponível')
+    try{writer.save(world.snapshot())}
+    catch(error){ui?.message(error.message);throw error}
   }
-  const ui=controls(game,view,accessible?save:()=>{},work,pickup,typeof __WATER_PREVIEW__!=='undefined'&&__WATER_PREVIEW__?{vessel:basinPilot,mountVesselUI}:{})
+  ui=controls(game,view,accessible?save:()=>{},work,pickup,typeof __WATER_PREVIEW__!=='undefined'&&__WATER_PREVIEW__?{vessel:basinPilot,mountVesselUI}:{})
   const persist=()=>{if(accessible)try{save()}catch(e){ui.message(e.message)}}
   addEventListener('pagehide',e=>{work?.cancel();pickup.cancel();persist();if(!e.persisted){view.disposeFeedback();ui.disposeCursor()}})
   document.addEventListener('visibilitychange',()=>{if(document.hidden){work?.cancel();pickup.cancel();persist()}})
