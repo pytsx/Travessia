@@ -190,7 +190,16 @@ export function sceneTaskQueue({budget=3, maxSteps=12, now=()=>performance.now()
       try{while(!disposed&&jobs.get(id)===row&&ready(row))advance(id,row)}
       finally{pumping=false}
     },
-    dispose(){if(disposed)return;disposed=true;for(const id of [...jobs.keys()])cancel(id)},
+    dispose(){
+      if(disposed)return
+      disposed=true
+      // A failing iterator.return must not strand other admitted leases in
+      // the closed queue. Preserve cancellation order and original errors.
+      const errors=[]
+      for(const id of [...jobs.keys()])try{cancel(id)}catch(error){errors.push(error)}
+      if(errors.length===1)throw errors[0]
+      if(errors.length)throw new AggregateError(errors,'Scene task disposal failed')
+    },
     get pending(){return [...jobs.keys()]},get metrics(){const sorted=[...samples].sort((a,b)=>a-b);return {...metrics,p95StepMs:sorted.length?sorted[Math.ceil(sorted.length*.95)-1]:0}},
   }
 }
