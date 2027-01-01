@@ -5,9 +5,10 @@ import {campaignData,sceneDoc,entrance} from '../campaign.js'
 import {editStudioOperations,entityOperationActions,operationSteps} from '../operations-authoring.js'
 import {characterPreset} from '../encounter-panel.js'
 import {locationsList} from './locations.js'
-import {applySurfaceSelection,materialAsset,materialDraftKey} from '../material-library.js'
+import {applySurfaceSelection,removeImportedSurfaceSelection,materialAsset,materialDraftKey} from '../material-library.js'
+import {checkImportedSurfaceSlot,checkModels,compileLibrary} from './library.js'
 import {resolvePlayerSpawn} from '../player-spawn.js'
-import {studioSpec,physicalTerrainExtent} from '../world.js'
+import {actorSpec,studioSpec,physicalTerrainExtent} from '../world.js'
 import {characterController} from '@travessia/engine/character-controller'
 import {interactionGeometry,interactionSurface,angle} from '@travessia/engine'
 import {studioOperationActions} from '../operations-authoring.js'
@@ -21,10 +22,29 @@ export function sceneInfo(doc){
    terminal:!data||!data.collection.outgoing(data.active).length}
 }
 
-export function sceneAction(doc,action,selected,assets){
+export function sceneAction(doc,action,selected,assets,modelFor){
  const {type}=action
  if(type==='start'||type==='open')return authorChapter(doc,action)
  const entity=doc.entities.find(e=>e.id===selected)
+ if((type==='material'||type==='restore-imported-material')&&(entity?.kind==='glb'||type==='restore-imported-material'||['target','asset','slot'].some(k=>Object.hasOwn(action,k)))){
+   // Explicit slot authority belongs to the selected current actor and asset.
+   // The workspace additionally owns revision/session admission.
+   if(entity?.kind!=='glb'||action.target!==selected||action.asset!==entity.asset)
+     throw Error('A superfície importada não pertence à seleção atual.')
+   checkImportedSurfaceSlot(entity,action.slot,modelFor)
+   const next={...doc,studioRecipes:structuredClone(doc.studioRecipes)}
+   if(type==='material'){
+     const material=materialAsset(action.key)
+     if(!material)throw Error('Escolha uma superfície da biblioteca.')
+     const key=materialDraftKey(doc,material)
+     const already=doc.studioRecipes?.links.some(l=>l.target===selected&&l.anchor===action.slot&&l.key===key)
+     if(already){compileLibrary(doc,actorSpec.actions);checkModels(doc,modelFor);return false}
+     applySurfaceSelection(next,key,material.recipe,selected,{slot:action.slot,modelFor})
+   }else if(!removeImportedSurfaceSelection(next,selected,action.slot))return false
+   compileLibrary(next,actorSpec.actions);checkModels(next,modelFor)
+   doc.studioRecipes=next.studioRecipes
+   return true
+ }
  if(type==='material'){
    const material=materialAsset(action.key)
    if(!material)throw Error('Escolha uma superfície da biblioteca.')

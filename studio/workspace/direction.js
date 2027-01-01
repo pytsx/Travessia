@@ -165,6 +165,7 @@ export function direction({root,api,ui,browse,storyMode,requestRemoval,routes,wo
       const b=button(menu,name,glyph,()=>{dismiss(true);fn()},key)
       b.setAttribute('role','menuitem')
       if(hint){const k=document.createElement('small');k.textContent=hint;b.append(k)}
+      return b
     }
     const line=()=>menu.append(document.createElement('hr'))
     if(!entity){
@@ -232,6 +233,21 @@ export function direction({root,api,ui,browse,storyMode,requestRemoval,routes,wo
         add('wind','Física e colisão','sphere',()=>inspect('lab-solid','Física'))
       }else{
         if(entity.kind!=='glb')add('materials','Escolher material','blocks',()=>catalogue('Materiais'))
+        else if(!api.state.group.length){
+          const owner=strip.surfaceOwner(entity)
+          if(Object.hasOwn(hitInfo,'surface')){
+            const slot=hitInfo.surface
+            if(slot?.eligible){
+              const item=add('imported-material','Material · '+slot.label+' · '+slot.id,'blocks',()=>strip.importedMaterial(owner,slot))
+              Object.assign(item.style,{whiteSpace:'normal',overflowWrap:'anywhere',minWidth:'0'})
+            }
+            else {
+              const explanation=document.createElement('small')
+              explanation.textContent=strip.surfaceReason(slot)
+              explanation.setAttribute('role','status');menu.append(explanation)
+            }
+          }else add('imported-slots','Escolher superfície importada','blocks',()=>strip.importedSlots(owner))
+        }
         add('physics','Física e colisão','sphere',()=>inspect('lab-solid','Física'))
         add('event','Criar interação','flag',()=>inspect('ops-panel','Interações'))
       }
@@ -273,6 +289,7 @@ export function direction({root,api,ui,browse,storyMode,requestRemoval,routes,wo
       })
       else if(entity.kind==='vegetation')item('species','Espécie','tree',()=>inspect('land-species','Vegetação'))
       else if(entity.kind!=='glb')item('materials','Material','blocks',()=>strip.material(()=>catalogue('Materiais')))
+      else {const owner=strip.surfaceOwner(entity);item('imported-slots','Material','blocks',()=>strip.importedSlots(owner))}
       if(!group.length)strip.tools(dock,entity)
       item('actions','Ações','more',e=>{const r=e.currentTarget.getBoundingClientRect();popup(r.left,r.top-330,entity)})
       item('clear','Limpar','x',()=>api.choose(''))
