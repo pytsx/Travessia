@@ -101,6 +101,42 @@ function embeddedCollider(doc) {
   return { shape, height, radius }
 }
 
+// GLTFLoader copies punctual light values directly into native Three lights.
+// Admit their numeric and reference contract before decode, not by limiting
+// valid emitters to the unrelated authored scene-light budget.
+function validatePunctualLights(doc, nodes) {
+  const extension = 'KHR_lights_punctual'
+  const definition = doc.extensions?.[extension]
+  const gpuFinite = n => Number.isFinite(n) && Number.isFinite(Math.fround(n))
+  let lights = []
+  if (definition !== undefined) {
+    check(object(definition) && Array.isArray(definition.lights))
+    lights = definition.lights
+    for (const light of lights) {
+      check(object(light) && ['point','spot','directional'].includes(light.type))
+      if (light.color !== undefined)
+        check(Array.isArray(light.color) && light.color.length === 3 &&
+          light.color.every(c => gpuFinite(c) && c >= 0 && c <= 1))
+      if (light.intensity !== undefined) check(gpuFinite(light.intensity) && light.intensity >= 0)
+      // Undefined is the legal unbounded range. A specified cutoff must
+      // remain positive and finite when submitted as a GPU float.
+      if (light.range !== undefined) check(gpuFinite(light.range) && Math.fround(light.range) > 0)
+      if (light.type === 'spot') {
+        // Preserve the existing loader's harmless omitted-descriptor default.
+        const spot = light.spot === undefined ? {} : light.spot
+        check(object(spot))
+        const inner = spot.innerConeAngle === undefined ? 0 : spot.innerConeAngle
+        const outer = spot.outerConeAngle === undefined ? Math.PI / 4 : spot.outerConeAngle
+        check(gpuFinite(inner) && gpuFinite(outer) && inner >= 0 && inner < outer && outer <= Math.PI / 2)
+      }
+    }
+  }
+  for (const node of nodes) {
+    const ref = node?.extensions?.[extension]
+    if (ref !== undefined) { check(object(ref)); at(lights,ref.light) }
+  }
+}
+
 export function validateGLB(buffer) {
   check(buffer instanceof ArrayBuffer && integer(buffer.byteLength,20,GLB_LIMITS.fileBytes))
   const v = new DataView(buffer)
@@ -233,6 +269,7 @@ export function validateGLB(buffer) {
   }
 
   const nodes = list(doc.nodes,GLB_LIMITS.nodes), scenes = list(doc.scenes,64)
+  validatePunctualLights(doc,nodes)
   const skins = list(doc.skins,128)
   for (const skin of skins) {
     const joints = list(skin.joints,256)
