@@ -46,6 +46,10 @@ import {createMossLeafTile} from './moss-substrate.js'
 export {createMossLeafTile,habitualSubstrateMoisture} from './moss-substrate.js'
 export function surfaceColonizationAtlas({bounds,size=48,humidity,moisture,canopies=[],solar,formation}){
  if(!Array.isArray(bounds)||bounds.length!==4||!bounds.every(Number.isFinite)||bounds[2]<=bounds[0]||bounds[3]<=bounds[1]||!Number.isInteger(size)||size<16||size>64||typeof humidity!=='function'||typeof moisture!=='function'||!Array.isArray(canopies)||canopies.length>4096||!solar?.directions||solar.directions.length!==3)throw TypeError('Invalid colonization habitat')
+ // A habitat atlas is published once; snapshot and validate its solar authority
+ // before allocating/populating it. Sparse or partial directions are not shade.
+ const directions=Array.from(solar.directions,d=>d?.length===3?Array.from(d):[]),weights=Array.from(solar.weights??[])
+ if(directions.some(d=>d.length!==3||!d.every(Number.isFinite))||weights.length!==3||!weights.every(Number.isFinite))throw TypeError('Invalid colonization solar sample')
  const dx=(bounds[2]-bounds[0])/size,dz=(bounds[3]-bounds[1])/size,grid=new Float32Array(size*size),bytes=new Uint8Array(size*size*4)
  // Actual canopy owners, bounded region raster. Only a local footprint of
  // each canopy is visited; no per-frame, per-vertex or all-tree raycast.
@@ -63,10 +67,14 @@ export function surfaceColonizationAtlas({bounds,size=48,humidity,moisture,canop
   const dense=cover(i,j),near=(dense*2+cover(i-1,j)+cover(i+1,j)+cover(i,j-1)+cover(i,j+1))/6
   // Directional shelter approximation: test the raster at three
   // projected canopy distances along the real daytime solar directions.
-  let canopy=0;for(let n=0;n<3;n++){const d=solar.directions[n],px=d[0]/Math.max(.25,d[1]),pz=d[2]/Math.max(.25,d[1]);let blocked=0;for(const height of [typicalHeight*.24,typicalHeight*.52,typicalHeight*.82])blocked=Math.max(blocked,cover(i+px*height/dx,j+pz*height/dz));canopy+=solar.weights[n]*blocked}
+  let canopy=0;for(let n=0;n<3;n++){const d=directions[n],px=d[0]/Math.max(.25,d[1]),pz=d[2]/Math.max(.25,d[1]);let blocked=0;for(const height of [typicalHeight*.24,typicalHeight*.52,typicalHeight*.82])blocked=Math.max(blocked,cover(i+px*height/dx,j+pz*height/dz));canopy+=weights[n]*blocked}
   const site=formation?.sampleAt(x,z,{},['moisture','shelter','exposure'])
-  const shelter=Math.max(dense*.78,near*.68,canopy*.88,site?.shelter??0)
-  bytes[k]=encode(h);bytes[k+1]=encode(site?.moisture??m)
+  const siteMoisture=site?.moisture,siteShelter=site?.shelter
+  // Uint8Array silently converts NaN to zero. An absent historical value
+  // may fall back, but a defined nonfinite value is a failed observation.
+  if((siteMoisture!=null&&!Number.isFinite(siteMoisture))||(siteShelter!=null&&!Number.isFinite(siteShelter)))throw TypeError('Invalid formation habitat sample')
+  const shelter=Math.max(dense*.78,near*.68,canopy*.88,siteShelter??0)
+  bytes[k]=encode(h);bytes[k+1]=encode(siteMoisture??m)
   bytes[k+2]=encode(shelter);bytes[k+3]=encode(near)
  }
  return Object.freeze({size,bounds:Object.freeze(bounds.slice()),bytes,sample(x,z){const u=(x-bounds[0])/dx-.5,v=(z-bounds[1])/dz-.5;return {humidity:atlasSample(bytes,size,u,v,0),moisture:atlasSample(bytes,size,u,v,1),shelter:atlasSample(bytes,size,u,v,2),density:atlasSample(bytes,size,u,v,3)}}})
