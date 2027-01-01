@@ -1,0 +1,5 @@
+# FI × CO · referência anatômica do apoio
+
+Reserva em `engine/src/locomotion.js`, testes e documentação próprios. Base `b9d8e6aa6d322d4584cf5066bbec7dd70fd00546`. A avaliação de KCC × RIG (linha 1200, 52%) citou integração estática e testes de marcha. RIGID × RIG (1172, 35%) citou somente a importação de utilitários em humans.js. As duas pedem prova causal e negativa. Não tocar em humans.js (#521), nas políticas R5/R6 (#505) ou no controlador físico.
+
+**Hipótese** — Construir a marcha com o ator já posicionado altera a geometria de apoio. Um pé de um rig feminino ancorado em (7, 2,45, −7), escala 1,2, rotação de 0,42 rad, recebe uma referência de calcanhar a 8,51 m do tornozelo. A mesma anatomia montada na origem produz 0,081 m. A ordem de atualização da cena afeta o resultado. Manter a mesma referência local com e sem atualização prévia, em ambos os modelos. Exigir a mesma marcha com os mesmos dados físicos, nenhuma consulta de apoio em voo e nenhum deslocamento simulado introduzido pela apresentação.
