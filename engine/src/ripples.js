@@ -1,10 +1,13 @@
 import * as T from 'three'
 import { noise } from './physics.js'
 
-// Seamless, mipmapped slope and microfoam texture. Generated once per active world.
-export function waveTexture() {
-  const n = 256,
-    buf = new Uint8Array(n * n * 4)
+// Seamless, mipmapped slope and microfoam. This recipe is seed-independent
+// of the world. Cache only its canonical bytes, never a caller's mutable
+// texture or Source: every world still owns a fresh copy and its disposal.
+const n = 256
+let canonicalPixels
+function bakeWavePixels() {
+  const buf = new Uint8Array(n * n * 4)
   for (let k = 0; k < 3; k++) {
     const sample = noise(1912 + k)
     for (let i = 0; i < n * n; i++) {
@@ -19,6 +22,10 @@ export function waveTexture() {
             z * ((1 - x) * f(x, z - 1) + x * f(x - 1, z - 1)))
     }
   }
+  return buf
+}
+export function waveTexture() {
+  const buf = (canonicalPixels ??= bakeWavePixels()).slice()
   const tex = new T.DataTexture(buf, n, n)
   tex.minFilter = T.LinearMipmapLinearFilter
   tex.magFilter = T.LinearFilter

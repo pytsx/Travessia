@@ -164,6 +164,9 @@ export function spatialClimate(clock,options={}){
   }
   function sampleAt(px,pz,out={},sourceField=field){
     sourceField.sample(px,pz,scratch)
+    return applySample(out)
+  }
+  function applySample(out){
     const base=clock.state
     const wet=smooth((scratch.humidity-.40)/.28)
     const veil=smooth((scratch.humidity-.22)/.55)
@@ -182,12 +185,31 @@ export function spatialClimate(clock,options={}){
     return out
   }
   function update(t,px=x,pz=z,worldTime=t+phaseTime,sourceField=field,sourceZOffset=0){
+    // Reject a malformed observer/field time before the base clock, packed
+    // images or integrated wind travel can partially advance. A caller
+    // may correct its input and retry the same tick without losing motion.
+    if(!Number.isFinite(t)||t<lastTime||!Number.isFinite(baseOffset+t))throw new RangeError('Expected monotonic simulation time')
+    if(!Number.isFinite(worldTime)||worldTime<0)throw new RangeError('Invalid field time')
+    if(!Number.isFinite(px)||!Number.isFinite(pz)||!Number.isFinite(sourceZOffset)||!Number.isFinite(pz+sourceZOffset))throw new RangeError('Invalid field position')
+    const alternate=sourceField!==field
+    if(alternate){
+      // Bridge fields are updated by their own owner before this call.
+      // Sample an alternate authority once, before publishing local state;
+      // a pure adapter which throws or omits a channel cannot consume time.
+      if(typeof sourceField?.sample!=='function'||('fieldTime' in sourceField&&sourceField.fieldTime!==worldTime))
+        throw new RangeError('Invalid alternate weather field')
+      for(const key of keys)scratch[key]=NaN
+      sourceField.sample(px,pz+sourceZOffset,scratch)
+      for(const key of keys)if(!Number.isFinite(scratch[key]))throw new RangeError('Invalid alternate weather sample')
+      if('fieldTime' in sourceField&&sourceField.fieldTime!==worldTime)throw new RangeError('Invalid alternate weather field')
+    }
     const base=field.frontProfile==='air-mass-v2'?clock.updateAutomatic(baseOffset+t,worldTime):clock.update(baseOffset+t),dt=t-lastTime
     x=px;z=pz;lastTime=t;fieldTime=worldTime
     weight=mix(from,target,smooth((base.time-transition)/2.4))
     field.update(worldTime)
     if(skyView){skyEnvelope[0]=base.rain;skyEnvelope[1]=base.fog;skyEnvelope[2]=base.storm;skyEnvelope[3]=weight}
-    sampleAt(x,z+sourceZOffset,local,sourceField)
+    if(alternate)applySample(local)
+    else sampleAt(x,z+sourceZOffset,local,field)
     Object.assign(state,base,local)
     const stormRatio=base.storm?local.storm/base.storm:1
     state.flash=base.flash*stormRatio
