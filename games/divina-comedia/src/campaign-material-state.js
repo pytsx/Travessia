@@ -4,6 +4,37 @@ import {createRegionalMaterialState,regionalClimateSource,regionalMaterialCell} 
 import {createThermalMaterialState,thermalMaterialProfile,thermalMaterialLimits,validateThermalWeather} from '@travessia/engine/thermal-material-state'
 import {contactStimulus,physicalStimulus} from '@travessia/engine/physical-stimuli'
 
+// Optical retained wetness belongs to the existing regional environment
+// receiver, not the physical moisture grid or the current player observer.
+// Store only the scalar alongside the owner's durable prop record. Legacy
+// records without this optional versioned field still start dry.
+function environmentWetnessOwner(game){
+ if(!game.climate?.state.spatial||game.data.free)return null
+ const chapter=game.i,seed=game.seed,formation=game.formation??null,weatherSeed=game.data.seeds[0]??seed
+ const tick=Math.round(game.climate.fieldTime*60)
+ if(!Number.isInteger(chapter)||chapter<0||chapter>7||
+   ![seed,weatherSeed].every(n=>Number.isInteger(n)&&n>=0&&n<=0xffffffff)||
+   !(formation===null||typeof formation==='string')||!Number.isSafeInteger(tick)||tick<0)return null
+ return {chapter,seed,formation,weatherSeed,tick}
+}
+const validWet=x=>Number.isFinite(x)&&x>=0&&x<=1
+export function campaignEnvironmentInitialWet(game,props){
+ const owner=environmentWetnessOwner(game),saved=props?.materialWet
+ if(!owner||!saved||Object.keys(saved).sort().join(',')!=='chapter,formation,seed,tick,version,weatherSeed,wet'||
+   saved.version!==1||!validWet(saved.wet)||!Number.isSafeInteger(saved.tick)||saved.tick<0||saved.tick>owner.tick||
+   ['chapter','seed','formation','weatherSeed'].some(k=>saved[k]!==owner[k]))return undefined
+ // Inactive owners retain their last admitted observation. No synthetic
+ // off-screen weather integration, clock transfer or physical wetness fill.
+ return saved.wet
+}
+export function campaignEnvironmentSnapshot(game){
+ const snapshot=game.environment.snapshot(),owner=environmentWetnessOwner(game)
+ if(!owner)return snapshot
+ const wet=game.environment.wet
+ if(!validWet(wet))throw RangeError('Invalid retained environment wetness')
+ return {...snapshot,materialWet:{version:1,...owner,wet}}
+}
+
 const crateProfile=Object.freeze({version:1,heatCapacityJPerK:120,coolingHalfLifeSeconds:12,maxRiseK:80,rainCooling:4,windCooling:1})
 export function campaignMaterialState(data){
  const seed=data.seeds[0]??data.seeds[data.chapter],saved=data.regionalMaterialState
@@ -142,7 +173,7 @@ export function campaignMaterialRegion(game,coordinator){
 // Existing campaign level schema is required on first arrival. Persist only
 // the prop fields; never replace already authored mission/taken/dead metadata.
 export function persistPreparedMaterialRegion(game,next){
- next.level.props=next.environment.snapshot();next.level.propSeed=next.seed
+ next.level.props=campaignEnvironmentSnapshot(next);next.level.propSeed=next.seed
  const level=game.data.levels[next.i]??={taken:[],dead:[],heard:false}
  level.props=next.level.props;level.propSeed=next.seed
 }
