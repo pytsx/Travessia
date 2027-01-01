@@ -7,9 +7,12 @@ import {blank,validate} from '../studio/world.js'
 // Source-bound wiring test: execute the exact product handler and bindings,
 // real author history/validator, minimal DOM for panels/shell transport.
 // This deliberately does not claim trusted Chromium input or full Play.
-const src=readFileSync(new URL('../studio/lab.js',import.meta.url),'utf8')
-const panel=readFileSync(new URL('../studio/workspace/panels.js',import.meta.url),'utf8')
-const shell=readFileSync(new URL('../studio/workspace/shell.js',import.meta.url),'utf8')
+// Git may check out source with CRLF on Windows. Normalize only line endings
+// before extracting the exact handlers; semantic matching is unchanged.
+const source=path=>readFileSync(new URL(path,import.meta.url),'utf8').replace(/\r\n/g,'\n')
+const src=source('../studio/lab.js')
+const panel=source('../studio/workspace/panels.js')
+const shell=source('../studio/workspace/shell.js')
 const begin=src.indexOf('  function takeHistory(key)')
 const historyBody=src.slice(begin,src.indexOf('  if(editor){',begin))
 assert.match(historyBody,/edits\[key\]\(\)/)
