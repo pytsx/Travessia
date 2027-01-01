@@ -1,3 +1,4 @@
+import {riseFeedback} from './rise-feedback.js'
 import { Vector3, Quaternion } from 'three'
 import { clamp } from '../physics.js'
 import {fallFeedback} from './fall-feedback.js'
@@ -79,6 +80,7 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces,activeCo
     }
   }
   const feedback=activeControl?balanceFeedback({groups,forward,side,surfaces,gravity,scale,weight,slope:r.recovery.slope}):null
+  const transfer=activeControl?riseFeedback({groups,guard,basis,surfaces,gravity,scale,dt,weight}):null
   const reflex=activeControl?fallFeedback({groups,basis,guard,surfaces,gravity,dt,scale}):null
   let assistNm=0,state,age=0,loss=false,bend=0,recruit=0,shock=0,touch=-1,land=-1
   let direction=0,lateral=0,stage='balance',held=0,progress=0,face=1
@@ -94,10 +96,12 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces,activeCo
     loss=false
     feedback?.reset()
     reflex?.reset()
+    transfer?.reset()
   }
   let riseSide=side,riseForward=forward,initialPose
   let lost=0,restarts=0,pressStart=0,replant=0,suspended=0,unroll=0
   function begin(prone,retry=false){
+    transfer?.reset()
     if(!retry)restarts=0
     balance=recenter=edge=lost=0
     loadToe=tuck=replant=suspended=unroll=0
@@ -147,8 +151,19 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces,activeCo
       p.loaded=true
     }
     if(current==='rising'){rise(f,height);return}
+    if(feedback&&loss&&land<0&&current==='balancing'&&f.tilt<.23&&f.margin>=0&&
+      f.velocity.length()<.18*scale&&groups.sole.every(p=>p.loaded)){
+      loss=false
+      feedback.reset()
+      reflex.reset()
+      stage='balance'
+      touch=-1
+    }
     if(!loss)loss=feedback?feedback.update(f,height,current):f.margin<-.115*scale||f.tilt>.36||current==='falling'
-    if(!loss)return
+    if(!loss){
+      if(feedback)stage=feedback.status().mode
+      return
+    }
     for(const p of groups.palm){
       const closing=-p.body.linvel().y
       const floor=closing>0&&!p.loaded&&land<0?surfaces.sample(p.body.translation(),Math.min(10,p.radius+closing*guard.latency),.05*scale):null
@@ -188,6 +203,16 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces,activeCo
     stageTime+=dt
     const ramp=(r.recovery.ramp??.75)/.75
     progress=smooth((held-pressStart)/((face<0 ? 1.2:.42)*ramp))
+    if(transfer){
+      transfer.update(f,height)
+      const next=transfer.status()
+      stage=next.stage
+      stand=next.stand
+      tuck=next.tuck
+      face=next.face
+      if(stand>0)feedback.update(f,height,state)
+      return
+    }
     const feet=groups.sole.filter(p=>p.loaded).length
     // Let the unloaded leg reach for a second patch before committing.
     for(const p of groups.sole){
@@ -355,6 +380,13 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces,activeCo
   function goals(p,m,i){
     let goal=0,gain=1
     const supine=face<0,home=split?(p.home??0):0
+    if(transfer){
+      const [target,tone]=transfer.goal(p,i)
+      const correction=stand>0?feedback.drive(p,i):null
+      const upright=home+(correction?.angle??0)
+      const goal=mix(m.start,mix(target,upright,smooth(stand)),progress)
+      return [goal,mix(tone,correction?.tone??1,smooth(stand))*(.08+.92*progress)]
+    }
     switch(p.role){
       case 'head':goal=supine ? .42:-.32;break
       case 'trunk':goal=supine ? .48:mix(-.25,.12,fold);gain=2;break
@@ -413,7 +445,9 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces,activeCo
     if(state==='rising'){
       const [goal,gain]=goals(p,m,i)
       aim=goal
+      if(transfer&&a==='shoulder')budget*=i===0?1.1:.95
       stiff=k*gain
+      if(transfer)aim+=transfer.moment(p,m)*progress/stiff
       damp=d*Math.sqrt(gain)
     }else if(loss){
       const arms=a==='shoulder'||a==='elbow'||a==='palm'
@@ -496,6 +530,6 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces,activeCo
     if(i===0){p.k=m.k;p.d=m.d}
     return effort
   }
-  return {impact,begin,update,drive,rebase:feedback?.rebase,get stepping(){return !loss&&feedback?.stepping},get committed(){return loss},get settled(){return land>=0&&age-land>.55},
-    get strength(){return recruit*(1-bend)},status:()=>({stage,held,face,progress,assistNm,tuck,stand,loadToe,restarts,split,replant,recenter,edge,balance,load:[...support],...(feedback?{active:{...feedback.status(),fall:reflex.status()}}:{})})}
+  return {impact,begin,update,drive,get blocked(){return !!transfer?.blocked},rebase:feedback?.rebase,get stepping(){return !loss&&feedback?.stepping},get committed(){return loss},get settled(){return land>=0&&age-land>.55},
+    get strength(){return recruit*(1-bend)},status:()=>({stage,held,face,progress,assistNm,tuck,stand,loadToe,restarts,split,replant,recenter,edge,balance,load:[...support],...(feedback?{active:{...feedback.status(),fall:reflex.status(),...(state==='rising'?transfer.status():{})}}:{})})}
 }

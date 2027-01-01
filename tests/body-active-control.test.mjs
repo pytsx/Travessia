@@ -57,3 +57,57 @@ test('Backwards fall recruits the hands and protects the neck without root assis
     assert.ok(reached&&loaded&&fall)
   }finally{e.dispose()}
 })
+
+test('A loaded stride adopts the same world pose, then resumes held intent',()=>{
+  const e=episode({commands:[{tick:1,move:1,turn:0,speed:1.55},
+    {tick:40,move:1,turn:0,speed:1.55,force:110.56,angle:180}]},true)
+  const bone=e.rig.bones.pelvis
+  const pos=()=>bone.getWorldPosition(bone.position.clone())
+  const rot=()=>bone.getWorldQuaternion(bone.quaternion.clone())
+  let at,q,f,returned,walking=0
+  try{
+    for(let i=0;i<320;i++){
+      e.sim.advance(1/60,e.apply)
+      const model=e.model
+      if(model.dynamic){
+        assert.equal(e.sim.physics.articulatedJoints,14)
+        assert.equal(model.frame.control.assistNm,0)
+        at=pos();q=rot();f=model.frame
+      }else if(!returned&&model.state.returns){
+        assert.equal(f.state,'controlled')
+        assert.equal(f.loaded.size,2)
+        assert.ok([...f.loaded.values()].every(c=>c.pad&&c.ns>0))
+        assert.ok(f.margin>=-.012&&f.penetration<=.004)
+        assert.ok(at.distanceTo(pos())<1e-5&&q.angleTo(rot())<1e-5)
+        assert.equal(model.state.velocity.x,f.velocity.x)
+        assert.equal(model.state.velocity.z,f.velocity.z)
+        assert.equal(e.sim.physics.articulatedJoints,0)
+        returned=true
+      }else if(returned&&e.sim.body.moving>.1)walking++
+    }
+    assert.ok(returned&&walking>=120)
+  }finally{e.dispose()}
+})
+
+test('A stalled lift changes support and cannot reclaim the KCC on the ground',()=>{
+  const e=episode({commands:[{tick:40,move:0,turn:0,force:100,angle:180}]},true)
+  let replans=0,left=false,right=false,pressure=false
+  try{
+    for(let tick=0;tick<790;tick++){
+      e.sim.advance(1/60,e.apply)
+      const f=e.model.frame
+      if(!e.model.dynamic)continue
+      assert.equal(f.control.assistNm,0)
+      assert.equal(e.model.state.returns,0)
+      if(f.state!=='rising')continue
+      const a=f.control.active
+      replans=Math.max(replans,a.replans??0)
+      left||=a.shift>.15
+      right||=a.shift<-.15
+      pressure||=f.reactions.some(p=>p.ns>0&&/^hand/.test(p.id))
+    }
+    assert.ok(pressure&&replans>=2&&left&&right)
+    assert.equal(e.model.state.recovery,'blocked')
+    assert.equal(e.model.state.owner,'rapier')
+  }finally{e.dispose()}
+})

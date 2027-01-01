@@ -37,7 +37,7 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
     },
     filterIntersectionPair(){return true},
   }
-  function attach({rig,recipe,id,velocity={x:0,y:0,z:0},locked=false,activeControl=false,predictContacts=false,loadShapes,fluidProfile,aquaticRecovery=false}) {
+  function attach({rig,recipe,id,velocity={x:0,y:0,z:0},locked=false,activeControl=false,planted,predictContacts=false,loadShapes,fluidProfile,aquaticRecovery=false}) {
     if (locked || rigs.has(rig) || !valid(velocity)) throw Error('Invalid body lease')
     if(id!==undefined && (!Number.isSafeInteger(id)||id<1||identities.has(id)))throw Error('Invalid body identity')
     const r=validateBody(structuredClone(recipe),rig)
@@ -287,7 +287,7 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
     function assist(){
       const root=parts[0].body, c=r.recovery
       rising++
-      if(rising*world.timestep>c.seconds || (rising%12===0&&!clearance()) || (!response&&missed>24)){
+      if(response?.blocked||rising*world.timestep>c.seconds || (rising%12===0&&!clearance()) || (!response&&missed>24)){
         restoreDamping()
         state='falling'
         stable=0
@@ -572,7 +572,7 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
       const grounded=feet.length>0
       missed=grounded?0:missed+1
       if(state==='rising'){
-        const balanced=grounded && margin>=-.02*scale && tilt<.18 && velocity.length()<.16 && spin<2.5
+        const balanced=grounded && (!activeControl||feet.length===pads.size&&loaded.size===pads.size&&penetration<=.004) && margin>=-.02*scale && tilt<.18 && velocity.length()<.16 && spin<2.5
         stable=balanced?stable+1:0
         if(stable>=12){state='controlled';restoreDamping()}
       } else if(state!=='falling'&&state!=='resting') {
@@ -590,7 +590,7 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
         }
         const recovered=grounded && margin>=-.012*scale && tilt<.3 && velocity.length()<.12 &&
           V().copy(parts[0].body.angvel()).length()<.35 && spin<2.5
-        stable=recovered&&(!activeControl||!response.stepping&&state!=='falling')?stable+1:0
+        stable=recovered&&(!activeControl||!response.stepping&&!response.committed&&state!=='falling'&&feet.length===pads.size&&penetration<=.004)?stable+1:0
         if(stable>=12 && !step)state='controlled'
         else if(!recovered && state==='controlled')state='balancing'
       } else {
@@ -702,6 +702,35 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
     const api={drive,finish,release,impact,intent,...(aquaticGate?{observeAquatic}:{}),get frame(){return frame}}
     try {
       for(const s of r.segments)build(s)
+      if(activeControl&&planted?.length&&Math.hypot(velocity.x,velocity.z)>.01){
+        const pivots=parts.filter(p=>p.pad&&planted.includes(p.s.from))
+        // Anchor the initial stance foot, not each point on the entire
+        // body. Rotate its two proximal links around the ankle and solve
+        // the residual velocity of the other segments from total p = mv.
+        const correction=new Map(),mean=V()
+        const mass=parts.reduce((sum,p)=>sum+p.body.mass(),0)
+        let free=mass
+        for(const foot of pivots){
+          const knee=foot.parent,hip=knee.parent
+          const height=hip.a.y-foot.a.y
+          if(height<.25*scale)continue
+          const w=V().crossVectors(up,V().copy(velocity)).divideScalar(height)
+          for(const p of [hip,knee,foot]){
+            const dv=V().copy(velocity).negate()
+            if(p!==foot){
+              dv.add(V().crossVectors(w,V().copy(p.body.worldCom()).sub(foot.a)))
+              p.body.setAngvel(w,true)
+            }
+            correction.set(p,dv)
+            mean.addScaledVector(dv,p.body.mass())
+            free-=p.body.mass()
+          }
+        }
+        if(correction.size&&free>0)for(const p of parts){
+          const delta=correction.get(p)??mean.clone().divideScalar(-free)
+          p.body.setLinvel(delta.clone().add(velocity),true)
+        }
+      }
       if(r.recovery?.contactTransfer)response=contactResponse(r,parts,basis,world.timestep,scale,Math.abs(world.gravity.y),surfaces,activeControl)
       if(r.recovery){
         const soles=parts.filter(p=>p.pad).map(p=>p.center.y-p.s.radius*scale)
