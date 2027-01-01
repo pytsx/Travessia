@@ -62,12 +62,23 @@ function keysIn(minX,maxX,minZ,maxZ){
 // adjacent centre for a changed excavation grade. Conservative symmetric
 // radius is used only to decide whether to compare, never as support.
 function affected(deltas){
- const dirty=new Set()
+ const columns=new Map()
  for(const [id] of deltas){
   const [x,,z]=id.split(',').map(Number)
-  for(const key of keysIn((x-4)*cell,(x+4)*cell,(z-4)*cell,(z+4)*cell))dirty.add(key)
+  let row=columns.get(x);if(!row)columns.set(x,row=new Set())
+  row.add(z)
  }
- return dirty
+ return columns
+}
+// Observe only an item's actual footprint intersecting the bounded native
+// dependency, not every item in a broadly dirty six-metre chunk.
+function touches(columns,minX,maxX,minZ,maxZ){
+ const halo=4,loX=Math.ceil(minX/cell-halo),hiX=Math.floor(maxX/cell+halo),
+  loZ=Math.ceil(minZ/cell-halo),hiZ=Math.floor(maxZ/cell+halo)
+ for(let x=loX;x<=hiX;x++){const row=columns.get(x);if(!row)continue
+  for(let z=loZ;z<=hiZ;z++)if(row.has(z))return true
+ }
+ return false
 }
 const sameMeshes=(a,b)=>a?.length===b.length&&a.every((m,i)=>m===b[i])
 export function looseSupport(pages){
@@ -89,13 +100,14 @@ export function looseSupport(pages){
   if(!dirty.size)return out
   for(const page of active.values())if(!page.lod)for(const q of page.items){
    if(q.kind==='tree')continue
-   const near=keysIn(q.x-2*cell,q.x+2*cell,q.z-2*cell,q.z+2*cell)
-   if(!near.some(k=>dirty.has(k)))continue
+   // All existing fixed-scale loose models fit within one cell of their
+   // root. The exact model footprint below is the final locality test.
+   if(!touches(dirty,q.x-cell,q.x+cell,q.z-cell,q.z+cell))continue
    const old=previous.get(q.id),shape=old?.shape??footprint(q),b=shape.box
+   if(!touches(dirty,b.min.x,b.max.x,b.min.z,b.max.z))continue
    // Dual faces are owned by a lattice edge and can extend into a
    // neighboring chunk. Include the incident cube's full native halo.
    const keys=keysIn(b.min.x-cell,b.max.x+cell,b.min.z-cell,b.max.z+cell)
-   if(!keys.some(k=>dirty.has(k)))continue
    const owners=keys.map(k=>active.get(k))
    if(!owners.every(p=>p&&!p.lod&&p.meshLod===0)){
     // Incomplete streaming is not a proof of absent ground. Keep a
@@ -108,8 +120,12 @@ export function looseSupport(pages){
    const meshes=owners.map(p=>p.mesh)
    if(old?.ready&&sameMeshes(old.meshes,meshes)){out.set(q.id,old);continue}
    const original=firstContact(shape,keys.map(base)),current=firstContact(shape,meshes)
-   const unchanged=original===current||Number.isFinite(original)&&Number.isFinite(current)&&Math.abs(original-current)<=1e-6
-   out.set(q.id,{shape,meshes,ready:true,pose:unchanged?q:Number.isFinite(current)?Object.freeze({...q,y:current}):null})
+   // Only loss of actual support beneath the original pose is this
+   // capability's remit. Tiny perturbations or a terrain rise cannot
+   // reposition a previously authored, still-contacting resource. Keep
+   // the original clearance when geometry did not worsen it.
+   const lost=Number.isFinite(original)&&current<Math.min(q.y,original)-1e-6
+   out.set(q.id,{shape,meshes,ready:true,pose:!lost?q:Number.isFinite(current)?Object.freeze({...q,y:current}):null})
   }
   return out
  }
