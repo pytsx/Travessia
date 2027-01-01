@@ -297,8 +297,21 @@ export function architect(game,view,action,close,message){
   gestureStart={shown,presented,pointer:e.pointerId,type:e.pointerType}
  })
  canvas.addEventListener('pointermove',e=>{if(state.kind==='finish'||pendingDrop||drag.active||gestureStart&&gestureStart.pointer!==e.pointerId)return;hover=e;if(!e.buttons||anchor)inspect(e)})
- canvas.addEventListener('pointerleave',()=>{if(state.kind!=='finish'&&!pendingDrop&&!drag.active)clearGhost()})
- canvas.addEventListener('pointercancel',()=>{drag.cancel();clearGhost()})
+ // A secondary touch/pointer leaving or cancelling must not revoke a
+ // proposal owned by the active gesture or its already released drop.
+ canvas.addEventListener('pointerleave',e=>{
+  if(gestureStart&&gestureStart.pointer!==e.pointerId)return
+  if(state.kind!=='finish'&&!pendingDrop&&!drag.active)clearGhost()
+ })
+ canvas.addEventListener('pointercancel',e=>{
+  if(drag.active){
+   drag.cancel(e.pointerId)
+   if(!drag.active)clearGhost()
+   return
+  }
+  if(pendingDrop||gestureStart&&gestureStart.pointer!==e.pointerId)return
+  clearGhost()
+ })
  addEventListener('blur',()=>{drag.cancel();clearGhost()})
  canvas.addEventListener('pointerup',e=>{
   if(!active||e.button!==0||!anchor||gestureStart?.pointer!==e.pointerId)return
