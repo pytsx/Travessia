@@ -2,8 +2,14 @@ import * as T from 'three'
 // Small, bounded physical volume. One depth-tested native mesh, no sprite,
 // texture, shadow, pass, particle or light allocation. The host provides
 // source position, radius, gain and existing presentation time.
-export function createVfxEmberOrb(){
- const geometry=new T.SphereGeometry(1,24,16)
+// Sharing is explicit and local to one presentation owner. The sphere's
+// attributes and indices are immutable; every slot keeps its own material,
+// transforms, fog uniforms and lifetime. Standalone callers remain private.
+const leases=new WeakMap()
+export function createVfxEmberOrb({shareGeometryWith=null}={}){
+ const lease=shareGeometryWith===null?{geometry:new T.SphereGeometry(1,24,16),users:0}:leases.get(shareGeometryWith)
+ if(!lease||(shareGeometryWith&&shareGeometryWith.mesh.geometry!==lease.geometry))throw new TypeError('Invalid live ember geometry owner')
+ const geometry=lease.geometry
  const uniforms={...T.UniformsUtils.clone(T.UniformsLib.fog),orbEye:{value:new T.Vector3()},orbTime:{value:0},orbGain:{value:0}}
  const material=new T.ShaderMaterial({uniforms,fog:true,transparent:true,depthTest:true,depthWrite:false,toneMapped:false,
   vertexShader:`varying vec3 orbPosition;
@@ -44,9 +50,11 @@ void main(){orbPosition=position;vec4 mvPosition=modelViewMatrix*vec4(position,1
  const mesh=new T.Mesh(geometry,material);mesh.name='VFX · bounded ember volume';mesh.visible=false;mesh.frustumCulled=false;mesh.userData.excludeReflection=true
  mesh.onBeforeRender=(renderer,scene,camera)=>{camera.getWorldPosition(uniforms.orbEye.value);mesh.worldToLocal(uniforms.orbEye.value)}
  let closed=false
- return {mesh,update(position,radius,gain,time){
+ const orb={mesh,update(position,radius,gain,time){
    if(closed||!position?.isVector3||![position.x,position.y,position.z,radius,gain,time].every(Number.isFinite)||radius<0||radius>2||gain<0||gain>1)throw RangeError('Invalid ember volume')
    mesh.visible=gain>0&&radius>0;mesh.position.copy(position);mesh.scale.setScalar(Math.max(radius,1e-5))
    uniforms.orbGain.value=gain;uniforms.orbTime.value=time
- },hide(){mesh.visible=false;uniforms.orbGain.value=0},dispose(){if(closed)return;closed=true;mesh.removeFromParent();geometry.dispose();material.dispose()}}
+ },hide(){mesh.visible=false;uniforms.orbGain.value=0},dispose(){if(closed)return;closed=true;try{mesh.removeFromParent()}finally{leases.delete(orb);try{if(--lease.users===0)geometry.dispose()}finally{material.dispose()}}}}
+ lease.users++;leases.set(orb,lease)
+ return orb
 }

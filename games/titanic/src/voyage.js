@@ -20,6 +20,7 @@ import {
   dist,
   angle,
   moveBody,
+  blocked,
   spawnCharacter,
   indexObstacles,
 } from '@travessia/engine'
@@ -156,7 +157,11 @@ export class Voyage {
     return angle(this.boat, this.target)
   }
   get docking() {
-    return this.range < (this.pending.length ? pickupRadius : gameSpec.rules.dockRadius) && Math.abs(this.boat.speed) <= gameSpec.rules.speedLimit
+    // The existing permanent navigation solids also constrain the rescue
+    // line. Never start/pay a haul through ice or a hull. The refuge has
+    // its own existing docking zone, not a swimmer on the far side.
+    return this.range < (this.pending.length ? pickupRadius : gameSpec.rules.dockRadius) && Math.abs(this.boat.speed) <= gameSpec.rules.speedLimit &&
+      (!this.pending.length || !blocked(obstacles,this.boat,this.target,this.target.r))
   }
   get sinking() {
     return this.training ? 0.08 : Math.min(1, this.time / limit)
