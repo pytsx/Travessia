@@ -2,7 +2,7 @@
 // invariants still pass through the chapter and operation editors.
 import {authorChapter} from './chapters.js'
 import {campaignData,sceneDoc,entrance} from '../campaign.js'
-import {editStudioOperations,entityOperationActions} from '../operations-authoring.js'
+import {editStudioOperations,entityOperationActions,operationSteps} from '../operations-authoring.js'
 import {characterPreset} from '../encounter-panel.js'
 import {locationsList} from './locations.js'
 import {applySurfaceSelection,materialAsset,materialDraftKey} from '../material-library.js'
@@ -14,11 +14,10 @@ import {studioOperationActions} from '../operations-authoring.js'
 
 export function sceneInfo(doc){
  const data=campaignData(doc),source=data&&sceneDoc(data.document,data.active),spawn=entrance(doc)
- const m=doc.mission
+ const m=doc.mission,steps=operationSteps(doc).map(o=>(o.target??o.marker).label)
  return {title:data?.title??'',name:source?.title??'',locations:locationsList.filter(l=>l.key!=='bridge'),
    mission:m??{title:'Encontre a passagem',when:'reach',x:spawn.x,z:Math.max(-25,spawn.z-5),radius:1.5,reward:''},
-   ready:!!m,goals:doc.operations?.objectives.length??0,
-   steps:doc.operations?.objectives.map(o=>(o.kind==='interaction'?doc.operations.targets.find(t=>t.id===o.targetId):doc.operations.markers.find(t=>t.id===o.markerId))?.label)??[],
+   ready:!!m,goals:steps.length,steps,
    terminal:!data||!data.collection.outgoing(data.active).length}
 }
 
