@@ -210,7 +210,7 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces,activeCo
       stand=next.stand
       tuck=next.tuck
       face=next.face
-      if(stand>0)feedback.update(f,height,state)
+      if(stand>0&&!transfer.pressing)feedback.update(f,height,state)
       return
     }
     const feet=groups.sole.filter(p=>p.loaded).length
@@ -381,7 +381,8 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces,activeCo
     let goal=0,gain=1
     const supine=face<0,home=split?(p.home??0):0
     if(transfer){
-      const [target,tone]=transfer.goal(p,i)
+      const [target,tone]=transfer.goal(p,m,i)
+      if(transfer.pressing)return [target,tone]
       const correction=stand>0?feedback.drive(p,i):null
       const upright=home+(correction?.angle??0)
       const goal=mix(m.start,mix(target,upright,smooth(stand)),progress)
@@ -530,6 +531,8 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces,activeCo
     if(i===0){p.k=m.k;p.d=m.d}
     return effort
   }
-  return {impact,begin,update,drive,get blocked(){return !!transfer?.blocked},rebase:feedback?.rebase,get stepping(){return !loss&&feedback?.stepping},get committed(){return loss},get settled(){return land>=0&&age-land>.55},
+  return {impact,begin,update,drive,
+    get transferringLoad(){return transfer?.transferringLoad??false},
+    get blocked(){return !!transfer?.blocked},rebase:feedback?.rebase,get stepping(){return !loss&&feedback?.stepping},get committed(){return loss},get settled(){return land>=0&&age-land>.55},
     get strength(){return recruit*(1-bend)},status:()=>({stage,held,face,progress,assistNm,tuck,stand,loadToe,restarts,split,replant,recenter,edge,balance,load:[...support],...(feedback?{active:{...feedback.status(),fall:reflex.status(),...(state==='rising'?transfer.status():{})}}:{})})}
 }
