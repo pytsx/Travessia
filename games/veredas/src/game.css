@@ -330,3 +330,5 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:10px}
 #finishApply:disabled{opacity:.5}
 .finish-note{display:block;color:#746f5e;font-size:10px;line-height:1.45}
 @media(max-width:700px){#finishPanel{max-height:calc(100dvh - 250px);width:min(280px,calc(100vw - 24px))}}
+#genesisChoice{display:flex;align-items:center;gap:8px;margin-top:12px;font-size:13px;color:#354b38;cursor:pointer}
+#genesisMode{width:16px;height:16px;min-height:0;accent-color:#365840}

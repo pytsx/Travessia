@@ -1,8 +1,9 @@
 // World coordinates are metres. Only the brush transactions are authored.
 // Neither a raster nor the draw order of resident sectors defines identity.
+import {genesisRecipe} from './world-genesis.js'
 import {createRegionalClimatology} from './regional-climatology.js'
 
-export const intentions=Object.freeze(['forest','meadow','marsh','stone','river','reserve'])
+export const intentions=Object.freeze(['forest','meadow','marsh','stone','river','reserve','raise','lower'])
 export const biomes=Object.freeze(['temperate','humid','arid'])
 export const regimes=Object.freeze(['rain','dry','spring','summer','autumn','winter'])
 const check=(ok,why)=>{if(!ok)throw new RangeError(why)}
@@ -14,10 +15,11 @@ export function territory(seed=42){
  return {version:1,seed,biome:'temperate',density:1,strokes:[],history:[]}
 }
 export function validateTerritory(d,extent){
- check(range(extent,8,160)&&record(d,['version','seed','biome','density','strokes','history'])&&d.version===1&&
+ check(range(extent,8,160)&&record(d,['version','seed','biome','density','strokes','history','genesis'])&&d.version===1&&
    Number.isInteger(d.seed)&&range(d.seed,0,0xffffffff)&&biomes.includes(d.biome)&&range(d.density,.1,1.75)&&
    Array.isArray(d.strokes)&&d.strokes.length<=192&&Array.isArray(d.history)&&d.history.length<=64,
    'Região inválida. Confira a semente, o bioma e o limite de 192 pinceladas.')
+ if(d.genesis!==undefined)genesisRecipe(d.genesis)
  let total=0,water=0,days=0
  for(const s of d.strokes){
   check(record(s,['kind','radius','strength','softness','erase','points'])&&intentions.includes(s.kind)&&

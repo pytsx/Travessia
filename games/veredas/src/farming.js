@@ -1,4 +1,5 @@
 import { climate,spatialClimate,worldClimate,fixedStep,clamp } from '@travessia/engine'
+import {livingCover} from './genesis.js'
 import {createEnvironmentalScheduler} from '@travessia/engine/environment-scheduler'
 import { regionalClimateSource,createRegionalMaterialState,regionalMaterialCell } from '@travessia/engine/regional-material-state'
 import { gameSpec } from '../game.js'
@@ -6,7 +7,7 @@ import { edition } from './edition.js'
 import { check,uint } from './world.js'
 import { play } from './play.js'
 import {bindVeredasWoodContact} from './tree-wood-contact.js'
-import { riverWetAt,distance,region } from './land.js'
+import { riverWetAt,distance,region,size } from './land.js'
 import {nativeDryFootprint,savedDryElevation} from './dry-footprint.js'
 
 export const wheat={name:'Trigo',seconds:edition?.mission.seconds??9,waterMin:.17,waterIdeal:.6,
@@ -116,7 +117,8 @@ export async function farm(save,options) {
   try{validateBeds(data,world.land)}catch(e){world.dispose();throw e}
   // Pilot is explicit (test-host switch or an already opted-in save).
   // The ordinary campaign retains its existing crop cadence by default.
-  const scheduled=options?.environmentalSchedule===true||data.environmentalSchedule!=null
+  const cover=world.land.history?livingCover(world,groundMoistureAt,size):null
+  const scheduled=!!cover||options?.environmentalSchedule===true||data.environmentalSchedule!=null
   let scheduler,environmentReceipt=null,processedEpoch=-1
   const environmentalInterval=6
   if(scheduled)try{
@@ -167,6 +169,7 @@ export async function farm(save,options) {
   }
   function stepEnvironment(){
     if(!scheduler)return
+    const coverStep=cover?.step()
     if(indexed!==data.beds)reindex()
     if(rosterDirty||rosterRevision!==world.changed){
       for(const k of registered.keys())if(!world.active.has(k)||!byRegion.get(k)?.length){scheduler.removeChunk(k);registered.delete(k)}
@@ -181,7 +184,12 @@ export async function farm(save,options) {
       rosterRevision=world.changed;rosterDirty=false
     }
     const epoch=Math.floor(data.tick/environmentalInterval)
-    if(processedEpoch!==epoch){environmentReceipt=scheduler.step(data.tick);processedEpoch=epoch;return environmentReceipt}
+    if(processedEpoch!==epoch){environmentReceipt=scheduler.step(data.tick)
+      if(coverStep){
+        environmentReceipt.cover=coverStep
+        environmentReceipt.failures.push(...coverStep.failures)
+      }
+      processedEpoch=epoch;return environmentReceipt}
   }
   function update() {
     g.update()
@@ -273,7 +281,7 @@ export async function farm(save,options) {
   const moistureAt=(x,z)=>groundMoistureAt(x,z)
   const preview=(hit,tool,ticket,brush,turn)=>g.select(hit,tool,ticket,brush,turn,moistureAt)
   const sculpt=(shown,current)=>g.sculpt(shown,current,moistureAt)
-  return {...g,preview,sculpt,update,weather,till,tend,refill,dig,residentBeds,groundMoistureAt,
+  return {...g,cover,preview,sculpt,update,weather,till,tend,refill,dig,residentBeds,groundMoistureAt,
     ...(soilHydrationAt?{bedMoisture:physicalMoisture,prepareIrrigation(b){
       // The explicit metered-water action owns the selected bed's current
       // climatic pore room, not its last passive scheduler visit. Admission

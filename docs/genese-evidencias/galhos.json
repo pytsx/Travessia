@@ -1,0 +1,187 @@
+{
+  "reference": "eaa5e15b7ae7eacc6f565c98e405df2bdd583094",
+  "seed": 234890,
+  "sameOwnersAndRootCounts": true,
+  "units": "m",
+  "depthThreshold": 0.05,
+  "intersectionTolerance": 0.00001,
+  "poses": [
+    {
+      "time": 0,
+      "strength": 0
+    },
+    {
+      "time": 2.7,
+      "strength": 2.6
+    },
+    {
+      "time": 6.2,
+      "strength": 2.6
+    },
+    {
+      "time": 11.9,
+      "strength": 2.6
+    }
+  ],
+  "lods": [
+    0,
+    1,
+    2
+  ],
+  "original": {
+    "seed": 234890,
+    "age": 0,
+    "owners": 194,
+    "changed": 0,
+    "unresolved": 0,
+    "rootFallback": null,
+    "rest": {
+      "vertices": 516787,
+      "triangles": 608917,
+      "rootVertices": 129043,
+      "buriedRootVertices": 100945,
+      "vertexTrees": 24,
+      "crossingTrees": 24,
+      "minVertex": -8.599024765608789
+    },
+    "all": {
+      "frames": 12,
+      "cutFaces": 43122,
+      "minVertex": -8.620668888064053
+    }
+  },
+  "candidates": [
+    {
+      "seed": 234890,
+      "age": 0,
+      "owners": 194,
+      "changed": 31,
+      "unresolved": 0,
+      "rootFallback": null,
+      "rest": {
+        "vertices": 516787,
+        "triangles": 608917,
+        "rootVertices": 129043,
+        "buriedRootVertices": 100945,
+        "vertexTrees": 0,
+        "crossingTrees": 0,
+        "minVertex": 0.4411190110637895
+      },
+      "all": {
+        "frames": 12,
+        "cutFaces": 0,
+        "minVertex": 0.4411190110637895
+      }
+    },
+    {
+      "seed": 234890,
+      "age": 100000,
+      "owners": 141,
+      "changed": 15,
+      "unresolved": 0,
+      "rootFallback": null,
+      "rest": {
+        "vertices": 375912,
+        "triangles": 442914,
+        "rootVertices": 93756,
+        "buriedRootVertices": 72340,
+        "vertexTrees": 0,
+        "crossingTrees": 0,
+        "minVertex": 0.42815293908810226
+      },
+      "all": {
+        "frames": 12,
+        "cutFaces": 0,
+        "minVertex": 0.42815293908810226
+      }
+    },
+    {
+      "seed": 234890,
+      "age": 200000,
+      "owners": 141,
+      "changed": 15,
+      "unresolved": 0,
+      "rootFallback": null,
+      "rest": {
+        "vertices": 375912,
+        "triangles": 442914,
+        "rootVertices": 93756,
+        "buriedRootVertices": 72364,
+        "vertexTrees": 0,
+        "crossingTrees": 0,
+        "minVertex": 0.43327127304800506
+      },
+      "all": {
+        "frames": 12,
+        "cutFaces": 0,
+        "minVertex": 0.43327127304800506
+      }
+    },
+    {
+      "seed": 234891,
+      "age": 100,
+      "owners": 101,
+      "changed": 7,
+      "unresolved": 0,
+      "rootFallback": null,
+      "rest": {
+        "vertices": 269997,
+        "triangles": 318089,
+        "rootVertices": 67081,
+        "buriedRootVertices": 50171,
+        "vertexTrees": 0,
+        "crossingTrees": 0,
+        "minVertex": 0.47716303199847143
+      },
+      "all": {
+        "frames": 12,
+        "cutFaces": 0,
+        "minVertex": 0.47535219550565344
+      }
+    },
+    {
+      "seed": 234898,
+      "age": 100000,
+      "owners": 145,
+      "changed": 15,
+      "unresolved": 0,
+      "rootFallback": null,
+      "rest": {
+        "vertices": 389160,
+        "triangles": 458410,
+        "rootVertices": 96140,
+        "buriedRootVertices": 72789,
+        "vertexTrees": 0,
+        "crossingTrees": 0,
+        "minVertex": 0.5200279869898008
+      },
+      "all": {
+        "frames": 12,
+        "cutFaces": 0,
+        "minVertex": 0.5068624510569162
+      }
+    },
+    {
+      "seed": 60135,
+      "age": 200000,
+      "owners": 160,
+      "changed": 21,
+      "unresolved": 0,
+      "rootFallback": null,
+      "rest": {
+        "vertices": 429732,
+        "triangles": 506188,
+        "rootVertices": 106052,
+        "buriedRootVertices": 80763,
+        "vertexTrees": 0,
+        "crossingTrees": 0,
+        "minVertex": 0.5852457757166363
+      },
+      "all": {
+        "frames": 12,
+        "cutFaces": 0,
+        "minVertex": 0.5852457757166363
+      }
+    }
+  ]
+}

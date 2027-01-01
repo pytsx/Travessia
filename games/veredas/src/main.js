@@ -1,5 +1,6 @@
 import {createBrowserPbrWorkerFactory} from '@travessia/engine/pbr-worker'
 import pbrWorkerSource from 'pbr-worker-local'
+import {presentGenesis} from '@travessia/engine/genesis-view'
 import { fixedStep } from '@travessia/engine'
 import { gameSpec } from '../game.js'
 import { farm } from './farming.js'
@@ -15,18 +16,19 @@ import {veredasWoodContact} from './tree-wood-contact.js'
 const loading=document.getElementById('loading')
 async function boot() {
   const query=new URLSearchParams(location.search)
+  const genesis=query.get('genesis')==='1'
   const seed=Number(query.get('seed')??edition?.terrain.seed??gameSpec.world.seed)
   const waterCultivation=typeof __WATER_CULTIVATION__!=='undefined'&&__WATER_CULTIVATION__
   const waterNetwork=typeof __WATER_NETWORK__!=='undefined'&&__WATER_NETWORK__
   const basinMode=__TEST__&&(typeof __WATER_PREVIEW__==='undefined'||!__WATER_PREVIEW__)&&query.get('surfaceBasin')==='1'
   if(((typeof __WATER_PREVIEW__!=='undefined'&&__WATER_PREVIEW__)||__TEST__&&basinMode)&&(edition||!waterNetwork&&seed!==4172||query.has('import')||query.has('climatology')))throw Error('Bacia de pesquisa exige mapa normal seed 4172')
-  const {slot:worldSlot,raw,climatologyKey,accessible,importLegacy}=selectWorldSlot({seed,edition,
+  const {slot:worldSlot,raw,climatologyKey,accessible,importLegacy}=selectWorldSlot({seed,edition,genesis,
     requestedClimatology:query.get('climatology'),importMode:query.get('import'),allowDiagnostics:__TEST__,
     readSlot:key=>localStorage.getItem(typeof __WATER_PREVIEW__!=='undefined'&&__WATER_PREVIEW__?(typeof __WATER_NETWORK__!=='undefined'&&__WATER_NETWORK__?'research:water-network:v1:':typeof __WATER_CULTIVATION__!=='undefined'&&__WATER_CULTIVATION__?'research:water-cultivation:v1:':'research:water-vessel:v1:')+key:__TEST__&&basinMode?'research:water-basin:v1:'+key:key)})
   const slot=typeof __WATER_PREVIEW__!=='undefined'&&__WATER_PREVIEW__?(typeof __WATER_NETWORK__!=='undefined'&&__WATER_NETWORK__?'research:water-network:v1:':typeof __WATER_CULTIVATION__!=='undefined'&&__WATER_CULTIVATION__?'research:water-cultivation:v1:':'research:water-vessel:v1:')+worldSlot:__TEST__&&basinMode?'research:water-basin:v1:'+worldSlot:worldSlot
   if(typeof __WATER_PREVIEW__!=='undefined'&&__WATER_PREVIEW__){if(!accessible)throw Error('A prévia de água exige armazenamento local');document.title=waterNetwork?'Veredas · Rede de bacias · Prévia':waterCultivation?'Veredas · Água e cultivo · Prévia':'Veredas · Prévia de água'}
   if(edition)document.title=edition.title
-  let dataIn=raw===null?generate(seed,{climatologyKey}):JSON.parse(raw)
+  let dataIn=raw===null?generate(seed,{climatologyKey,genesis}):JSON.parse(raw)
   // Only a known original seed + authored slot can opt into v1 import.
   // Never guess the source of a detached v1 snapshot or overwrite it.
   if(importLegacy){
@@ -39,10 +41,11 @@ async function boot() {
         matter:{...legacy.matter,version:2,recipeKey:empty.world.pages.snapshot().recipeKey}}
     }finally{empty.world.dispose()}
   }
+  if((dataIn.version===4)!==genesis)throw Error('Gênese do slot incompatível')
   if((dataIn.climatologyKey??null)!==climatologyKey)throw Error('Climatologia do slot incompatível')
   let basinPilot,mountVesselUI
   const work=groundToolAuthority(),pickup=pickupAuthority()
-  const game=await farm(dataIn,{mesher:query.get('mesher')??'dual',...((typeof __WATER_PREVIEW__!=='undefined'&&__WATER_PREVIEW__)||__TEST__&&basinMode?{afterTerrainEdit:tx=>basinPilot?.edited(tx)}:{}),...(waterCultivation||waterNetwork?{soilHydrationAt:(b,tick,mode)=>basinPilot?.hydrationAt(b,tick,mode)??0}:{}),posedWoodContact:true,environmentalSchedule:__TEST__&&query.get('environmentalSchedule')==='1',authorizePickup:pickup.authorize,authorizeToolFor:(tool,selection)=>tool==='axe'||selection&&work.supports(tool,selection)?work.authorizeTool:undefined})
+  const game=await farm(dataIn,{presentGenesis:steps=>presentGenesis(steps,loading,'Veredas',seed),mesher:query.get('mesher')??'dual',...((typeof __WATER_PREVIEW__!=='undefined'&&__WATER_PREVIEW__)||__TEST__&&basinMode?{afterTerrainEdit:tx=>basinPilot?.edited(tx)}:{}),...(waterCultivation||waterNetwork?{soilHydrationAt:(b,tick,mode)=>basinPilot?.hydrationAt(b,tick,mode)??0}:{}),posedWoodContact:true,environmentalSchedule:__TEST__&&query.get('environmentalSchedule')==='1',authorizePickup:pickup.authorize,authorizeToolFor:(tool,selection)=>tool==='axe'||selection&&work.supports(tool,selection)?work.authorizeTool:undefined})
   const {world}=game,{data,player}=world
   if(data.seed!==seed)throw Error('O save pertence a outra seed')
   const structural=query.get('matter')==='2',adaptiveDetail=query.get('finishDetail')==='1'

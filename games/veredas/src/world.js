@@ -5,7 +5,8 @@ import { gameSpec } from '../game.js'
 import { recipes } from './recipes.js'
 import { edition, start as authored } from './edition.js'
 import { cell, landscape, region, size } from './land.js'
-import {veredasClimatology} from './climatology.js'
+import {veredasGenesis} from './genesis.js'
+import {veredasClimatology,regionalClimatologyKey} from './climatology.js'
 
 export const streaming = Object.freeze({radius:2, budget:1, size})
 export const check = (condition,message='Save inválido') => { if (!condition) throw RangeError(message) }
@@ -13,27 +14,41 @@ export const uint = n => Number.isSafeInteger(n) && n>=0
 // Identity includes authored entities, prices and generator contract. Keep
 // v1 files intact in their original browser slot when migration is needed.
 const recipe=JSON.stringify([gameSpec.rules.generator,edition??null,recipes])
-function climateSaveRecipe(seed,key){
+function climateSaveRecipe(seed,key,genesis=false){
   check(!edition,'Climatologia regional não altera mapas autorais existentes')
   const climatology=veredasClimatology(seed,key)
+  if(genesis){
+    check(key===regionalClimatologyKey,'Gênese requer climatologia regional')
+    return {version:4,generator:3,climatologyKey:key,climatology,genesis:veredasGenesis,
+      recipe:JSON.stringify([recipe,3,key,climatology,veredasGenesis])}
+  }
   return {version:3,generator:2,climatologyKey:key,climatology,recipe:JSON.stringify([recipe,2,key,climatology])}
 }
-export function generate(seed=gameSpec.world.seed,{climatologyKey=null}={}) {
-  return {...(climatologyKey===null?{version:2,recipe,generator:gameSpec.rules.generator}:climateSaveRecipe(seed,climatologyKey)),seed,tick:0,player:null,
+export function generate(seed=gameSpec.world.seed,{genesis=false,climatologyKey=genesis?regionalClimatologyKey:null}={}) {
+  check(!genesis||climatologyKey===regionalClimatologyKey)
+  return {...(climatologyKey===null?{version:2,recipe,generator:gameSpec.rules.generator}:climateSaveRecipe(seed,climatologyKey,genesis)),seed,tick:0,player:null,
     removed:[],bag:{},buildings:[],beds:[],matter:null}
 }
 export async function openWorld(save=generate(),options={}) {
-  const {mesher='dual'}=options
+  const {mesher='dual',presentGenesis}=options
   const data=structuredClone(save)
   check(uint(data.seed)&&data.seed<=0xffffffff&&uint(data.tick)&&data.tick<2**40)
+  const genesis=data.version===4
+  check(genesis?JSON.stringify(data.genesis)===JSON.stringify(veredasGenesis):!Object.hasOwn(data,'genesis'),'Gênese incompatível')
   if(data.version===2){
     check(data.recipe===recipe&&data.generator===gameSpec.rules.generator&&!Object.hasOwn(data,'climatology')&&!Object.hasOwn(data,'climatologyKey'))
   }else{
-    check(data.version===3&&typeof data.climatologyKey==='string')
-    const expected=climateSaveRecipe(data.seed,data.climatologyKey)
+    check((data.version===3||genesis)&&typeof data.climatologyKey==='string')
+    const expected=climateSaveRecipe(data.seed,data.climatologyKey,genesis)
     check(data.recipe===expected.recipe&&data.generator===expected.generator&&JSON.stringify(data.climatology)===JSON.stringify(expected.climatology),'Climatologia do save incompatível')
   }
-  const land=landscape(data.seed,data.climatologyKey??null), pages=createVoxelPages({...land,mesher},data.matter)
+  const land=landscape(data.seed,data.climatologyKey??null,genesis)
+  if(genesis&&presentGenesis){
+    const {x,z}=data.player??gameSpec.rules.start
+    check([x,z].every(v=>Number.isFinite(v)&&Math.abs(v)<=50000))
+    await presentGenesis(land.history.prepareAt(x,z,{resume:!!data.player}))
+  }
+  const pages=createVoxelPages({...land,mesher},data.matter)
   const removed=new Set(data.removed)
   check(removed.size===data.removed.length)
   for(const id of removed) {
@@ -113,6 +128,7 @@ export async function openWorld(save=generate(),options={}) {
   function update(observer=player) {
     ready()
     if(error)throw error
+    land.history?.warm(observer.x,observer.z,27)
     stream.update(observer)
     const here=region(observer.x,observer.z)
     if(revision!==stream.revision||here!==focus) {

@@ -11,15 +11,31 @@ const keys=['pressure','temperature','humidity','cloud','windX','windZ','gust']
 const N=keys.length
 const roundWind=v=>Math.round(clamp(v/2*.5+.5,0,1)*255)
 
-export function meteorology({seed=0,size=32,cell=10,originX=0,originZ=0,interval=.25,sky=false,frontProfile="legacy",climatology,windBearing}={}) {
+// Both the long-term terrain solver and the live front use this bearing.
+export function atmosphericAxes(seed){
+ const rng=random(seed^0x7ad921)
+ return {phase:rng()*Math.PI*2,phase2:rng()*Math.PI*2,bearing:rng()*Math.PI*2}
+}
+export function terrainWind(x,z,dx,dz,canopy=0,out={}){
+ const slope2=dx*dx+dz*dz,along=x*dx+z*dz
+ // Project part of the current along contours. A descending lee and
+ // rough vegetation dissipate momentum even when the incident flow turns.
+ const projection=.85*along/(.18+slope2)
+ const shelter=clamp(.64*Math.max(0,-along)+.22*Math.sqrt(slope2)+.34*canopy,0,.86)
+ out.windX=(x-dx*projection)*(1-shelter)
+ out.windZ=(z-dz*projection)*(1-shelter)
+ out.shelter=shelter
+ return out
+}
+export function meteorology({seed=0,size=32,cell=10,originX=0,originZ=0,interval=.25,sky=false,frontProfile="legacy",climatology,terrainHistory,windBearing}={}) {
   if(windBearing!==undefined&&(!Number.isFinite(windBearing)||windBearing<0||windBearing>=360))throw new RangeError('Invalid prevailing wind')
   if(!Number.isInteger(seed)||!Number.isInteger(size)||size<4||size>64||
     ![cell,interval,originX,originZ].every(Number.isFinite)||cell<=0||interval<=0||typeof sky!=='boolean'||!['legacy','coherent-v1','air-mass-v2'].includes(frontProfile))
     throw new RangeError('Invalid meteorology grid')
   const low=-(size-1)*cell*.5, high=-low, n=noise(seed^0x17c419), humidNoise=noise(seed^0x44fa17)
-  const rng=random(seed^0x7ad921),phase=rng()*Math.PI*2,phase2=rng()*Math.PI*2,seeded=rng()*Math.PI*2
+  const {phase,phase2,bearing:seeded}=atmosphericAxes(seed)
   // Azimuth of transport, clockwise from north (-Z). Keep the same
-  // random stream, pressure gradients, gusts and packed vegetation field.
+  // random stream; terrain-history shelter modifies the live flow below.
   const bearing=windBearing===undefined?seeded:(windBearing-90)*Math.PI/180
   const cx=Math.cos(bearing),cz=Math.sin(bearing),coherent=frontProfile==="coherent-v1",macro=frontProfile==="air-mass-v2"
   const rotationX=Math.cos(phase),rotationZ=Math.sin(phase),macroScale=1/180
@@ -37,6 +53,13 @@ export function meteorology({seed=0,size=32,cell=10,originX=0,originZ=0,interval
     offsets[k]=.35*(profile.humidity-.5)+.55*(profile.precipitation-.5)
     offsets[k+1]=.60*(profile.temperature-.5)
   }}
+  // Only condition cells actually covered by an immutable local history.
+  const terrain=terrainHistory?new Array(size*size):null,windSample={}
+  if(terrain)for(let j=0;j<size;j++)for(let i=0;i<size;i++){
+    const x=low+i*cell,z=low+j*cell,{x0,z0,cells,step}=terrainHistory
+    if(x>=x0&&z>=z0&&x<=x0+cells*step&&z<=z0+cells*step)
+      terrain[j*size+i]=terrainHistory.sampleAt(x,z,{},['slopeX','slopeZ','canopy'])
+  }
   let fieldTime=0
   // Sample the same global continuum regardless of region. Adjacent grids
   // on aligned lattices have identical overlapping values and directions.
@@ -79,7 +102,12 @@ export function meteorology({seed=0,size=32,cell=10,originX=0,originZ=0,interval
       const wx=cx-dx*4+dz*2,wz=cz-dz*4-dx*2,mag=Math.hypot(wx,wz)||1
       const speed=.68+.36*gust+.20*(1-p)
       out[i]=p;out[i+1]=heat;out[i+2]=h;out[i+3]=cloud
-      out[i+4]=wx/mag*speed;out[i+5]=wz/mag*speed;out[i+6]=gust
+      const site=terrain?.[iz*size+ix]
+      if(site){
+        terrainWind(wx/mag,wz/mag,site.slopeX,site.slopeZ,site.canopy,windSample)
+        out[i+4]=windSample.windX*speed;out[i+5]=windSample.windZ*speed
+      }else{out[i+4]=wx/mag*speed;out[i+5]=wz/mag*speed}
+      out[i+6]=gust
     }
   }
   function update(t){
