@@ -69,6 +69,9 @@ export function environment({ surface = () => 'soil', capacity = 48, saved, regi
   }
   function update(dt, rain = 0) {
     if (!(dt >= 0 && Number.isFinite(dt))) throw new RangeError('dt')
+    // Climate producers publish normalized rain. Reject an invalid scalar
+    // before advancing wetness, time, regional reads or burning objects.
+    if (!Number.isFinite(rain)||rain<0||rain>1) throw new RangeError('Invalid rain observation')
     const nextWet = wet + (rain - wet) * -Math.expm1(-dt * (rain > wet ? 0.75 : 0.15))
     // A regional read can reject a stale or unavailable weather sample.
     // Admit every burning object's decision before publishing elapsed
