@@ -214,9 +214,12 @@ export function responsiveSurface(lease,{field,position,weather}){
  const update=()=>{
   const current=getField(),next=current?.ecology?.revision
   if(!site||owner!==current||position.x!==x||position.z!==z||revision!==next){
-   owner=current
-   site=materialSiteAt(owner,position.x,position.z)
-   x=position.x;z=position.z;revision=next
+   // Publish the cache key only after the new authority has been read.
+   // A failed field replacement must not relabel the previous site's
+   // retained moisture and colonization as the new world's observation.
+   const nextX=position.x,nextZ=position.z
+   const observation=materialSiteAt(current,nextX,nextZ)
+   owner=current;site=observation;x=nextX;z=nextZ;revision=next
   }
   const sky=weather?.(x,z)
   const retained=owner?.ecology||owner?.genesis?site.moisture:sky?.wet??site.moisture
