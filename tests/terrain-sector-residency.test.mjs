@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from '@travessia/engine/three'
 import {generateWorld,finishSteps,spawnCharacter} from '@travessia/engine'
-import {terrainSectorSteps,createTerrainResidency} from '@travessia/engine/graphics'
+import {terrainSectorSteps,terrainSurfaceSteps,createTerrainResidency} from '@travessia/engine/graphics'
 import {characterWorld} from '@travessia/engine/character-controller'
 import {createTiledNavigationMesh,navigationTileGeometry,advanceAgent} from '@travessia/engine/navigation'
 import {studioSpec} from '../studio/world.js'
@@ -23,6 +23,32 @@ test('adjacent native terrain sector geometry shares exact positions, world UV, 
   }
  }
  for(const tile of tiles){assert.equal(tile.vertices.length,(cells+1)**2*3);assert.equal(tile.indices.length,cells**2*6);tile.geometry.dispose()}
+})
+
+test('nonlinear Studio terrain sectors preserve monolithic native normal and material masks at every edge',()=>{
+ const maskAt=(x,z,ny,out)=>{out[0]=Math.max(0,Math.min(1,(.977-ny)*3.5));out[1]=1;out[2]=.96+.04*Math.cos(z*.41+x*.38)}
+ for(const seed of [42,234890]){
+  const f=generateWorld({...studioSpec.world,size:[256,256],resolution:512,seed,relief:[{amplitude:6.4,frequency:.085},{amplitude:1.6,frequency:.19}]})
+  const full=finishSteps(terrainSurfaceSteps({field:f,extent:128,maskAt})),cells=128
+  try{
+   for(const [x,z] of [[0,0],[1,1],[2,1],[1,2],[3,3]]){
+    const tile=finishSteps(terrainSectorSteps({field:f,x,z,cells,maskAt}))
+    try{
+     for(let j=0;j<=cells;j++)for(let i=0;i<=cells;i++){
+      if(i&&i!==cells&&j&&j!==cells)continue
+      const k=j*(cells+1)+i,g=(z*cells+j)*(f.resolution+1)+x*cells+i
+      for(const attr of ['position','normal','uv','color']){
+       const a=tile.geometry.attributes[attr],b=full.attributes[attr]
+       assert.deepEqual(Array.from(a.array.subarray(k*a.itemSize,(k+1)*a.itemSize)),
+        Array.from(b.array.subarray(g*b.itemSize,(g+1)*b.itemSize)),seed+' '+x+','+z+' vertex '+i+','+j+' '+attr)
+      }
+     }
+     assert.deepEqual(tile.vertices,tile.geometry.attributes.position.array)
+     assert.deepEqual(tile.indices,Uint32Array.from(tile.geometry.index.array))
+    }finally{tile.geometry.dispose()}
+   }
+  }finally{full.dispose()}
+ }
 })
 
 test('256m real native tiled path through streamed physical terrain and actual scene meshes, one continuous actor and bounded residency',async()=>{
