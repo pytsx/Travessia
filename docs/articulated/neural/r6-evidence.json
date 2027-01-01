@@ -1,0 +1,1450 @@
+{
+  "benchmark": {
+    "historical": {
+      "base": {
+        "attempts": 44,
+        "affected": 0,
+        "returned": 31,
+        "won": [],
+        "lost": [],
+        "accepted": 41,
+        "resumed": 28,
+        "rise": 13,
+        "strict": 2,
+        "unforced": 4,
+        "earlier": 25,
+        "shapePairs": 0,
+        "meanDeltaDeg": null,
+        "frameMs": 5.321101105,
+        "fullMm": 10.374131591313265,
+        "mm": 4.302674518178471,
+        "head": 256.5633960635264,
+        "slip": 0.0634572788280688,
+        "spin": 2.064190394891613,
+        "effort": 404.1292232948519,
+        "assistance": 607.284877676503,
+        "parity": {
+          "count": 0,
+          "maxError": 0,
+          "roles": []
+        }
+      },
+      "responsive": {
+        "attempts": 44,
+        "affected": 41,
+        "returned": 29,
+        "won": [],
+        "lost": [
+          375430,
+          386749
+        ],
+        "accepted": 41,
+        "resumed": 26,
+        "rise": 10,
+        "strict": 1,
+        "unforced": 4,
+        "earlier": 21,
+        "shapePairs": 26,
+        "meanDeltaDeg": -0.781833048511825,
+        "frameMs": 5.530546013333336,
+        "fullMm": 11.791211949788373,
+        "mm": 5.387201897313141,
+        "head": 249.08386096206112,
+        "slip": 0.06749413573896383,
+        "spin": 2.1748077556694407,
+        "effort": 405.76185338864894,
+        "assistance": 647.1405593448861,
+        "parity": {
+          "count": 6721,
+          "maxError": 0,
+          "roles": [
+            "elbow",
+            "hip",
+            "knee",
+            "palm",
+            "shoulder",
+            "sole",
+            "stride",
+            "trunk"
+          ]
+        }
+      },
+      "recovery": {
+        "attempts": 44,
+        "affected": 14,
+        "returned": 29,
+        "won": [],
+        "lost": [
+          384005,
+          386749
+        ],
+        "accepted": 41,
+        "resumed": 26,
+        "rise": 13,
+        "strict": 2,
+        "unforced": 4,
+        "earlier": 24,
+        "shapePairs": 4,
+        "meanDeltaDeg": 0.12075284476061121,
+        "frameMs": 6.93496508277778,
+        "fullMm": 10.503824440423738,
+        "mm": 4.145415187601677,
+        "head": 270.38997697659545,
+        "slip": 0.06466652997570412,
+        "spin": 2.0518264389450196,
+        "effort": 395.04003915563646,
+        "assistance": 595.7599577806498,
+        "parity": {
+          "count": 1103,
+          "maxError": 0,
+          "roles": [
+            "elbow",
+            "hip",
+            "knee",
+            "palm",
+            "shoulder",
+            "sole",
+            "trunk"
+          ]
+        }
+      },
+      "rescue": {
+        "attempts": 44,
+        "affected": 5,
+        "returned": 33,
+        "won": [
+          379203,
+          385034
+        ],
+        "lost": [],
+        "accepted": 41,
+        "resumed": 30,
+        "rise": 13,
+        "strict": 2,
+        "unforced": 4,
+        "earlier": 25,
+        "shapePairs": 2,
+        "meanDeltaDeg": -0.023057572380439595,
+        "frameMs": 6.263990439999987,
+        "fullMm": 10.385902556167407,
+        "mm": 4.366775757675483,
+        "head": 257.9836271755514,
+        "slip": 0.06323481247444501,
+        "spin": 2.0984065323726884,
+        "effort": 414.7035195879663,
+        "assistance": 621.3216163331354,
+        "parity": {
+          "count": 442,
+          "maxError": 0,
+          "roles": [
+            "elbow",
+            "hip",
+            "knee",
+            "palm",
+            "shoulder",
+            "sole",
+            "trunk"
+          ]
+        }
+      }
+    },
+    "outside": {
+      "base": {
+        "attempts": 44,
+        "affected": 0,
+        "returned": 20,
+        "won": [],
+        "lost": [],
+        "accepted": 36,
+        "resumed": 15,
+        "rise": 6,
+        "strict": 1,
+        "unforced": 4,
+        "earlier": 18,
+        "shapePairs": 0,
+        "meanDeltaDeg": null,
+        "frameMs": 6.054654430000001,
+        "fullMm": 8.000802756710486,
+        "mm": 4.729148294162852,
+        "head": 387.30363087742444,
+        "slip": 0.07353492756401495,
+        "spin": 1.89613735283943,
+        "effort": 334.62116333310877,
+        "assistance": 655.3037321677117,
+        "parity": {
+          "count": 0,
+          "maxError": 0,
+          "roles": []
+        }
+      },
+      "responsive": {
+        "attempts": 44,
+        "affected": 36,
+        "returned": 22,
+        "won": [
+          328116,
+          329145
+        ],
+        "lost": [],
+        "accepted": 36,
+        "resumed": 17,
+        "rise": 9,
+        "strict": 1,
+        "unforced": 4,
+        "earlier": 18,
+        "shapePairs": 19,
+        "meanDeltaDeg": -0.9118455777988006,
+        "frameMs": 3.103618108888897,
+        "fullMm": 9.22754178331657,
+        "mm": 5.215029957153919,
+        "head": 333.92747929974564,
+        "slip": 0.08183057709236308,
+        "spin": 1.9598294242137826,
+        "effort": 343.07097934233065,
+        "assistance": 648.7410195332126,
+        "parity": {
+          "count": 6130,
+          "maxError": 0,
+          "roles": [
+            "elbow",
+            "hip",
+            "knee",
+            "palm",
+            "shoulder",
+            "sole",
+            "stride",
+            "trunk"
+          ]
+        }
+      },
+      "recovery": {
+        "attempts": 44,
+        "affected": 18,
+        "returned": 20,
+        "won": [
+          325372,
+          332918
+        ],
+        "lost": [
+          324686,
+          335319
+        ],
+        "accepted": 36,
+        "resumed": 15,
+        "rise": 6,
+        "strict": 1,
+        "unforced": 4,
+        "earlier": 18,
+        "shapePairs": 4,
+        "meanDeltaDeg": -0.8046456141000622,
+        "frameMs": 4.294004341666668,
+        "fullMm": 8.05195643227886,
+        "mm": 4.688687143656849,
+        "head": 357.35247466625015,
+        "slip": 0.07781156470523563,
+        "spin": 1.886872554307631,
+        "effort": 330.4986318877301,
+        "assistance": 644.9766615933735,
+        "parity": {
+          "count": 1463,
+          "maxError": 0,
+          "roles": [
+            "elbow",
+            "hip",
+            "knee",
+            "palm",
+            "shoulder",
+            "sole",
+            "trunk"
+          ]
+        }
+      },
+      "rescue": {
+        "attempts": 44,
+        "affected": 9,
+        "returned": 21,
+        "won": [
+          332918
+        ],
+        "lost": [],
+        "accepted": 36,
+        "resumed": 16,
+        "rise": 7,
+        "strict": 1,
+        "unforced": 4,
+        "earlier": 18,
+        "shapePairs": 4,
+        "meanDeltaDeg": -0.6504622735429972,
+        "frameMs": 6.2642993011111034,
+        "fullMm": 7.99430803057145,
+        "mm": 4.660254320531914,
+        "head": 374.81243512660944,
+        "slip": 0.07313699068161506,
+        "spin": 1.9029285919764407,
+        "effort": 336.6390975899659,
+        "assistance": 645.5024660639488,
+        "parity": {
+          "count": 690,
+          "maxError": 0,
+          "roles": [
+            "elbow",
+            "hip",
+            "knee",
+            "palm",
+            "shoulder",
+            "sole",
+            "trunk"
+          ]
+        }
+      }
+    },
+    "fresh": {
+      "base": {
+        "attempts": 44,
+        "affected": 0,
+        "returned": 25,
+        "won": [],
+        "lost": [],
+        "accepted": 43,
+        "resumed": 23,
+        "rise": 9,
+        "strict": 0,
+        "unforced": 4,
+        "earlier": 20,
+        "shapePairs": 0,
+        "meanDeltaDeg": null,
+        "frameMs": 4.08969377,
+        "fullMm": 11.158203684978865,
+        "mm": 6.0261030819013035,
+        "head": 269.8246723013239,
+        "slip": 0.07546153242094406,
+        "spin": 2.2714216882549247,
+        "effort": 407.85078442635165,
+        "assistance": 846.2791612575467,
+        "parity": {
+          "count": 0,
+          "maxError": 0,
+          "roles": []
+        }
+      },
+      "responsive": {
+        "attempts": 44,
+        "affected": 44,
+        "returned": 25,
+        "won": [
+          352546,
+          358377,
+          360778
+        ],
+        "lost": [
+          353918,
+          355290,
+          356662
+        ],
+        "accepted": 44,
+        "resumed": 22,
+        "rise": 5,
+        "strict": 0,
+        "unforced": 4,
+        "earlier": 17,
+        "shapePairs": 22,
+        "meanDeltaDeg": -1.548592064915333,
+        "frameMs": 6.136501307777774,
+        "fullMm": 12.149345796470614,
+        "mm": 6.621201676104895,
+        "head": 284.2969047620854,
+        "slip": 0.08162098905194347,
+        "spin": 2.327284029141172,
+        "effort": 415.8150386451854,
+        "assistance": 853.3171515506306,
+        "parity": {
+          "count": 7304,
+          "maxError": 0,
+          "roles": [
+            "elbow",
+            "hip",
+            "knee",
+            "palm",
+            "shoulder",
+            "sole",
+            "stride",
+            "trunk"
+          ]
+        }
+      },
+      "recovery": {
+        "attempts": 44,
+        "affected": 19,
+        "returned": 24,
+        "won": [],
+        "lost": [
+          354604
+        ],
+        "accepted": 43,
+        "resumed": 22,
+        "rise": 7,
+        "strict": 0,
+        "unforced": 4,
+        "earlier": 19,
+        "shapePairs": 3,
+        "meanDeltaDeg": 0.5000966621833539,
+        "frameMs": 7.4173762050000045,
+        "fullMm": 11.131102219223976,
+        "mm": 5.826475262768906,
+        "head": 280.24091936734953,
+        "slip": 0.07326336642075104,
+        "spin": 2.244715231964435,
+        "effort": 409.127781358477,
+        "assistance": 856.5217612325839,
+        "parity": {
+          "count": 1572,
+          "maxError": 0,
+          "roles": [
+            "elbow",
+            "hip",
+            "knee",
+            "palm",
+            "shoulder",
+            "sole",
+            "trunk"
+          ]
+        }
+      },
+      "rescue": {
+        "attempts": 44,
+        "affected": 11,
+        "returned": 25,
+        "won": [
+          345686
+        ],
+        "lost": [
+          354604
+        ],
+        "accepted": 43,
+        "resumed": 23,
+        "rise": 8,
+        "strict": 0,
+        "unforced": 4,
+        "earlier": 20,
+        "shapePairs": 2,
+        "meanDeltaDeg": -0.04093465136323715,
+        "frameMs": 7.214183644444444,
+        "fullMm": 11.132090966301886,
+        "mm": 6.126725808082318,
+        "head": 278.40715474546084,
+        "slip": 0.07287633496050606,
+        "spin": 2.280413677213969,
+        "effort": 412.2351009114986,
+        "assistance": 856.1635528258793,
+        "parity": {
+          "count": 710,
+          "maxError": 0,
+          "roles": [
+            "elbow",
+            "hip",
+            "knee",
+            "palm",
+            "shoulder",
+            "sole",
+            "trunk"
+          ]
+        }
+      }
+    },
+    "shift": {
+      "base": {
+        "attempts": 44,
+        "affected": 0,
+        "returned": 18,
+        "won": [],
+        "lost": [],
+        "accepted": 36,
+        "resumed": 13,
+        "rise": 7,
+        "strict": 0,
+        "unforced": 4,
+        "earlier": 14,
+        "shapePairs": 0,
+        "meanDeltaDeg": null,
+        "frameMs": 6.283472711111111,
+        "fullMm": 8.69176206073131,
+        "mm": 5.019127904564481,
+        "head": 290.7890879636467,
+        "slip": 0.0847274412072627,
+        "spin": 1.9056487885128766,
+        "effort": 347.676506008453,
+        "assistance": 749.9686298997176,
+        "parity": {
+          "count": 0,
+          "maxError": 0,
+          "roles": []
+        }
+      },
+      "responsive": {
+        "attempts": 44,
+        "affected": 36,
+        "returned": 22,
+        "won": [
+          306687,
+          307716,
+          314919,
+          315948
+        ],
+        "lost": [],
+        "accepted": 36,
+        "resumed": 16,
+        "rise": 7,
+        "strict": 0,
+        "unforced": 4,
+        "earlier": 12,
+        "shapePairs": 18,
+        "meanDeltaDeg": -0.9916405145637748,
+        "frameMs": 5.987757623888893,
+        "fullMm": 9.01723572645675,
+        "mm": 5.43764845827933,
+        "head": 294.160884349573,
+        "slip": 0.08555380445244405,
+        "spin": 1.9737912889802167,
+        "effort": 355.0653418310436,
+        "assistance": 706.0592545739192,
+        "parity": {
+          "count": 6455,
+          "maxError": 0,
+          "roles": [
+            "elbow",
+            "hip",
+            "knee",
+            "palm",
+            "shoulder",
+            "sole",
+            "stride",
+            "trunk"
+          ]
+        }
+      },
+      "recovery": {
+        "attempts": 44,
+        "affected": 19,
+        "returned": 17,
+        "won": [],
+        "lost": [
+          312518
+        ],
+        "accepted": 36,
+        "resumed": 12,
+        "rise": 7,
+        "strict": 0,
+        "unforced": 4,
+        "earlier": 16,
+        "shapePairs": 3,
+        "meanDeltaDeg": -1.3745761495841624,
+        "frameMs": 7.084416032777776,
+        "fullMm": 8.28453789951957,
+        "mm": 4.905913432594389,
+        "head": 291.28841858692357,
+        "slip": 0.08773276706318255,
+        "spin": 1.9009251848618092,
+        "effort": 342.0811888443526,
+        "assistance": 751.277353228796,
+        "parity": {
+          "count": 1603,
+          "maxError": 0,
+          "roles": [
+            "elbow",
+            "hip",
+            "knee",
+            "palm",
+            "shoulder",
+            "sole",
+            "trunk"
+          ]
+        }
+      },
+      "rescue": {
+        "attempts": 44,
+        "affected": 8,
+        "returned": 20,
+        "won": [
+          304286,
+          306687
+        ],
+        "lost": [],
+        "accepted": 36,
+        "resumed": 15,
+        "rise": 8,
+        "strict": 0,
+        "unforced": 4,
+        "earlier": 15,
+        "shapePairs": 2,
+        "meanDeltaDeg": -0.042414792333993034,
+        "frameMs": 6.7119386061111115,
+        "fullMm": 8.673515821680088,
+        "mm": 5.023437515112826,
+        "head": 287.262890960954,
+        "slip": 0.0834483754403651,
+        "spin": 1.9333656776452774,
+        "effort": 356.0035944485612,
+        "assistance": 752.7440536416424,
+        "parity": {
+          "count": 624,
+          "maxError": 0,
+          "roles": [
+            "elbow",
+            "hip",
+            "knee",
+            "palm",
+            "shoulder",
+            "sole",
+            "trunk"
+          ]
+        }
+      }
+    }
+  },
+  "handoffs": {
+    "identicalWithoutIntervention": 159,
+    "changed": [
+      {
+        "panel": "fresh",
+        "case": 3,
+        "seed": 345686,
+        "before": null,
+        "after": 601,
+        "first": 324,
+        "peak": 495,
+        "mm": 4.276989959180355,
+        "fullMm": 5.200734362006187,
+        "peakBeforeFirst": false,
+        "post": 277
+      },
+      {
+        "panel": "fresh",
+        "case": 29,
+        "seed": 354604,
+        "before": 701,
+        "after": null,
+        "first": 431,
+        "peak": 400,
+        "mm": 2.065148204565048,
+        "fullMm": 5.149884149432182,
+        "peakBeforeFirst": true,
+        "post": 0
+      },
+      {
+        "panel": "shift",
+        "case": 3,
+        "seed": 304286,
+        "before": null,
+        "after": 575,
+        "first": 312,
+        "peak": 433,
+        "mm": 4.04762476682663,
+        "fullMm": 6.871871650218964,
+        "peakBeforeFirst": false,
+        "post": 303
+      },
+      {
+        "panel": "shift",
+        "case": 10,
+        "seed": 306687,
+        "before": null,
+        "after": 651,
+        "first": 345,
+        "peak": 313,
+        "mm": 4.010803997516632,
+        "fullMm": 29.398754239082336,
+        "peakBeforeFirst": true,
+        "post": 227
+      },
+      {
+        "panel": "historical",
+        "case": 22,
+        "seed": 379203,
+        "before": null,
+        "after": 677,
+        "first": 353,
+        "peak": 337,
+        "mm": 8.845515549182892,
+        "fullMm": 15.931680798530579,
+        "peakBeforeFirst": true,
+        "post": 201
+      },
+      {
+        "panel": "historical",
+        "case": 39,
+        "seed": 385034,
+        "before": null,
+        "after": 611,
+        "first": 332,
+        "peak": 458,
+        "mm": 5.286365747451782,
+        "fullMm": 5.9003205969929695,
+        "peakBeforeFirst": false,
+        "post": 267
+      },
+      {
+        "panel": "outside",
+        "case": 27,
+        "seed": 332918,
+        "before": null,
+        "after": 574,
+        "first": 290,
+        "peak": 382,
+        "mm": 4.192225635051727,
+        "fullMm": 6.261526606976986,
+        "peakBeforeFirst": false,
+        "post": 304
+      }
+    ]
+  },
+  "game": {
+    "base": [
+      {
+        "name": "borda",
+        "seed": 237802,
+        "policy": "84ee7c05",
+        "shots": [
+          12
+        ],
+        "rise": 173,
+        "peak": 173,
+        "mm": 1.1628405191004276,
+        "back": 404,
+        "fullMm": 2.494818763807416,
+        "walking": 561,
+        "accepted": true,
+        "strict": true,
+        "motorTicks": 0
+      },
+      {
+        "name": "degrau",
+        "seed": 237802,
+        "policy": "84ee7c05",
+        "shots": [
+          12
+        ],
+        "mm": null,
+        "fullMm": 11.846907436847687,
+        "walking": 0,
+        "accepted": false,
+        "strict": false,
+        "motorTicks": 0
+      },
+      {
+        "name": "diagonal",
+        "seed": 234891,
+        "policy": "84ee7c05",
+        "shots": [
+          12
+        ],
+        "rise": 146,
+        "peak": 167,
+        "mm": 1.359499990940094,
+        "fullMm": 21.483495831489563,
+        "walking": 0,
+        "accepted": false,
+        "strict": false,
+        "motorTicks": 390
+      },
+      {
+        "name": "duplo-lateral",
+        "seed": 234891,
+        "policy": "84ee7c05",
+        "shots": [
+          12,
+          12
+        ],
+        "rise": 301,
+        "peak": 539,
+        "mm": 3.759237239137292,
+        "back": 550,
+        "fullMm": 3.759237239137292,
+        "walking": 427,
+        "accepted": true,
+        "strict": true,
+        "motorTicks": 0
+      },
+      {
+        "name": "frente",
+        "seed": 234891,
+        "policy": "84ee7c05",
+        "shots": [
+          12
+        ],
+        "rise": 186,
+        "peak": 186,
+        "mm": 1.1046129511669278,
+        "fullMm": 2.0599737763404846,
+        "walking": 0,
+        "accepted": false,
+        "strict": false,
+        "motorTicks": 314
+      },
+      {
+        "name": "lateral",
+        "seed": 234891,
+        "policy": "84ee7c05",
+        "shots": [
+          12
+        ],
+        "rise": 216,
+        "peak": 544,
+        "mm": 3.8312948308885098,
+        "back": 546,
+        "fullMm": 3.8421216886490583,
+        "walking": 404,
+        "accepted": true,
+        "strict": true,
+        "motorTicks": 244
+      },
+      {
+        "name": "margem",
+        "seed": 237802,
+        "policy": "84ee7c05",
+        "shots": [
+          12
+        ],
+        "rise": 162,
+        "peak": 254,
+        "mm": 1.6160462982952595,
+        "back": 390,
+        "fullMm": 18.449120223522186,
+        "walking": 572,
+        "accepted": true,
+        "strict": false,
+        "motorTicks": 0
+      },
+      {
+        "name": "outra-rota",
+        "seed": 234898,
+        "policy": "84ee7c05",
+        "shots": [
+          12
+        ],
+        "rise": 243,
+        "peak": 502,
+        "mm": 7.268309593200684,
+        "fullMm": 15.406321734189987,
+        "walking": 0,
+        "accepted": false,
+        "strict": false,
+        "motorTicks": 207
+      },
+      {
+        "name": "segundo",
+        "seed": 234891,
+        "policy": "84ee7c05",
+        "shots": [
+          12,
+          12
+        ],
+        "rise": 139,
+        "peak": 218,
+        "mm": 1.2077315477654338,
+        "fullMm": 2.2806653287261724,
+        "walking": 0,
+        "accepted": false,
+        "strict": false,
+        "motorTicks": 314
+      }
+    ],
+    "responsive": [
+      {
+        "name": "borda",
+        "seed": 237802,
+        "policy": "6c174ee6",
+        "shots": [
+          12
+        ],
+        "rise": 171,
+        "peak": 197,
+        "mm": 6.716111674904823,
+        "back": 355,
+        "fullMm": 6.716111674904823,
+        "walking": 610,
+        "accepted": false,
+        "strict": false,
+        "motorTicks": 323
+      },
+      {
+        "name": "degrau",
+        "seed": 237802,
+        "policy": "6c174ee6",
+        "shots": [
+          12
+        ],
+        "rise": 153,
+        "peak": 339,
+        "mm": 2.7197892777621746,
+        "back": 421,
+        "fullMm": 5.312085151672363,
+        "walking": 532,
+        "accepted": true,
+        "strict": false,
+        "motorTicks": 387
+      },
+      {
+        "name": "diagonal",
+        "seed": 234891,
+        "policy": "6c174ee6",
+        "shots": [
+          12
+        ],
+        "rise": 186,
+        "peak": 186,
+        "mm": 1.0552784660831094,
+        "back": 443,
+        "fullMm": 2.533866325393319,
+        "walking": 523,
+        "accepted": true,
+        "strict": true,
+        "motorTicks": 411
+      },
+      {
+        "name": "duplo-lateral",
+        "seed": 234891,
+        "policy": "6c174ee6",
+        "shots": [
+          12,
+          12
+        ],
+        "rise": 255,
+        "peak": 502,
+        "mm": 3.9078970439732075,
+        "back": 504,
+        "fullMm": 3.9078970439732075,
+        "walking": 455,
+        "accepted": true,
+        "strict": true,
+        "motorTicks": 474
+      },
+      {
+        "name": "frente",
+        "seed": 234891,
+        "policy": "6c174ee6",
+        "shots": [
+          12
+        ],
+        "rise": 173,
+        "peak": 439,
+        "mm": 5.202655680477619,
+        "fullMm": 5.202655680477619,
+        "walking": 0,
+        "accepted": false,
+        "strict": false,
+        "motorTicks": 748
+      },
+      {
+        "name": "lateral",
+        "seed": 234891,
+        "policy": "6c174ee6",
+        "shots": [
+          12
+        ],
+        "rise": 211,
+        "peak": 211,
+        "mm": 1.4710399555042386,
+        "back": 459,
+        "fullMm": 2.6524439454078674,
+        "walking": 501,
+        "accepted": true,
+        "strict": true,
+        "motorTicks": 429
+      },
+      {
+        "name": "margem",
+        "seed": 237802,
+        "policy": "6c174ee6",
+        "shots": [
+          12
+        ],
+        "rise": 165,
+        "peak": 165,
+        "mm": 1.1895610950887203,
+        "back": 395,
+        "fullMm": 2.2759041748940945,
+        "walking": 121,
+        "accepted": true,
+        "strict": true,
+        "motorTicks": 362
+      },
+      {
+        "name": "outra-rota",
+        "seed": 234898,
+        "policy": "6c174ee6",
+        "shots": [
+          12
+        ],
+        "rise": 177,
+        "peak": 446,
+        "mm": 3.723755246028304,
+        "back": 559,
+        "fullMm": 19.730091094970703,
+        "walking": 435,
+        "accepted": true,
+        "strict": false,
+        "motorTicks": 525
+      },
+      {
+        "name": "segundo",
+        "seed": 234891,
+        "policy": "6c174ee6",
+        "shots": [
+          12,
+          12
+        ],
+        "rise": 139,
+        "peak": 139,
+        "mm": 1.0753464885056019,
+        "fullMm": 2.112126676365733,
+        "walking": 0,
+        "accepted": false,
+        "strict": false,
+        "motorTicks": 706
+      }
+    ],
+    "recovery": [
+      {
+        "name": "borda",
+        "seed": 237802,
+        "policy": "b268f9a7",
+        "shots": [
+          12
+        ],
+        "rise": 173,
+        "peak": 173,
+        "mm": 1.1628405191004276,
+        "back": 404,
+        "fullMm": 2.494818763807416,
+        "walking": 561,
+        "accepted": true,
+        "strict": true,
+        "motorTicks": 0
+      },
+      {
+        "name": "degrau",
+        "seed": 237802,
+        "policy": "b268f9a7",
+        "shots": [
+          12
+        ],
+        "mm": null,
+        "fullMm": 11.846907436847687,
+        "walking": 0,
+        "accepted": false,
+        "strict": false,
+        "motorTicks": 0
+      },
+      {
+        "name": "diagonal",
+        "seed": 234891,
+        "policy": "b268f9a7",
+        "shots": [
+          12
+        ],
+        "rise": 146,
+        "peak": 167,
+        "mm": 1.359499990940094,
+        "fullMm": 21.483495831489563,
+        "walking": 0,
+        "accepted": false,
+        "strict": false,
+        "motorTicks": 390
+      },
+      {
+        "name": "duplo-lateral",
+        "seed": 234891,
+        "policy": "b268f9a7",
+        "shots": [
+          12,
+          12
+        ],
+        "rise": 301,
+        "peak": 539,
+        "mm": 3.759237239137292,
+        "back": 550,
+        "fullMm": 3.759237239137292,
+        "walking": 427,
+        "accepted": true,
+        "strict": true,
+        "motorTicks": 0
+      },
+      {
+        "name": "frente",
+        "seed": 234891,
+        "policy": "b268f9a7",
+        "shots": [
+          12
+        ],
+        "rise": 186,
+        "peak": 465,
+        "mm": 2.662159502506256,
+        "fullMm": 2.662159502506256,
+        "walking": 0,
+        "accepted": false,
+        "strict": false,
+        "motorTicks": 314
+      },
+      {
+        "name": "lateral",
+        "seed": 234891,
+        "policy": "b268f9a7",
+        "shots": [
+          12
+        ],
+        "rise": 216,
+        "peak": 537,
+        "mm": 3.8752423133701086,
+        "back": 550,
+        "fullMm": 3.8752423133701086,
+        "walking": 402,
+        "accepted": true,
+        "strict": true,
+        "motorTicks": 248
+      },
+      {
+        "name": "margem",
+        "seed": 237802,
+        "policy": "b268f9a7",
+        "shots": [
+          12
+        ],
+        "rise": 162,
+        "peak": 254,
+        "mm": 1.6160462982952595,
+        "back": 390,
+        "fullMm": 18.449120223522186,
+        "walking": 572,
+        "accepted": true,
+        "strict": false,
+        "motorTicks": 0
+      },
+      {
+        "name": "outra-rota",
+        "seed": 234898,
+        "policy": "b268f9a7",
+        "shots": [
+          12
+        ],
+        "rise": 243,
+        "peak": 502,
+        "mm": 7.268309593200684,
+        "fullMm": 16.170164570212364,
+        "walking": 0,
+        "accepted": false,
+        "strict": false,
+        "motorTicks": 207
+      },
+      {
+        "name": "segundo",
+        "seed": 234891,
+        "policy": "b268f9a7",
+        "shots": [
+          12,
+          12
+        ],
+        "rise": 139,
+        "peak": 417,
+        "mm": 2.4998486042022705,
+        "fullMm": 2.4998486042022705,
+        "walking": 0,
+        "accepted": false,
+        "strict": false,
+        "motorTicks": 314
+      }
+    ],
+    "rescue": [
+      {
+        "name": "borda",
+        "seed": 237802,
+        "policy": "6f2205f4",
+        "shots": [
+          12
+        ],
+        "rise": 173,
+        "peak": 173,
+        "mm": 1.1628405191004276,
+        "back": 404,
+        "fullMm": 2.494818763807416,
+        "walking": 561,
+        "accepted": true,
+        "strict": true,
+        "motorTicks": 0
+      },
+      {
+        "name": "degrau",
+        "seed": 237802,
+        "policy": "6f2205f4",
+        "shots": [
+          12
+        ],
+        "mm": null,
+        "fullMm": 11.846907436847687,
+        "walking": 0,
+        "accepted": false,
+        "strict": false,
+        "motorTicks": 0
+      },
+      {
+        "name": "diagonal",
+        "seed": 234891,
+        "policy": "6f2205f4",
+        "shots": [
+          12
+        ],
+        "rise": 146,
+        "peak": 167,
+        "mm": 1.359499990940094,
+        "fullMm": 21.483495831489563,
+        "walking": 0,
+        "accepted": false,
+        "strict": false,
+        "motorTicks": 0
+      },
+      {
+        "name": "duplo-lateral",
+        "seed": 234891,
+        "policy": "6f2205f4",
+        "shots": [
+          12,
+          12
+        ],
+        "rise": 301,
+        "peak": 539,
+        "mm": 3.759237239137292,
+        "back": 550,
+        "fullMm": 3.759237239137292,
+        "walking": 427,
+        "accepted": true,
+        "strict": true,
+        "motorTicks": 0
+      },
+      {
+        "name": "frente",
+        "seed": 234891,
+        "policy": "6f2205f4",
+        "shots": [
+          12
+        ],
+        "rise": 186,
+        "peak": 186,
+        "mm": 1.1046129511669278,
+        "fullMm": 2.0599737763404846,
+        "walking": 0,
+        "accepted": false,
+        "strict": false,
+        "motorTicks": 323
+      },
+      {
+        "name": "lateral",
+        "seed": 234891,
+        "policy": "6f2205f4",
+        "shots": [
+          12
+        ],
+        "rise": 216,
+        "peak": 544,
+        "mm": 3.8312948308885098,
+        "back": 546,
+        "fullMm": 3.8421216886490583,
+        "walking": 404,
+        "accepted": true,
+        "strict": true,
+        "motorTicks": 0
+      },
+      {
+        "name": "margem",
+        "seed": 237802,
+        "policy": "6f2205f4",
+        "shots": [
+          12
+        ],
+        "rise": 162,
+        "peak": 254,
+        "mm": 1.6160462982952595,
+        "back": 390,
+        "fullMm": 18.449120223522186,
+        "walking": 572,
+        "accepted": true,
+        "strict": false,
+        "motorTicks": 0
+      },
+      {
+        "name": "outra-rota",
+        "seed": 234898,
+        "policy": "6f2205f4",
+        "shots": [
+          12
+        ],
+        "rise": 243,
+        "peak": 502,
+        "mm": 7.268309593200684,
+        "fullMm": 15.406321734189987,
+        "walking": 0,
+        "accepted": false,
+        "strict": false,
+        "motorTicks": 0
+      },
+      {
+        "name": "segundo",
+        "seed": 234891,
+        "policy": "6f2205f4",
+        "shots": [
+          12,
+          12
+        ],
+        "rise": 139,
+        "peak": 218,
+        "mm": 1.2077315477654338,
+        "fullMm": 2.2806653287261724,
+        "walking": 0,
+        "accepted": false,
+        "strict": false,
+        "motorTicks": 323
+      }
+    ],
+    "pilot": [
+      {
+        "name": "borda",
+        "seed": 237802,
+        "policy": null,
+        "shots": [
+          12
+        ],
+        "rise": 173,
+        "peak": 477,
+        "mm": 57.15633928775787,
+        "fullMm": 57.15633928775787,
+        "walking": 0,
+        "accepted": false,
+        "strict": false
+      },
+      {
+        "name": "degrau",
+        "seed": 237802,
+        "policy": null,
+        "shots": [
+          12
+        ],
+        "mm": null,
+        "fullMm": 11.846907436847687,
+        "walking": 0,
+        "accepted": false,
+        "strict": false
+      },
+      {
+        "name": "diagonal",
+        "seed": 234891,
+        "policy": null,
+        "shots": [
+          12
+        ],
+        "rise": 145,
+        "peak": 275,
+        "mm": 3.5670846700668335,
+        "fullMm": 21.483495831489563,
+        "walking": 0,
+        "accepted": false,
+        "strict": false
+      },
+      {
+        "name": "duplo-lateral",
+        "seed": 234891,
+        "policy": null,
+        "shots": [
+          12,
+          12
+        ],
+        "rise": 270,
+        "peak": 459,
+        "mm": 3.551632631570101,
+        "back": 481,
+        "fullMm": 3.551632631570101,
+        "walking": 486,
+        "accepted": true,
+        "strict": true
+      },
+      {
+        "name": "frente",
+        "seed": 234891,
+        "policy": null,
+        "shots": [
+          12
+        ],
+        "rise": 186,
+        "peak": 267,
+        "mm": 5.764265079051256,
+        "back": 421,
+        "fullMm": 5.764265079051256,
+        "walking": 532,
+        "accepted": false,
+        "strict": false
+      },
+      {
+        "name": "lateral",
+        "seed": 234891,
+        "policy": null,
+        "shots": [
+          12
+        ],
+        "rise": 208,
+        "peak": 410,
+        "mm": 4.880590829998255,
+        "back": 456,
+        "fullMm": 4.880590829998255,
+        "walking": 511,
+        "accepted": false,
+        "strict": false
+      },
+      {
+        "name": "margem",
+        "seed": 237802,
+        "policy": null,
+        "shots": [
+          12
+        ],
+        "rise": 162,
+        "peak": 250,
+        "mm": 3.266359679400921,
+        "back": 380,
+        "fullMm": 18.449120223522186,
+        "walking": 206,
+        "accepted": true,
+        "strict": false
+      },
+      {
+        "name": "outra-rota",
+        "seed": 234898,
+        "policy": null,
+        "shots": [
+          12
+        ],
+        "rise": 193,
+        "peak": 595,
+        "mm": 20.9968164563179,
+        "back": 627,
+        "fullMm": 20.9968164563179,
+        "walking": 373,
+        "accepted": false,
+        "strict": false
+      },
+      {
+        "name": "segundo",
+        "seed": 234891,
+        "policy": null,
+        "shots": [
+          12,
+          12
+        ],
+        "rise": 139,
+        "peak": 221,
+        "mm": 5.683538969606161,
+        "back": 375,
+        "fullMm": 5.683538969606161,
+        "walking": 584,
+        "accepted": false,
+        "strict": false
+      }
+    ]
+  }
+}

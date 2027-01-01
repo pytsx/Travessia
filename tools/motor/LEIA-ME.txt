@@ -1,22 +1,28 @@
-TRAVESSIA STUDIO — TREINAMENTO NEURAL R4
-Ferramenta experimental. O jogo mantém o controlador de produção.
+TRAVESSIA STUDIO — APRENDIZAGEM CORPORAL
+Esta distribuição preserva o controlador padrão. R4, R5 e R6 são experimentais.
 
 ABRIR E COMPARAR SEM PYTHON
-Abra Travessia-Studio.html no Chrome ou Edge com WebGL 2. Escolha Projeto e Avaliar movimentos. Na cena, selecione uma pessoa, abra Personagem e clique em Avaliar A/B. Para acompanhar rodadas, use Acompanhar treino. A referência A é o corpo de pesquisa sem rede. B é a política R4 em avaliação. Versões R1–R3 também estão disponíveis. O limite físico permanece em 4 mm.
+Abra Travessia-Studio.html no Chrome ou Edge com WebGL 2. Escolha Projeto e Avaliar movimentos. Na cena, selecione uma pessoa, abra Personagem e clique em Avaliar A/B. Para acompanhar rodadas, use Acompanhar treino. A referência A é o corpo de pesquisa sem rede. B é a política experimental escolhida (R4, R5 ou R6). Versões R1–R3 também estão disponíveis. O limite físico permanece em 4 mm.
 
 O Studio sugere episódios de comportamentos menos qualificados. Reproduza a situação inteira, arraste a linha do tempo, compare movimentos e marque Início/Fim no trecho relevante. Use Prefiro A, Prefiro B, Aprovar B, Reprovar B ou Inconclusivo. Escolha um motivo, autorize o uso no treino e registre. O Studio confirma o salvamento e sugere outra tomada. O voto preserva os pesos atuais.
+“Apoio R6” abre o ensaio de costas 105918 contra a referência física de pesquisa. “Recuperação R5” abre o caso oblíquo 105581. Os dois são de treino. R5 atua depois de uma perda de apoio ou demora na subida. R6 é mais seletiva e atua na retomada sentada ou numa transferência com a projeção da massa fora da base. As duas preservam a marcha. R4 também atua na cadência e na queda.
 
-O estudo é salvo localmente quando o navegador permite. Use Salvar estudo (JSON) para guardar cópia portátil; Abrir estudo reabre. Política JSON é um artefato diferente, usado para inferência. Nunca confunda política com aprovação física.
+Use os seletores A e B para comparar versões no mesmo caso. Arraste a linha do tempo e confira os contatos. Em “Comparar com captura humana”, escolha um movimento da CMU e um ângulo. A curva compara a tentativa inteira de subir, inclusive novas perdas de apoio, com uma janela de captura. O gráfico normaliza a duração. Compare também os tempos e a filmagem 3D.
 
-TREINO R4 LOCAL
-É preciso Python 3.9 ou superior; nenhuma biblioteca externa é necessária. Extraia o pacote completo e execute Treinar.cmd no Windows. Mantenha a janela aberta. No Linux/macOS, execute:
+“Testes reservados · A/B” contém quatro conjuntos de 48 casos. As qualificações desses casos ficam arquivadas fora do treino. O resultado da subida exige impactos aceitos, controle devolvido, 120 passos de simulação sustentados e até 4 mm de interpenetração na subida. O critério integral também exige até 4 mm no episódio completo.
+
+SUPERVISIONAR E TREINAR
+Use “Marcar trecho de atuação de B” quando disponível, ou marque Início e Fim. Registre sua preferência ou aprovação, escolha o motivo e confira a autorização de uso. Os pesos só mudam numa rodada. “Salvar estudo” guarda episódios, qualificações e rodadas em JSON. “Abrir estudo” recupera o trabalho. Exportar política guarda apenas o modelo para inferência.
+
+Para treinar, instale ou use Python 3.9 ou mais recente. Basta a biblioteca padrão. No Windows, execute Treinar.cmd e mantenha a janela aberta. Em Linux ou macOS, entre na pasta do pacote e rode
+
     python3 -B trainer.py --port 8765
 
-O treinador abre o MESMO Studio em http://127.0.0.1:8765, restrito ao computador local. A porta estável mantém o armazenamento do navegador entre sessões. Se estiver ocupada, use outra porta explícita (ou --port 0) e abra o estudo JSON portátil. Nenhuma conexão com a internet é exigida.
+O Studio conectado abre em http://127.0.0.1:8765 e registra as rodadas na pasta Rodadas. Se você avaliou a partir do HTML aberto diretamente, importe o estudo salvo. O navegador separa os dados locais de cada endereço.
 
-Escolha o currículo e inicie uma rodada. O Studio simula os episódios em JS/Rapier, envia as amostras e avaliações autorizadas ao treinador local, confere a paridade e testa três opções nas mesmas condições. O treinador conserva recibos em Rodadas. A seleção física pode manter a versão anterior. As alternativas não escolhidas continuam disponíveis para comparação; Reverter B recupera a política parental. A versão selecionada permanece candidata, não homologada.
+Escolha um currículo e clique em Treinar rodada. O Studio simula os mesmos episódios com a política atual e duas alternativas. O Python recebe referências, amostras e avaliações autorizadas. O Studio verifica a paridade das ações antes de testar as alternativas. As preferências influenciam os pesos e o desempate. R5 e R6 recusam perdas de resultados físicos já obtidos em cada caso do lote. Sem atuação da rede, a política pode permanecer igual. As opções descartadas continuam disponíveis para inspeção. “Reverter B” recupera a versão parental da rodada.
 
 TESTAR NO JOGO
-Teste B no NPC ou Testar B na Divina. A sessão da Divina é descartável, usa a política escolhida e não altera saves ou o controlador normal. Esc libera o mouse; Voltar ao treinamento conserva o estudo e restaura o contexto de autoria. Baixar teste da Divina gera HTML independente, com pesos embutidos e inferência JS. O treinador pode estar desligado; abra esse arquivo diretamente.
+“Testar B no NPC” aplica a versão em um ensaio de treino. “Testar B na Divina” abre uma sessão descartável. Use Esc e Voltar ao treinamento para retornar. “Baixar teste da Divina” exporta HTML com os pesos escolhidos. O jogo exportado usa JavaScript e Rapier e funciona sem Python, internet ou servidor. A versão ativa aparece no HUD. O arquivo do jogo não guarda dados de treino.
 
-O menu do teste permite explorar Aqueronte ou repetir os encontros secos com Dízimos. R4 tem dois cabeçotes: resposta articular e cadência. Nenhuma aprovação humana ou rodada de treino libera uma política automaticamente. A revisão R4 v8 tem resultados reservados inferiores à referência e não está homologada.
+Não há promoção automática. Uma retomada com interpenetração excessiva continua reprovada. Uma curva próxima da captura humana também não certifica naturalidade.

@@ -1,5 +1,6 @@
+import {shape} from './anatomy.js'
 import {featureMean} from '@travessia/engine/motor-learning'
-import {Group,Color} from '@travessia/engine/three'
+import {Group,Color,Vector3} from '@travessia/engine/three'
 import {actors,humanRig,fittedOutfit,groundActionMotion} from '@travessia/engine/humans'
 import {prepareCharacters} from '@travessia/engine/character-controller'
 import {createBodyActions,bodyClips} from '@travessia/engine/body-actions'
@@ -52,7 +53,7 @@ function capture(nodes,buffer,offset){
 }
 // Identical NPC path and fixed-step world as the authored Studio take.
 // Only the optional review records matrices. No replay transforms enter physics.
-export function episode(lib,c,policy,{record=false,trace=false,limit=900}={}){
+export function episode(lib,c,policy,{record=false,trace=false,diagnose=false,limit=900}={}){
   const doc=scenario(lib,c)
   if(policy)doc.npc.motorPolicy=policy
   const spec=compileNpc(doc),sim=previewHost(spec)
@@ -69,7 +70,8 @@ export function episode(lib,c,policy,{record=false,trace=false,limit=900}={}){
   let mm=0,fullMm=0,fall=null,back=null,post=0,streak=0,headNs=0,slip=0,impulse=0,spin=0,peak=0,peakTick=null
   let assistance=0,effort=0,active=0,dynamic=0,margin=0,finite=true,fallback=false,prevSpin=0,previousReturn=0
   let airborne=0,strideTicks=0,maxTempo=0
-  const samples=[]
+  const samples=[],stats={},anatomy=[]
+  let peakFrame
   const start=performance.now()
   try{
     for(let t=0;t<ticks;t++){
@@ -78,6 +80,18 @@ export function episode(lib,c,policy,{record=false,trace=false,limit=900}={}){
       const depth=(f?.penetration??0)*1000,rate=f?.spin??0
       if(state==='falling')fall??=t
       if(state==='rising'&&depth>mm){mm=depth;peakTick=t}
+      if(diagnose&&model.dynamic){
+        const stage=f.control?.stage??state
+        const v=stats[stage]??={start:t,n:0,max:0}
+        v.n++
+        v.max=Math.max(v.max,depth)
+        if(depth>fullMm)peakFrame={t,state,stage,pair:f.deepest,mm:depth}
+      }
+      // Read-only FK at the descriptor sampling rate. Never fed into Rapier.
+      if((record||diagnose)&&state==='rising'&&t%4===0){
+        const at=k=>rig.bones[k].getWorldPosition(new Vector3())
+        anatomy.push({t,stage:f.control?.stage,angles:shape((a,b)=>at(b).sub(at(a)))})
+      }
       fullMm=Math.max(fullMm,depth)
       if(model.cadence&&!model.dynamic){
         strideTicks++
@@ -145,8 +159,9 @@ export function episode(lib,c,policy,{record=false,trace=false,limit=900}={}){
       mm,peakTick,fullMm,peak,head:headNs,slip:impulse?slip/impulse:0,spin:spin/Math.max(1,dynamic),
       effort:effort/Math.max(1,dynamic),margin,assistance,active,airborne,strideTicks,maxTempo,finite,fallback,pass,strict:pass&&fullMm<=4,
       features:featureMean(rows),ms:performance.now()-start,ticks}
+    if(diagnose)Object.assign(summary,{stats,peakFrame,anatomy})
     if(trace)summary.samples=samples
-    return record?{summary,poses,stride,rows,doc}:summary
+    return record?{summary,poses,stride,rows,doc,anatomy}:summary
   }finally{
     model.dispose();sim.dispose()
     mesh.geometry.dispose();mesh.material.dispose();rig.skeleton.dispose()

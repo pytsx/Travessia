@@ -82,3 +82,5 @@
 #ws[data-review] .ml-review [data-m=teach]{background:#84d9c0;color:#101b22;font-weight:600}
 #ws[data-review] .ml-review [data-m=teach]:disabled{opacity:.55}
 #ws[data-review] .ml-review [data-m=span]{min-width:min(100%,480px);flex:1 0 95%}
+#ws .ml [data-m=angles]{display:block;width:100%;height:auto;fill:#bacbd6;font-size:11px;margin-top:8px}
+#ws .ml [data-m=motion] small{display:block;line-height:1.4;margin-top:4px}

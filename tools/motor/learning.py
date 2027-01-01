@@ -4,6 +4,7 @@ import gzip
 import json
 import math
 import random
+import recovery
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -14,6 +15,9 @@ CONTRACT = SEED["contract"]
 N = len(CONTRACT["input"].split())
 H = CONTRACT["hidden"]
 JOINT = H * (N + 2) + 1
+RECOVERY = dict({k: v for k, v in CONTRACT.items() if not k.startswith("cadence")},
+                schema="travessia.motor/5", schedule="recovery-retry", count=JOINT)
+RESCUE = dict(RECOVERY, schema="travessia.motor/6", schedule="support-loss")
 MOCAP = (HERE / "mocap.gz" if ASSETS == HERE else ROOT / "engine/assets/mocap.gz").read_bytes()
 CMU = base64.b64encode(MOCAP).decode()
 ROLES = ["hip", "knee", "sole", "trunk", "shoulder", "elbow", "palm"]
@@ -34,9 +38,9 @@ def vector(v, n, limit=1e6):
 
 
 def check_policy(p):
-    require(set(p) == set(SEED) and p["contract"] == CONTRACT, "Selecione uma política de resposta física /4")
+    require(set(p) == set(SEED) and p["contract"] in (CONTRACT, RECOVERY, RESCUE), "Selecione uma política R4 a R6")
     require(type(p["generation"]) is int and 0 <= p["generation"] <= 1000000)
-    vector(p["weights"], CONTRACT["count"], 4)
+    vector(p["weights"], p["contract"]["count"], 4)
 
 
 def clip(x, r=1):
@@ -65,6 +69,7 @@ def forward(w, x):
 
 def predict(w, row):
     if len(row["x"]) == 5:
+        require(len(w) == CONTRACT["count"], "O especialista não altera a marcha")
         x = [clip(t, 2) for t in vector(row["x"], 5)]
         a, _ = forward(w[JOINT:], x)
         smooth = x[4] + clip(a-x[4], CONTRACT["cadenceSlew"])
@@ -148,6 +153,10 @@ def optimize(w, rows, labels, profiles, seed, gait=False):
                     nominal = max(.38, min(.63, .54/math.sqrt(v)))
                     samples.append((x, .65*clip((desired/nominal-1)/CONTRACT["cadenceMax"])))
                 continue
+            if "rise" in profiles:
+                require(x[53] == 1 and m["role"] in ROLES, "Fase de recuperação inválida")
+                samples.append((x, recovery.target(x, m["role"], profiles, clip)))
+                continue
             motion = "land" if x[52] else "run" if math.hypot(x[29], x[30]) > .62 else "walk"
             limit = profiles[motion][m["role"]]
             # Exceeding a joint's human envelope costs more as it takes load.
@@ -207,15 +216,15 @@ def parity(p, rows):
         x = [value] * N
         x[40] = clip(value)
         probes.append(dict(x=x, base=clip(value), min=-1, max=1))
-    for value in (0, 1, -1):
+    for value in (() if p["contract"] in (RECOVERY, RESCUE) else (0, 1, -1)):
         probes.append(dict(x=[value]*5, base=1, min=.92, max=1.08))
     return [dict(**r, **predict(p["weights"], r)) for r in probes]
 
 
-def start(payload):
+def start(payload, *, max_cases=8):
     p, cases, seed = (payload[k] for k in ("policy", "scenarios", "seed"))
     check_policy(p)
-    require(p["generation"] < 1000000 and 1 <= len(cases) <= 8)
+    require(p["generation"] < 1000000 and 1 <= len(cases) <= max_cases)
     require(type(seed) is int and 1 <= seed <= 99999 and payload["objective"] in ("control", "contact", "smooth"))
     rows = payload["episodes"]
     check_rows(cases, rows)
@@ -226,16 +235,26 @@ def start(payload):
             require(m["min"] <= m["base"] <= m["max"] and m["role"] in ROLES + ["stride"])
             require(all(abs(m[k]-v) <= 1e-12 for k, v in predict(p["weights"], m).items()), "Inferência divergente")
     profiles = references(payload["references"])
+    specialist = p["contract"] in (RECOVERY, RESCUE)
+    if specialist:
+        profiles["rise"] = recovery.profile(payload["rise"])
     preference, labels = preferences(payload["reviews"])
     center, fit = optimize(p["weights"][:JOINT], rows, labels, profiles, seed)
-    cadence, fit["cadence"] = optimize(p["weights"][JOINT:], rows, labels, profiles, seed, True)
-    center += cadence
+    if specialist:
+        fit["rise"] = [c["id"] for c in payload["rise"]["clips"]]
+    else:
+        cadence, fit["cadence"] = optimize(p["weights"][JOINT:], rows, labels, profiles, seed, True)
+        center += cadence
     rng = random.Random(seed)
     noise = [rng.uniform(-1, 1) * (.026 if i < JOINT-H-1 else .11 if i < JOINT else .019) for i in range(len(center))]
+    if p["contract"] == RESCUE:
+        # Explore a stronger readout when the loaded stance has already failed.
+        for i in range(JOINT-H-1, JOINT):
+            noise[i] *= 3.5
     options = [p]
     for sign in (-1, 1):
         weights = [round(clip(v+sign*d, 4), 10) for v, d in zip(center, noise)]
-        options.append(dict(contract=CONTRACT, generation=p["generation"]+1, weights=weights))
+        options.append(dict(contract=p["contract"], generation=p["generation"]+1, weights=weights))
     return dict(options=options, preference=preference, fit=fit, profiles=profiles,
                 probes=[parity(q, rows) for q in options])
 
@@ -261,6 +280,8 @@ def finish(payload, plan, results):
         scores.append(sum(map(score, batch))/len(batch))
     # Veto loss of accepted impacts, whole-trajectory success, rise success or support.
     eligible = [i for i in range(3) if all(a >= b for a, b in zip(tiers[i], tiers[0]))]
+    if plan["options"][0]["contract"] in (RECOVERY, RESCUE):
+        eligible = [i for i in eligible if recovery.preserves(results[0], results[i])]
     best = max(eligible, key=lambda i: (tiers[i], scores[i]))
     policy = plan["options"][best]
     change = sum(x != y for x, y in zip(policy["weights"], plan["options"][0]["weights"]))

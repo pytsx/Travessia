@@ -11,7 +11,7 @@ await build({stdin:{contents:`
 import {parentPort} from 'node:worker_threads'
 import {prepare,episode} from './studio/motor/episode.js'
 const lib=await prepare()
-parentPort.on('message',({c,p,trace})=>parentPort.postMessage(episode(lib,c,p,{trace})))`,resolveDir:process.cwd()},
+parentPort.on('message',({c,p,trace,diagnose})=>parentPort.postMessage(episode(lib,c,p,{trace,diagnose})))`,resolveDir:process.cwd()},
   platform:'node',bundle:true,format:'esm',define:{__TEST__:'false'},plugins:[actorMeshes],
   loader:{'.gz':'binary','.webp':'empty'},outfile:dir+'/episode.mjs'})
 const pool=Array.from({length:Number(process.env.JOBS??4)},()=>new Worker(resolve(dir,'episode.mjs')))
@@ -34,9 +34,9 @@ async function batch(jobs){
 // Headless Rapier runner. Python owns every update. stdout is NDJSON only.
 try{
   for await(const line of createInterface({input:process.stdin})){
-    const {split='train',indices,cases,policies,trace=false}=JSON.parse(line)
+    const {split='train',indices,cases,policies,trace=false,diagnose=false}=JSON.parse(line)
     const scenarios=cases??indices.map(i=>condition(split,i,true))
-    const jobs=policies.flatMap(p=>scenarios.map(c=>({p,c,trace})))
+    const jobs=policies.flatMap(p=>scenarios.map(c=>({p,c,trace,diagnose})))
     const rows=await batch(jobs)
     console.log(JSON.stringify({scenarios,results:policies.map((_,i)=>rows.slice(i*scenarios.length,(i+1)*scenarios.length))}))
   }

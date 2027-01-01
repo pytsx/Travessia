@@ -9,3 +9,6 @@ Travessia retargets the mocap to the shared humanoid skeleton, removes world
 translation, trims cycles, and resamples clips at 30 Hz. Other existing
 animation clips, e.g. swimming and interaction, remain from Quaternius.
 Directional locomotion: data/041/41_02.bvh, backward and lateral steps. The opposite sidestep is reflected with left/right joint exchange.
+Get-up motion descriptors (same revision, data/140/): 140_01 and 140_02
+(prone), 140_03 and 140_04 (side), 140_08 and 140_09 (supine).
+Travessia measures geometric angles on the shared rig at 15 Hz.
