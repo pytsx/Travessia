@@ -8,6 +8,7 @@ import {layout} from './layout.js'
 import {icon} from './icons.js'
 import {mountEditorTabs} from './editor-tabs.js'
 import {mountBehaviorTrace} from './behavior-trace.js'
+import {mountWorldCanvas} from './world-canvas.js'
 
 const {snapSteps,empty}=__CATALOG__
 const examples=JSON.parse($('ws-examples').textContent)
@@ -37,6 +38,7 @@ function mount(port,routes){
   const ecologyContextChanged=()=>panel.ecologyPanel?.contextChanged()
   const ui=layout(root);mountEditorTabs(root,api,routes,ui,ecologyContextChanged)
   panel.ecologyPanel?.connect(root,ui)
+  const worldCanvas=mountWorldCanvas(root,api,ui)
   // A diagnostic transport control, not a playable action. Pause is explicit
   // through the existing authority; opening the drawer never changes time.
   const behaviorButton=document.createElement('button')
@@ -154,7 +156,7 @@ function mount(port,routes){
   $('ws-focus').onclick=()=>{api.focus();lab('canvas').focus()}
   $('ws-snap').onclick=()=>{api.command('snap')}
   for(const mode of modeNames)$('ws-'+mode).onclick=()=>{api.mode(mode)}
-  direction({root,api,ui,browse,storyMode,requestRemoval,routes})
+  direction({root,api,ui,browse,storyMode,requestRemoval,routes,worldCanvas})
   function tools(){
     const {mode,snap:snapped,selected,rotate}=api.state.transform
     for(const key of modeNames){

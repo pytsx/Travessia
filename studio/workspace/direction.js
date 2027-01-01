@@ -5,7 +5,7 @@ import {icon} from './icons.js'
 import {revealControl} from './context.js'
 import {storyMap} from './story-map.js'
 
-export function direction({root,api,ui,browse,storyMode,requestRemoval,routes}){
+export function direction({root,api,ui,browse,storyMode,requestRemoval,routes,worldCanvas}){
   const view=$('ws-view'),canvas=lab('canvas')
   const mount=(name,parent=view)=>{
     const node=document.createElement('div')
@@ -178,7 +178,7 @@ export function direction({root,api,ui,browse,storyMode,requestRemoval,routes}){
         }
         add('river','Rio e ponte','waves',()=>inspect('land-width','Rio e ponte'))
         line()
-        add('ambient','Luz, clima e superfície','world',()=>inspect('lab-env-mode','Atmosfera'))
+        add('ambient','Luz, clima e superfície','world',()=>worldCanvas.open())
         add('lights','Iluminar a cena','fx',()=>inspect('lab-local-lights-mount','Luzes locais'))
         add('story','Dirigir a história','flag',graph.open,'G')
       }else add('voxel','Editar volume','cube',()=>ui.select('world'))

@@ -91,13 +91,13 @@ export function panels(root,values){
       <div id="ws-right" class="ws-side" role="region" aria-label="Propriedades">
         <div id="ws-right-tabs" class="ws-inline">
           ${tool('inspector','settings','Inspetor da seleção','Inspetor')}
-          ${tool('world','world','Configurar mundo','Mundo')}
+          ${tool('world','settings','Configurações exatas do mundo','Precisão')}
           <em></em>${tool('hide-right','right','Recolher propriedades')}
         </div>
         <div id="ws-scroll">
           <div id="ws-inspector-page">
             <div id="ws-none"><p>Selecione no mapa ou arraste um item do catálogo.</p>
-              ${tool('configure','world','Configurar mundo','Configurar mundo')}</div>
+              ${tool('configure','world','Editar mundo visualmente','Editar mundo')}</div>
             <div id="ws-selected">
               <div class="ws-inline ws-identity"><div id="ws-type"></div><div><b id="ws-name"></b><small id="ws-detail"></small></div></div>
               <div id="ws-fields"></div>
