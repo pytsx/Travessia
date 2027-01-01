@@ -7,7 +7,7 @@ import {createVegetationWindClock,vegetationPolicy,vegetationFogRange} from '../
 import {sceneAtmosphereDensity} from '../engine/src/atmosphere-runtime.js'
 import {setStudioVisibility} from '../studio/scene-transition.js'
 
-const source=readFileSync(new URL('../studio/viewport.js',import.meta.url),'utf8')
+const source=readFileSync(new URL('../studio/viewport.js',import.meta.url),'utf8').replace(/\r\n/g,'\n')
 const start=source.indexOf('for(const v of visuals.values())if(v.wind){')
 const end=source.indexOf('\n      }\n      if(water){',start)
 assert(start>=0&&end>start)
