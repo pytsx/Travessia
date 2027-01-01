@@ -34,11 +34,18 @@ export function createMapWaterAuthority(world,{liquid=null}={}){
    editRevision=pages.revision;editChange=world.changed
   }
   if(!columns.size)return false
-  // A voxel edit changes the neighbouring dual triangle stars as well
-  // as the edited column. Use a conservative two-cell lattice halo.
-  const ix=Math.round(x/cell),iz=Math.round(z/cell)
-  for(let dx=-2;dx<=2;dx++){const row=columns.get(ix+dx);if(!row)continue
-   for(let dz=-2;dz<=2;dz++)if(row.has(iz+dz))return true
+  // Match the canonical voxel-cells dirty dependency: stencil, incident
+  // cube, gradient halo, plus one adjacent centre when a grade joins or
+  // splits. Bound the observation in lattice coordinates (not rounded
+  // columns, which dropped a real face at 2.5 cells). This is only a
+  // conservative query footprint; the resident native mesh decides what
+  // material is actually exposed. At most nine rows/nine entries per row.
+  const gx=x/cell,gz=z/cell,halo=4
+  if(!Number.isFinite(gx)||!Number.isFinite(gz))return false
+  const loX=Math.ceil(gx-halo),hiX=Math.floor(gx+halo),loZ=Math.ceil(gz-halo),hiZ=Math.floor(gz+halo)
+  if(![loX,hiX,loZ,hiZ].every(Number.isSafeInteger))return false
+  for(let ix=loX;ix<=hiX;ix++){const row=columns.get(ix);if(!row)continue
+   for(let iz=loZ;iz<=hiZ;iz++)if(row.has(iz))return true
   }
   return false
  }
