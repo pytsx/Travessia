@@ -346,6 +346,7 @@ export function simulate(doc, { field, foundations, river, voxel }, assets, save
   const supportRadius=item=>(item.shape==='box'?Math.hypot(item.halfX,item.halfZ):item.r)+140*rigidStep+.25
   const footprintKeys=(item,state)=>terrainFootprintKeys(rigidSupportFootprint(state,supportRadius(item),rigidStep),physicalBounds)
   function prepareSectorBodies(focus,terrain){
+    live()
     if(!residence)return null
     terrainResidence=terrain;terrainFocus={x:focus.x,z:focus.z,r:focus.r}
     const candidates=[...bodies.values()].filter(e=>e.dynamic).map(item=>({id:item.entity.id,active:active(item),state:residence.state(item.entity.id),radius:supportRadius(item)}))
@@ -374,8 +375,8 @@ export function simulate(doc, { field, foundations, river, voxel }, assets, save
     }
     return physics.impulse(id,x,z)
   }
-  let disposed = false, accumulator = 0
-  const live = () => { if (disposed) throw new Error('Simulação encerrada.') }
+  let closing = false, disposing = false, disposed = false, accumulator = 0
+  const live = () => { if (closing) throw new Error('Simulação encerrada.') }
   try {
     for(const part of staticParts)physics.add(part)
     for (const entity of doc.entities) {
@@ -518,37 +519,40 @@ export function simulate(doc, { field, foundations, river, voxel }, assets, save
           lease.move(p)
           npcPoses.set(id,{yaw:p.yaw,moving:p.moving,grounded:p.grounded,travel:p.travel})
         },
-        read(){return lease.read()},
+        read(){live();return lease.read()},
         dispose(){if(closed)return;closed=true;lease.dispose();npcPoses.delete(id)},
       })
     },
     sectorPort:residence?physics:null,voxelPort:voxel?physics:null,prepareSectorBodies,
-    beginVoxelPlay(){if(!voxel||voxelPlaying)throw Error('Sessão volumétrica inválida.');voxelPlaying=true},
-    endVoxelPlay(){voxelPlaying=false},
+    beginVoxelPlay(){live();if(!voxel||voxelPlaying)throw Error('Sessão volumétrica inválida.');voxelPlaying=true},
+    endVoxelPlay(){if(!closing)voxelPlaying=false},
     attachRiverTerrain(bed,crossing){
+      live()
       if(!river||riverActive)throw Error('Travessia física inválida.')
       try{physics.addTerrain('river-bed',bed.vertices,bed.indices);physics.addTerrain('river-crossing',crossing.vertices,crossing.indices);riverActive=true}
       catch(error){physics.removeTerrain('river-bed');physics.removeTerrain('river-crossing');throw error}
       return ()=>{if(!riverActive)return;riverActive=false;physics.removeTerrain('river-crossing');physics.removeTerrain('river-bed')}
     },
-    get riverActive(){return riverActive},
-    releaseSectorBodies(){if(residence)for(const item of bodies.values())if(item.dynamic&&active(item)&&!residence.suspend(item.entity.id))throw Error('Falha ao liberar corpo nativo');terrainResidence=terrainFocus=undefined},
+    get riverActive(){return !closing&&riverActive},
+    releaseSectorBodies(){live();if(residence)for(const item of bodies.values())if(item.dynamic&&active(item)&&!residence.suspend(item.entity.id))throw Error('Falha ao liberar corpo nativo');terrainResidence=terrainFocus=undefined},
     get sectorBodies(){return residence?{...residence.stats,waiting:(residencePlan?.waiting.length??0)+(residencePlan?.blocked??0)}:null},
-    sectorBodyState(id){const item=bodies.get(id);return residence&&item?.dynamic?{active:active(item),state:residence.state(id)}:null},
-    drainAudioFacts(){return audioFacts.splice(0)},
+    sectorBodyState(id){if(closing)return null;const item=bodies.get(id);return residence&&item?.dynamic?{active:active(item),state:residence.state(id)}:null},
+    drainAudioFacts(){live();return audioFacts.splice(0)},
     acceptedPushAudio(id){
+      live()
       const item=bodies.get(id)
       if(!item||!active(item)||!audioTargets.has('push:'+id))return
       const at=position(item)
       acceptAudio('push',String(item.entity.id),time+rigidStep,{x:at.x,y:at.y+item.height/2,z:at.z})
     },
     acceptedOperationAudio(receipt){
+      live()
       // Private player interaction host passes the once-per-visit projection
       // of an actual committed engine event. This is presentation only.
       if(receipt?.trigger!=='operation'||!audioTargets.has('operation:'+receipt.target))return
       acceptAudio('operation',receipt.target,time+rigidStep,receipt.position)
     },
-    clearSegment:physics.clearSegment,
+    clearSegment:(...args)=>!closing&&physics.clearSegment(...args),
     colliders(includeSuspended=false) {
       live()
       return [...bodies.values()].filter(item => !item.retired&&item.entity.solid&&(active(item)||includeSuspended)).map(item => {
@@ -675,11 +679,21 @@ export function simulate(doc, { field, foundations, river, voxel }, assets, save
       for (let i = 0; i < count; i++) advance()
     },
     dispose() {
-      if (disposed) return
-      residence?.dispose();disposed = true
-      physics.dispose()
-      bodies.clear();npcPoses.clear()
-      shots.length = impacts.length = 0
+      if(disposed||disposing)return
+      // Revoke host authority before the first destructive native callback.
+      // Independent residence retirement may succeed for some peers while
+      // retaining one refused lease; only explicit teardown may retry it.
+      closing=true;disposing=true;accumulator=0;voxelPlaying=false
+      try{
+        residence?.dispose()
+        // A native world destructor is not a replayable transaction. Mark
+        // final before calling it so nested teardown cannot free twice.
+        disposed=true
+        try{physics.dispose()}finally{
+          bodies.clear();npcPoses.clear();terrainResidence=terrainFocus=undefined;riverActive=false
+          shots.length=impacts.length=audioFacts.length=0
+        }
+      }finally{disposing=false}
     },
   }
 }
