@@ -41,7 +41,25 @@ try{
  const first=await save('antes'),expected=JSON.parse(first),before=await snapshot()
  assert.equal(expected.campaign.collection.scenes.length,2);assert.equal(expected.mission.reward,'Ramo')
  assert.equal(before.selection,'1');assert.ok(before.undo)
- await click('lab-play');await p.waitForSelector('#journey-hud')
+ // Play enters its native asynchronous preparation before the first await.
+ // Dispatch in that same DOM task so timing does not depend on runner speed.
+ async function prepareWithUndo(cancel){
+  return p.evaluate(cancel=>{
+   const canvas=document.querySelector('#lab-canvas'),port=document.querySelector('#lab-panel').workspacePort
+   canvas.focus()
+   document.querySelector('#lab-play').click()
+   const preparation=port.snapshot().busy
+   canvas.dispatchEvent(new KeyboardEvent('keydown',{key:'z',code:'KeyZ',ctrlKey:true,bubbles:true,cancelable:true}))
+   if(cancel)canvas.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',bubbles:true,cancelable:true}))
+   return {preparation}
+  },cancel)
+ }
+ assert.equal((await prepareWithUndo(true)).preparation,true)
+ await p.waitForFunction(()=>!document.querySelector('#lab-panel').workspacePort.snapshot().busy)
+ assert.deepEqual(await snapshot(),before)
+ assert.equal(await save('cancelado'),first,'Ctrl+Z durante preparação cancelada alterou a autoria')
+ assert.equal((await prepareWithUndo(false)).preparation,true)
+ await p.waitForSelector('#journey-hud')
  await p.focus('#lab-canvas');await p.keyboard.down('w')
  try{await p.waitForFunction(()=>document.querySelector('#journey-hud').textContent.includes('Margem seguinte'))}
  finally{await p.keyboard.up('w')}
