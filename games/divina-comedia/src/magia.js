@@ -1,3 +1,4 @@
+import { createBrasaArmContact } from './brasa-arm-contact.js'
 import {brasaReadyOrb} from './brasa-ready-orb.js'
 import {brasaReadyGain,brasaReadySource,sampleBrasaReady} from './brasa-ready-state.js'
 import {masteryVisualScale} from './gifts.js'
@@ -111,6 +112,8 @@ export function magicEffects(scene, hero, quality, viewmodel, {historicalFlight=
   scene.add(light)
   const heldLight=adopted?new T.PointLight(0xffa34c,0,4.5,2):null
   if(heldLight){heldLight.name='Brasa · luz portátil';batch.mesh.add(heldLight)}
+  const readyArmContact=createBrasaArmContact()
+  let readyArmPressure=0
   const readyOrb=heldLight?brasaReadyOrb(batch.mesh,overlay?.mesh??batch.mesh,heldLight,overlayMagicLight):null
   const center = vector(),
     a = vector(),
@@ -335,7 +338,7 @@ export function magicEffects(scene, hero, quality, viewmodel, {historicalFlight=
       const gain=kind==='fire'&&player.equipped==='fire'&&!casting&&!suppressHand?brasaReadyGain(g.p):0
       if(gain>0){
         const level=masteryVisualScale(player.equippedRank,player.equippedSublevel)
-        const held=readyOrb.palm({socket:chosenPalm,support:otherPalm,camera,worldCamera:liveCamera,gain,source:brasaReadySource(g.p),charge:player.charge||0,level,t})
+        const held=readyOrb.palm({socket:chosenPalm,support:otherPalm,camera,worldCamera:liveCamera,gain,source:brasaReadySource(g.p),charge:player.charge||0,level,t,worldContact:readyArmPressure,worldObstruction:g.character?.toolOcclusion})
         if(held&&player.charge>0&&interaction?.charging&&otherPalm){
           secondHand.setFromMatrixPosition(otherPalm.matrixWorld)
           const palms=primary==='r'?{r:hand,l:secondHand}:{l:hand,r:secondHand}
@@ -625,6 +628,11 @@ export function magicEffects(scene, hero, quality, viewmodel, {historicalFlight=
         eyeMode = first
       }
       if(readyOrb)sampleBrasaReady(g);readyOrb?.begin(g,!ceremony);if(ceremony)readyOrb?.hide();brasaFlight?.begin(g.time)
+      readyArmPressure=0
+      if(first&&readyOrb&&!ceremony){
+        const casting=g.p.cast>0&&g.p.castKind==='fire'
+        if(g.p.equipped==='fire'||casting)readyArmPressure=readyArmContact(viewmodel,camera,g.character?.toolOcclusion,1,{charge:g.p.charge||0,both:!!g.p.charge||(casting&&g.p.castVariant==='hold')})
+      }
       if(adopted){
         factoryElapsed=factoryTime===null?0:Math.max(0,Math.min(1,g.time-factoryTime));factoryTime=g.time
         elemental.begin(g.time);adornment.begin();contextWorld.begin(g.time);contextEye?.begin(g.time);feedback.begin(g.time,first,motion);feedback.sampleBlade(g.p,first?eyeBlade:blade);projectiles.begin();liveLinks.begin()
