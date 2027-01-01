@@ -69,17 +69,26 @@ export function runStore(data,storage,worldAt,models=[]){
   const port=checkpointStorage({storage:provider,app:'travessia-studio',schema:'campaign-'+data.id,
     revision,type:'visit',version:graph?3:2,validate})
   const entry=port.read()
-  let serial=entry.serial??0
+  let serial=entry.serial??0,predecessor=entry.raw??null
   return {
     entry,
     write(value){
+      // Finishing a campaign deletes the checkpoint and a new visit restarts
+      // its serial. A stale handle must not mistake a different run with the
+      // same serial for its predecessor. This is not a cross-tab lock.
+      let raw
+      try{raw=storage.getItem(port.key)??null}catch{return 'unavailable'}
+      if(raw!==predecessor){
+        const last=port.read()
+        return ['missing','ok'].includes(last.status)?'conflict':last.status
+      }
       const result=port.write({...value,project:data.id,revision},{expectedSerial:serial})
-      if(result.status==='ok')serial=result.serial
+      if(result.status==='ok'){serial=result.serial;predecessor=result.raw}
       return result.status
     },
     clear(){
       const last=port.read()
-      if(last.status==='ok'&&last.serial===serial)storage.removeItem(port.key)
+      if(last.status==='ok'&&last.serial===serial&&last.raw===predecessor)storage.removeItem(port.key)
     }
   }
 }
