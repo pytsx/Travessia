@@ -23,7 +23,7 @@ import { publishedGameHtml } from './published-game-shell.js'
 import { defaultStudioSessionMenu } from './session-menu-profile.js'
 import { actorOutfit, studioActorOutfits } from './wardrobe-catalog.js'
 import { environmentValues,studioSurfaceWeather } from './environment.js'
-import { createReleaseLatch, checkpointChecksum } from '@travessia/engine'
+import { createReleaseLatch, checkpointChecksum, fixedStep, consumeFixedStep } from '@travessia/engine'
 import { createPosePreview, previewPoseProgress } from './pose-preview.js'
 import {livingSession} from './living-session.js'
 import {vegetationCatalogue} from '@travessia/engine/vegetation-catalogue'
@@ -36,7 +36,7 @@ import { loadModel, viewport } from './viewport.js'
 
 const $ = (id) => document.getElementById('lab-' + id)
 const limit = 12 * 1024 * 1024
-const dt = 1 / 60
+const dt = fixedStep
 const transforms = ['x', 'y', 'z', 'yaw', 'scale', 'solid', 'dynamic']
 
 function downloadWorld(parts, type, extension, name='mundo-studio') {
@@ -967,9 +967,10 @@ export async function laboratory(published) {
       }
     }else if (running) {
       accumulator += elapsed
-      while (accumulator >= dt) {
+      let next
+      while ((next = consumeFixedStep(accumulator)) !== null) {
+        accumulator = next
         step()
-        accumulator -= dt
       }
     }
     if (now >= metricAt) {
@@ -1236,6 +1237,7 @@ export async function laboratory(published) {
     if(active&&previewHeld.held(event.code)){event.preventDefault();return}
     if (
       !active ||
+      busy ||
       player.body ||
       event.defaultPrevented ||
       event.repeat ||
