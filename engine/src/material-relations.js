@@ -128,6 +128,9 @@ export function materialInputs(){
  }}
 }
 export function applyMaterialRelations(material,recipe,inputs,atlas=null){
+ installMaterialRelations(material,recipe,inputs,atlas)
+}
+function installMaterialRelations(material,recipe,inputs,atlas=null){
  if(!material.roughnessMap||material.metalness!==0||material.aoMap!==material.roughnessMap)
   throw RangeError('Unpacked structural material required')
  const prior=material.onBeforeCompile,key=material.customProgramCacheKey(),profile=materialAffinity(recipe)
@@ -170,6 +173,14 @@ export function applyMaterialRelations(material,recipe,inputs,atlas=null){
     ${hook}`)
  }
  material.needsUpdate=true
+ // Atlas readiness changes only this hook's private variant. Later fog and
+ // daylight wrappers must remain the same functions and owners.
+ return next=>{
+  if(!next||atlas)throw Error('Invalid material atlas activation')
+  atlas=next
+  material.aoMap=null
+  material.needsUpdate=true
+ }
 }
 
 // Atlas ownership follows the existing PBR source, not the weather, camera,
@@ -232,14 +243,11 @@ export function responsiveSurface(lease,{field,position,weather}){
   inputs.moss.value=site.moss
  }
  material.onBeforeRender=update
- const original=material.onBeforeCompile,cacheKey=material.customProgramCacheKey
- applyMaterialRelations(material,recipe,inputs)
+ const activateAtlas=installMaterialRelations(material,recipe,inputs)
  const ready=signals?signals.ready.then(atlas=>{
    if(closed)return
+   activateAtlas(atlas)
    bytes=atlas.bytes
-   material.onBeforeCompile=original
-   material.customProgramCacheKey=cacheKey
-   applyMaterialRelations(material,recipe,inputs,atlas)
  }):Promise.resolve()
  return {material,ready,inputs,get signalBytes(){return bytes},dispose(){
   if(closed)return

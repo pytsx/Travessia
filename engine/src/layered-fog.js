@@ -154,7 +154,11 @@ export function bindLayeredAtmosphere(scene,mat){
   if(patched.has(mat)){patched.get(mat).sync(scene);return}
   if(!enabled.has(scene)&&!displayComposition.has(scene)&&!(scene.fog&&usesAngularAirlight(scene)&&hasFogSkyRadiance(scene)))return
   if(usesAngularAirlight(scene)&&mat.blending!==T.AdditiveBlending)mat.userData.prepareAtmosphereExact?.()
-  const previous=mat.onBeforeCompile,key=mat.customProgramCacheKey,originalKey=key.call(mat)
+  const previous=mat.onBeforeCompile,key=mat.customProgramCacheKey
+  // Three's default key is the source of the current onBeforeCompile:
+  // snapshot it before wrapping. Explicit upstream keys may encode a
+  // changing material variant (e.g. an asynchronous biological atlas).
+  const originalKey=key===T.Material.prototype.customProgramCacheKey?key.call(mat):null
   // Scope to the same actual HDR world target used by cutout metadata.
   // Native direct draws, reflection targets and overlay scenes stay unchanged.
   const render=mat.onBeforeRender,mixDisplay={value:false},outputSRGB={value:false},radiance=fogSkyUniforms()
@@ -187,7 +191,7 @@ export function bindLayeredAtmosphere(scene,mat){
     }
   }
   const mask=amount=>shared&&typeof __TEST__!=='undefined'&&__TEST__?`if(fogSkyExactProbe>.5)gl_FragColor.rgb=vec3((fogSkyExactProbe>1.5?${amount}>=.9999:fogSkyExactWeight(${amount})>0.)?1.:0.);`:''
-  mat.customProgramCacheKey=()=>originalKey+'-layered-atmosphere-column-v1-'+additive+'-'+shared
+  mat.customProgramCacheKey=()=>(originalKey??key.call(mat))+'-layered-atmosphere-column-v1-'+additive+'-'+shared
   mat.onBeforeCompile=function(shader,renderer){
     previous.call(this,shader,renderer)
     if(shader.vertexShader.includes('varying vec3 layerFogWorld;')||!shader.vertexShader.includes('#include <fog_vertex>')||!shader.fragmentShader.includes('#include <fog_fragment>'))return

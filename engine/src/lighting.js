@@ -47,11 +47,14 @@ export function unlitByPoints(source) {
   material.customProgramCacheKey = () => key + '-outside-point-lights'
   material.onBeforeCompile = (shader, renderer) => {
     compile.call(source, shader, renderer)
-    const chunk = T.ShaderChunk.lights_fragment_begin
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <lights_fragment_begin>',
-      chunk.replace('#if ( NUM_POINT_LIGHTS > 0 ) && defined( RE_Direct )', '#if 0'),
-    )
+    const chunk = T.ShaderChunk.lights_fragment_begin,
+      loop = '#if ( NUM_POINT_LIGHTS > 0 ) && defined( RE_Direct )'
+    // A receiver such as water-bed-light can expand the native chunk
+    // before the sector split. Keep its generated receiver code intact;
+    // disable the same point loop whether it is included or expanded.
+    shader.fragmentShader = shader.fragmentShader.includes('#include <lights_fragment_begin>')
+      ? shader.fragmentShader.replace('#include <lights_fragment_begin>', chunk.replace(loop, '#if 0'))
+      : shader.fragmentShader.replace(loop, '#if 0')
   }
   return material
 }
