@@ -32,3 +32,40 @@ export function selectWorldSlot({seed,edition=null,genesis=false,requestedClimat
   const climatologyKey=requestedClimatology??regionalClimatologyKey,slot='travessia:veredas:3:'+seed+':'+climatologyKey
   return finish(slot,read(slot),climatologyKey)
 }
+
+
+// The exact raw bytes admitted at boot belong to this running visit. Never
+// infer a predecessor from a revision/tick or silently re-admit another tab's
+// checkpoint. Web Storage offers no atomic cross-tab compare-and-swap; this
+// rejects observed conflicts and confirms readback, without promising a lock.
+export function createWorldSlotWriter({slot,raw,readSlot,writeSlot}){
+  if(typeof slot!=='string'||!slot||(raw!==null&&typeof raw!=='string')||
+     typeof readSlot!=='function'||typeof writeSlot!=='function')throw TypeError('Save inválido')
+  let previous=raw,blocked=null
+  const conflict='Save alterado em outra sessão. Reabra o jogo antes de gravar.'
+  const uncertain='Gravação não confirmada. Reabra o jogo para conferir o save.'
+  const unavailable='Armazenamento local indisponível. Ação cancelada.'
+  const failed='Gravação falhou. Ação cancelada.'
+  function stop(message){blocked=message;throw Error(message)}
+  function save(snapshot){
+    if(blocked)throw Error(blocked)
+    let next
+    try{next=JSON.stringify(snapshot);if(typeof next!=='string')throw Error('Invalid snapshot')}
+    catch{throw Error(failed)}
+    let observed
+    try{observed=readSlot(slot)}catch{throw Error(unavailable)}
+    if(observed!==previous)stop(conflict)
+    try{writeSlot(slot,next)}
+    catch{
+      // A failed Web Storage write normally leaves the key unchanged. If
+      // observing it fails or shows another value, do not retry blindly.
+      try{observed=readSlot(slot)}catch{stop(uncertain)}
+      if(observed!==previous)stop(uncertain)
+      throw Error(failed)
+    }
+    try{observed=readSlot(slot)}catch{stop(uncertain)}
+    if(observed!==next)stop(uncertain)
+    previous=next
+  }
+  return Object.freeze({save})
+}

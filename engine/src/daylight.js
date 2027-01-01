@@ -684,7 +684,9 @@ export function daylight(
         canvas.addEventListener?.('webglcontextrestored', reset)
         reset()
       }
-      const old = gl.getRenderTarget()
+      const old = gl.getRenderTarget(),
+        face = gl.getActiveCubeFace?.() ?? 0,
+        mip = gl.getActiveMipmapLevel?.() ?? 0
       const w = gl.domElement.width,
         h = gl.domElement.height
       const width = Math.min([88, 144, 240][quality], Math.max(1, Math.ceil(w / 4)))
@@ -828,7 +830,9 @@ export function daylight(
           objects[i].material = original[i]
         }
         objects.length = masks.length = original.length = moving.length = still.length = 0
-        gl.setRenderTarget(old)
+        // Restore the caller's whole attachment, not just the texture
+        // target identity, before the mirror and visible world passes.
+        gl.setRenderTarget(old, face, mip)
       }
     },
     main(gl) {
