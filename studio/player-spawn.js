@@ -15,6 +15,15 @@ export function resolvePlayerSpawn(value,options){
 export function resolveCampaignTarget(value,options){
  return resolveSpawn(value,options,false)
 }
+// Studio may import just the native valley bed, explicitly omitting the
+// authored river and bridge. makeWorld then installs the exact bed function
+// as its walk height. Its retained analytic river callbacks describe the
+// source profile, not an active water body in this authored scene. Keep
+// standalone native fields and all actually active water admission intact.
+function nativeSubmerged(field,body){
+ const bedOnly=field.spec?.valley&&typeof field.bed==='function'&&field.height===field.bed&&!field.riverWater
+ return bedOnly?0:field.submerged?.(body,0,1)??0
+}
 function resolveSpawn(value,{field,obstacles=[],radius=.36,maxStep=.28}={},checkAuthoredRiver=false){
  if(validatePlayerSpawn(value)===undefined)return {position:{...legacy},legacy:true}
  const {x,z,yaw}=value,position={x,z,yaw},body={...position,y:0,r:radius}
@@ -23,7 +32,7 @@ function resolveSpawn(value,{field,obstacles=[],radius=.36,maxStep=.28}={},check
  for(let i=0;i<8;i++){const a=i*Math.PI/4;samples.push(field.height(x+radius*Math.cos(a),z+radius*Math.sin(a)))}
  if(!samples.every(Number.isFinite)||samples.some(h=>Math.abs(h-base)>maxStep))throw new RangeError('Ponto inicial sem apoio seguro no terreno.')
  if(blocked(obstacles,body,body,radius))throw new RangeError('Ponto inicial bloqueado por objeto físico.')
- if((field.submerged?.(body,0,1)??0)>.01||(field.shallowWater?.submerged?.(body,0,1)??0)>.01||
+ if(nativeSubmerged(field,body)>.01||(field.shallowWater?.submerged?.(body,0,1)??0)>.01||
   checkAuthoredRiver&&(field.riverWater?.submerged?.(body,0,1)??0)>.01)throw new RangeError('Ponto inicial submerso.')
  return {position,ground:base,legacy:false}
 }
@@ -54,7 +63,7 @@ export function resolveCampaignCheckpoint(value,{field,obstacles=[],physics,resi
  const top=hit.point.y
  if(physics.toolOcclusion({x,y:top+radius+.055,z},{x,y:top+height-radius,z},Math.max(.1,radius-.03)))throw RangeError('Posição da partida bloqueada por objeto físico.')
  const candidate={x,y,z,yaw,pitch,r:radius,vx:0,vy:0,vz:0,grounded:true,support:y}
- if((field.submerged?.(candidate,0,1)??0)>.01||(field.shallowWater?.submerged?.(candidate,0,1)??0)>.01)throw RangeError('Posição da partida submersa.')
+ if(nativeSubmerged(field,candidate)>.01||(field.shallowWater?.submerged?.(candidate,0,1)??0)>.01)throw RangeError('Posição da partida submersa.')
  // The actual native movement controller, on its scratch adoption query,
  // must agree about the support without translating the saved player.
  const supported=physics.probeAdoption(candidate,1/60,{dx:0,dz:0})
