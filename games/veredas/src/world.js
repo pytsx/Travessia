@@ -86,13 +86,17 @@ export async function openWorld(save=generate(),options={}) {
       id:q.id,x:q.x,z:q.z,bottom:q.y-.22,top:q.y+2.8,r:.18
     }))]
   function sync(solids=obstacles) {
+    ready()
     try {physics.sync(solidsFor(solids))}
     catch(e){refit(solidsFor(obstacles));throw e}
     obstacles=solids
     changed++
   }
-  let fatal
-  function ready(){if(fatal)throw fatal}
+  let fatal,closed=false
+  function ready(){
+    if(closed)throw Error('Mundo encerrado. Reabra o jogo antes de continuar.')
+    if(fatal)throw fatal
+  }
   // Record the intent before calling Rapier. A wrapper can throw after
   // mutation. Normalize uncertain removals to absence before rebuilding.
   function swap(next) {
@@ -306,5 +310,19 @@ export async function openWorld(save=generate(),options={}) {
   return {onRollback(fn){check(pending);pending.push(fn)},get obstacles(){return solidsFor(obstacles)},
     timings,atomic,player,pages,land,data,physics,active,removed,entities,itemPose,remove,step,edit,applyEdit,editable,top,
     surface,snapshot,update,settle,sync,bracedSupport,bracedWiden,get changed(){return changed},get backlog(){return stream.backlog},
-    dispose(){stream.dispose();physics.dispose();active.clear();looseGround.dispose();itemPoses.clear();itemMatter=null}}
+    dispose(){
+      if(closed)return
+      if(pending)throw Error('Transação do mundo em andamento.')
+      closed=true
+      // Retire authority before any resource port can throw or complete
+      // late. Captured snapshots remain caller data; this visit cannot
+      // authorize another edit, native tick or durable snapshot.
+      const errors=[]
+      for(const retire of [()=>stream.dispose(),()=>physics.dispose(),()=>looseGround.dispose()]){
+        try{retire()}catch(error){errors.push(error)}
+      }
+      active.clear();itemPoses.clear();itemMatter=null
+      if(errors.length===1)throw errors[0]
+      if(errors.length)throw new AggregateError(errors,'Falha ao encerrar o mundo.')
+    }}
 }

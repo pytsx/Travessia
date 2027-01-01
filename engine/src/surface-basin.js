@@ -168,7 +168,33 @@ function polygonVolume(poly,level){
 const sum=a=>a.reduce((s,v)=>s+v,0)
 const idOK=s=>typeof s==='string'&&/^[a-zA-Z0-9_.:-]{1,80}$/.test(s)
 const tolerance=v=>Math.max(1e-9,v*1e-8)
-const locate=(bed,x,z)=>bed.cells.findIndex(c=>c.points.every((p,i)=>cross(p,c.points[(i+1)%3],[x,0,z])>=-EPS))
+// A top-down point query owns the highest native upward support at a
+// certified vertical seam. The sorted first triangle remains exact for an
+// interior point or a continuous shared edge; only a genuine height break
+// needs the bounded incident-triangle scan.
+function groundAt(c,x,z){
+ const [a,b,d]=c.points,den=cross(a,b,d)
+ const wb=cross(a,[x,0,z],d)/den,wc=cross(a,b,[x,0,z])/den
+ return a[1]+wb*(b[1]-a[1])+wc*(d[1]-a[1])
+}
+function locate(bed,x,z){
+ const point=[x,0,z],inside=c=>c.points.every((p,i)=>cross(p,c.points[(i+1)%3],point)>=-EPS)
+ const first=bed.cells.findIndex(inside)
+ if(first<0)return first
+ // Covered bed edges are certified by native wall geometry. A bed with
+ // no walls cannot have distinct-height incident upward supports.
+ if(!bed.wallSegments)return first
+ const c=bed.cells[first]
+ if(c.points.every((p,i)=>cross(p,c.points[(i+1)%3],point)>EPS))return first
+ let best=first,top=groundAt(c,x,z)
+ for(let i=first+1;i<bed.cells.length;i++)if(inside(bed.cells[i])){
+  const h=groundAt(bed.cells[i],x,z)
+  // Equal/continuous height within the native edge certification tolerance
+  // keeps the original deterministic key and its existing volume.
+  if(h>top+2*EDGE){best=i;top=h}
+ }
+ return best
+}
 // Validate the complete source/cargo ledger even if the native bed is not
 // resident yet. Geometry/capacity witnesses still require the actual bed.
 function readSurfaceLedger(s,cargoCapacityM3,soilEnabled=false,boundaryEnabled=false,flowMode=DIFFUSIVE){
