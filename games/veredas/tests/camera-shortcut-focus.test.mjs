@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {runInNewContext} from 'node:vm'
 import test from 'node:test'
+import {browserShortcut} from '@travessia/engine'
 
 const source=readFileSync(new URL('../src/ui.js',import.meta.url),'utf8')
 const start=source.indexOf("  addEventListener('keydown',e=>{")
@@ -15,6 +16,7 @@ function input({target='BODY',repeat=false,ctrlKey=false,metaKey=false,altKey=fa
   let handler,shoulders=0
   const keys=new Set(),packElement={hidden:!pack}
   runInNewContext(listener,{
+    browserShortcut,
     addEventListener:(name,fn)=>{assert.equal(name,'keydown');handler=fn},
     view:{shoulder:()=>shoulders++},keys,builder:{current:building},
     $:id=>{assert.equal(id,'pack');return packElement},

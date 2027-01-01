@@ -1,6 +1,7 @@
 import {edition} from './edition.js'
 import { architect } from './construction.js'
 import { mountGameCursor } from '@travessia/engine/game-cursor'
+import { browserShortcut } from '@travessia/engine'
 import { sameVoxelSelection } from '@travessia/engine/voxel-world'
 import { gameSpec } from '../game.js'
 import { isTool,recipes,labels,ingredients } from './recipes.js'
@@ -386,14 +387,21 @@ export function controls(g,view,save,work=null,pickup=null,options={}) {
   addEventListener('blur',()=>{keys.clear();work?.cancel();pickup?.cancel()})
   addEventListener('keyup',e=>keys.delete(e.code))
   addEventListener('keydown',e=>{
+    // Only the construction editor owns its explicit history commands.
+    // Browser modifier chords must not reach the earlier B shortcut,
+    // build camera, rotation or held gameplay keys.
+    if(browserShortcut(e)){
+      if(builder.current&&!e.repeat&&!e.altKey&&(e.ctrlKey||e.metaKey)&&['KeyZ','KeyY'].includes(e.code)){
+        e.preventDefault()
+        $(e.code==='KeyZ'&&!e.shiftKey?'undo':'redo').click()
+      }
+      return
+    }
     if(e.code==='Escape'){if(builder.current)builder.toggle();else close();return}
     if(e.target.closest?.('#helpMenu')&&['Space','Enter'].includes(e.code))return
     if(e.target.tagName!=='INPUT'&&!e.repeat&&e.code==='KeyB'){builder.toggle();return}
     if(builder.current){
-      if(!e.repeat&&(e.ctrlKey||e.metaKey)&&['KeyZ','KeyY'].includes(e.code)){
-        e.preventDefault()
-        $(e.code==='KeyZ'&&!e.shiftKey?'undo':'redo').click()
-      }else if(!e.repeat&&e.code==='KeyR')$('rotate').click()
+      if(!e.repeat&&e.code==='KeyR')$('rotate').click()
       else keys.add(e.code)
       return
     }

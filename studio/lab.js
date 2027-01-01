@@ -1052,6 +1052,7 @@ export async function laboratory(published) {
     frame = requestAnimationFrame(tick)
   }
   function takeHistory(key) {
+    if(!active||busy||player.body||posePreview.blocked)return
     view.cancelTransform()
     const available = key === 'undo' ? edits.canUndo : edits.canRedo
     if (!available) return

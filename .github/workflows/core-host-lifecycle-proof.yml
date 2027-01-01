@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - 'games/titanic/**'
+      - 'games/titanic/tests/host-terminal-return-browser.mjs'
       - 'studio/**'
       - 'engine/**'
       - 'games/divina-comedia/**'
@@ -11,6 +12,7 @@ on:
       - 'games/veredas/schema.js'
       - 'games/veredas/src/recipes.js'
       - 'tools/**'
+      - 'tools/core-host-long-run.mjs'
       - 'tests/studio-clock-pause-proof.test.mjs'
       - 'tests/core-host-lifecycle-cadence.test.mjs'
       - 'package.json'
@@ -65,10 +67,12 @@ jobs:
                 node --import ./tools/test-physics.mjs --test games/titanic/tests/voyage.test.mjs
                 node tools/build.mjs --test titanic
                 node games/titanic/tests/browser.mjs
+                node games/titanic/tests/host-terminal-return-browser.mjs
                 ;;
               studio)
                 node --import ./tools/test-physics.mjs --test tests/studio-clock-pause-proof.test.mjs tests/core-host-lifecycle-cadence.test.mjs
                 node studio/workspace/campaign-death-browser.mjs --fixture-only
+                node --import ./tools/test-physics.mjs --test --test-concurrency=1 tools/core-host-long-run.mjs
                 npm run build
                 node studio/workspace/campaign-death-browser.mjs
                 ;;
