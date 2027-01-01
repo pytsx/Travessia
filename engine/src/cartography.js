@@ -51,7 +51,13 @@ export function mapMarkers(source,category,emit,{visible=null,budget=Infinity}={
 export function mapLayerCache(){
   const layers=new WeakMap()
   return Object.freeze({
-    get(key,create){if(!layers.has(key))layers.set(key,create());return layers.get(key)},
+    get(key,create,revision=undefined){
+      const previous=layers.get(key)
+      if(previous&&Object.is(previous.revision,revision))return previous.value
+      const value=create()
+      layers.set(key,{revision,value})
+      return value
+    },
     invalidate(key){return layers.delete(key)},
   })
 }

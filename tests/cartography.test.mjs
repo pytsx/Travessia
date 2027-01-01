@@ -52,3 +52,16 @@ test('static layer cache invalidates by immutable source identity and does not r
   cache.invalidate(field)
   assert.equal(cache.get(field,make).samples,3)
 })
+
+test('explicit committed revision changes one static layer; failed preparation preserves prior revision',()=>{
+  const cache=mapLayerCache(),field={},other={}
+  let misses=0;const make=()=>({build:++misses})
+  const a=cache.get(field,make,0),b=cache.get(other,make)
+  assert.equal(cache.get(field,make,0),a)
+  assert.throws(()=>cache.get(field,()=>{throw Error('raster failure')},1),/raster failure/)
+  assert.equal(cache.get(field,make,0),a)
+  const next=cache.get(field,make,1)
+  assert.notEqual(next,a);assert.equal(cache.get(field,make,1),next)
+  assert.equal(cache.get(other,make),b);assert.equal(misses,3)
+  cache.invalidate(field);assert.notEqual(cache.get(field,make,1),next)
+})
