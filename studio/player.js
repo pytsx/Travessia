@@ -19,13 +19,15 @@ export function studioPlayer(canvas, { fire, leave, camera, operationPresentatio
   const contactCameraRequested=new URLSearchParams(globalThis.location?.search).get('contactCamera')!=='0'
   const reducedMotion=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')
   const hardware=()=>({contactCameraRequested,reducedMotion:reducedMotion?.matches===true})
-  let profile=validatePlayProfile(undefined),control,body,motion,binding,running=false,dragging=false,voxelMode=false,voxelSpawn=null
+  let profile=validatePlayProfile(undefined),control,body,motion,binding,running=false,dragging=false,pointerOwner,voxelMode=false,voxelSpawn=null
   const contactCameraEnabled=()=>resolvePlayFeedback(profile,hardware()).contact
   const neutralize=()=>{motion?.clear(body);cameraContacts.reset();binding?.interactions?.cancel();dragging=false}
-  const clear=(focusLost=false)=>{control?.suspend({focusLost});neutralize()}
+  const clear=(focusLost=false)=>{control?.suspend({focusLost});if(focusLost)pointerOwner=undefined;neutralize()}
   const focused=()=>document.hasFocus()&&(document.activeElement===canvas||document.pointerLockElement===canvas)
   function context(){
-    const result=control?.context({playing:!!body,running,focused:focused(),visible:!document.hidden})
+    const focus=focused(),visible=!document.hidden
+    if(!focus||!visible)pointerOwner=undefined
+    const result=control?.context({playing:!!body,running,focused:focus,visible})
     if(result?.neutralize)neutralize()
     return result?.active===true
   }
@@ -51,9 +53,10 @@ export function studioPlayer(canvas, { fire, leave, camera, operationPresentatio
     if(response.result==='reject'&&locked)document.exitPointerLock()
   })
   canvas.addEventListener('pointerdown',event=>{
-    if(!body||event.button!==0)return
+    if(!body||event.button!==0||pointerOwner!==undefined)return
     canvas.focus({preventScroll:true})
     context()
+    pointerOwner=event.pointerId
     const result=control.pointerDown(event.button,{locked:document.pointerLockElement===canvas})
     if(result.fire)fire()
     else if(result.capture){
@@ -63,8 +66,17 @@ export function studioPlayer(canvas, { fire, leave, camera, operationPresentatio
       activateViewport(canvas,{pointerLock:!event.shiftKey})
     }
   })
-  window.addEventListener('pointerup',event=>{control?.pointerUp(event.button);if(event.button===0)dragging=false})
-  canvas.addEventListener('pointercancel',event=>{control?.pointerUp(event.button);dragging=false})
+  // The press owns the logical primary button until its own release. Native
+  // pointercancel/lostpointercapture report no released button (-1).
+  const releasePointer=event=>{
+    if(pointerOwner===undefined||pointerOwner!==event.pointerId)return
+    pointerOwner=undefined
+    control?.pointerUp(0)
+    dragging=false
+  }
+  window.addEventListener('pointerup',event=>{if(event.button===0)releasePointer(event)})
+  window.addEventListener('pointercancel',releasePointer)
+  canvas.addEventListener('lostpointercapture',releasePointer)
   window.addEventListener('mousemove',event=>{
     if(!body)return
     context()
@@ -99,6 +111,7 @@ export function studioPlayer(canvas, { fire, leave, camera, operationPresentatio
     async prepare() { await prepareCharacters() },
     enter(sim, field, profileId, saved = null, sectors=null, document=null) {
       clear()
+      pointerOwner=undefined
       if(binding)binding.support=null
       profile=validatePlayProfile(document?.playProfile)
       const movement=movementProfile(profileId)
@@ -141,7 +154,7 @@ export function studioPlayer(canvas, { fire, leave, camera, operationPresentatio
       if(binding)binding.support=null
       clear()
       binding?.releaseInteractions()
-      binding = body = motion = control = undefined;voxelMode=false;voxelSpawn=null
+      binding = body = motion = control = undefined;pointerOwner=undefined;voxelMode=false;voxelSpawn=null
       if (document.pointerLockElement === canvas) document.exitPointerLock()
     },
     step(dt, sim, field, waterClock) {
