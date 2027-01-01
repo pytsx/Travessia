@@ -21,13 +21,30 @@ const unit=n=>Number.isFinite(n)&&n>=0&&n<=1
 // The same globally aligned Climatempo grid for map, contact and crop
 // history. The automatic envelope is a pure function of seed + world time.
 export function weatherGrid(seed,x,z,size=8,climatology=null) {
+  return alignedWeatherGrid(seed,x,z,size,climatology)
+}
+function alignedWeatherGrid(seed,x,z,size,climatology,previous,retainPhase=false) {
   const originX=Math.round(x/10)*10,originZ=Math.round(z/10)*10
-  const spatial={seed,originX,originZ,size,cell:10,interval:.25,frontProfile:'coherent-v1'}
-  const clock=climatology?worldClimate({...gameSpec.world,seed,climatology:{...climatology,originX,originZ}},{spatial}):spatialClimate(climate({...gameSpec.world,seed}),spatial)
-  if(edition && edition.terrain.weather!=='auto')clock.set(edition.terrain.weather)
+  // Rebuilding the disposable spatial grid does not start another weather
+  // visit. Carry the *native* clock and its integrated wind phase, then
+  // admit the next absolute tick exactly once at the new aligned origin.
+  const saved=previous?.handoff(),offset=saved?.fieldTime??0
+  const spatial={seed,originX,originZ,size,cell:10,interval:.25,frontProfile:'coherent-v1',
+    ...(saved?{checkpoint:saved.checkpoint,phaseTime:offset}:{})}
+  const clock=climatology?worldClimate({...gameSpec.world,seed,climatology:{...climatology,originX,originZ}},{spatial}):
+    spatialClimate(climate({...gameSpec.world,seed,...(saved?{checkpoint:saved.checkpoint.base}:{})}),spatial)
+  if(!saved&&edition&&edition.terrain.weather!=='auto')clock.set(edition.terrain.weather)
+  // Native validation must not silently fall back to a different clock.
+  if(saved)check(JSON.stringify(clock.checkpoint())===JSON.stringify(saved.checkpoint),'Relógio climático incompatível')
   const source=regionalClimateSource(clock)
   return {originX,originZ,source,state:clock.state,
-    update(tick,px=x,pz=z){clock.update(tick*fixedStep,px-originX,pz-originZ);return source}}
+    ...(retainPhase?{handoff:()=>({fieldTime:clock.fieldTime,checkpoint:clock.checkpoint()})}:{}),
+    update(tick,px=x,pz=z){
+      const time=tick*fixedStep
+      if(saved)clock.update(time-offset,px-originX,pz-originZ,time)
+      else clock.update(time,px-originX,pz-originZ)
+      return source
+    }}
 }
 
 // A farm can own many separate beds in one aligned weather origin. Keep a
@@ -171,7 +188,7 @@ export async function farm(save,options) {
   let rosterRevision=-1
   function weather() {
     if(!live||Math.abs(player.x-live.originX)>28||Math.abs(player.z-live.originZ)>28)
-      live=weatherGrid(data.seed,player.x,player.z,16,climatology)
+      live=alignedWeatherGrid(data.seed,player.x,player.z,16,climatology,live,true)
     live.update(data.tick,player.x,player.z)
     return live
   }
