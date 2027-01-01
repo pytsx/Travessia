@@ -1,9 +1,65 @@
-import {riverWetAt} from './land.js'
+import {riverWetAt,riverSurfaceAt,region} from './land.js'
 
 const palette=['#e4c693','#95ad69','#737965','#368d99']
 const rgb=[[228,198,147],[149,173,105],[115,121,101],[54,141,153]]
-export function terrainMapTile(land,x,z){
- return riverWetAt(land,x,z,land.heightAt(x,z))?3:land.materialAt(x,z)
+export function terrainMapTile(land,x,z,authority=null){
+ const actual=authority?.sample(x,z)
+ return actual??(riverWetAt(land,x,z,land.heightAt(x,z))?3:land.materialAt(x,z))
+}
+
+// A bounded *rest-level* water overview, not a wave-by-wave simulation.
+// Only resident native triangles can establish an edited river margin.
+// The unresident overview remains a procedural forecast, never a claim of
+// live water. No new material, hydraulic field or native collision query.
+export function createMapWaterAuthority(world){
+ const land=world?.land
+ if(!land||!(world.active instanceof Map)||typeof world.surface!=='function')throw TypeError('Native map water authority')
+ const ids=new WeakMap(),cache=new WeakMap(),bounds=new WeakMap();let serial=0
+ const native=key=>{const page=world.active.get(key);return page?.lod===0?page.mesh:null}
+ const id=mesh=>{if(!mesh)return 0;if(!ids.has(mesh))ids.set(mesh,++serial);return ids.get(mesh)}
+ function overlaps(mesh,x,z){
+  if(!mesh)return false
+  let box=bounds.get(mesh)
+  if(!box){box=[Infinity,Infinity,-Infinity,-Infinity];const v=mesh.vertices
+   for(let i=0;i<v.length;i+=3){box[0]=Math.min(box[0],v[i]);box[1]=Math.min(box[1],v[i+2]);box[2]=Math.max(box[2],v[i]);box[3]=Math.max(box[3],v[i+2])}
+   bounds.set(mesh,box)
+  }
+  const radius=.013
+  return x+radius>=box[0]&&x-radius<=box[2]&&z+radius>=box[1]&&z-radius<=box[3]
+ }
+ function token(x,z){
+  if(riverSurfaceAt(land,x,z)===null)return ''
+  const key=region(x,z),primary=native(key)
+  if(!primary)return ''
+  const [rx,rz]=key.split(',').map(Number),tokens=[id(primary)]
+  // The 12 mm native surface cast can see a neighbouring seam. Include
+  // only native mesh bounds that can intersect its projected footprint.
+  for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){
+   if(!i&&!j)continue
+   const neighbour=native((rx+i)+','+(rz+j))
+   if(overlaps(neighbour,x,z))tokens.push(id(neighbour))
+  }
+  return tokens.join(',')
+ }
+ function revision(){
+  return [...world.active].filter(([,p])=>p.lod===0).map(([key,p])=>key+':'+id(p.mesh)).sort().join(';')
+ }
+ function sample(x,z,source=token(x,z)){
+  if(!source)return null
+  const primary=native(region(x,z))
+  if(!primary)return null
+  let values=cache.get(primary)
+  if(!values){values=new Map();cache.set(primary,values)}
+  const key=x+','+z,entry=values.get(key)
+  if(entry?.source===source)return entry.tile
+  // A bounded cache per live mesh handles the 0.5 m chart at unchanged
+  // position. Weak keys release evicted pages; no durable rival terrain.
+  if(!values.has(key)&&values.size>=1024)values.delete(values.keys().next().value)
+  const hit=world.surface(x,z),tile=Number.isFinite(hit?.y)?(riverWetAt(land,x,z,hit.y)?3:land.materialAt(x,z)):null
+  values.set(key,{source,tile})
+  return tile
+ }
+ return Object.freeze({token,revision,sample})
 }
 
 // Stable, bounded north-up overview. Reuse the overlapping previous window
@@ -11,27 +67,35 @@ export function terrainMapTile(land,x,z){
 export function createMiniMapRaster({columns=60,rows=40}={}){
  if(!Number.isInteger(columns)||columns<4||columns>120||!Number.isInteger(rows)||rows<4||rows>80)throw TypeError('Invalid overview dimensions')
  let cached
- return (land,x,z)=>{
+ return (land,x,z,authority=null)=>{
   const ox=Math.round(x)-Math.floor(columns/2),oz=Math.round(z)-Math.floor(rows/2)
-  if(cached?.land===land&&cached.ox===ox&&cached.oz===oz)return cached
-  const tiles=new Uint8Array(columns*rows)
+  const revision=authority?.revision()??null,sameAuthority=(cached?.authority??null)===authority
+  if(cached?.land===land&&cached.ox===ox&&cached.oz===oz&&sameAuthority&&(cached.revision??null)===revision)return cached
+  const tiles=new Uint8Array(columns*rows),tokens=authority?new Array(tiles.length):null,nativeTiles=authority?new Uint8Array(tiles.length):null
   let samples=0
   for(let j=0;j<rows;j++)for(let i=0;i<columns;i++){
    const wx=ox+i,wz=oz+j,oldX=wx-(cached?.ox??0),oldZ=wz-(cached?.oz??0)
-   if(cached?.land===land&&oldX>=0&&oldX<columns&&oldZ>=0&&oldZ<rows)tiles[j*columns+i]=cached.tiles[oldZ*columns+oldX]
-   else{tiles[j*columns+i]=terrainMapTile(land,wx,wz);samples++}
+   const at=j*columns+i,oldAt=oldZ*columns+oldX,source=authority?.token(wx,wz)??''
+   if(tokens)tokens[at]=source
+   if(cached?.land===land&&sameAuthority&&oldX>=0&&oldX<columns&&oldZ>=0&&oldZ<rows&&(!tokens||source===cached.tokens[oldAt])){
+    tiles[at]=cached.tiles[oldAt];if(nativeTiles)nativeTiles[at]=cached.nativeTiles[oldAt]
+   }else{
+    const actual=authority?.sample(wx,wz,source)
+    if(nativeTiles)nativeTiles[at]=Number(actual!=null)
+    tiles[at]=actual??terrainMapTile(land,wx,wz);samples++
+   }
   }
-  return cached={land,ox,oz,columns,rows,tiles,samples}
+  return cached={land,ox,oz,columns,rows,tiles,samples,...(authority?{authority,revision,tokens,nativeTiles}:{})}
  }
 }
 const percent=n=>Math.round(n*100)+'%'
 
 // Existing full-size map retains its exact sampling, palette, weather label
 // and marker coordinates. The compact map uses the same tile authority.
-export function paintValleyMap(ctx,{land,sky,player,markers}){
+export function paintValleyMap(ctx,{land,sky,player,markers,authority=null}){
  for(let i=0;i<120;i++)for(let j=0;j<80;j++){
   const x=player.x+(i-60)*.5,z=player.z+(j-40)*.5
-  ctx.fillStyle=palette[terrainMapTile(land,x,z)]
+  ctx.fillStyle=palette[terrainMapTile(land,x,z,authority)]
   ctx.fillRect(i*4,j*4,4,4)
  }
  for(let i=-2;i<=2;i++)for(let j=-1;j<=1;j++){
@@ -46,8 +110,8 @@ export function paintValleyMap(ctx,{land,sky,player,markers}){
 export function miniValleyMap(canvas){
  const raster=createMiniMapRaster(),ctx=canvas.getContext('2d')
  let terrain,previous
- return ({land,sky,player,markers})=>{
-  const data=raster(land,player.x,player.z)
+ return ({land,sky,player,markers,authority=null})=>{
+  const data=raster(land,player.x,player.z,authority)
   if(data!==previous){
    terrain??=document.createElement('canvas');terrain.width=data.columns;terrain.height=data.rows
    const pixels=new Uint8ClampedArray(data.tiles.length*4)

@@ -8,7 +8,7 @@ import { riverWetAt,distance,names } from './land.js'
 import { stage } from './farming.js'
 import { createTreePinTargets } from './tool-contact.js'
 import { hudIcon } from './hud-icons.js'
-import {paintValleyMap,miniValleyMap} from './local-map.js'
+import {paintValleyMap,miniValleyMap,createMapWaterAuthority} from './local-map.js'
 import {inventoryPreviews} from './inventory-previews.js'
 
 const tools=[
@@ -29,7 +29,8 @@ export function controls(g,view,save,work=null,pickup=null,options={}) {
   const pointer=mountGameCursor({root:document.body,surface:$('world'),dragButtons:[2],
     theme:{fill:'#f8ecd4',outline:'#26362d',action:'#e5b86d',build:'#b3d39e',invalid:'#e88f78',drag:'#ccd8c9',size:28,pressScale:.88,pulseMs:190,clickEffect:'ring-burst'}})
   let tool='hand',ticket=null,mouse,aim,timeout,previous='',lastMap=-1,lastMini=-1,vesselUI=null
-  const drawMini=miniValleyMap($('miniChart'))
+  const drawMini=miniValleyMap($('miniChart')),mapWater=createMapWaterAuthority(world)
+  $('minimap').title='Água no nível médio: terreno residente; previsão fora dele.'
   let brush='cell',turn=0
   const sculpting=()=>['hoe','pick','place'].includes(tool)
   const reasons={boundary:'Camada protegida',reach:'Fora de alcance',empty:'Espaço vazio',
@@ -231,8 +232,8 @@ export function controls(g,view,save,work=null,pickup=null,options={}) {
   const mapMarkers=()=>data.buildings.concat(data.beds,g.pieces().filter(p=>p.kind==='floor'))
   function map() {
     const {land}=world,sky=g.weather(),ctx=$('chart').getContext('2d')
-    paintValleyMap(ctx,{land,sky,player,markers:mapMarkers()})
-    $('coords').textContent='Leste '+player.x.toFixed(1)+' m　 Sul '+player.z.toFixed(1)+' m　 •　 60 × 40 m'
+    paintValleyMap(ctx,{land,sky,player,markers:mapMarkers(),authority:mapWater})
+    $('coords').textContent='Leste '+player.x.toFixed(1)+' m　 Sul '+player.z.toFixed(1)+' m　 •　 60 × 40 m · Água: nível médio; previsão fora da área residente'
     const w=sky.state
     const readings=[['Chuva',w.rain],['Umidade',w.humidity],['Índice térmico',w.temperature],['Nuvens',w.cloud]]
     $('readings').replaceChildren(...readings.map(([name,value])=>{
@@ -258,7 +259,7 @@ export function controls(g,view,save,work=null,pickup=null,options={}) {
     if(!miniVisible)lastMini=-1
     else if(lastMini!==Math.floor(data.tick/30)){
       lastMini=Math.floor(data.tick/30)
-      drawMini({land:world.land,sky:g.weather(),player,markers:mapMarkers()})
+      drawMini({land:world.land,sky:g.weather(),player,markers:mapMarkers(),authority:mapWater})
     }
     if(builder.current){
       const shown=builder.current.shown // Already consumed by view.render this frame.
@@ -422,7 +423,7 @@ export function controls(g,view,save,work=null,pickup=null,options={}) {
   if(typeof __WATER_PREVIEW__!=='undefined'&&__WATER_PREVIEW__&&options.mountVesselUI)vesselUI=options.mountVesselUI({pilot:options.vessel,world,selectHand:()=>choose('hand'),action,denied,turn:p=>view.turn(p)})
   refresh()
   // Prepare the first compact raster while the game's loading cover exists.
-  drawMini({land:world.land,sky:g.weather(),player,markers:mapMarkers()})
+  drawMini({land:world.land,sky:g.weather(),player,markers:mapMarkers(),authority:mapWater})
   lastMini=Math.floor(data.tick/30)
   return {tick,keys,message,disposeCursor:pointer.dispose,...(__TEST__&& typeof __WATER_NETWORK__!=='undefined'&&__WATER_NETWORK__?{waterPresented:()=>vesselUI?.presented?.()??null}:{}),get editor(){return builder.current},get tool(){return tool},get aim(){return aim}}
 }
