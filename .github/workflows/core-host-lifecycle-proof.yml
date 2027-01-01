@@ -69,7 +69,7 @@ jobs:
               studio)
                 node --import ./tools/test-physics.mjs --test tests/studio-clock-pause-proof.test.mjs tests/core-host-lifecycle-cadence.test.mjs
                 node studio/workspace/campaign-death-browser.mjs --fixture-only
-                node tools/build-studio.mjs
+                npm run build
                 node studio/workspace/campaign-death-browser.mjs
                 ;;
               *) exit 1 ;;
