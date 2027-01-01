@@ -14,6 +14,8 @@ const fields=(o,keys)=>o&&Object.getPrototypeOf(o)===Object.prototype&&Object.ke
 const names=['height','delta','rock','rain','temperature','exposure','flow','water','wear','sediment','moisture','soil','pioneer','canopy','moss','litter','reserve',
  'slopeX','slopeZ','shelter','windX','windZ','windLoadX','windLoadZ','windLoad',
  'rainWear','riverWear','windWear','dust','weathering']
+// Exact engineering reserves suppress applied changes, not climatic inputs.
+const protectedChannels=new Set(['height','reserve','delta','wear','rainWear','riverWear','windWear','sediment','dust','pioneer','canopy','moss','litter'])
 const defaults={version:1,age:240,rain:1,erosion:1,fertility:1}
 export function genesisRecipe(raw=defaults){
   if(!fields(raw,Object.keys(defaults))||raw.version!==1||!Number.isInteger(raw.age)||!range(raw.age,0,200000)||
@@ -61,16 +63,19 @@ function capture(src,stride,pad,cells,step,x0,z0,stage,year,age,protectedAt){
   function sampleAt(x,z,out={},channels=names){
     const u=Math.max(0,Math.min(cells,(x-x0)/step)),v=Math.max(0,Math.min(cells,(z-z0)/step))
     const i=Math.min(cells-1,Math.floor(u)),j=Math.min(cells-1,Math.floor(v)),a=u-i,b=v-j,k=j*n+i
-    for(const name of channels){
+    const interpolate=name=>{
       const f=grid[name]
-      out[name]=(1-b)*((1-a)*f[k]+a*f[k+1])+b*((1-a)*f[k+n]+a*f[k+n+1])
+      return (1-b)*((1-a)*f[k]+a*f[k+1])+b*((1-a)*f[k+n]+a*f[k+n+1])
     }
-    // Exact reserve boundaries win over interpolation from a coarser
-    // neighbour. A protected point cannot inherit a fraction of a cut.
-    if(channels===names&&protectedAt(x,z)){
-      out.height-=out.delta
-      out.reserve=1
-      out.wear=out.sediment=out.delta=out.pioneer=out.canopy=out.moss=out.litter=0
+    // Apply the exact boundary for any channel projection. A moisture-only
+    // receiver need not evaluate the reservation, and a height-only query
+    // still removes the interpolated delta from a neighbouring cut.
+    const locked=channels.some(name=>protectedChannels.has(name))&&protectedAt(x,z)
+    for(const name of channels){
+      if(!locked||!protectedChannels.has(name))out[name]=interpolate(name)
+      else if(name==='reserve')out[name]=1
+      else if(name==='height')out[name]=interpolate(name)-interpolate('delta')
+      else out[name]=0
     }
     return out
   }
