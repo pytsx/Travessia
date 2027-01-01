@@ -133,7 +133,11 @@ export async function farm(save,options) {
   try{validateBeds(data,world.land)}catch(e){world.dispose();throw e}
   // Pilot is explicit (test-host switch or an already opted-in save).
   // The ordinary campaign retains its existing crop cadence by default.
-  const cover=world.land.history?livingCover(world,groundMoistureAt,size):null
+  let cover
+  try{
+    check(world.land.history||!Object.hasOwn(data,'coverPresentation'),'Apresentação da cobertura requer Gênese')
+    cover=world.land.history?livingCover(world,groundMoistureAt,size):null
+  }catch(e){world.dispose();throw e}
   const scheduled=!!cover||options?.environmentalSchedule===true||data.environmentalSchedule!=null
   let scheduler,environmentReceipt=null,processedEpoch=-1
   const environmentalInterval=6
@@ -144,7 +148,12 @@ export async function farm(save,options) {
     processedEpoch=scheduler.checkpoint().epoch
     check(processedEpoch<=Math.floor(data.tick/environmentalInterval),'Relógio ambiental incompatível')
     const nativeSnapshot=world.snapshot
-    world.snapshot=()=>({...nativeSnapshot(),environmentalSchedule:scheduler.checkpoint()})
+    world.snapshot=()=>{
+      const snapshot={...nativeSnapshot(),environmentalSchedule:scheduler.checkpoint()}
+      const presentation=cover?.checkpoint()
+      if(presentation)snapshot.coverPresentation=presentation
+      return snapshot
+    }
   }catch(e){world.dispose();throw e}
   const byRegion=new Map()
   let rosterDirty=true
@@ -327,6 +336,7 @@ export async function farm(save,options) {
   const preview=(hit,tool,ticket,brush,turn)=>g.select(hit,tool,ticket,brush,turn,moistureAt)
   const sculpt=(shown,current)=>g.sculpt(shown,current,moistureAt)
   return {...g,cover,preview,sculpt,update,weather,till,tend,refill,dig,residentBeds,groundMoistureAt,cropWeatherStats:()=>cropWeather.stats,
+    async settle(){await g.settle();cover?.restore()},
     ...(soilHydrationAt?{bedMoisture:physicalMoisture,prepareIrrigation(b){
       // The explicit metered-water action owns the selected bed's current
       // climatic pore room, not its last passive scheduler visit. Admission
