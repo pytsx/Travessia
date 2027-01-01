@@ -8,6 +8,8 @@ import {updateSceneAtmosphere} from './atmosphere-runtime.js'
 // climate channels are normalized; signed spatial transport remains signed.
 // Dry standalone rainfall does not consume the other presentation fields.
 const weatherUnit=x=>Number.isFinite(x)&&x>=0&&x<=1
+// solarCycle emits signed sine/cosine coordinates, not angles in radians.
+const solarUnit=x=>Number.isFinite(x)&&x>=-1&&x<=1
 const weatherFloat=x=>Number.isFinite(x)&&Number.isFinite(Math.fround(x))
 const scaledWeatherFloat=(x,scale)=>weatherFloat(x)&&weatherFloat(x*scale)
 function validRainObservation(s,flash){
@@ -20,7 +22,7 @@ function validRainObservation(s,flash){
 }
 function validWeatherObservation(s,flash){
   return validRainObservation(s,flash)&&weatherUnit(s.day)&&weatherUnit(s.twilight)&&weatherUnit(s.storm)&&weatherUnit(s.fog)&&
-    weatherUnit(flash)&&(!s.spatial||weatherUnit(s.cloud))&&weatherFloat(s.altitude)&&weatherFloat(s.azimuth)&&
+    weatherUnit(flash)&&(!s.spatial||weatherUnit(s.cloud))&&solarUnit(s.altitude)&&solarUnit(s.azimuth)&&
     weatherFloat(s.windTravel)&&weatherFloat(s.swell)&&s.swell>0
 }
 
