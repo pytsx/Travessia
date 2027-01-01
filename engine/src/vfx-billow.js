@@ -35,13 +35,20 @@ export function billowAlphaAtlas(){
  return {data,width,tile}
 }
 
-let sharedAtlasData
+// The atlas bytes are already immutable and shared. Keep one native Three
+// Source for them so identical sampler settings can also share one renderer
+// allocation. Each batch still owns its own Texture/material/dispose event.
+let sharedAtlasData, sharedAtlasSource
 export function billowBatch(capacity){
  if(!Number.isInteger(capacity)||capacity<1||capacity>8192)throw RangeError('billow capacity')
  const atlasData=sharedAtlasData??=billowAlphaAtlas()
  const atlas=new T.DataTexture(atlasData.data,atlasData.width,atlasData.width,T.RedFormat,T.UnsignedByteType)
  atlas.name='VFX organic smoke alpha atlas';atlas.colorSpace=T.NoColorSpace
  atlas.minFilter=T.LinearFilter;atlas.magFilter=T.LinearFilter;atlas.generateMipmaps=false;atlas.needsUpdate=true
+ // Mark this texture before attaching the shared Source: a new batch should
+ // not advance the version of an unchanged atlas already resident elsewhere.
+ if(sharedAtlasSource)atlas.source=sharedAtlasSource
+ else sharedAtlasSource=atlas.source
  const geometry=new T.InstancedBufferGeometry()
  geometry.setAttribute('position',new T.Float32BufferAttribute([-1,-1,0,1,-1,0,-1,1,0,1,1,0],3));geometry.setIndex([0,1,2,2,1,3])
  const stride=10,data=new Float32Array(capacity*stride),buffer=new T.InstancedInterleavedBuffer(data,stride).setUsage(T.DynamicDrawUsage)
