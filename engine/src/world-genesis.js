@@ -89,7 +89,7 @@ export function* genesisSteps({seed,recipe,step,cells,x0,z0,heightAt,climate=gen
   const sunLength=Math.hypot(...solar)
   if(!Number.isInteger(windSeed)||!(sunLength>0&&Number.isFinite(sunLength))||solar.length!==3)throw RangeError('Atmosfera inválida')
   if(!Number.isInteger(seed)||!range(seed,0,0xffffffff)||!range(step,.125,64)||!Number.isInteger(cells)||!range(cells,4,160)||
-     !range(x0,-1e6,1e6)||!range(z0,-1e6,1e6)||!range(woodland,0,1)||typeof heightAt!=='function'||typeof climate?.sampleAt!=='function')
+     !range(x0,-1e6,1e6)||!range(z0,-1e6,1e6)||!range(woodland,0,1)||typeof heightAt!=='function'||typeof climate?.sampleAt!=='function'||typeof waterAt!=='function')
     throw RangeError('Domínio da gênese inválido')
   // One D8 transfer reads a neighbour's choice (radius 2). A biological
   // step reads one previous generation (radius 1). Halo covers the entire
@@ -115,7 +115,12 @@ export function* genesisSteps({seed,recipe,step,cells,x0,z0,heightAt,climate=gen
       meadow[k]=unit(site.meadow)
       marsh[k]=unit(site.marsh)
     }
-    source[k]=unit(waterAt(x,z))
+    // The historical source is an index, not a volume. A missing or
+    // nonfinite authority cannot become either dry or a NaN transport
+    // field exposed to the host. Preserve finite legacy saturation.
+    const water=waterAt(x,z)
+    if(!Number.isFinite(water))throw RangeError('Campo hídrico da gênese inválido')
+    source[k]=unit(water)
     g.reserve[k]=lock?1:0
     g.delta[k]=lock?0:-.44*marsh[k]
     g.height[k]=y+g.delta[k]
@@ -303,7 +308,12 @@ export function* formTerrainSteps(field,{protectedAt=()=>false,checkpoint,identi
   let history=restoreFrame(checkpoint,identity,cells,extent,inputs.recipe?.age,protectedAt)
   if(history)history.restored=true
   else history=yield* genesisSteps({seed:field.seed,climate:field.climatology,
-    heightAt:field.bed??field.height,waterAt:(x,z)=>field.depth?.(x,z)>0?1:0,
+    heightAt:field.bed??field.height,waterAt:(x,z)=>{
+      if(field.depth==null)return 0
+      const depth=field.depth(x,z)
+      if(!Number.isFinite(depth))throw RangeError('Profundidade da gênese inválida')
+      return depth>0?1:0
+    },
     cells,step:2*extent/cells,x0:-extent,z0:-extent,protectedAt,...inputs})
   const scratch={},channels=['delta'],n=field.resolution+1
   for(let j=0,k=0;j<n;j++){
