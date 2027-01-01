@@ -21,18 +21,82 @@ function nativeField(field){
  if(!field.bridge(2.05,z)||field.bridge(2.051,z)||!field.bridge(0,z+8)||field.bridge(0,z+8.001)||Math.abs(field.height(0,z)-field.deck(z))>1e-8)throw new RangeError('Unsupported river-valley crossing geometry')
  return field
 }
-export function riverSurfaceGeometry(field,recipe){
- const f=nativeField(field),d=validateRiverCrossing(recipe),extent=f.step*f.resolution/2-d.edgeInset
+// Optional domain clipping on the actual sampled bed. Clip triangles,
+// not individual rows: a clamped grid would collapse faces or invent a
+// wall at the side of the terrain. Existing inside vertices retain their
+// native depth/UV/position; cut vertices are anchored to the same field.
+// The existing waterSurface accepts a non-grid geometry without another
+// material, reflection target, hydraulic solver or physical support.
+function clipWaterWidth(source,f,limit){
+ const {position:p,uv,depth}=source.attributes,idx=source.index,rows=new Array(p.count)
+ const positions=[],uvs=[],depths=[],indices=[],table=new Map()
+ const vertex=i=>rows[i]??(rows[i]={key:'v'+i,x:p.getX(i),y:p.getY(i),z:p.getZ(i),u:uv.getX(i),v:uv.getY(i),depth:depth.getX(i)})
+ function cut(a,b,edge){
+  if(a.z===edge)return a
+  if(b.z===edge)return b
+  // A shared native edge must produce the same float32 vertex in either
+  // traversal direction, including on the two original triangle diagonals.
+  if(a.key>b.key)[a,b]=[b,a]
+  const t=(edge-a.z)/(b.z-a.z),x=a.x+(b.x-a.x)*t,z=edge,y=f.surface(x),bed=f.bed(x,z)
+  if(![x,y,z,bed].every(Number.isFinite))throw RangeError('Nonfinite river boundary')
+  return {key:'e'+edge+':'+a.key+':'+b.key,x,y,z,u:a.u+(b.u-a.u)*t,v:a.v+(b.v-a.v)*t,depth:Math.max(0,y-bed)}
+ }
+ function clip(poly,edge,positive){
+  const out=[]
+  for(let i=0;i<poly.length;i++){
+   const a=poly[i],b=poly[(i+1)%poly.length],da=(a.z-edge)*(positive?1:-1),db=(b.z-edge)*(positive?1:-1)
+   if(da>=0)out.push(a)
+   if((da>=0)!==(db>=0))out.push(cut(a,b,edge))
+  }
+  return out
+ }
+ function add(v){
+  let i=table.get(v.key)
+  if(i===undefined){i=table.size;table.set(v.key,i);positions.push(v.x,v.y,v.z);uvs.push(v.u,v.v);depths.push(v.depth)}
+  return i
+ }
+ for(let i=0;i<idx.count;i+=3){
+  const poly=clip(clip([vertex(idx.getX(i)),vertex(idx.getX(i+1)),vertex(idx.getX(i+2))],-limit,true),limit,false)
+  for(let j=1;j+1<poly.length;j++){
+   const a=poly[0],b=poly[j],c=poly[j+1],x=Math.fround(a.x),z=Math.fround(a.z)
+   const area=(Math.fround(b.x)-x)*(Math.fround(c.z)-z)-(Math.fround(c.x)-x)*(Math.fround(b.z)-z)
+   if(area===0)continue
+   indices.push(add(a),add(b),add(c))
+  }
+ }
+ if(!indices.length)throw RangeError('No water surface inside native terrain')
+ const geo=new T.BufferGeometry()
+ try{
+  geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));geo.setAttribute('uv',new T.Float32BufferAttribute(uvs,2))
+  geo.setAttribute('depth',new T.Float32BufferAttribute(depths,1));geo.setIndex(indices);geo.computeVertexNormals()
+  return geo
+ }catch(error){geo.dispose();throw error}
+}
+export function riverSurfaceGeometry(field,recipe,{surfaceDomain='legacy'}={}){
+ const f=nativeField(field),d=validateRiverCrossing(recipe),physicalExtent=f.step*f.resolution/2,extent=physicalExtent-d.edgeInset
+ if(!['legacy','native-terrain-v1'].includes(surfaceDomain))throw new RangeError('Unsupported river surface domain')
  if(!(extent>0&&extent<=256))throw new RangeError('Invalid river visual bounds')
  const geometry=new T.PlaneGeometry(1,1,d.columns,d.rows),p=geometry.attributes.position,depth=new Float32Array(p.count)
- for(let i=0;i<p.count;i++){
-  const x=p.getX(i)*2*extent,z=f.river(x)-p.getY(i)*2*(f.radius(x)+d.bankPadding),h=f.surface(x),bed=f.bed(x,z)
-  if(![x,z,h,bed].every(Number.isFinite)){geometry.dispose();throw new RangeError('Nonfinite river geometry')}
-  p.setXYZ(i,x,h,z);depth[i]=Math.max(0,h-bed)
- }
- geometry.setAttribute('depth',new T.BufferAttribute(depth,1));geometry.computeVertexNormals()
- const slope=(f.surface(extent)-f.surface(-extent))/(2*extent),normal=new T.Vector3(-slope,1,0).normalize(),plane=new T.Plane().setFromNormalAndCoplanarPoint(normal,new T.Vector3(0,f.surface(0),0))
- return {geometry,plane,grid:{columns:d.columns,rows:d.rows,padding:.25},extent}
+ const clipping=surfaceDomain==='native-terrain-v1'
+ let outside=false
+ try{
+  for(let i=0;i<p.count;i++){
+   const x=p.getX(i)*2*extent,center=f.river(x),radius=f.radius(x),width=radius+d.bankPadding
+   if(clipping&&!(radius>0&&width>0))throw new RangeError('Native river width is not positive')
+   const z=center-p.getY(i)*2*width,h=f.surface(x),bed=f.bed(x,z)
+   if(![x,z,h,bed].every(Number.isFinite))throw new RangeError('Nonfinite river geometry')
+   p.setXYZ(i,x,h,z);depth[i]=Math.max(0,h-bed)
+   if(clipping&&Math.abs(p.getZ(i))>physicalExtent)outside=true
+  }
+  geometry.setAttribute('depth',new T.BufferAttribute(depth,1))
+  const slope=(f.surface(extent)-f.surface(-extent))/(2*extent),normal=new T.Vector3(-slope,1,0).normalize(),plane=new T.Plane().setFromNormalAndCoplanarPoint(normal,new T.Vector3(0,f.surface(0),0))
+  if(clipping&&outside){
+   const clipped=clipWaterWidth(geometry,f,physicalExtent);geometry.dispose()
+   return {geometry:clipped,plane,extent}
+  }
+  geometry.computeVertexNormals()
+  return {geometry,plane,grid:{columns:d.columns,rows:d.rows,padding:.25},extent}
+ }catch(error){geometry.dispose();throw error}
 }
 // Shared dimensions match the generic riverValleySteps support, not a game
 // preset. A descriptor is data only; only actual mounted visible geometry
@@ -82,7 +146,7 @@ function bridgeGroup(plan,materials){
 // before any visible support is removed. Undefined recipe leaves old bed-only
 // host unchanged. A host must not use field.height if activation failed.
 // Caller owns sky/texture/overridden materials; adapter owns created objects.
-export function mountRiverCrossing(scene,field,recipe,{sky,ripples,materials,activatePhysics}={}){
+export function mountRiverCrossing(scene,field,recipe,{sky,ripples,materials,activatePhysics,surfaceDomain='legacy'}={}){
  if(recipe===undefined)return undefined
  const f=nativeField(field),d=validateRiverCrossing(recipe)
  if(!scene?.isScene||typeof activatePhysics!=='function')throw new TypeError('Native river crossing requires scene and synchronous physical host')
@@ -93,7 +157,7 @@ export function mountRiverCrossing(scene,field,recipe,{sky,ripples,materials,act
  const cleanup=()=>{river?.dispose();bridge?.dispose();for(const m of owned)m.dispose()}
  try{
   const plan=crossingGeometryPlan(f),collision=crossingCollisionMesh(plan);bridge=bridgeGroup(plan,palette);scene.add(bridge.group)
-  surface=riverSurfaceGeometry(f,d)
+  surface=riverSurfaceGeometry(f,d,{surfaceDomain})
   river=waterSurface(scene,{...surface,sky,ripples,deep:d.deep,shallow:d.shallow,roughness:f.frozen ? .18 : d.roughness,field:f.swell,frozen:f.frozen,current:f.current})
   // Host receives the same field functions plus triangle indices generated
   // from the actual visual support boxes. Its release must dispose KCC/nav.

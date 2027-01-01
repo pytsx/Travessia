@@ -140,6 +140,29 @@ function planarCapture(plane, clip) {
 export function mirror(scene, mesh, uniforms, plane, clip = .025, bounds) {
   registerReflection(scene, mesh, uniforms, plane, clip, bounds, planarCapture)
 }
+// An independent camera rig may live outside the rendered scene (Studio,
+// preview or a carried camera). Unlike updateMatrixWorld, updateWorldMatrix
+// can resolve its ancestors. Update just that chain, not unrelated siblings;
+// force propagates a changed parent through manually mounted local matrices.
+// A frozen matrixWorld remains authoritative in Three.
+function updateExternalEyeAncestors(node) {
+  if(node.parent)updateExternalEyeAncestors(node.parent)
+  node.updateWorldMatrix(false,false,true)
+}
+function updateRenderCamera(scene,camera) {
+  if(camera.parent){
+    let parent=camera.parent
+    while(parent&&parent!==scene)parent=parent.parent
+    if(!parent){
+      updateExternalEyeAncestors(camera.parent)
+      camera.updateWorldMatrix(false,true,true)
+      return
+    }
+  }
+  // The usual scene traversal below owns scene-mounted cameras. Preserve
+  // the original path also for detached/root and manually frozen scenes.
+  camera.updateMatrixWorld()
+}
 // Both cameras sample a single simulation pose. Three normally walks the
 // whole scene again on each render, including skeletons and hidden children.
 function renderWorldNative(scene, gl, camera, quality, mainView, gpu) {
@@ -148,7 +171,7 @@ function renderWorldNative(scene, gl, camera, quality, mainView, gpu) {
   const auto = scene.matrixWorldAutoUpdate
   try {
     monitor.mark('render: entrada')
-    camera.updateMatrixWorld()
+    updateRenderCamera(scene,camera)
     monitor.mark('matrizes: câmera')
     const fogSky=!!scene.fog&&hasFogSkyRadiance(scene)
     if (mirrors || light || fogSky || hasScenery(scene)) {

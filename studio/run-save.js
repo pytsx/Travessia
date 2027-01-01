@@ -1,5 +1,6 @@
 import {chapterRun} from './story-beats.js'
 import {checkpointStorage,checkpointJSON,checkpointChecksum} from '@travessia/engine'
+import {validateRigidResidenceState} from '@travessia/engine/rigid-bodies'
 import {terrainDocumentBounds} from './terrain-profile.js'
 import {campaignOrder,isGraph,graphCheckpoint} from './campaign-graph.js'
 import {validStudioWeatherCheckpoint} from './environment.js'
@@ -34,7 +35,13 @@ function compatible(scene,state){
   }))return false
   const dynamic=scene.entities.filter(e=>e.kind==='ball'||e.dynamic===true).map(e=>e.id)
   if(!!scene.operations!==!!state.operations)return false
-  return indexMatches(objects,dynamic)&&dynamic.every(id=>objects[id]?.version===1)
+  if(!indexMatches(objects,dynamic))return false
+  // A durable checkpoint must be admissible by the native rigid host.
+  // Use the solver's own state validator and the same playable bounds.
+  return dynamic.every(id=>{
+    const state=validateRigidResidenceState(objects[id])
+    return Math.abs(state.translation.x)<=limit&&Math.abs(state.translation.z)<=limit
+  })
 }
 
 // Native checkpoint envelope supplies canonical JSON, version and write
