@@ -5,6 +5,7 @@ import {createVoxelFarVisual,voxelFarBudget} from './voxel-far-residency.js'
 import {materialCatalogue} from './material-catalogue.js'
 import {surfacePool} from './pbr-surfaces.js'
 import {worldStream} from './stream.js'
+import {checkpointJSON,checkpointChecksum} from './checkpoint-storage.js'
 import {voxelHeightfieldSource,compileVoxelHeightfieldSource} from './voxel-heightfield-source.js'
 import {createPhysicalMaterialCatalogue,materialEditWork} from './physical-materials.js'
 import {physicalStimulus,stimulusLimits} from './physical-stimuli.js'
@@ -711,7 +712,21 @@ export function createVoxelScene({recipe,snapshot=null,mesher='tetra',scene,phys
     for(const {data} of values){const offset=vertices.length/3;for(const v of data.vertices)vertices.push(v);for(const i of data.indices)indices.push(i+offset)}
     return {revision:field.revision,...(streamed?{residencyRevision:stream.revision}:{}),positions:Float32Array.from(vertices),indices:Uint32Array.from(indices)}
   }
-  return {edit:request=>edit(request),...(field.impact?{impact:request=>edit(request,field.impact),restore:request=>edit(request,field.restore),advance}:{}),get tick(){return field.tick},get activeLeases(){return field.active},snapshot:field.snapshot,navigationInput,lattice:field.lattice,position:field.position,...(streamed?{updateResidency,keysForBounds,ready}:{}),...(far?{presentFar(frame,position){if(closed||failure||busy)return false;return far.present(frame,position)}}:{}),get revision(){return field.revision},get failed(){return failure},
+  // Habitat observes the same native triangles as navigation, with the
+  // physical material groups from their current resident publication.
+  // Navigation retains its original geometry-only result and ownership.
+  function habitatInput(){
+    const nav=navigationInput(),groups=[]
+    const values=streamed?[...rows.keys()].sort().map(k=>rows.get(k)):rows.values()
+    let offset=0
+    for(const {data} of values){
+      for(const group of data.groups)groups.push({...group,start:offset+group.start})
+      offset+=data.indices.length
+    }
+    return {...nav,substrate:{version:1,recipeKey:checkpointChecksum(checkpointJSON(field.recipe)),
+      materials:[...field.recipe.materials],groups}}
+  }
+  return {edit:request=>edit(request),...(field.impact?{impact:request=>edit(request,field.impact),restore:request=>edit(request,field.restore),advance}:{}),get tick(){return field.tick},get activeLeases(){return field.active},snapshot:field.snapshot,navigationInput,habitatInput,lattice:field.lattice,position:field.position,...(streamed?{updateResidency,keysForBounds,ready}:{}),...(far?{presentFar(frame,position){if(closed||failure||busy)return false;return far.present(frame,position)}}:{}),get revision(){return field.revision},get failed(){return failure},
     get stats(){const data=[...rows.values()].map(r=>r.data);return {chunks:rows.size,render:group.children.length,triangles:data.reduce((n,d)=>n+d.triangles,0),
       geometryBytes:data.reduce((n,d)=>n+d.vertices.byteLength+d.normals.byteLength+d.uv.byteLength+d.indices.byteLength,0),remeshes,materials:ownedPool.stats,...(far?{farVisual:far.stats()}:{}),
       ...(transition?{opticalTransition:transition.stats}:{}),

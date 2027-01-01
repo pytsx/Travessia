@@ -752,7 +752,7 @@ export function viewport(canvas, assets, onTransform = {}) {
         if(field.bindHabitat){
           let spawn
           try{spawn=voxelPreview.resolveSpawn(doc.playerSpawn)}catch{/* keep the existing no-spawn diagnostic */}
-          field.bindHabitat(voxelPreview.navigationInput(),spawn)
+          field.bindHabitat(voxelPreview.habitatInput(),spawn)
         }
       }else if(isSectorWorld(doc)){
         sectorPhysics=characterController(studioSpec,field,{extent:activeExtent,streamedTerrain:true,splitSupport:false})

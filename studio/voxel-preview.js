@@ -63,6 +63,7 @@ export function mountStudioVoxelPreview({scene,document,spec,field,rigidPort,qua
   get stats(){return {...voxel.stats,characterColliders:character.terrainCount,rigidColliders:rigidPort.terrainCount}},
   get root(){return root},
   navigationInput:()=>voxel.navigationInput(),
+  habitatInput:()=>voxel.habitatInput(),
   sample:(point,reach=3,rise=3)=>character.surfaces.sample(point,reach,rise),
   dispose(){if(disposed)return;disposed=true;try{voxel.dispose()}finally{try{ports.dispose()}finally{character.dispose()}}}
  })
