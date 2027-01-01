@@ -5,7 +5,7 @@ import {expandCourse,packCourse} from './bridge-course.js'
 import {chapterRun,validateBeats,playsOn} from './story-beats.js'
 import {validateStudioSceneCollection} from './scene-collection-authoring.js'
 import {terrainDocumentBounds} from './terrain-profile.js'
-import {resolvePlayerSpawn} from './player-spawn.js'
+import {resolveCampaignTarget,resolvePlayerSpawn} from './player-spawn.js'
 import {makeWorld,simulate} from './world.js'
 
 const requireValue=(ok,reason)=>{if(!ok)throw Error('Campanha · '+reason)}
@@ -110,10 +110,10 @@ export function checkCampaign(data){
       resolvePlayerSpawn(entrance(world),{field:terrain.field,obstacles})
       const m=world.mission
       for(const beat of m.beats??[])if(beat.kind==='visit'){
-        try{resolvePlayerSpawn({version:1,x:beat.x,z:beat.z,yaw:0},{field:terrain.field,obstacles})}
+        try{resolveCampaignTarget({version:1,x:beat.x,z:beat.z,yaw:0},{field:terrain.field,obstacles})}
         catch(e){throw Error(beat.title+' · '+e.message)}
       }
-      resolvePlayerSpawn({version:1,x:m.x,z:m.z,yaw:0},{field:terrain.field,obstacles})
+      resolveCampaignTarget({version:1,x:m.x,z:m.z,yaw:0},{field:terrain.field,obstacles})
     }catch(e){throw Error(title+' · '+e.message)}
     finally{sim?.dispose()}
   }

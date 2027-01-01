@@ -48,6 +48,7 @@
     "./genesis-view": "./src/genesis-view.js",
     "./living-environment": "./src/living-environment.js",
     "./regional-material-state": "./src/regional-material-state.js",
+    "./crop-growth": "./src/crop-growth.js",
     "./thermal-material-state": "./src/thermal-material-state.js",
     "./material-catalogue": "./src/material-catalogue.js",
     "./catalogue-preview": "./src/catalogue-preview.js",
