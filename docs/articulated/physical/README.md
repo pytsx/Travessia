@@ -1,5 +1,7 @@
 # Controle físico experimental · FI e CO
 
+**Atualização da #567** · A [transferência das mãos aos pés](transfer.md) já resultou em uma recuperação do chão com marcha no Aqueronte dentro de 4 mm. A candidata permanece optativa. As medições abaixo são a referência histórica de `64d7b1de`, anterior a essa mudança.
+
 Base `aba8d4f686f8d4f777b3e4132822d116eb6e7685`. A [#452](https://github.com/pytsx/Travessia/pull/452) preserva a pesquisa de transferência. A [#488](https://github.com/pytsx/Travessia/pull/488) e a [#505](https://github.com/pytsx/Travessia/pull/505) mantêm o laboratório R4–R6 em um backend independente. Ele não participa desta candidata. Nenhum arquivo de treino, pesos ou perfil de projeto foi substituído.
 
 ## Autoridade na base
@@ -18,7 +20,7 @@ Os seis casos de marcha com 110,56 N·s retomaram no passo 539, 449 e 406 em pis
 
 Na base, a margem de equilíbrio pode usar proximidade sem reação. Além disso, os índices geométricos e os pontos do solver não têm correspondência garantida. Para a candidata, cada manifold fixo exige impulso vertical positivo e ponto do solver no próprio manifold a até 2 mm. A leitura agrega pontos por membro, sem transformar sondagens no ar, paredes ou outro ator em apoio. A posição é o centro dos pontos próximos ponderado pela carga por manifold, não um centro de pressão exato.
 
-## Resultado da candidata
+## Resultado da candidata em `64d7b1de`
 
 **Não promover.** A locomoção anterior ao impacto continua no KCC e no compositor de marcha. A malha de controle ativo começa na aquisição física, após um impacto autorizado. O padrão, o laboratório neural e a calibração de produção continuam selecionados como antes. A candidata não resolve a subida completa.
 

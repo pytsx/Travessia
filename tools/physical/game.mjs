@@ -13,14 +13,17 @@ const host={
   setup(build){
     build.onLoad({filter:/field-r5\.mjs$/},({path})=>{
       let source=readFileSync(path,'utf8')
-      // Keep the nine original visits intact. The matched browser case
-      // is an additional campaign input, selected explicitly by name.
-      if(process.argv.includes('campaign')){
+      // Preserve the original nine visits. Extra campaign inputs are
+      // opt-in, with identical approach and shot across the new seeds.
+      const extras=[['campaign',234903],...[410267,518843,632149,785071].map(seed=>['field-'+seed,seed])]
+        .filter(([name])=>process.argv.includes(name))
+      if(extras.length){
         const table='const visits=['
         if(!source.includes(table))throw Error('Changed visit table')
         const witness='const r=g.dizimoPilot.receipts.find(r=>r.id===a.id)'
         if(!source.includes(witness))throw Error('Changed Dízimo observer')
-        source=source.replace(table,table+"['campaign',234903,5.65,0,21],")
+        const inputs=extras.map(([name,seed])=>JSON.stringify([name,seed,5.65,0,21])).join(',')
+        source=source.replace(table,table+inputs+',')
           .replace(witness,witness+`
             if(r?.phase==='controlled'||(r?.returns&&!rows.at(-1)?.returns)){
               const bone=cast.pool.get(a).run.articulated.rig.bones.pelvis
