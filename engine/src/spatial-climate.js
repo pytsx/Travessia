@@ -189,7 +189,10 @@ export function spatialClimate(clock,options={}){
     // images or integrated wind travel can partially advance. A caller
     // may correct its input and retry the same tick without losing motion.
     if(!Number.isFinite(t)||t<lastTime||!Number.isFinite(baseOffset+t))throw new RangeError('Expected monotonic simulation time')
-    if(!Number.isFinite(worldTime)||worldTime<0)throw new RangeError('Invalid field time')
+    // The live facade admits a different local clock (including a parked
+    // destination), but its absolute weather observation cannot rewind.
+    // Pure meteorology.update retains independent historical queries.
+    if(!Number.isFinite(worldTime)||worldTime<fieldTime)throw new RangeError('Invalid field time')
     if(!Number.isFinite(px)||!Number.isFinite(pz)||!Number.isFinite(sourceZOffset)||!Number.isFinite(pz+sourceZOffset))throw new RangeError('Invalid field position')
     const alternate=sourceField!==field
     if(alternate){
