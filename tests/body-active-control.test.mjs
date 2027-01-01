@@ -38,3 +38,22 @@ test('Loaded ankle response arrests a perturbation before the reference falls',(
 test('A larger perturbation recruits a reachable step before losing balance',()=>{
   assert.ok(trial(60,true,100).step)
 })
+
+test('Backwards fall recruits the hands and protects the neck without root assistance',()=>{
+  const e=episode({commands:[{tick:40,move:0,turn:0,force:100,angle:180}]},true)
+  let reached=false,loaded=false,fall=false
+  try{
+    for(let tick=0;tick<160;tick++){
+      e.sim.advance(1/60,e.apply)
+      const f=e.model.frame
+      if(!e.model.dynamic)continue
+      fall||=f.state==='falling'
+      reached||=f.control.active.fall.reach.some(s=>s>0)
+      loaded||=f.reactions.some(p=>/^(hand|lowerarm)/.test(p.id)&&p.ns>0)
+      assert.ok(!f.loaded.has('neck_01'))
+      assert.equal(f.control.assistNm,0)
+      assert.ok(f.joints.every(j=>j.effort<=190.00001))
+    }
+    assert.ok(reached&&loaded&&fall)
+  }finally{e.dispose()}
+})
