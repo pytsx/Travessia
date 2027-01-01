@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {configureHDRFogComposition,configureAtmosphereOptics} from './layered-fog.js'
+import {configureHDRFogComposition,configureAtmosphereOptics,layerFogUniforms,withLayeredFog} from './layered-fog.js'
 import { atmosphereScoped, atmosphereVisibilityProfile, withAtmosphereVisibility, enableLayeredAtmosphere } from './atmosphere-visibility.js'
 
 const scenes=new WeakMap()
@@ -73,11 +73,24 @@ export function sceneAtmosphereDensity(scene){
   if(!fog?.isFogExp2)return 0
   return e?T.MathUtils.lerp(fog.density,Math.max(fog.density,e.profile.density),e.amount):fog.density
 }
+// A native draw nested in a different layered world must not inherit its
+// uniforms through material reuse. Ordinary native draws need no scope work.
+const nativeLayer=Object.freeze({layer:null})
+function nativeAtmosphere(render){
+  const shape=layerFogUniforms.layerFogShape.value,optics=layerFogUniforms.layerFogOptics.value
+  if(shape.x===0&&optics.x===0&&optics.y===0)return render()
+  return withLayeredFog(nativeLayer,0,null,{},render)
+}
 export function renderSceneAtmosphere(scene,render){
   const state=scenes.get(scene)
-  if(!state||atmosphereScoped(scene)||!scene.fog)return render()
+  if(atmosphereScoped(scene))return render()
+  if(!state||!scene.fog)return nativeAtmosphere(render)
   const {policy,envelope:e,heightOrigin,time,worldOffset,fogAmount}=state,base=baseProfile(scene.fog,policy,fogAmount)
-  if(!e)return withAtmosphereVisibility(scene,base,policy.strength,render,{heightOrigin,time,worldOffset,keepFogColor:true})
+  if(!e){
+    const options={heightOrigin,time,worldOffset,keepFogColor:true}
+    if(policy.strength===0)return nativeAtmosphere(()=>withAtmosphereVisibility(scene,base,0,render,options))
+    return withAtmosphereVisibility(scene,base,policy.strength,render,options)
+  }
   const profile=blend(base,e.profile,e.amount),strength=T.MathUtils.lerp(policy.strength,1,e.amount)
   // The legacy local visibility envelope has authority over terminal
   // concealment at full strength. Crossfade optics only while the

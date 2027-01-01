@@ -15,7 +15,8 @@ on:
 permissions:
   contents: read
 jobs:
-  veredas:
+  veredas-journey:
+    name: Veredas · testes, build e jornada offline
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -32,6 +33,28 @@ jobs:
           CHROME_BIN: /usr/bin/google-chrome
           VEREDAS_PROOF: temp/veredas
         run: npm run e2e:veredas
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: veredas
+          path: |
+            dist/veredas.html
+            temp/veredas/
+
+  veredas-inventory:
+    name: Veredas · inventário modal e rollback de gravação
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      # The original e2e command built this exact test player before the
+      # inventory proof. The independent runner must build it again.
+      - run: node tools/build.mjs --test veredas
       - name: Inventário modal e rollback de gravação
         env:
           CHROME_BIN: /usr/bin/google-chrome
@@ -40,7 +63,21 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: veredas
-          path: |
-            dist/veredas.html
-            temp/veredas/
+          name: veredas-inventory
+          path: temp/veredas/inventory/
+
+  # Retain the old job ID / check name required by the branch gate.
+  veredas:
+    name: veredas
+    runs-on: ubuntu-latest
+    if: ${{ always() }}
+    needs: [veredas-journey, veredas-inventory]
+    timeout-minutes: 5
+    steps:
+      - name: Exigir jornada e inventário completos
+        shell: bash
+        env:
+          JOURNEY: ${{ needs.veredas-journey.result }}
+          INVENTORY: ${{ needs.veredas-inventory.result }}
+        run: |
+          test "$JOURNEY" = success && test "$INVENTORY" = success

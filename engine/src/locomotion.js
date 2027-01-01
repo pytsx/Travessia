@@ -181,14 +181,22 @@ export function footPlacement(bones) {
   const solve = limbSolver()
   const forward = vector()
   const modelRoot=bones.pelvis.parent.parent
-  const bindInverse=modelRoot.matrixWorld.clone().invert()
+  // Bind samples belong to the model, even when an actor has already
+  // been placed or only its head has had its world matrix refreshed.
+  // Compose the two short chains once, without updating the scene.
+  const local = new T.Matrix4()
+  function bindInModel(bone) {
+    if (bone === modelRoot) return new T.Matrix4()
+    return bindInModel(bone.parent).multiply(local.compose(bone.position, bone.quaternion, bone.scale))
+  }
   const legs = ['l', 'r'].map((side, i) => {
     const foot = bones['foot_' + side]
-    const inv = foot.matrixWorld.clone().invert()
+    const bind = bindInModel(foot)
+    const inv = bind.clone().invert()
     const sole = (z) => new T.Vector3(i ? -0.11 : 0.11, 0, z).applyMatrix4(inv)
     return {
       foot,
-      rest:vector().setFromMatrixPosition(foot.matrixWorld).applyMatrix4(bindInverse),
+      rest: vector().setFromMatrixPosition(bind),
       calf: bones['calf_' + side],
       thigh: bones['thigh_' + side],
       heel: sole(-0.116),

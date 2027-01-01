@@ -1,5 +1,7 @@
 export function history(initial, codec) {
-  let current = codec.load(initial)
+  // The editor owns snapshots, not the caller's imported document or a
+  // codec's returned reference. Validation may normalize the supplied data.
+  let current = structuredClone(codec.load(structuredClone(initial)))
   const past = [],
     future = []
   function transfer(from, to) {
@@ -24,8 +26,11 @@ export function history(initial, codec) {
       transfer(future, past)
     },
     edit(command) {
-      const next = structuredClone(current)
-      command(next)
+      const draft = structuredClone(current)
+      command(draft)
+      // Commands may import nested data by reference, or retain their draft.
+      // Validate an owned snapshot so neither can rewrite committed history.
+      const next = structuredClone(draft)
       codec.validate(next)
       past.push(current)
       if (past.length > 64) past.shift()

@@ -551,6 +551,8 @@ export function firstPersonViewmodel(rig, clips, { fov = 62, eye = 1.64, setback
   let presentation
   const locomotion = viewmodelLocomotion()
   const roles={l:{},r:{}}
+  const contactPoint=new T.Vector3(),contactOrientation=new T.Quaternion()
+  const contactPose=new Map()
   function choreograph(dt,gait,input,body) {
     const { armed, magic, guard, charge=0, attacking, casting, attackPhase=0, castPhase=0, swap=0 } = input ?? {}
     const slots=resolveActionHands(input?.actionHands), shared=slots.weapon===slots.magic
@@ -578,7 +580,20 @@ export function firstPersonViewmodel(rig, clips, { fov = 62, eye = 1.64, setback
     scene,camera,root,bones,get active(){ return active },
     resize(aspect) { if (aspect > 0 && camera.aspect !== aspect) {camera.aspect=aspect;camera.updateProjectionMatrix()} },
     setActive,
+    // Presentation-only adjustment of the sampled arm; preserve lengths and
+    // fingers, with the same anatomical solver as the authored interaction.
+    tuckArm(side,offset,gain=1,pole=1) {
+      if(!active||!(gain>0)||!bones['hand_'+side]||!offset?.lengthSq())return false
+      const hand=bones['hand_'+side],joints=[bones['upperarm_'+side],bones['lowerarm_'+side],hand]
+      let origin=contactPose.get(side)
+      if(!origin){origin=joints.map(b=>b.quaternion.clone());contactPose.set(side,origin)}
+      else{for(let i=0;i<joints.length;i++)joints[i].quaternion.copy(origin[i]);root.updateMatrixWorld(true)}
+      hand.getWorldPosition(contactPoint);hand.getWorldQuaternion(contactOrientation)
+      upper.articulate(side,contactPoint.add(offset),contactOrientation,gain,{wrist:true,pole})
+      root.updateMatrixWorld(true);attachments();return true
+    },
     capture(dt,gait,input,grip,body) {
+      contactPose.clear()
       for (const [source,node] of pairs) {
         if (source.isBone) {
           node.position.copy(source.position)
@@ -1023,7 +1038,7 @@ export function humanCharacter(parent, library, spec, { model = spec.character.m
     switch (spec.character.motion) {
       case 'aquatic': return aquaticMotion(rig, clips, options.floor)
       case 'actions': return groundActionMotion(rig, clips, {
-        contextual: spec.actions, sole: solePoints(rig.bones), ...options, scale: size,
+        contextual: spec.actions, sole: solePoints(rig), ...options, scale: size,
       })
       case 'ground': return landMotion(rig, clips, options.floor, false, size, spec.actions.includes('drive'))
       default: throw new RangeError('Unknown humanoid motion')
@@ -1032,7 +1047,7 @@ export function humanCharacter(parent, library, spec, { model = spec.character.m
   return { ...rig, source, face, motion, perspective: () => firstPersonArms(rig), viewmodel: options => firstPersonViewmodel(rig, clips, options) }
 }
 
-function solePoints(bones) {
+function solePoints({bones, skeleton}) {
   const sole = []
   for (const side of ['l', 'r']) {
     for (const [name, z] of [
@@ -1043,7 +1058,8 @@ function solePoints(bones) {
       sole.push([
         b,
         new T.Vector3(side === 'l' ? 0.11 : -0.11, 0, z).applyMatrix4(
-          b.matrixWorld.clone().invert(),
+          // The skeleton captures these in model space before scene placement.
+          skeleton.boneInverses[skeleton.bones.indexOf(b)],
         ),
       ])
     }

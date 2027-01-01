@@ -1,6 +1,8 @@
 // Research: bounded, volume-conserving surface water on the SAME native
 // triangulated terrain used by a host collider. Optional finite soil reservoirs. No river, rain,
 // groundwater, momentum, swimming, or hidden terrain mutation.
+import {equilibrateHydrostatic} from './surface-basin-hydrostatic.js'
+const HYDROSTATIC='hydrostatic-spill-v1', DIFFUSIVE='diffusive-v1'
 const EPS=1e-9, EDGE=1e-6, FLOW_EPS=1e-12, MAX_TRIANGLES=2048, MAX_VOLUME=32, MAX_OPERATIONS=1024
 const beds=new WeakSet()
 const MAX_SOIL=256
@@ -169,14 +171,24 @@ const tolerance=v=>Math.max(1e-9,v*1e-8)
 const locate=(bed,x,z)=>bed.cells.findIndex(c=>c.points.every((p,i)=>cross(p,c.points[(i+1)%3],[x,0,z])>=-EPS))
 // Validate the complete source/cargo ledger even if the native bed is not
 // resident yet. Geometry/capacity witnesses still require the actual bed.
-function readSurfaceLedger(s,cargoCapacityM3,soilEnabled=false,boundaryEnabled=false){
- const allowed=boundaryEnabled?s?.version===4&&soilEnabled&&cargoCapacityM3===0:(s?.version===1||((s?.version===2||s?.version===3&&soilEnabled)&&cargoCapacityM3>0&&s.cargoCapacityM3===cargoCapacityM3))
+function readSurfaceLedger(s,cargoCapacityM3,soilEnabled=false,boundaryEnabled=false,flowMode=DIFFUSIVE){
+ const hydrostatic=flowMode===HYDROSTATIC
+ req(flowMode===DIFFUSIVE||hydrostatic&&!soilEnabled&&!boundaryEnabled&&cargoCapacityM3===0,'flow mode')
+ const allowed=hydrostatic?s?.version===5&&s.flowMode===HYDROSTATIC:boundaryEnabled?s?.version===4&&soilEnabled&&cargoCapacityM3===0:(s?.version===1||((s?.version===2||s?.version===3&&soilEnabled)&&cargoCapacityM3>0&&s.cargoCapacityM3===cargoCapacityM3))
  req(finite(cargoCapacityM3)&&cargoCapacityM3>=0&&cargoCapacityM3<=MAX_VOLUME&&
   allowed&&
   typeof s.bedKey==='string'&&integer(s.revision)&&integer(s.tick)&&finite(s.poured)&&s.poured>=0&&s.poured<=MAX_VOLUME&&
   Array.isArray(s.volumes)&&s.volumes.length>0&&s.volumes.length<=MAX_TRIANGLES&&s.volumes.every(v=>finite(v)&&v>=0)&&
   Array.isArray(s.receipts)&&s.receipts.length<=MAX_OPERATIONS&&s.receipts.every(r=>Array.isArray(r)&&r.length===2&&idOK(r[0])&&finite(r[1])&&r[1]>=EPS)&&
   new Set(s.receipts.map(r=>r[0])).size===s.receipts.length&&Math.abs(sum(s.receipts.map(r=>r[1]))-s.poured)<=tolerance(s.poured),'checkpoint ledger')
+ // V5 admits a parked ledger before a native bed is resident. Array
+ // methods skip holes (and may read inherited elements); a sparse zero
+ // volume must not look conserved until restore discovers the missing slot.
+ // Keep V1–4 admission unchanged, while making every V5 vector explicit.
+ if(hydrostatic){
+  const dense=a=>{for(let i=0;i<a.length;i++)if(!Object.hasOwn(a,i))return false;return true}
+  req(dense(s.volumes)&&dense(s.receipts)&&s.receipts.every(dense),'checkpoint dense arrays')
+ }
  const seen=new Map(s.receipts),transfers=new Map(),soil=new Map(),direct=new Map();let cargo=0,exported=0
  if(s.version===2||s.version===3||s.version===4){
   const rows=boundaryEnabled?s.boundaryReceipts:s.transfers
@@ -233,17 +245,21 @@ function soilRow(rows,r){
  req(existing||rows.size<MAX_SOIL,'soil quota')
  return existing?.slice()??[r.capacityM3,0,0,0,0,0]
 }
-export function validateSurfaceBasinLedger(checkpoint,{cargoCapacityM3=0,soilEnabled=false,boundaryEnabled=false}={}){
- readSurfaceLedger(checkpoint,cargoCapacityM3,soilEnabled,boundaryEnabled);return true
+export function validateSurfaceBasinLedger(checkpoint,{cargoCapacityM3=0,soilEnabled=false,boundaryEnabled=false,flowMode=DIFFUSIVE}={}){
+ readSurfaceLedger(checkpoint,cargoCapacityM3,soilEnabled,boundaryEnabled,flowMode);return true
 }
-export function createSurfaceBasin({bed,stepTicks=6,conductance=.32,maxDepth=.62,checkpoint=null,cargoCapacityM3=0,soilEnabled=false,boundaryEnabled=false}={}){
+export function createSurfaceBasin({bed,stepTicks=6,conductance=.32,maxDepth=.62,checkpoint=null,cargoCapacityM3=0,soilEnabled=false,boundaryEnabled=false,flowMode=DIFFUSIVE}={}){
+ const hydrostatic=flowMode===HYDROSTATIC
+ req(flowMode===DIFFUSIVE||hydrostatic&&!soilEnabled&&!boundaryEnabled&&cargoCapacityM3===0,'flow mode')
+ const equilibrate=(terrain,values,maxLevel=Infinity)=>equilibrateHydrostatic(terrain,values,maxDepth,{triangleVolumeAt,triangleLevelAt,maxLevel})
  req(beds.has(bed)&&integer(stepTicks)&&stepTicks>=1&&stepTicks<=15&&finite(conductance)&&conductance>0&&conductance<=1&&finite(maxDepth)&&maxDepth>0&&maxDepth<=2&&finite(cargoCapacityM3)&&cargoCapacityM3>=0&&cargoCapacityM3<=MAX_VOLUME&&typeof soilEnabled==='boolean'&&typeof boundaryEnabled==='boolean'&&(boundaryEnabled?soilEnabled&&cargoCapacityM3===0:!soilEnabled||cargoCapacityM3>0),'configuration')
  let current=bed,vol=new Float64Array(bed.cells.length),tick=0,poured=0,seen=new Map(),generation=0,cargo=0,transfers=new Map(),soil=new Map(),soilTick=0,surfaceEvaporated=0,exported=0
  const conserved=(v,carried=cargo,total=poured,rows=soil,evaporated=surfaceEvaporated,exited=exported)=>Math.abs(sum(v)+carried+soilAccounted(rows)+evaporated+exited-total)<=tolerance(total)
  if(checkpoint!==null){
-  const s=checkpoint,ledger=readSurfaceLedger(s,cargoCapacityM3,soilEnabled,boundaryEnabled)
+  const s=checkpoint,ledger=readSurfaceLedger(s,cargoCapacityM3,soilEnabled,boundaryEnabled,flowMode)
   req(s.bedKey===bed.key&&s.revision===bed.revision&&s.stepTicks===stepTicks&&s.conductance===conductance&&s.maxDepth===maxDepth&&
    s.volumes.length===vol.length&&s.volumes.every((v,i)=>v<=triangleVolumeAt(bed.cells[i],bed.cells[i].y[0]+maxDepth)+EPS),'checkpoint geometry')
+  if(hydrostatic){const restored=equilibrate(bed,s.volumes);req(restored.ok&&restored.unchanged,'checkpoint hydrostatic equilibrium')}
   vol.set(s.volumes);tick=s.tick;poured=s.poured;({cargo,seen,transfers,soil,soilTick,surfaceEvaporated,exported}=ledger)
  }
  function pour({id,revision,atTick,x,z,volumeM3}){
@@ -252,11 +268,25 @@ export function createSurfaceBasin({bed,stepTicks=6,conductance=.32,maxDepth=.62
   if(seen.has(id)||transfers.has(id))return {status:'duplicate',admittedM3:0}
   req(i>=0&&poured+volumeM3<=MAX_VOLUME&&seen.size<MAX_OPERATIONS,'pour bounds/budget')
   if(vol[i]+volumeM3>triangleVolumeAt(current.cells[i],current.cells[i].y[0]+maxDepth)+EPS)return {status:'capacity',admittedM3:0}
-  vol[i]+=volumeM3;poured+=volumeM3;seen.set(id,volumeM3);generation++
-  return {status:'committed',admittedM3:volumeM3,cell:i,tick}
+  let hydrostaticReceipt
+  if(hydrostatic){
+   // Deposit and equilibrium form one transaction. No intermediate
+   // disconnected/high water state is published, even on a refused outlet.
+   const candidate=vol.slice();candidate[i]+=volumeM3
+   const result=equilibrate(current,candidate)
+   if(!result.ok)return {status:'hydrostatic-review',reason:result.reason,admittedM3:0}
+   req(conserved(result.volumes,cargo,poured+volumeM3),'hydrostatic conservation')
+   vol=Float64Array.from(result.volumes)
+   hydrostaticReceipt={ops:result.ops,spills:result.spills,merges:result.merges,witness:result.witness??[]}
+  }else vol[i]+=volumeM3
+  poured+=volumeM3;seen.set(id,volumeM3);generation++
+  return {status:'committed',admittedM3:volumeM3,cell:i,tick,...(hydrostatic?{hydrostatic:hydrostaticReceipt}:{})}
  }
  function step(next,receivers,surfaceEvaporation){
   req(integer(next)&&next===tick+stepTicks&&(!soilEnabled?receivers===undefined&&surfaceEvaporation===undefined:soilTick===tick&&Array.isArray(receivers)&&(surfaceEvaporation===undefined||typeof surfaceEvaporation==='function'||finite(surfaceEvaporation)&&surfaceEvaporation>=0&&surfaceEvaporation<=1)),'fixed step')
+  // Basin-only hydrostatic mode has no momentum or unmetered sources.
+  // Keep the same fixed clock and transaction generation; no re-solve in a settled tick.
+  if(hydrostatic){tick=next;generation++;return {tick,movedM3:0,edges:0,volumeM3:sum(vol)}}
   const n=vol.length,levels=Array.from(vol,(v,i)=>triangleLevelAt(current.cells[i],v)),out=new Float64Array(n),incoming=new Float64Array(n),outLimit=new Float64Array(n),inLimit=new Float64Array(n),flux=[]
   const dt=stepTicks/60
   for(const e of current.edges){
@@ -427,6 +457,7 @@ export function createSurfaceBasin({bed,stepTicks=6,conductance=.32,maxDepth=.62
    for(let k=0;k<shares.length;k++){const [j,weight]=shares[k],share=k===shares.length-1?remaining:Math.min(remaining,amount*weight/total);staged[j]+=share;remaining-=share}
   }
   req(conserved(staged)&&roundoffM3<=1e-9&&staged.every((v,i)=>v<=triangleVolumeAt(next.cells[i],Math.min(maxLevel,next.cells[i].y[0]+maxDepth))+EPS),'terrain conservation/depth')
+  if(hydrostatic){const result=equilibrate(next,staged,maxLevel);req(result.ok&&conserved(result.volumes),'hydrostatic terrain review');staged.set(result.volumes)}
   let applied=false,closed=false
   return Object.freeze({
    commit(){req(!closed&&!applied&&generation===oldGeneration&&current===oldBed&&vol===oldVol,'stale terrain stage')
@@ -461,7 +492,7 @@ export function createSurfaceBasin({bed,stepTicks=6,conductance=.32,maxDepth=.62
   return {count,bounds:count?[...min,...max]:null,generation,tick}
  }
  return Object.freeze({pour,step,stageCargo,...(boundaryEnabled?{stageBoundary}:{}),...(soilEnabled?{soilAt:id=>soil.get(id)?.[1]??0}:{}),stageRebase,rebase,resume,sample,surfaceInto,
-  checkpoint(){return {version:boundaryEnabled?4:soilEnabled?3:cargoCapacityM3?2:1,...(boundaryEnabled?{exportedM3:exported,boundaryReceipts:[...transfers].map(([id,row])=>[id,...row])}:{}),...(soilEnabled?{soilTick,surfaceEvaporatedM3:surfaceEvaporated,soil:[...soil].sort(([a],[b])=>a<b?-1:a>b?1:0).map(([id,row])=>[id,...row])}:{}),...(cargoCapacityM3?{cargoCapacityM3,cargoM3:cargo,transfers:[...transfers].map(([id,row])=>[id,...row])}:{}),revision:current.revision,bedKey:current.key,stepTicks,conductance,maxDepth,tick,poured,volumes:[...vol],receipts:[...seen].sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0)}},
+  checkpoint(){return {version:hydrostatic?5:boundaryEnabled?4:soilEnabled?3:cargoCapacityM3?2:1,...(hydrostatic?{flowMode}:{}),...(boundaryEnabled?{exportedM3:exported,boundaryReceipts:[...transfers].map(([id,row])=>[id,...row])}:{}),...(soilEnabled?{soilTick,surfaceEvaporatedM3:surfaceEvaporated,soil:[...soil].sort(([a],[b])=>a<b?-1:a>b?1:0).map(([id,row])=>[id,...row])}:{}),...(cargoCapacityM3?{cargoCapacityM3,cargoM3:cargo,transfers:[...transfers].map(([id,row])=>[id,...row])}:{}),revision:current.revision,bedKey:current.key,stepTicks,conductance,maxDepth,tick,poured,volumes:[...vol],receipts:[...seen].sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0)}},
   get accounting(){const freeM3=sum(vol),totals=soilTotals(soil);return {freeM3,...totals,surfaceEvaporatedM3:surfaceEvaporated,localAccountedM3:freeM3+soilAccounted(soil)+surfaceEvaporated,importedM3:poured,exportedM3:exported}},get hasSurfaceWater(){return sum(vol)>EPS},get cargoM3(){return cargo},get transferCount(){return transfers.size},get sourceM3(){return boundaryEnabled?0:poured},get importedM3(){return boundaryEnabled?poured:0},get exportedM3(){return exported},get generation(){return generation},get tick(){return tick},get stats(){return {tick,generation,revision:current.revision,cells:vol.length,wet:vol.filter(v=>v>EPS).length,volumeM3:sum(vol),...(boundaryEnabled?{localAccountedM3:sum(vol)+soilAccounted(soil)+surfaceEvaporated,importedM3:poured,exportedM3:exported,operations:transfers.size}:{}),...(cargoCapacityM3?{cargoM3:cargo,cargoCapacityM3,totalM3:sum(vol)+cargo+soilAccounted(soil)+surfaceEvaporated,sourceM3:poured,operations:transfers.size}:{}),...(soilEnabled?{...soilTotals(soil),surfaceEvaporatedM3:surfaceEvaporated}:{}),maxDepth:Math.max(...Array.from(vol,(v,i)=>triangleLevelAt(current.cells[i],v)-current.cells[i].y[0]))}},
  })
 }

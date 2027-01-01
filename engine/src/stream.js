@@ -94,8 +94,6 @@ export function worldStream({
     const signature=explicit?explicit.map(c=>c.key).sort().join(';'):null
     if (cx !== a || cz !== b || spatial&&cy!==c || requestKey!==signature) {
       const wanted = new Map(),nextQueue=[]
-      // Preserve the legacy scheduler's 2D state/queue update sequence.
-      if(!spatial){cx=a;cz=b;requestKey=signature;queue=nextQueue}
       const width=radius*2+1
       // Preserve legacy XZ enumeration and order. The spatial option adds a
       // bounded Y axis to the same desired/pending/active/retire scheduler.
@@ -113,9 +111,9 @@ export function worldStream({
           if (active.get(key)?.lod !== lod && pending.get(key)?.lod !== lod)
             nextQueue.push(spatial?{key,x,y:cell.y,z,lod,d}:{key,x,z,lod,d})
         }
-      // New spatial mode validates the complete desired set before updating
-      // its observer signature or mutating any active/pending lease.
-      if(spatial){cx=a;cy=c;cz=b;requestKey=signature;queue=nextQueue}
+      // Admit the complete validated desired set before updating the observer
+      // signature or mutating queue/active/pending leases, in either mode.
+      cx=a;cz=b;if(spatial)cy=c;requestKey=signature;queue=nextQueue
       queue.sort((a, b) => a.d - b.d)
       for (const [key, p] of pending)
         if (wanted.get(key) !== p.lod) {

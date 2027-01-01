@@ -1,5 +1,6 @@
 import { gameSpec } from '../game.js'
 import { createFacialPresentation } from '@travessia/engine/facial'
+import { createPoseRelease } from '@travessia/engine/pose-clock'
 import { handhold } from './handholds.js'
 import * as T from '@travessia/engine/three'
 import {
@@ -100,7 +101,8 @@ function passenger(scene, yard, data, id) {
     )
     return { side, wrist }
   })
-  let last = 0
+  const stroke = createPoseRelease(gameSpec.rules.transferSeconds / 4)
+  let last = 0, owner
   const destination = new T.Vector3(),
     base = new T.Vector3()
   function draw(g, t, boat, menu, reducedMotion) {
@@ -115,12 +117,19 @@ function passenger(scene, yard, data, id) {
     const dt = clamp(elapsed, 0, 0.12)
     const response = 1 - Math.exp(-8 * Math.max(0, t - last))
     last = t
-    const swim = seated ? 0 : 0.55 * Math.sin(Math.PI * pull)
     const near = distance < 32 || seated
+    // Pool slots outlive a voyage. Expressions refer to the old swimmer.
+    if(owner && owner!==p)draw.clear()
+    if(owner!==p||seated||menu||!near)stroke.reset()
+    owner=p
+    const effort=seated?0:0.55*Math.sin(Math.PI*pull)
+    const swim=near&&!menu&&!seated?stroke.sample(t,effort,pull>0):effort
     root.visible = near
     silhouette.visible = !near
     if (near) {
-      const next=seated?'sit':swim>0.001?'swim':'tread'
+      // Match clip entries on the real intent. Only the sampled mix and
+      // height finish the interrupted stroke. The wake stays authoritative.
+      const next=seated?'sit':effort>0.001?'swim':'tread'
       motion.sample({ sit: lift, swim, tread: 1 - swim - lift }, phase, next)
       if (!presentation) animate(phase, 0.18 + 0.12 * Math.sin(phase * 4))
     }
@@ -166,7 +175,7 @@ function passenger(scene, yard, data, id) {
       time: phase, reducedMotion,
       lod: !near || !person.visible ? 'hidden' : distance > 12 && !seated ? 'far' : 'near',
     })
-    if (!seated && near) return { x, z, strength: 0.73 + swim * 0.86 }
+    if (!seated && near) return { x, z, strength: 0.73 + effort * 0.86 }
   }
   draw.present = (emotion, target, duration) => {
     presentation ??= createFacialPresentation(features)

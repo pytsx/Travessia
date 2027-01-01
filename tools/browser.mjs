@@ -12,6 +12,7 @@ execFileSync(process.execPath, ['tools/build.mjs', '--test', ...targets], { stdi
 if(games.includes('divina-comedia')){
   await import('../games/divina-comedia/tests/native-voice-smoke-browser.mjs')
   execFileSync(process.execPath,['tools/build.mjs','--test','--voice-fixture','divina-comedia'],{stdio:'inherit'})
+  await import('../games/divina-comedia/tests/brasa-arm-contact-browser.mjs')
 }
 // The compiled Studio proofs are independent of the game browser sessions.
 // Run them first for faster failure feedback; all game/renderer proofs below
