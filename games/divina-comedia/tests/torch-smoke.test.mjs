@@ -71,3 +71,54 @@ test('exposed torch rate uses the bounded live sourceGain in the same continuous
   assert.ok(p.stats.particles<=90&&p.stats.effects<=6);assert.equal(p.stats.droppedParticles,0)
  }finally{p.dispose()}
 })
+
+test('a renewed local field changes only new births, retires the exact previous plume and returns to scalar fallback',()=>{
+ const scene=new T.Scene(),cam=new T.PerspectiveCamera(65,16/9,.05,300),halo=new T.Group()
+ scene.add(halo);const f={halo,x:0,y:.86,z:-5,combustionY:.6,weatherExposure:{exposed:true},weatherGain:.8}
+ const p=torchSmokePresenter(scene,[f],1),g=p.root.children.find(m=>m.name==='VFX · Organic smoke').geometry
+ let missing=true
+ const local=()=>missing?undefined:{windX:-2.54,windZ:0}
+ const upper=()=>{let sum=0,n=0;const a=g.attributes.centerRadius;for(let i=0;i<g.instanceCount;i++)if(a.getY(i)>1.35){sum+=a.getX(i);n++}return sum/n}
+ const snapshot=()=>[...g.attributes.centerRadius.array.slice(0,g.instanceCount*4)]
+ const tick=()=>p.update(1/60,cam,local)
+ try{
+  for(let i=0;i<180;i++)tick()
+  assert.equal(p.stats.particles,24);assert.equal(p.exposure[0].gain,1);assert.equal(p.exposure[0].spatial,false)
+  const count=p.stats.particles,before=snapshot()
+  missing=false;p.update(0,cam,local)
+  assert.equal(p.stats.particles,count,'no existing billow is erased')
+  assert.deepEqual(snapshot(),before,'existing particles keep exact position and size')
+  assert.equal(p.exposure[0].spatial,true);assert.equal(p.exposure[0].gain,.8);assert(p.exposure[0].emitting)
+  for(let i=0;i<420;i++)tick()
+  assert.equal(p.stats.particles,19);assert.equal(p.stats.effects,1);assert(upper()<-.35)
+  const localUpper=upper(),regional=snapshot()
+  missing=true;p.update(0,cam,local)
+  assert.deepEqual(snapshot(),regional);assert.equal(p.exposure[0].gain,1);assert.equal(p.exposure[0].spatial,false)
+  for(let i=0;i<420;i++)tick()
+  assert.equal(p.stats.particles,24);assert.equal(p.stats.effects,1);assert(upper()>.1)
+  assert.equal(p.stats.droppedEffects,0);assert.equal(p.stats.droppedParticles,0)
+  console.log('source reacquire and fallback', {localUpper,scalarUpper:upper(),localCount:19,scalarCount:24})
+ }finally{p.dispose()}
+})
+test('rapid availability changes reuse both existing graph slots, preserve geometry/pool and never replay a stale recipe',()=>{
+ const scene=new T.Scene(),cam=new T.PerspectiveCamera(65,16/9,.05,300),halo=new T.Group();scene.add(halo)
+ const f={halo,x:0,y:.86,z:-5,combustionY:.6,weatherExposure:{exposed:true},weatherGain:.8}
+ const p=torchSmokePresenter(scene,[f],1),mesh=p.root.children.find(m=>m.name==='VFX · Organic smoke'),geometry=mesh.geometry,atlas=mesh.material.uniforms.atlas.value
+ let available=false
+ const local=()=>available?{windX:1,windZ:-2}:undefined
+ try{
+  for(let i=0;i<360;i++){
+   available=!(i%2)
+   p.update(1/60,cam,local)
+   assert(p.exposure[0].emitting);assert.equal(p.exposure[0].spatial,available)
+   assert.equal(p.exposure[0].gain,available?.8:1)
+   assert(p.stats.effects<=2&&p.stats.particles<=30&&p.stats.sources===1&&p.stats.drawCalls<=1)
+  }
+  assert.equal(p.stats.rngAllocations,2,'no emitter reallocation per frame')
+  assert.equal(p.stats.droppedEffects,0);assert.equal(p.stats.droppedParticles,0)
+  assert.equal(mesh.geometry,geometry);assert.equal(mesh.material.uniforms.atlas.value,atlas)
+  available=true
+  for(let i=0;i<360;i++)p.update(1/60,cam,local)
+  assert.equal(p.stats.effects,1);assert.equal(p.stats.particles,19)
+ }finally{p.dispose()}
+})
