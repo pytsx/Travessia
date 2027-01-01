@@ -1,4 +1,6 @@
-import {riverWetAt,riverSurfaceAt,region} from './land.js'
+import {riverWetAt,riverSurfaceAt,region,cell} from './land.js'
+import * as T from '@travessia/engine/three'
+import {voxelGeometry} from '@travessia/engine/voxel-world'
 
 const palette=['#e4c693','#95ad69','#737965','#368d99']
 const rgb=[[228,198,147],[149,173,105],[115,121,101],[54,141,153]]
@@ -14,7 +16,46 @@ export function terrainMapTile(land,x,z,authority=null){
 export function createMapWaterAuthority(world){
  const land=world?.land
  if(!land||!(world.active instanceof Map)||typeof world.surface!=='function')throw TypeError('Native map water authority')
- const ids=new WeakMap(),cache=new WeakMap(),bounds=new WeakMap();let serial=0
+ const ids=new WeakMap(),cache=new WeakMap(),bounds=new WeakMap(),rayMeshes=new WeakMap();let serial=0
+ // Observe durable voxel deltas only at a revision/change boundary. A
+ // rollback can reuse a revision number; native owner change invalidates
+ // this small column index too. No terrain query on the virgin dry map.
+ let editRevision=-1,editChange=-1,columns=new Map()
+ function affected(x,z){
+  const pages=world.pages
+  if(!pages)return false
+  if(pages.revision!==editRevision||world.changed!==editChange){
+   columns=new Map()
+   if(pages.revision)for(const [at] of pages.snapshot().deltas){
+    const [gx,,gz]=at.split(',').map(Number)
+    let row=columns.get(gx);if(!row){row=new Set();columns.set(gx,row)}row.add(gz)
+   }
+   editRevision=pages.revision;editChange=world.changed
+  }
+  if(!columns.size)return false
+  // A voxel edit changes the neighbouring dual triangle stars as well
+  // as the edited column. Use a conservative two-cell lattice halo.
+  const ix=Math.round(x/cell),iz=Math.round(z/cell)
+  for(let dx=-2;dx<=2;dx++){const row=columns.get(ix+dx);if(!row)continue
+   for(let dz=-2;dz<=2;dz++)if(row.has(iz+dz))return true
+  }
+  return false
+ }
+ const ray=new T.Raycaster(),material=new T.MeshBasicMaterial({side:T.DoubleSide}),
+  materials=land.materials?.map(()=>material)??[]
+ function nativeMaterial(meshes,x,z){
+  const objects=[]
+  for(const mesh of meshes){
+   let object=rayMeshes.get(mesh)
+   if(!object){object=new T.Mesh(voxelGeometry(mesh),materials);rayMeshes.set(mesh,object)}
+   objects.push(object)
+  }
+  ray.ray.origin.set(x,8,z);ray.ray.direction.set(0,-1,0)
+  // Same triangle group as the rendered/colliding voxel mesh, not the
+  // rounded column's categorical top (which can be an adjacent face).
+  const hit=ray.intersectObjects(objects,false)[0],index=hit?.face.materialIndex
+  return Number.isInteger(index)&&index>=0&&index<3?index:null
+ }
  const native=key=>{const page=world.active.get(key);return page?.lod===0?page.mesh:null}
  const id=mesh=>{if(!mesh)return 0;if(!ids.has(mesh))ids.set(mesh,++serial);return ids.get(mesh)}
  function overlaps(mesh,x,z){
@@ -27,19 +68,24 @@ export function createMapWaterAuthority(world){
   const radius=.013
   return x+radius>=box[0]&&x-radius<=box[2]&&z+radius>=box[1]&&z-radius<=box[3]
  }
- function token(x,z){
-  if(riverSurfaceAt(land,x,z)===null)return ''
+ function residentMeshes(x,z){
   const key=region(x,z),primary=native(key)
-  if(!primary)return ''
-  const [rx,rz]=key.split(',').map(Number),tokens=[id(primary)]
+  if(!primary)return []
+  const [rx,rz]=key.split(',').map(Number),meshes=[primary]
   // The 12 mm native surface cast can see a neighbouring seam. Include
   // only native mesh bounds that can intersect its projected footprint.
   for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){
    if(!i&&!j)continue
    const neighbour=native((rx+i)+','+(rz+j))
-   if(overlaps(neighbour,x,z))tokens.push(id(neighbour))
+   if(overlaps(neighbour,x,z))meshes.push(neighbour)
   }
-  return tokens.join(',')
+  return meshes
+ }
+ function token(x,z){
+  const edited=affected(x,z)
+  if(!edited&&riverSurfaceAt(land,x,z)===null)return ''
+  const meshes=residentMeshes(x,z)
+  return meshes.length?(edited?'m:':'w:')+meshes.map(id).join(','):''
  }
  function revision(){
   return [...world.active].filter(([,p])=>p.lod===0).map(([key,p])=>key+':'+id(p.mesh)).sort().join(';')
@@ -55,7 +101,13 @@ export function createMapWaterAuthority(world){
   // A bounded cache per live mesh handles the 0.5 m chart at unchanged
   // position. Weak keys release evicted pages; no durable rival terrain.
   if(!values.has(key)&&values.size>=1024)values.delete(values.keys().next().value)
-  const hit=world.surface(x,z),tile=Number.isFinite(hit?.y)?(riverWetAt(land,x,z,hit.y)?3:land.materialAt(x,z)):null
+  const edited=source.startsWith('m:'),water=riverSurfaceAt(land,x,z)!==null
+  // Preserve the rest-water decision and the exact #528 physical cast.
+  // No additional physical queries in the dry geological edit halo.
+  const hit=water?world.surface(x,z):null
+  const tile=water&&Number.isFinite(hit?.y)&&riverWetAt(land,x,z,hit.y)?3:
+   edited?nativeMaterial(residentMeshes(x,z),x,z):
+   Number.isFinite(hit?.y)?land.materialAt(x,z):null
   values.set(key,{source,tile})
   return tile
  }

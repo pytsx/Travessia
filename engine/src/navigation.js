@@ -177,12 +177,12 @@ export async function createTiledNavigationMesh({originX,originZ,minY,maxY,colum
   let query
   try{query=nativePathQuery(mesh,{cellHeight,maxStep,snapDistance})}
   catch(error){Raw.destroy(config);throw error}
-  let disposed=false
+  let disposed=false,revision=0
   const tiles=new Map(),key=(x,z)=>x+','+z
   const valid=(x,z)=>[x,z].every(Number.isSafeInteger)&&x>=0&&x<columns&&z>=0&&z<rows
   function add(x,z,input){
     if(disposed||!valid(x,z)||tiles.has(key(x,z)))throw Error('Invalid navigation tile add')
-    if(!input?.indices?.length){tiles.set(key(x,z),null);return false}
+    if(!input?.indices?.length){tiles.set(key(x,z),null);revision++;return false}
     const {vertices,triangles}=geometry(input.positions,input.indices,cellSize)
     const arrays=[new FloatArray(),new IntArray()],chunky=new RecastChunkyTriMesh()
     try{
@@ -192,10 +192,11 @@ export async function createTiledNavigationMesh({originX,originZ,minY,maxY,colum
       const result=generateTileNavMeshData(arrays[0],arrays[1],config,chunky,
         {x,y:z,bmin:[bx,minY,bz],bmax:[bx+tileSize,maxY,bz+tileSize]},{buildBvTree:true})
       if(!result.success)throw Error('Navigation tile failed: '+result.error)
-      if(!result.data){tiles.set(key(x,z),null);return false}
+      if(!result.data){tiles.set(key(x,z),null);revision++;return false}
       const joined=mesh.addTile(result.data,Detour.DT_TILE_FREE_DATA,0)
       if(statusFailed(joined.status)||!joined.tileRef){result.data.destroy();throw Error('Could not attach navigation tile')}
       tiles.set(key(x,z),joined.tileRef)
+      revision++
       return true
     }finally{chunky.destroy();for(const a of arrays)a.destroy()}
   }
@@ -204,10 +205,11 @@ export async function createTiledNavigationMesh({originX,originZ,minY,maxY,colum
     if(disposed||!tiles.has(k))return false
     const ref=tiles.get(k)
     if(ref){const removed=mesh.removeTile(ref);Raw.destroy(removed.raw)}
-    tiles.delete(k);return true
+    tiles.delete(k);revision++;return true
   }
   return {add,remove,path:query.path,has:(x,z)=>tiles.has(key(x,z)),get count(){return tiles.size},get nativeCount(){return [...tiles.values()].filter(Boolean).length},
-    dispose(){if(disposed)return;disposed=true;tiles.clear();query.dispose();Raw.destroy(config)}}
+    get revision(){return revision},
+    dispose(){if(disposed)return;disposed=true;revision++;tiles.clear();query.dispose();Raw.destroy(config)}}
 }
 
 // Budget path requests per fixed tick. A moving destination invalidates a
@@ -217,6 +219,9 @@ export function routePlanner(mesh, surface, { agents, queries, inside = () => tr
   if (![agents, queries].every(n => Number.isSafeInteger(n) && n >= 0))
     throw new RangeError('Invalid navigation budget')
   let remaining = 0
+  // A planner only owns corridors it queried against its current topology.
+  // Keep this metadata private; actor navigation snapshots retain their shape.
+  const topology = new WeakMap()
   const point = ({ x, z }) => ({ x, y: surface.height(x, z), z })
   function waypoint(actor, target, index) {
     if (index >= agents || !inside(actor) || !inside(target)) {
@@ -224,6 +229,9 @@ export function routePlanner(mesh, surface, { agents, queries, inside = () => tr
       return target
     }
     let route = actor.navigation
+    const revision = mesh.revision
+    if (route && (!topology.has(route) || topology.get(route) !== revision))
+      actor.navigation = route = null
     if (route?.target !== target || distanceXZ(route, target) > 0.75) {
       if (remaining <= 0) return target
       remaining--
@@ -236,6 +244,7 @@ export function routePlanner(mesh, surface, { agents, queries, inside = () => tr
         if (points.length > 2) stats.detours++
       } else stats.fallbacks++
       route = actor.navigation = { target, x: target.x, z: target.z, points: points ?? [], index: 0 }
+      topology.set(route, revision)
     }
     while (route.index < route.points.length && distanceXZ(actor, route.points[route.index]) < 0.08)
       route.index++
