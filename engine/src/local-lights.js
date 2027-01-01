@@ -110,11 +110,14 @@ export function createSpatialPointLightPool(scene,sources,{quality=1,budget=defi
   if(disposed)throw Error('Spatial light pool disposed')
   if(!camera?.isCamera||!Number.isFinite(dt)||dt<0)throw RangeError('Spatial light elapsed time')
   if(!n)return
-  const p=camera.position,e=camera.matrixWorld.elements,dx=-e[8],dz=-e[10],length=Math.hypot(dx,dz),ux=length>1e-5?dx/length:0,uz=length>1e-5?dz/length:0
+  // Parent rigs move the rendered eye without changing its local position.
+  // Refresh only the ancestor chain; detached cameras retain the existing path.
+  if(camera.parent)camera.updateWorldMatrix(true,false)
+  const e=camera.matrixWorld.elements,px=camera.parent?e[12]:camera.position.x,pz=camera.parent?e[14]:camera.position.z,dx=-e[8],dz=-e[10],length=Math.hypot(dx,dz),ux=length>1e-5?dx/length:0,uz=length>1e-5?dz/length:0
   // No hard viewport cutoff: a lamp behind the eye illuminates nearby
   // surfaces. A forward aperture also retains lighting on the viewed path.
   for(const r of rows){
-   const x=r.source.x-p.x,z=r.source.z-p.z,k=Math.max(0,Math.min(budget.aperture,x*ux+z*uz))
+   const x=r.source.x-px,z=r.source.z-pz,k=Math.max(0,Math.min(budget.aperture,x*ux+z*uz))
    r.score=.58*Math.hypot(x,z)+.42*Math.hypot(x-k*ux,z-k*uz)
   }
   rank.sort((a,b)=>a.score-b.score||a.id-b.id)
