@@ -256,7 +256,19 @@ export function makeWorld(doc,ecologySnapshot=null,weather=null,{assets,collecti
     const crossing=river?crossingGeometryPlan(field):null
     const corridor=crossing?{shape:'box',x:0,z:(crossing.span[0]+crossing.span[1])/2,
       halfX:Math.max(crossing.halfWidth,...crossing.strips.map(s=>s.width/2)),halfZ:(crossing.span[1]-crossing.span[0])/2}:null
-    const create=(entries,snapshot=ecologySnapshot,reserve=true)=>livingEnvironment({field,extent,genesisFrame,recipe:doc.ecology,climatology:origin,
+    // The existing corridor migration may probe several historical reserve
+    // identities. Gênese applies its terrain delta before ecology checkpoint
+    // admission. Keep one bounded pre-formation bed only for this recovery
+    // path; each probe must start from the same native authored authority.
+    const baseFormation=ecologySnapshot&&corridor&&native?.spec.valley&&doc.ecology.genesis?
+      {heights:field.heights.slice(),genesis:field.genesis,hadGenesis:Object.hasOwn(field,'genesis')}:null
+    const restoreFormation=()=>{
+      if(!baseFormation)return
+      field.heights.set(baseFormation.heights)
+      if(baseFormation.hadGenesis)field.genesis=baseFormation.genesis
+      else delete field.genesis
+    }
+    const create=(entries,snapshot=ecologySnapshot,reserve=true,report=true)=>livingEnvironment({field,extent,genesisFrame:report?genesisFrame:undefined,recipe:doc.ecology,climatology:origin,
       protectedSites:[...entries,...protections,...(reserve&&corridor?[corridor]:[])],
       paths:field.spec.paths??[],readOnlyBed:!!water||!!native?.spec.valley,snapshot})
     try{field.ecology=create(sites)}catch(error){
@@ -268,19 +280,32 @@ export function makeWorld(doc,ecologySnapshot=null,weather=null,{assets,collecti
       if(!ecologySnapshot||!corridor||!native?.spec.valley||!(error instanceof RangeError)||error.message!=='Memória ecológica incompatível com este território.')throw error
       let previous
       for(const entries of [sites,...(spawns??[]).map(spawn=>[oldSpawn(spawn)])]){
-        try{previous=create(entries,ecologySnapshot,false);break}catch(e){
+        try{restoreFormation();previous=create(entries,ecologySnapshot,false,!baseFormation);break}catch(e){
           if(!(e instanceof RangeError)||e.message!==error.message)throw e
         }
       }
       if(!previous)throw error
-      const target=create(sites,null),oldById=new Map(previous.points.map(p=>[p.id,p])),newById=new Map(target.points.map(p=>[p.id,p]))
+      const historical=baseFormation?{heights:field.heights.slice(),grid:field.genesis.grid}:null
+      restoreFormation()
+      const target=create(sites,null,true,!baseFormation),oldById=new Map(previous.points.map(p=>[p.id,p])),newById=new Map(target.points.map(p=>[p.id,p]))
+      // An ecology history from another physical formation cannot be made
+      // compatible by relabelling its identity. Exact native Gênese channels
+      // and terrain must agree, in addition to the existing custody checks.
+      if(historical){
+        const equal=(a,b)=>a.length===b?.length&&a.every((value,i)=>Object.is(value,b[i]))
+        const next=field.genesis.grid
+        if(!equal(historical.heights,field.heights)||Object.keys(historical.grid).length!==Object.keys(next).length||
+           Object.entries(historical.grid).some(([k,values])=>!equal(values,next[k])))
+          throw RangeError('Memória ecológica incompatível com a formação reservada da ponte. O progresso anterior foi preservado.')
+      }
       if(ecologySnapshot.removed.some(id=>{
         const a=oldById.get(id),b=newById.get(id)
         return !a||!b||a.kind!==b.kind||a.x!==b.x||a.y!==b.y||a.z!==b.z||a.scale!==b.scale||a.yaw!==b.yaw||a.tint!==b.tint
       }))throw RangeError('Memória ecológica incompatível com o corredor reservado da ponte. O progresso anterior foi preservado.')
       // The solver revalidates deposited coordinates, all parcels and clock;
       // if a deposited object lies inside the new reserve, it must refuse.
-      field.ecology=create(sites,{...ecologySnapshot,identity:target.checkpoint().identity})
+      restoreFormation()
+      field.ecology=create(sites,{...ecologySnapshot,identity:target.checkpoint().identity},true,!baseFormation)
     }
     field.surfaceMaterialAt??=field.ecology.materialAt
   }
