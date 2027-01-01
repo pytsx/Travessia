@@ -12,7 +12,24 @@ const host={
   name:'physical-ab',
   setup(build){
     build.onLoad({filter:/field-r5\.mjs$/},({path})=>{
-      const source=readFileSync(path,'utf8')
+      let source=readFileSync(path,'utf8')
+      // Keep the nine original visits intact. The matched browser case
+      // is an additional campaign input, selected explicitly by name.
+      if(process.argv.includes('campaign')){
+        const table='const visits=['
+        if(!source.includes(table))throw Error('Changed visit table')
+        const witness='const r=g.dizimoPilot.receipts.find(r=>r.id===a.id)'
+        if(!source.includes(witness))throw Error('Changed Dízimo observer')
+        source=source.replace(table,table+"['campaign',234903,5.65,0,21],")
+          .replace(witness,witness+`
+            if(r?.phase==='controlled'||(r?.returns&&!rows.at(-1)?.returns)){
+              const bone=cast.pool.get(a).run.articulated.rig.bones.pelvis
+              r.pelvis={
+                at:bone.getWorldPosition(bone.position.clone()).toArray(),
+                q:bone.getWorldQuaternion(bone.quaternion.clone()).toArray()
+              }
+            }`)
+      }
       const mark='g.researchRuntime=runtime'
       if(!source.includes(mark))throw Error('Changed field harness')
       return {contents:source.replace(mark,mark+';g.activeControl='+String(process.env.ACTIVE==='1'))}
