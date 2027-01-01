@@ -1106,7 +1106,6 @@ function dispatch(type, data) {
     if(previousBridge?.committed&&connectionRuntime){
       previousBridge.lifecycle.add('next-link',(function*(){
         if(game!==owner||view!==ownerView)return
-        while(previousBridge.lifecycle.pending.includes('prepare-upcoming')||previousBridge.lifecycle.pending.includes('release-source'))yield
         const prepared=yield* connectionRuntime.prepareCampaignLinkSteps(owner,previousBridge.upcoming)
         if(!prepared)return
         prepared.progressive=true
@@ -1114,7 +1113,7 @@ function dispatch(type, data) {
         const next=yield* connectionRuntime.attachCampaignLinkSteps(ownerView,owner,prepared)
         if(game===owner&&view===ownerView&&ownerView.campaignBridge===previousBridge)ownerView.campaignBridge=next
         else next.dispose()
-      })())
+      })(),{after:['prepare-upcoming','release-source']})
     }
     return
   }
