@@ -44,8 +44,9 @@ async function boot() {
   if((dataIn.version===4)!==genesis)throw Error('Gênese do slot incompatível')
   if((dataIn.climatologyKey??null)!==climatologyKey)throw Error('Climatologia do slot incompatível')
   let basinPilot,mountVesselUI
+  const permitWaterPlacement=((typeof __WATER_PREVIEW__!=='undefined'&&__WATER_PREVIEW__)||(__TEST__&&basinMode))?(await import('./conserved-basin-placement.js')).createConservedPlacementAuthority(()=>basinPilot):null
   const work=groundToolAuthority(),pickup=pickupAuthority()
-  const game=await farm(dataIn,{presentGenesis:steps=>presentGenesis(steps,loading,'Veredas',seed),mesher:query.get('mesher')??'dual',...((typeof __WATER_PREVIEW__!=='undefined'&&__WATER_PREVIEW__)||__TEST__&&basinMode?{afterTerrainEdit:tx=>basinPilot?.edited(tx)}:{}),...(waterCultivation||waterNetwork?{soilHydrationAt:(b,tick,mode)=>basinPilot?.hydrationAt(b,tick,mode)??0}:{}),posedWoodContact:true,environmentalSchedule:__TEST__&&query.get('environmentalSchedule')==='1',authorizePickup:pickup.authorize,authorizeToolFor:(tool,selection)=>tool==='axe'||selection&&work.supports(tool,selection)?work.authorizeTool:undefined})
+  const game=await farm(dataIn,{presentGenesis:steps=>presentGenesis(steps,loading,'Veredas',seed),mesher:query.get('mesher')??'dual',...((typeof __WATER_PREVIEW__!=='undefined'&&__WATER_PREVIEW__)||__TEST__&&basinMode?{afterTerrainEdit:tx=>basinPilot?.edited(tx)}:{}),...(waterCultivation||waterNetwork?{soilHydrationAt:(b,tick,mode)=>basinPilot?.hydrationAt(b,tick,mode)??0}:{}),...(permitWaterPlacement?{permitWaterPlacement}:{}),posedWoodContact:true,environmentalSchedule:__TEST__&&query.get('environmentalSchedule')==='1',authorizePickup:pickup.authorize,authorizeToolFor:(tool,selection)=>tool==='axe'||selection&&work.supports(tool,selection)?work.authorizeTool:undefined})
   const {world}=game,{data,player}=world
   if(data.seed!==seed)throw Error('O save pertence a outra seed')
   const structural=query.get('matter')==='2',adaptiveDetail=query.get('finishDetail')==='1'

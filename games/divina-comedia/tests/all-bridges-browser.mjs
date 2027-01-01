@@ -249,6 +249,22 @@ async function run(c){
     assert(last.kills>=initial.killCount+c.encounterIds.length,'native kills or assists')
     const clearedSave=await saved();assert.equal(clearedSave.chapter,c.from);assert.equal(clearedSave.connection.checkpoint,'cleared')
     assert.deepEqual(clearedSave.connection.defeated.sort((a,b)=>a-b),c.encounterIds)
+    // The existing cleared checkpoint was captured by the active native
+    // bridge. Read its two receiver observations without ticking or saving
+    // again, changing weather, or rewriting either visit.
+    const bridgeWetness=await page.evaluate(()=>{
+      const g=lab.game,regions=g.materialState.regions,source=regions.find(r=>r.environment===g.environment),destination=regions.find(r=>r!==source)
+      const observe=r=>({wet:r.environment.wet,tick:Math.round(r.climate.fieldTime*60)})
+      return {source:observe(source),destination:observe(destination),clock:Math.round(g.climate.fieldTime*60)}
+    })
+    const sourceWet=clearedSave.levels[c.from].props.materialWet,destinationWet=clearedSave.levels[c.to].props.materialWet
+    for(const [marker,observed,chapter] of [[sourceWet,bridgeWetness.source,c.from],[destinationWet,bridgeWetness.destination,c.to]]){
+      assert.equal(marker?.version,1,'active bridge must retain both material owners')
+      assert.equal(marker.chapter,chapter);assert.equal(marker.seed,data.seeds[chapter])
+      assert.equal(marker.weatherSeed,data.seeds[0])
+      assert.equal(marker.wet,observed.wet);assert.equal(marker.tick,observed.tick)
+      assert.equal(marker.tick,bridgeWetness.clock)
+    }
     await snap('03-cleared')
     const optics=await checkSceneAtmosphere(page,'#world',c.id+'-bridge',{out,frozen:true,minimum:.7})
     assert.ok(optics.far<30,'bridge envelope preserves severe local obscuration')

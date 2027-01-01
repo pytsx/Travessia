@@ -233,6 +233,10 @@ export async function play(save,options) {
       const point=world.surface(x+i*r.width/2,z+j*r.depth/2)
       check(point && Math.abs(b.y-point.y)<.2,'Escolha uma área plana e seca')
     }
+    if(options?.permitWaterPlacement){
+      const colliders=plans[kind].colliders.map(c=>({...c,x:b.x+c.x,z:b.z+c.z,bottom:b.y+c.bottom,top:b.y+c.top}))
+      check(options.permitWaterPlacement(colliders),'A construção ocupa água conservada')
+    }
     data.buildings.push(b)
     solidsAt=-1
     try {syncBuildings()} catch(e){data.buildings.pop();throw e}
@@ -267,6 +271,8 @@ export async function play(save,options) {
               !data.buildings.some(p=>intersects(p,recipes[p.kind].width/2,recipes[p.kind].depth/2)),
               'Espaço ocupado')
           }
+          if(!removing&&options?.permitWaterPlacement)
+            check(options.permitWaterPlacement(part.colliders),'A construção ocupa água conservada')
         }
       })
       const cost=result.added.length-result.removed.length
