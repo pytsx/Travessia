@@ -1,7 +1,8 @@
-import { climate,spatialClimate,worldClimate,fixedStep,clamp } from '@travessia/engine'
+import { climate,spatialClimate,worldClimate,fixedStep } from '@travessia/engine'
 import {livingCover} from './genesis.js'
 import {createEnvironmentalScheduler} from '@travessia/engine/environment-scheduler'
-import { regionalClimateSource,createRegionalMaterialState,regionalMaterialCell } from '@travessia/engine/regional-material-state'
+import { regionalClimateSource } from '@travessia/engine/regional-material-state'
+import { defineCropGrowthProfile,advanceCropBed } from '@travessia/engine/crop-growth'
 import { gameSpec } from '../game.js'
 import { edition } from './edition.js'
 import { check,uint } from './world.js'
@@ -13,6 +14,7 @@ import {nativeDryFootprint,savedDryElevation} from './dry-footprint.js'
 export const wheat={name:'Trigo',seconds:edition?.mission.seconds??9,waterMin:.17,waterIdeal:.6,
   temperature:.56,soil:{'dry-loam':1,'river-sand':.38,'fractured-scree':0},
   stages:['Semeado','Broto','Espiga','Maduro']}
+const growthProfile=defineCropGrowthProfile({version:1,...wheat})
 const boundary=tick=>Math.floor(tick/60)*60
 const unit=n=>Number.isFinite(n)&&n>=0&&n<=1
 
@@ -86,41 +88,16 @@ export function bedAt(seed,x,y,z,material,tick,climatology=null) {
 }
 export const stage=b=>!b.planted?'Canteiro':wheat.stages[Math.floor(b.growth*3)]
 export const yieldOf=b=>b.growth<1?0:Math.max(1,Math.round(5*b.quality/b.age))
-function storage(b) {
-  // Each managed bed can be irrigated separately, even within a shared
-  // meteorological cell. Keep only the authoritative scalar and its tick.
-  const c=regionalMaterialCell(b.x,b.z)
-  const checkpoint=b.last?{version:1,tick:b.last,cells:[[c.ix,c.iz,b.moisture,b.last]],active:[c.key]}:undefined
-  return {soil:createRegionalMaterialState({initialMoisture:b.moisture,checkpoint,residentLimit:1,retainedLimit:1}),
-    bounds:[{minX:c.x-1,maxX:c.x+1,minZ:c.z-1,maxZ:c.z+1}]}
-}
 export function advanceBed(seed,b,tick,climatology=null,soilHydrationAt=null,weatherCache=null) {
   const until=boundary(tick)
   if(until<=b.last)return
   if(weatherCache)check(weatherCache.seed===seed&&weatherCache.climatology===climatology,'Cache climático incompatível')
-  const {soil,bounds}=storage(b), grid=weatherCache?null:weatherGrid(seed,b.x,b.z,4,climatology)
-  // Moisture keeps evolving through harvest and fallow periods. The
-  // slowest relaxation is .0675/s. After 600 s its memory is below 3e-18.
-  while(b.last<until) {
-    const growing=b.planted && b.growth<1
-    const next=growing?b.last+60:Math.max(b.last+60,until-36000)
-    const source=weatherCache?weatherCache.sourceAt(b.x,b.z,next):grid.update(next)
-    soil.step(next,bounds,source)
-    b.moisture=soil.moistureAt(b.x,b.z)
-    b.last=next
-    if(!growing)continue
-    const warmth=source.sampleAt(b.x,b.z).temperature
-    const thermal=clamp(1-1.55*Math.abs(warmth-wheat.temperature),.35,1)
-    // The optional physical reservoir is a normalized contribution, not
-    // the legacy weather moisture itself. No retroactive water injection.
-    const extra=soilHydrationAt?.(b,next)??0
-    check(unit(extra),'Umidade física inválida')
-    const hydration=clamp((Math.min(1,b.moisture+extra)-wheat.waterMin)/(wheat.waterIdeal-wheat.waterMin),0,1)
-    const suitability=thermal*wheat.soil[b.material]
-    b.growth=Math.min(1,b.growth+suitability*(.09+.91*hydration)/wheat.seconds)
-    b.quality+=suitability*hydration
-    b.age++
-  }
+  let grid
+  advanceCropBed(growthProfile,b,tick,{soilHydrationAt,sourceAt(x,z,next){
+    if(weatherCache)return weatherCache.sourceAt(x,z,next)
+    grid??=weatherGrid(seed,x,z,4,climatology)
+    return grid.update(next)
+  }})
 }
 const bedBox=(x,z)=>({x,z,halfX:.62,halfZ:.62})
 function validateBeds(data,land) {

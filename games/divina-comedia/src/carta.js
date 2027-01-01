@@ -77,6 +77,11 @@ export function chart(g,{layer='terrain',snapshot=null}={}) {
   map.setAttribute('aria-label', inset?'Carta regional de referência e trajeto conhecido da ponte com sua posição; não indica residência':legend?'Mapa de '+legend.label.toLowerCase()+' com sua posição, ponte, passagem e objetivo':'Mapa topográfico com sua posição, ponte, passagem e objetivo')
   const c = map.getContext('2d'),
     f = g.field
+  // A normal regional field is immutable for its identity. The optional
+  // heightfield visit intentionally keeps a stable facade through commits;
+  // only its actual owner's committed revision invalidates the raster.
+  const visit=g.heightfieldVisit
+  const terrainRevision=visit?.field===f&&visit.receiver?.field===f?visit.receiver.revision:undefined
   const image = staticTerrain.get(f,()=>{
     const image = c.createImageData(560, 560)
     for (let j = 0; j < 560; j++)
@@ -93,7 +98,7 @@ export function chart(g,{layer='terrain',snapshot=null}={}) {
         image.data[index + 3] = 255
       }
     return image
-  })
+  },terrainRevision)
   c.putImageData(image, 0, 0)
   if(legend)paintClimateMap(c,layer,snapshot,projection,document)
   c.save()

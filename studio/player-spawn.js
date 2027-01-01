@@ -7,7 +7,15 @@ export function validatePlayerSpawn(value){
  if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).length!==4||Object.keys(value).some(k=>!['version','x','z','yaw'].includes(k))||value.version!==1||![value.x,value.z,value.yaw].every(Number.isFinite)||Math.abs(value.yaw)>Math.PI)throw new RangeError('Ponto inicial inválido: use versão 1, coordenadas x/z e yaw em radianos.')
  return value
 }
-export function resolvePlayerSpawn(value,{field,obstacles=[],radius=.36,maxStep=.28}={}){
+export function resolvePlayerSpawn(value,options){
+ return resolveSpawn(value,options,true)
+}
+// Mission/visit targets are not new player spawns. Preserve their former
+// dry-admission contract until aquatic objectives have an explicit policy.
+export function resolveCampaignTarget(value,options){
+ return resolveSpawn(value,options,false)
+}
+function resolveSpawn(value,{field,obstacles=[],radius=.36,maxStep=.28}={},checkAuthoredRiver=false){
  if(validatePlayerSpawn(value)===undefined)return {position:{...legacy},legacy:true}
  const {x,z,yaw}=value,position={x,z,yaw},body={...position,y:0,r:radius}
  if(!field?.bounds||typeof field.height!=='function'||![field.bounds.x,field.bounds.z,radius,maxStep].every(Number.isFinite)||radius<=0||maxStep<0||Math.abs(x)+radius>field.bounds.x||Math.abs(z)+radius>field.bounds.z)throw new RangeError('Ponto inicial fora do terreno jogável.')
@@ -15,7 +23,8 @@ export function resolvePlayerSpawn(value,{field,obstacles=[],radius=.36,maxStep=
  for(let i=0;i<8;i++){const a=i*Math.PI/4;samples.push(field.height(x+radius*Math.cos(a),z+radius*Math.sin(a)))}
  if(!samples.every(Number.isFinite)||samples.some(h=>Math.abs(h-base)>maxStep))throw new RangeError('Ponto inicial sem apoio seguro no terreno.')
  if(blocked(obstacles,body,body,radius))throw new RangeError('Ponto inicial bloqueado por objeto físico.')
- if((field.submerged?.(body,0,1)??0)>.01||(field.shallowWater?.submerged?.(body,0,1)??0)>.01)throw new RangeError('Ponto inicial submerso.')
+ if((field.submerged?.(body,0,1)??0)>.01||(field.shallowWater?.submerged?.(body,0,1)??0)>.01||
+  checkAuthoredRiver&&(field.riverWater?.submerged?.(body,0,1)??0)>.01)throw new RangeError('Ponto inicial submerso.')
  return {position,ground:base,legacy:false}
 }
 
@@ -27,7 +36,9 @@ export function resolveCampaignCheckpoint(value,{field,obstacles=[],physics,resi
  if(![x,y,z,yaw,pitch].every(Number.isFinite)||Math.abs(y)>.3||Math.abs(pitch)>1.6)throw RangeError('Posição da partida inválida.')
  const requested={version:1,x,z,yaw:Math.atan2(Math.sin(yaw),Math.cos(yaw))}
  let onGround=true
- try{resolvePlayerSpawn(requested,{field,obstacles,radius,maxStep})}catch(error){
+ // New authored river spawns must be dry. Keep previously admitted runtime
+ // checkpoint poses readable until their aquatic resume policy is defined.
+ try{resolveSpawn(requested,{field,obstacles,radius,maxStep},false)}catch(error){
   if(!(error instanceof RangeError)||error.message!=='Ponto inicial bloqueado por objeto físico.')throw error
   onGround=false
  }

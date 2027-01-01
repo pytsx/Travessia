@@ -11,9 +11,12 @@ import {createInterface} from 'node:readline'
 import {once} from 'node:events'
 import {performance} from 'node:perf_hooks'
 import {summarize,verifyStudy} from './c02-receipts.mjs'
+import {reviewStatusProof} from './c02-review-status-proof.mjs'
 
 const out='dist/c02',html='dist/studio.html'
 mkdirSync(out,{recursive:true})
+const qa=reviewStatusProof(out)
+let baselineComplete=false
 const file=n=>out+'/'+n, sha=p=>createHash('sha256').update(readFileSync(p)).digest('hex')
 const git=(...args)=>execFileSync('git',args,{encoding:'utf8'}).trim()
 const start=performance.now()
@@ -108,15 +111,17 @@ try{
   page.setDefaultTimeout(240000)
   await page.route(/^https?:/,route=>{
     if(new URL(route.request().url()).origin===url)return route.continue()
-    receipt.errors.push('Solicitação externa bloqueada');save();return route.abort()
+    if(baselineComplete)qa.fail(Error('Solicitação externa bloqueada após C02'))
+    else{receipt.errors.push('Solicitação externa bloqueada');save()}
+    return route.abort()
   })
   const pending=new Map()
-  page.on('request',r=>{if(/^https?:/.test(r.url())&&new URL(r.url()).origin===url){
+  page.on('request',r=>{if(!baselineComplete&&/^https?:/.test(r.url())&&new URL(r.url()).origin===url){
     const item={path:new URL(r.url()).pathname,method:r.method(),at:elapsed()};pending.set(r,item);receipt.requests.push(item)
   }})
   page.on('response',r=>{const item=pending.get(r.request());if(item)item.status=r.status()})
-  page.on('pageerror',()=>{receipt.errors.push('Erro JavaScript na página');save()})
-  page.on('crash',()=>{receipt.errors.push('Chromium encerrou o renderer');save()})
+  page.on('pageerror',()=>{if(baselineComplete)qa.fail(Error('Erro JavaScript após C02'));else{receipt.errors.push('Erro JavaScript na página');save()}})
+  page.on('crash',()=>{if(baselineComplete)qa.fail(Error('Chromium encerrou o renderer após C02'));else{receipt.errors.push('Chromium encerrou o renderer');save()}})
   // Passive DOM observation only. No writes to application elements, storage,
   // selected policy, timeline, play state, or inputs.
   await page.addInitScript(()=>{
@@ -158,6 +163,7 @@ try{
   assert.ok(receipt.requests.some(r=>r.path==='/motor/history'&&r.status===200))
   await done({scenario,connection,presentation,policy:trainingFingerprint(model),reference:'R4 v8 physical A',
     discoverability:{scenarioHidden:!scenario.visible,trainerStatusHidden:!connection.visible}})
+  await qa.measuredTask(page,'N01',initialSeed)
   begin('N02',false)
   // The real initial replay can be paused at a nonzero impact-relative frame.
   // Observe it first; do not insert a redundant interaction when already ready.
@@ -225,6 +231,7 @@ try{
   if(!next.visible)current.strict=false
   await done({automatic,beforeSeed:initialSeed,afterSeed,scenario:next,presentation:presentationNext,
     discoverability:{scenarioHidden:!next.visible},nonStrictReason:automatic?'C01 registrou clique explícito; C02 transição automática observada':!next.visible?'Identidade da tomada não visível no modo focado':null})
+  await qa.measuredTask(page,'N08',afterSeed)
   begin('N04',false)
   await click(ui('focus'),'Acompanhar treino')
   await waitText(ui('connection'),/Python local conectado/)
@@ -255,14 +262,20 @@ try{
   await done({...verified,sha256:sha(file('Estudo.json')),nativeReceiptSha256:sha(file('rounds/'+rounds[0]))})
   receipt.timeline=await page.evaluate(()=>window.__uxC02Observer.timeline)
   receipt.summary=summarize(receipt);assert.equal(receipt.summary.complete,true)
+  baselineComplete=true;save()
+  await qa.postMeasured({page,browser,trainer,html})
+  qa.finish()
 }catch(error){
+  // Additional visual QA failure must fail the official job but cannot
+  // retroactively alter the already completed eight-task C02 receipt.
+  if(baselineComplete){qa.fail(error);throw Error('C02 concluída; prova visual AP32 reprovada. Consulte ap32-status-proof.json')}
   // Keep partial receipts without counting failed/unverified tasks. No retries.
   if(current?.status==='running'){current.status='failed';current.elapsedMs=elapsed()-current.startedMs}
   receipt.errors.push(error.name+': '+String(error.message).replace(/https?:\/\/[^\s]+/g,'[url]').slice(0,350))
   if(page){try{await page.screenshot({path:file('failure.png'),timeout:10000})}catch{}}
   throw Error('C02 não concluída; consulte receipt.json e evidências parciais')
 }finally{
-  if(page){try{receipt.timeline=await page.evaluate(()=>window.__uxC02Observer.timeline)}catch{}}
+  if(page&&!baselineComplete){try{receipt.timeline=await page.evaluate(()=>window.__uxC02Observer.timeline)}catch{}}
   try{receipt.summary=summarize(receipt)}catch{receipt.errors.push('Recibo inválido: verificador recusou a contagem');receipt.summary={complete:false}}
   save();await browser?.close().catch(()=>{});trainer?.kill()
 }

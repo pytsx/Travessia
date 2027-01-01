@@ -47,13 +47,16 @@ export function checkpointStorage({storage,app,schema,revision,type,version=1,va
   const scope={app,schema,revision,type},key=scopeKey(scope),journalKey=key+'/journal'
   const parse=raw=>unpack(raw,scope,version,validate,migrate)
   const read=()=>{try{return parse(storage().getItem(key))}catch{return result('unavailable')}}
-  function write(value,{expectedSerial}={}){
+  function write(value,{expectedSerial,expectedRaw}={}){
     if(!valid(validate,value))return result('invalid')
     try{
-      const s=storage(),previous=parse(s.getItem(key))
+      const s=storage(),previousRaw=s.getItem(key),previous=parse(previousRaw)
       if(!['missing','ok'].includes(previous.status))return previous
       const serial=previous.serial??0
       if(expectedSerial!==undefined&&expectedSerial!==serial)return result('conflict')
+      // Opt-in ownership guard: a cleared/recreated slot can reuse a serial.
+      // Match the exact observed predecessor in the same synchronous write.
+      if(expectedRaw!==undefined&&expectedRaw!==previousRaw)return result('conflict')
       if(serial>=Number.MAX_SAFE_INTEGER)return result('conflict')
       let raw
       try{raw=checkpointJSON(envelope(scope,version,serial+1,value))}

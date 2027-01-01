@@ -6,6 +6,8 @@ on:
       - 'tools/studio/c02-neural-browser.mjs'
       - 'tools/studio/c02-receipts.mjs'
       - 'tests/studio-c02-receipts.test.mjs'
+      - 'tools/studio/c02-review-status-proof.mjs'
+      - 'tests/studio-c02-review-status-proof.test.mjs'
   workflow_dispatch:
 
 permissions:
@@ -27,7 +29,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: npm ci
-      - run: node --test tests/studio-c02-receipts.test.mjs
+      - run: node --test tests/studio-c02-receipts.test.mjs tests/studio-c02-review-status-proof.test.mjs tests/studio-motor-review-status.test.mjs
       - name: Chromium oficial fixado pelo lock do Playwright
         shell: bash
         run: |

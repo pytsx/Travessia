@@ -6,7 +6,7 @@ import {surfaceBakeCache,surfaceBytes,surfaceDetailResidency,surfacePool} from '
 export function studioSurfaceDetail(){
  const cache=surfaceBakeCache(),pool=surfacePool({budgetBytes:surfaceBytes(2),bakeCache:cache,cooperativeFallback:true})
  const uses=new Set(),vp=new T.Matrix4(),frustum=new T.Frustum(),bounds=new T.Box3(),sphere=new T.Sphere()
- let selector=null,previous=null,retiring=false
+ let selector=null,previous=null,retiring=false,activeKey=null,activeSource=null
  function setMaps(use,source){
    // All the occurrences have their own clone, including those sharing a
    // recipe. Keep the AO slot free if its coat already uses packed R.
@@ -16,10 +16,14 @@ export function studioSurfaceDetail(){
  }
  function bind(key,source){
    for(const use of uses)setMaps(use,use.key===key?source:use.base)
+   activeKey=key;activeSource=source
  }
  function register(root,lease,response){
    const use={root,material:response.material,base:lease.material,recipe:lease.recipe,key:JSON.stringify(lease.recipe)}
    uses.add(use)
+   // The selector publishes only on a change of recipe. Occurrences added
+   // while that recipe is already resident must borrow the same maps now.
+   if(use.key===activeKey)setMaps(use,activeSource)
    selector??=surfaceDetailResidency(pool)
    return {dispose(){
      if(!uses.delete(use))return

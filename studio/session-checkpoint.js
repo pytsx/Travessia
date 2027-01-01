@@ -27,7 +27,7 @@ export function studioSessionCheckpoint(doc,assets,storage=()=>globalThis.sessio
   const revision=checkpointChecksum(checkpointJSON({world:validate(doc),models}))
   const port=checkpointStorage({storage,app:'travessia-studio',schema:'continuous-preview',revision,type:'session',validate:valid})
   const entry=port.read()
-  let serial=entry.serial??0,status=entry.status,denied=false
+  let serial=entry.serial??0,predecessor=entry.raw??null,status=entry.status,denied=false
   return Object.freeze({
     entry,revision,
     get status(){return status},
@@ -35,9 +35,9 @@ export function studioSessionCheckpoint(doc,assets,storage=()=>globalThis.sessio
     write(zone,body){
       if(denied||!['missing','ok'].includes(status))return
       const value={zone,x:body.x,z:body.z,yaw:body.yaw,pitch:body.pitch}
-      const next=port.write(value,{expectedSerial:serial})
+      const next=port.write(value,{expectedSerial:serial,expectedRaw:predecessor})
       status=next.status
-      if(status==='ok')serial=next.serial
+      if(status==='ok'){serial=next.serial;predecessor=next.raw}
     }
   })
 }

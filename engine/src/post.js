@@ -498,6 +498,8 @@ export class PostProcess {
     if(row){row.hdrResized=resized>0;row.hdrTargetsResized=resized;row.hdrPasses=0}
     const { width: w, height: h } = this.world
     const output = gl.getRenderTarget(),
+      outputFace = gl.getActiveCubeFace?.() ?? 0,
+      outputMip = gl.getActiveMipmapLevel?.() ?? 0,
       u = this.u,
       prev = this.previous
     const now = performance.now() * 0.001
@@ -520,7 +522,10 @@ export class PostProcess {
     const pass = (name, dest, src) => {
       u.frame.value = src.texture
       monitor.mark('HDR: preparar passe')
-      gl.setRenderTarget(dest)
+      // The final pass writes into the caller's exact attachment. The
+      // intermediate HDR targets are exclusively owned 2D surfaces.
+      if (name === 'finish') gl.setRenderTarget(dest, outputFace, outputMip)
+      else gl.setRenderTarget(dest)
       monitor.mark('HDR: vincular alvos')
       this.triangle.material = this.passes[name]
       gl.render(this.triangle, cam)
@@ -584,7 +589,8 @@ export class PostProcess {
       this.reset()
       throw err
     } finally {
-      if (gl.getRenderTarget() !== output) gl.setRenderTarget(output)
+      if (gl.getRenderTarget() !== output || (gl.getActiveCubeFace?.() ?? 0) !== outputFace ||
+          (gl.getActiveMipmapLevel?.() ?? 0) !== outputMip) gl.setRenderTarget(output, outputFace, outputMip)
       monitor.mark('pós-processamento')
     }
   }

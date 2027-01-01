@@ -1,4 +1,34 @@
 import {isDeepStrictEqual} from 'node:util'
+import {mkdtemp,rm} from 'node:fs/promises'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+
+// The offline file:// proof exercises the browser's own persistence in a
+// fresh disk-backed profile instead of an ephemeral browser context.
+// Each run gets a fresh, isolated profile; no storage is copied or injected
+// here. Keep one idle page so closing the fixture writer cannot close the
+// persistent browser's last tab before the independent read-only proof.
+export async function openGroundPersistenceContext(chromium,options){
+  const profile=await mkdtemp(join(tmpdir(),'travessia-veredas-ground-'))
+  let context
+  const removeProfile=()=>rm(profile,{recursive:true,force:true})
+  const closeProfile=async()=>{
+    // Do not remove a profile still potentially owned by a live browser.
+    if(context)await context.close()
+    await removeProfile()
+  }
+  try{
+    context=await chromium.launchPersistentContext(profile,options)
+    if(!context.pages().length)await context.newPage()
+  }catch(error){
+    try{await closeProfile()}catch(cleanup){
+      throw new AggregateError([error,cleanup],'Ground proof profile initialization and cleanup failed')
+    }
+    throw error
+  }
+  let closing
+  return Object.freeze({context,close(){return closing??=closeProfile()}})
+}
 
 // Read-only diagnostics after admission. A synthetic ground-tool fixture may
 // be seeded only during a bounded initial admission, never after gameplay.
