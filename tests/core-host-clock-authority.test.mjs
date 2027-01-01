@@ -5,7 +5,7 @@ import {consumeFixedStep,createWorld,fixedStep,spawnCharacter} from '@travessia/
 import {characterController} from '@travessia/engine/character-controller'
 import {blank,validate,makeWorld,simulate,studioSpec} from '../studio/world.js'
 
-const labSource=readFileSync(new URL('../studio/lab.js',import.meta.url),'utf8')
+const labSource=readFileSync(new URL('../studio/lab.js',import.meta.url),'utf8').replace(/\r\n/g,'\n')
 const start=labSource.indexOf('}else if (running) {')
 const end=labSource.indexOf('    if (now >= metricAt)',start)
 assert.ok(start>=0&&end>start)

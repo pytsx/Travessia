@@ -5,7 +5,7 @@ import {consumeFixedStep,fixedStep} from '@travessia/engine'
 import {openWorld} from '../src/world.js'
 
 test('native Veredas world and durable tick agree at 30/60/144 frame boundary',async()=>{
-  const source=readFileSync(new URL('../src/main.js',import.meta.url),'utf8')
+  const source=readFileSync(new URL('../src/main.js',import.meta.url),'utf8').replace(/\r\n/g,'\n')
   assert.match(source,/Math\.min\(\.15,elapsed\/1000\)/)
   assert.match(source,/while\(\(next=consumeFixedStep\(pending\)\)!==null\) \{\n      pending=next/)
   async function replay(hz,canonical){
