@@ -51,7 +51,7 @@ export function rigidWorld(field, { extent = field.step * field.resolution / 2, 
   const events = new R.EventQueue(true)
   const objects = new Map(), ids = new Map(),terrainParts=new Map(),terrainMechanicalProfiles=new Map()
   let disposed = false, steps = 0, fluidFault=null
-  let articulated
+  let articulated,nativeHeightfield=null
   const live = () => { if (disposed) throw new Error('Rigid world disposed');if(fluidFault)throw new ArticulatedFluidStepFault(fluidFault) }
   const material = (desc, friction, restitution, collisionGroups) => desc
     .setFriction(friction).setRestitution(restitution)
@@ -65,7 +65,7 @@ export function rigidWorld(field, { extent = field.step * field.resolution / 2, 
     world.integrationParameters.numSolverIterations = 8
     world.integrationParameters.maxCcdSubsteps = 2
     const boundary = groups(GROUND, SOLID | GHOST)
-    if(!staticOnly&&!streamedTerrain)world.createCollider(material(rapierTerrain(field, terrainExtent, field.resolution), 0.65, 0, boundary))
+    if(!staticOnly&&!streamedTerrain)nativeHeightfield=world.createCollider(material(rapierTerrain(field, terrainExtent, field.resolution), 0.65, 0, boundary))
     // The inner faces lie at the authored map edge. No per-body clamp or
     // second integration; CCD and the same Rapier world own containment.
     const wallHeight = extent * 2
@@ -322,15 +322,23 @@ export function rigidWorld(field, { extent = field.step * field.resolution / 2, 
     for (const trigger of triggers) onTrigger(trigger)
     return contacts
   }
-  // Object-solid line of sight from the existing native colliders. A
-  // bounded direct shape ray needs no extra World, broadphase update or
-  // hidden physics tick (including before the first simulation step).
-  function clearSegment(from,to,except=null) {
+  // Existing object-only LOS remains the default. A host that certifies its
+  // monolithic surface as exposed physical terrain may explicitly request the
+  // same native heightfield collider (not a second world or a height sampler).
+  // Streamed terrain and walk-support caps require separate host authority.
+  function clearSegment(from,to,except=null,options) {
     if(disposed||!from||!to||!finite(from.x,from.y,from.z,to.x,to.y,to.z))return false
+    const withHeightfield=options?.terrain==='native-heightfield'
+    if(options!==undefined&&(!withHeightfield||!nativeHeightfield?.isValid()||
+      [from.x,from.z,to.x,to.z].some(v=>Math.abs(v)>terrainExtent)))return false
     const direction={x:to.x-from.x,y:to.y-from.y,z:to.z-from.z}
     if(!finite(direction.x,direction.y,direction.z))return false
     if(Math.hypot(direction.x,direction.y,direction.z)<1e-8)return true
     const ray=new R.Ray(from,direction)
+    if(withHeightfield){
+      const hit=nativeHeightfield.castRay(ray,1,true)
+      if(Number.isFinite(hit)&&hit>=0&&hit<=1)return false
+    }
     if(terrainOcclusion)for(const collider of terrainParts.values()){
       const hit=collider.castRay(ray,1,true)
       if(hit>=0&&hit<=1)return false
