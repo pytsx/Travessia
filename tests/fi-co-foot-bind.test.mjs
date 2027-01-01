@@ -119,14 +119,15 @@ test('Veredas uses the same native support after loading at a nonzero position',
   }finally{w.dispose()}
 })
 
-for(const shoe of [false,true])test('Divina Selva: campaign KCC trajectory with '+(shoe?'explicit footwear after propagation':'default footwear before propagation'),async()=>{
+for(const [propagate,shoe] of [[false,false],[true,false],[true,true]])
+test('Divina Selva: campaign KCC trajectory with '+(shoe?'explicit':'default')+' footwear '+(propagate?'after':'before')+' propagation',async()=>{
   const game=new Game({...fresh('Solas',true),chapter:0,seeds:{0:234890}})
   await game.prepareMotion()
   try{
     game.mode='play';game.mobs=[];game.friends=[]
     const b=game.p
     const floor=(x,z)=>game.field.height(x,z)+(b.support||0)
-    const q=pair(campaignSpec,b,floor(b.x,b.z)+b.y,floor,{propagate:shoe,shoe})
+    const q=pair(campaignSpec,b,floor(b.x,b.z)+b.y,floor,{propagate,shoe})
     for(let t=0;t<132;t++){
       if(t===46)game.action('jump')
       game.tick(dt,t<96?{z:1}:{})

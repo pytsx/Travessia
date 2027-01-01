@@ -1038,7 +1038,7 @@ export function humanCharacter(parent, library, spec, { model = spec.character.m
     switch (spec.character.motion) {
       case 'aquatic': return aquaticMotion(rig, clips, options.floor)
       case 'actions': return groundActionMotion(rig, clips, {
-        contextual: spec.actions, sole: solePoints(rig.bones), ...options, scale: size,
+        contextual: spec.actions, sole: solePoints(rig), ...options, scale: size,
       })
       case 'ground': return landMotion(rig, clips, options.floor, false, size, spec.actions.includes('drive'))
       default: throw new RangeError('Unknown humanoid motion')
@@ -1047,7 +1047,7 @@ export function humanCharacter(parent, library, spec, { model = spec.character.m
   return { ...rig, source, face, motion, perspective: () => firstPersonArms(rig), viewmodel: options => firstPersonViewmodel(rig, clips, options) }
 }
 
-function solePoints(bones) {
+function solePoints({bones, skeleton}) {
   const sole = []
   for (const side of ['l', 'r']) {
     for (const [name, z] of [
@@ -1058,7 +1058,8 @@ function solePoints(bones) {
       sole.push([
         b,
         new T.Vector3(side === 'l' ? 0.11 : -0.11, 0, z).applyMatrix4(
-          b.matrixWorld.clone().invert(),
+          // The skeleton captures these in model space before scene placement.
+          skeleton.boneInverses[skeleton.bones.indexOf(b)],
         ),
       ])
     }
