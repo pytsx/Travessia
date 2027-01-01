@@ -24,8 +24,10 @@ const parcels=16,framesPerSlot=120
 const forcing={rain:[.94,.04],dry:[0,.32],summer:[.19,.26],winter:[.4,-.26],spring:[.56,-.04],autumn:[.27,-.10]}
 const hex=Array.from({length:256},(_,i)=>i.toString(16).padStart(2,'0'))
 
-export function livingEnvironment({recipe:d,field,extent,climatology,protectedSites=[],paths=[],snapshot=null,readOnlyBed=false,genesisFrame=null}){
+export function livingEnvironment({recipe:d,field,extent,climatology,protectedSites=[],paths=[],snapshot=null,readOnlyBed=false,genesisFrame=null,riparianMode='legacy'}){
  validateTerritory(d,extent)
+ if(!['legacy','stage-v1'].includes(riparianMode))throw RangeError('Invalid riparian ecology mode')
+ const stageAware=riparianMode==='stage-v1'
  if(!field||typeof field.height!=='function')throw TypeError('Falta a superfície física.')
  const climate=climatology??regionalOrigin(d)
  const n=extent<=40?32:64,map=masks(d,extent,n),f=map.fields,w=map.width,N=n*n
@@ -88,6 +90,18 @@ export function livingEnvironment({recipe:d,field,extent,climatology,protectedSi
   for(const stage of stages)if(stage?.grid)genesisFrame?.(stage)
   basin?.seal()
  }
+ // The historical riparian field is an authored placement input. Live
+ // proximity is a derived observation of the same physical immersion API.
+ const riparianProbes=[[0,0,1],[w,0,.78],[-w,0,.78],[0,w,.78],[0,-w,.78],[2*w,0,.36],[-2*w,0,.36],[0,2*w,.36],[0,-2*w,.36]]
+ function riparianAt(x,z,strict=false){
+  let near=0
+  if(groundWater)for(const [u,v,distance] of riparianProbes){
+   const depth=groundWater.submerged({x:x+u,z:z+v,y:0},0,1)
+   if(strict&&!Number.isFinite(depth))throw RangeError('Invalid riparian water sample')
+   if(depth>.01)near=Math.max(near,distance)
+  }
+  return near
+ }
  const formation=field.genesis,site={}
  for(const key of names)f[key]=new Float32Array(N)
  const each=fn=>{for(let i=0;i<N;i++)fn(i,map.at(i%n),map.at(Math.floor(i/n)))}
@@ -106,11 +120,7 @@ export function livingEnvironment({recipe:d,field,extent,climatology,protectedSi
   const cracks=unit(.14+.53*rock+.4*Math.abs(fractures(x*.32,z*.19)))
   const pores=unit(.67-.34*rock+.23*porous+.18*cracks)
   const flow=unit(Math.log2(basin[i])/5)
-  let near=0
-  if(groundWater)for(const [u,v,distance] of [[0,0,1],[w,0,.78],[-w,0,.78],[0,w,.78],[0,-w,.78],[2*w,0,.36],[-2*w,0,.36],[0,2*w,.36],[0,-2*w,.36]]){
-   const depth=groundWater.submerged({x:x+u,z:z+v,y:0},0,1)
-   if(depth>.01)near=Math.max(near,distance)
-  }
+  const near=riparianAt(x,z,stageAware)
   const wet=unit(.06+.43*profile.humidity+.26*profile.precipitation+.37*near+.18*flow+
     .24*f.marsh[i]*(1-slope)+.12*pores+.08*crown-.17*sun-.2*slope)
   const potential=mossFormationOpportunity({...profile,shade:1-sun,exposure:sun})
@@ -188,7 +198,7 @@ export function livingEnvironment({recipe:d,field,extent,climatology,protectedSi
   }
  }
  seedLayer(0,3.7);seedLayer(1,2.12);seedLayer(2,.79)
- const identity='territory/1/'+checkpointChecksum(checkpointJSON({d,extent,protectedSites,paths,revision:field.revision,climate:climate.recipe,bed:checkpointChecksum(new Uint8Array(f.height.buffer))}))
+ const identity='territory/1/'+checkpointChecksum(checkpointJSON({d,extent,protectedSites,paths,revision:field.revision,climate:climate.recipe,bed:checkpointChecksum(new Uint8Array(f.height.buffer)),...(stageAware?{riparianMode}:{})}))
  let revision=0,slots=0,frames=0,forcingNow=null,live=null
  const owners=cells.map((items,id)=>({id:String(id),value:{items,tick:0}}))
  let local={}
@@ -196,8 +206,9 @@ export function livingEnvironment({recipe:d,field,extent,climatology,protectedSi
  function advance(parcel,{toTick}){
   let k=0
   for(const i of parcel.items){
-   const sun=f.exposure[i],fr=f.fracture[i],pores=f.porosity[i],near=f.riparian[i],sl=f.slope[i]
-   const weather=live?.(map.at(i%n),map.at(Math.floor(i/n)),local)
+   const x=map.at(i%n),z=map.at(Math.floor(i/n))
+   const sun=f.exposure[i],fr=f.fracture[i],pores=f.porosity[i],near=stageAware?Math.fround(riparianAt(x,z,true)):f.riparian[i],sl=f.slope[i]
+   const weather=live?.(x,z,local)
    const weatherRain=weather?.rain,weatherTemperature=weather?.temperature,weatherHumidity=weather?.humidity
    if(weatherRain!=null&&!Number.isFinite(weatherRain)||weatherTemperature!=null&&!Number.isFinite(weatherTemperature)||
       weatherHumidity!=null&&!Number.isFinite(weatherHumidity))throw RangeError('Invalid living weather sample')
@@ -281,7 +292,7 @@ export function livingEnvironment({recipe:d,field,extent,climatology,protectedSi
    }
    slots++
    revision++
-   if(!forcingNow)waterLevel()
+   if(stageAware||!forcingNow)waterLevel()
   }finally{advancing=false}
  }
  function advanceDays(days,regime){
@@ -290,6 +301,10 @@ export function livingEnvironment({recipe:d,field,extent,climatology,protectedSi
   forcingNow=forcing[regime]
   try{for(let i=0;i<days*parcels;i++)slot()}finally{forcingNow=null;waterLevel()}
  }
+ // Versioned stage-aware history advances stage at every committed parcel,
+ // so grouping authored days or restoring a checkpoint cannot change the
+ // result. Legacy history retains its original batched waterLevel cadence.
+ if(stageAware)waterLevel()
  if(!snapshot)for(const period of d.history)advanceDays(period.days,period.regime)
  waterLevel()
  function step(sampleWeather){
