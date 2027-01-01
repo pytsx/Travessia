@@ -109,6 +109,12 @@ export function decode(plan, session, payload) {
   }
   return s
 }
+// Admission without a storage port or a mutable live attribute session.
+// Use the same detached decoder as the runtime and checkpoint envelope.
+export function validateAttributeCheckpoint(recipe, session, payload) {
+  decode(compileAttributes(recipe), session, payload)
+  return true
+}
 // No legacy aliases. Unknown schemas, recipes or sessions fail closed.
 export function attributeCheckpoint(recipe, { storage, app, revision, session }) {
   const plan = compileAttributes(recipe)
