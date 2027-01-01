@@ -18,12 +18,24 @@ const rgb=hex=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16))
 const colors=Object.entries(palette).map(([k,[,c]])=>[k,rgb(c)])
 const size=896
 
+// A cartographic consumer only. The painted channel exposes its committed
+// stage through sample(); the activated native valley exposes the rest bed
+// depth (including a frozen river). No new wet mask, current or solver.
+function riverMapSource(field){
+ const painted=field.ecology?.river
+ if(painted&&field.riverWater===painted&&typeof painted.sample==='function')
+  return {kind:'stage',label:'Azul: rio no nível atual',depth:(x,z)=>painted.sample(x,z)?.depth}
+ if(field.riverWater&&field.spec?.valley&&typeof field.depth==='function')
+  return {kind:field.frozen?'ice':'rest',label:field.frozen?'Azul-claro: rio congelado':'Azul: rio no nível médio',depth:(x,z)=>field.depth(x,z)}
+ return null
+}
+
 // The cartographic canvas is an editor overlay. All data come from the same
 // committed world used for Play, including the actual channel and exclusions.
 function cartography(c,field,doc,extent,layer){
  const env=field.ecology,units=size/(2*extent),at=x=>(x+extent)*units,coord=i=>(i+.5)/units-extent
  const sample=(x,z)=>field.voxelDatum&&env?env.sample('height',x,z):field.height(x,z)
- const step=2/units,scale=layers[layer].slice(1).map(rgb)
+ const step=2/units,scale=layers[layer].slice(1).map(rgb),water=riverMapSource(field)
  const raster=c.createImageData(size,size),data=raster.data
  for(let j=0;j<size;j+=2)for(let i=0;i<size;i+=2){
   const x=coord(i),z=coord(j),h=sample(x,z)
@@ -37,7 +49,13 @@ function cartography(c,field,doc,extent,layer){
    const v=env.sample(k,x,z)*(k==='river'?.4:.82)
    r+=v*(q[0]-r);g+=v*(q[1]-g);b+=v*(q[2]-b)
   }
-  const d=light+(line?14:0)
+  // The center of each existing 2×2 raster block reads the water
+  // authority once. Mixed bank triangles are not filled in their entirety.
+  // Unknown/nonfinite depth is not rendered as committed water.
+  const depth=water?.depth((i+1)/units-extent,(j+1)/units-extent)
+  const wet=Number.isFinite(depth)&&depth>0
+  if(wet)[r,g,b]=water.kind==='ice'?[174,212,224]:[71,189,244]
+  const d=wet?0:light+(line?14:0)
   for(const p of [i+j*size,i+j*size+1,i+(j+1)*size,i+(j+1)*size+1]){
    const k=4*p;data[k]=r+d;data[k+1]=g+d;data[k+2]=b+d;data[k+3]=255
   }
@@ -49,17 +67,6 @@ function cartography(c,field,doc,extent,layer){
  }
  c.stroke()
  const dot=(x,z,r,color)=>{c.beginPath();c.arc(at(x),at(z),r,0,2*Math.PI);c.fillStyle=color;c.fill()}
- if(env?.river){
-  const {n,edge,step,triangles,surface,lift}=env.river
-  c.fillStyle='#47bdf4';c.strokeStyle='#47bdf4';c.lineWidth=.7;c.beginPath()
-  for(let i=0;i<triangles.length;i+=3){
-   const tri=triangles.slice(i,i+3)
-   if(tri.reduce((s,q)=>s+surface[q]+lift-field.heights[q],0)<0)continue
-   for(const [j,q] of tri.entries())c[j?'lineTo':'moveTo'](at(q%n*step-edge),at(Math.floor(q/n)*step-edge))
-   c.closePath()
-  }
-  c.fill();c.stroke()
- }
  if(env&&layer==='intent')env.visit(0,0,extent*1.42,o=>{
   if(o.layer===0){
    dot(o.x,o.z,Math.max(2,units*.78*o.scale),'#1a4b3eaa')
@@ -148,9 +155,12 @@ export function mountEcologyPanel({doc,assets,terrain,extent,prepare,allowed,edi
   el('radius').max=Math.min(sizeM(),brush==='river'?10:32);ranges()
   const f=env?.map.fields,pct=k=>env?Math.round(100*f[k].reduce((a,b)=>a+b,0)/f[k].length)+'%':'—'
   const trees=env?.points.filter(o=>o.layer===0).length??0
-  const courses=env?.river?.courses.length??0
+  const water=riverMapSource(terrain()),courses=env?.river?.courses.length??(water?1:0)
   el('summary').textContent=trees+(trees===1?' árvore':' árvores')+'  ·  '+courses+(courses===1?' rio':' rios')+'  ·  Dia '+(env?.day??0)
   el('summary').dataset.points=env?.points.length??0
+  const mapWater=el('water-map');mapWater.hidden=!terrain().riverWater
+  mapWater.textContent=water?.label??'Rio: contorno indisponível'
+
   el('balance').textContent='Umidade '+pct('moisture')+'   ·   Musgo '+pct('moss')+'   ·   Verde '+pct('cover')
   el('distance').textContent=2*sizeM()+' × '+2*sizeM()+' m'
   el('title').textContent=layers[layer][0]
@@ -224,7 +234,7 @@ export function mountEcologyPanel({doc,assets,terrain,extent,prepare,allowed,edi
    <label>Densidade<input type="range" id="eco-density" min=".1" max="1.75" step=".05"></label><small id="eco-seed"></small>
    <button id="eco-clear">Retirar camada de ambiente</button></details>
    <details id="eco-cost"><summary>Orçamento da cena</summary><small id="eco-perf"></small></details>`
-  chart.innerHTML='<header><b id="eco-title"></b><span id="eco-distance"></span><span>↑ N</span></header><div id="eco-ramp">0% <i id="eco-gradient"></i> 100%</div><footer><span id="eco-xy">Arraste para pintar</span><span>▲ Início　<span style="color:#ffb05c">●</span> Protegido</span></footer>'
+  chart.innerHTML='<header><b id="eco-title"></b><span id="eco-distance"></span><span>↑ N</span></header><div id="eco-ramp">0% <i id="eco-gradient"></i> 100%</div><footer><span id="eco-xy">Arraste para pintar</span><span id="eco-water-map" hidden></span><span>▲ Início　<span style="color:#ffb05c">●</span> Protegido</span></footer>'
   root.querySelector('.ws-main').append(panel);root.querySelector('#ws-view').append(chart)
   canvas=document.createElement('canvas');bed=document.createElement('canvas')
   canvas.width=canvas.height=bed.width=bed.height=0
