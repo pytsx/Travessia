@@ -125,7 +125,8 @@ export function createVfxFlames(scene,fires,color,{name='VFX flames',dimensions,
   if(gains){
     mesh.geometry.setAttribute('flameSourceGain',gains)
     mat.vertexShader='attribute float flameSourceGain;\nvarying float sourceEmissionGain;\n'+mat.vertexShader.replace('st=uv;','st=uv;sourceEmissionGain=flameSourceGain;')
-    mat.fragmentShader='varying float sourceEmissionGain;\n'+mat.fragmentShader.replace('alpha*exp(-mist*mist)','alpha*sourceEmissionGain*exp(-mist*mist)')
+    // Compose with either fixed alpha or the independent presentation opacity.
+    mat.fragmentShader='varying float sourceEmissionGain;\n'+mat.fragmentShader.replace('exp(-mist*mist)','sourceEmissionGain*exp(-mist*mist)')
   }
   mesh.frustumCulled = false
   mesh.name = name
