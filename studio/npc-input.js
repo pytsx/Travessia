@@ -57,7 +57,8 @@ export function npcInput(parent,clock,{ticks,save,active}){
   force.oninput=angle.oninput=speed.oninput=value
   speed.onchange=()=>{if(down.size)write(undefined,false)}
   let spec,message='',cursor=0
-  const down=new Set()
+  const down=new Set(),owners=new Map()
+  const clearHeld=()=>{owners.clear();down.clear();paint()}
   function paint(keys=down){
     for(const el of holds)el.setAttribute('aria-pressed',String(keys.has(el.dataset.hold)))
   }
@@ -78,40 +79,52 @@ export function npcInput(parent,clock,{ticks,save,active}){
       if(start&&!clock.playing)clock.play()
     }catch(e){message=take.textContent=e.message}
   }
-  function hold(key,on){
-    if(down.has(key)===on)return
-    if(on)down.add(key)
+  // One logical command may be held by keyboard and several captured
+  // pointers. Only the first admission and final release edit the take.
+  function hold(key,on,source){
+    let held=owners.get(key)
+    if(on){
+      if(!held)owners.set(key,held=new Set())
+      held.add(source)
+    }else{
+      if(!held?.delete(source))return
+      if(!held.size)owners.delete(key)
+    }
+    const moving=owners.has(key)
+    if(down.has(key)===moving)return
+    if(moving)down.add(key)
     else down.delete(key)
     paint()
-    write(undefined,on)
+    write(undefined,moving)
   }
   function release(){
     if(!down.size)return
-    down.clear()
-    paint()
+    clearHeld()
     write(undefined,false)
   }
   for(const el of holds){
     el.onpointerdown=e=>{
-      if(e.button!==0)return
+      if(e.button!==0||box.hidden||!active())return
       el.setPointerCapture(e.pointerId)
-      hold(el.dataset.hold,true)
+      hold(el.dataset.hold,true,'pointer:'+e.pointerId)
     }
-    el.onlostpointercapture=el.onpointerup=el.onpointercancel=()=>hold(el.dataset.hold,false)
+    el.onlostpointercapture=el.onpointerup=el.onpointercancel=e=>hold(el.dataset.hold,false,'pointer:'+e.pointerId)
   }
   get('push').onclick=()=>write({force:+force.value,angle:+angle.value})
   get('surprise').onclick=()=>write({force:Math.round(5+Math.random()*120),angle:Math.round(Math.random()*360-180)})
   function key(e){
-    const action=keys[e.code],press=e.type==='keydown'
-    if(!action||box.hidden||!active()||e.isComposing)return
-    if(press&&(e.altKey||e.ctrlKey||e.metaKey||e.target.closest?.('input:not([type=range]),textarea,[contenteditable],select,dialog')||
+    const action=keys[e.code],press=e.type==='keydown',source='key:'+e.code
+    if(!action)return
+    if(press&&(box.hidden||!active()||e.isComposing||e.altKey||e.ctrlKey||e.metaKey||
+      e.target.closest?.('input:not([type=range]),textarea,[contenteditable],select,dialog')||
       (action==='push'&&e.target.closest?.('button'))))return
-    if(!press&&!down.has(action))return
-    e.preventDefault()
-    e.stopPropagation()
-    if(e.repeat)return
+    if(!press&&!owners.get(action)?.has(source))return
+    // Always retire an owned key-up, even when focus/composition changed.
+    // A hidden/inactive authoring document must not receive native writes.
+    if(!box.hidden&&active()){e.preventDefault();e.stopPropagation()}
+    if(press&&e.repeat)return
     if(action==='push')get('push').click()
-    else hold(action,press)
+    else hold(action,press,source)
   }
   const signal=new AbortController()
   const options={capture:true,signal:signal.signal}
@@ -123,8 +136,7 @@ export function npcInput(parent,clock,{ticks,save,active}){
     bind(plan){
       spec=plan
       box.hidden=!spec?.commands
-      down.clear()
-      paint()
+      clearHeld()
       message=''
       cursor=0
       if(box.hidden)return
@@ -138,7 +150,7 @@ export function npcInput(parent,clock,{ticks,save,active}){
     show(frame){
       if(box.hidden)return
       const t=ticks()
-      if(cursor>t){down.clear();paint()}
+      if(cursor>t)clearHeld()
       cursor=t
       if(!down.size){
         const held=spec.commands.findLast(c=>c.tick<t)
