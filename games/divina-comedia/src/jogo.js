@@ -23,7 +23,7 @@ import { characterController, prepareCharacters, sweepSolidContact, staticSolidC
 import { projectileRuntime } from '@travessia/engine/projectiles'
 import { Guardian, guardians } from './guardioes.js'
 import { Duel } from './duelo.js'
-import { monitor } from '@travessia/engine'
+import { monitor, checkpointJSON } from '@travessia/engine'
 import {
   worldClimate,
   footfallEvents,
@@ -250,13 +250,25 @@ export class Game {
     // normal map uses 32×32 samples over an 806m continuum, aligned on the bridge's 260m stride.
     const regional=!edit&&!s.free&&this.field.genesis
     const weatherSpec=regional?{...this.field.spec,climatology:this.field.climatology.recipe}:this.field.spec
+    const savedWeather=!edit&&!s.free&&!this.climate&&s.weatherFieldCheckpoint?.chapter===i&&s.weatherFieldCheckpoint?.seed===s.seeds[0]?s.weatherFieldCheckpoint.value:null
     this.climate = worldClimate(weatherSpec, !edit&&!s.free ? {
       spatial:{terrainHistory:regional||undefined,seed:s.seeds[0]??s.seeds[i],originZ:-260*i,cell:26,frontProfile:"air-mass-v2",sky:true,phaseTime:this.weatherEpoch+this.time,x:0,z:start,
-        checkpoint:!this.climate&&s.weatherFieldCheckpoint?.chapter===i&&s.weatherFieldCheckpoint?.seed===s.seeds[0]?s.weatherFieldCheckpoint.value:null},
+        checkpoint:savedWeather},
     } : {})
     this.climate.fieldChapter=i
     if (edit) this.climate.set(edit.terrain.weather)
-    else if(production&&this.region.weather!=='auto')this.climate.set(this.region.weather)
+    else if(production&&this.region.weather!=='auto'){
+      // Authored weather initializes a visit, not a manual G transition
+      // already admitted by the native spatial clock. Partial fallback or
+      // foreign/invalid time must not qualify as a restored observation.
+      const fieldTime=s.weatherFieldTime,baseTime=savedWeather?.base?.time
+      let restored=false
+      if(savedWeather&&Number.isFinite(fieldTime)&&fieldTime>=0&&fieldTime<=1e9&&
+         this.climate.fieldTime===fieldTime&&Number.isFinite(baseTime)&&baseTime>=0&&baseTime<=fieldTime+1e-7){
+        try{restored=checkpointJSON(this.climate.checkpoint())===checkpointJSON(savedWeather)}catch{}
+      }
+      if(!restored)this.climate.set(this.region.weather)
+    }
     const regionalSurface=this.#environmentSurface={field:this.field,owner:this}
     const savedProps=level.propSeed===this.seed?level.props:null
     this.environment = environment({
