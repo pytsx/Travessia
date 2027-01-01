@@ -29,7 +29,7 @@ export function studioAssetAdmission({assets,assetId,assetBytes,limit,loadModel,
    if(total+bytes.byteLength>limit*3)throw Error('Limite de 36 MiB de modelos nesta sessão.')
    // No retained alias can be inferred from a name or checksum. The exact
    // byte comparison above includes the whole validated model payload.
-   const own=bytes.byteOffset===0&&bytes.byteLength===bytes.buffer.byteLength?bytes:bytes.slice()
+   const own=new Uint8Array(bytes)
    const model=await loadModel(own.buffer)
    const id='glb-'+(++nextId)
    const entry={model,bytes:own}
