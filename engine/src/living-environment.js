@@ -29,6 +29,15 @@ export function livingEnvironment({recipe:d,field,extent,climatology,protectedSi
  if(!['legacy','stage-v1'].includes(riparianMode))throw RangeError('Invalid riparian ecology mode')
  const stageAware=riparianMode==='stage-v1'
  if(!field||typeof field.height!=='function')throw TypeError('Falta a superfície física.')
+ // Versioned voxel substrate authority is optional. A snapshot with no
+ // marker predates it: keep its original mineral fallback and identity for
+ // the entire resumed lifetime, including subsequent checkpoints.
+ const substrate=field.substrateIdentity
+ if(substrate!==undefined&&(typeof substrate!=='string'||!/^voxel-habitat\/1\/[a-f0-9]{8}$/.test(substrate)))throw RangeError('Invalid substrate identity')
+ const marked=!!snapshot&&Object.hasOwn(snapshot,'substrateIdentity')
+ if(marked&&(substrate===undefined||snapshot.substrateIdentity!==substrate))invalid()
+ const activeSubstrate=(!snapshot||marked)?substrate:undefined
+ const legacySubstrate=substrate!==undefined&&!activeSubstrate
  const climate=climatology??regionalOrigin(d)
  const n=extent<=40?32:64,map=masks(d,extent,n),f=map.fields,w=map.width,N=n*n
  const sample=(key,x,z)=>fieldSample(map,f[key],x,z)
@@ -49,7 +58,7 @@ export function livingEnvironment({recipe:d,field,extent,climatology,protectedSi
   return false
  }
  const rocks=(x,z)=>{
-  const mineral=field.surfaceMaterialAt?.(x,z)
+  const mineral=legacySubstrate?undefined:field.surfaceMaterialAt?.(x,z)
   const base=mineral==='fractured-scree'?.82:mineral==='river-sand'?.04:.28
   return unit(base+.36*rockNoise(x*.066,z*.066)+.31*fractures(x*.2,z*.15)+sample('stone',x,z)*.78)
  }
@@ -198,8 +207,8 @@ export function livingEnvironment({recipe:d,field,extent,climatology,protectedSi
   }
  }
  seedLayer(0,3.7);seedLayer(1,2.12);seedLayer(2,.79)
- const identity='territory/1/'+checkpointChecksum(checkpointJSON({d,extent,protectedSites,paths,revision:field.revision,climate:climate.recipe,bed:checkpointChecksum(new Uint8Array(f.height.buffer)),...(stageAware?{riparianMode}:{})}))
- let revision=0,slots=0,frames=0,forcingNow=null,live=null
+ const identity='territory/1/'+checkpointChecksum(checkpointJSON({d,extent,protectedSites,paths,revision:field.revision,climate:climate.recipe,bed:checkpointChecksum(new Uint8Array(f.height.buffer)),...(stageAware?{riparianMode}:{}),...(activeSubstrate===undefined?{}:{substrate:activeSubstrate})}))
+ let revision=0,geometryRevision=0,slots=0,frames=0,forcingNow=null,live=null
  const owners=cells.map((items,id)=>({id:String(id),value:{items,tick:0}}))
  let local={}
  const staged=new Float32Array(N/parcels*channels.length)
@@ -319,7 +328,7 @@ export function livingEnvironment({recipe:d,field,extent,climatology,protectedSi
   const bytes=new Uint8Array(N*channels.length*4),view=new DataView(bytes.buffer)
   let i=0
   for(const key of channels)for(const x of f[key]){view.setFloat32(i,x,true);i+=4}
-  return {version:1,identity,frames,slots,clock:scheduler.checkpoint(),ticks:owners.map(x=>x.value.tick),
+  return {version:1,identity,...(activeSubstrate===undefined?{}:{substrateIdentity:activeSubstrate}),frames,slots,clock:scheduler.checkpoint(),ticks:owners.map(x=>x.value.tick),
    removed:[...taken],added:[...dropped.values()].map(o=>[o.id,o.x,o.z]),values:Array.from(bytes,b=>hex[b]).join('')}
  }
  function place(id,x,z){
@@ -327,7 +336,7 @@ export function livingEnvironment({recipe:d,field,extent,climatology,protectedSi
      (river?(river.sample(x,z)?.baseDepth??0)>.001:groundWater?.submerged({x,z,y:0},0,1)>.01)||points.some(o=>o.layer<2&&!taken.has(o.id)&&Math.hypot(x-o.x,z-o.z)<.96)||
      [...extras].some(o=>Math.hypot(x-o.x,z-o.z)<.96))return false
   const item={...sites.get(id),x,z,cell:guild(x,z),y:field.height(x,z)}
-  dropped.set(id,item);extras.add(item);revision++
+  dropped.set(id,item);extras.add(item);revision++;geometryRevision++
   return true
  }
  function interact(body,action){
@@ -340,7 +349,7 @@ export function livingEnvironment({recipe:d,field,extent,climatology,protectedSi
     if(r<dist){dist=r;candidate=o}
    })
    if(!candidate)return false
-   taken.add(candidate.id);dropped.delete(candidate.id);extras.delete(candidate);revision++
+   taken.add(candidate.id);dropped.delete(candidate.id);extras.delete(candidate);revision++;geometryRevision++
    return true
   }
   if(action!=='place')return false
@@ -353,22 +362,44 @@ export function livingEnvironment({recipe:d,field,extent,climatology,protectedSi
     for(const o of chunks.get(a+','+b)??[])if(!taken.has(o.id)&&(o.x-x)**2+(o.z-z)**2<=r*r)fn(o)
   for(const o of extras)if((o.x-x)**2+(o.z-z)**2<=r*r)fn(o)
  }
+ // KCC and any spatial consumer borrow this same physical descriptor.
+ // Neither weather-only revision nor canopy presentation changes its shape.
+ function colliderDescriptor(o){
+  if(o.layer!==0&&o.kind!=='boulder')return null
+  const tree=o.layer===0,r=(tree?.17:.42)*o.scale
+  return {id:4000000000+o.id,x:o.x,z:o.z,r,bottom:o.y-.08,top:o.y+(tree?3.4:.85)*o.scale,walkable:false}
+ }
  function colliders(x,z,r=12){
   const out=[]
-  visit(x,z,r,o=>{
-   if(o.layer!==0&&o.kind!=='boulder')return
-   const tree=o.layer===0,r=(tree?.17:.42)*o.scale
-   out.push({id:4000000000+o.id,x:o.x,z:o.z,r,bottom:o.y-.08,top:o.y+(tree?3.4:.85)*o.scale,walkable:false})
+  visit(x,z,r,o=>{const c=colliderDescriptor(o);if(c)out.push(c)})
+  return out
+ }
+ // The maximum radius is formation-owned and deposited points retain scale.
+ // Query the existing chunk index, including shapes whose centers are just
+ // outside the requested box. No second obstacle roster or full scan per tick.
+ const maxColliderRadius=points.reduce((r,o)=>Math.max(r,colliderDescriptor(o)?.r??0),0)
+ // Restoring a snapshot creates a new source lifetime, not a live mutation.
+ geometryRevision=0
+ function queryObstacleBounds({minX,minZ,maxX,maxZ}={}){
+  requireIdle()
+  const pad=maxColliderRadius+2,limit=extent+pad
+  if(![minX,minZ,maxX,maxZ].every(v=>Number.isFinite(v)&&Math.abs(v)<=limit)||minX>=maxX||minZ>=maxZ)
+   throw RangeError('Invalid ecology obstacle bounds')
+  const x=(minX+maxX)*.5,z=(minZ+maxZ)*.5,out=[]
+  visit(x,z,Math.hypot((maxX-minX)*.5,(maxZ-minZ)*.5)+maxColliderRadius,o=>{
+   const c=colliderDescriptor(o)
+   if(c&&c.x+c.r>=minX&&c.x-c.r<=maxX&&c.z+c.r>=minZ&&c.z-c.r<=maxZ)out.push(c)
   })
   return out
  }
+ const obstacleSource=Object.freeze({identity,queryBounds:queryObstacleBounds,get geometryRevision(){return geometryRevision}})
  const materialAt=(x,z)=>sample('rock',x,z)>.65?'fractured-scree':sample('sediment',x,z)>.37?'river-sand':'dry-loam'
  const maskAt=(x,z,ny,out)=>{
   const rock=sample('rock',x,z),flow=sample('riparian',x,z),grass=sample('meadow',x,z)
   out[0]=unit(.06+.96*rock**1.7+.34*flow+.65*(1-ny)-.13*grass)
   out[1]=.94+.16*sample('canopy',x,z);out[2]=.97+.06*variation(x*.56,z*.56)
  }
- return {map,climate,river,materialAt,protectedAt,points,chunks,visit,colliders,step,advanceDays,checkpoint,sample,interact,maskAt,
+ return {map,climate,river,materialAt,protectedAt,points,chunks,visit,colliders,navigationObstacleSource:()=>obstacleSource,step,advanceDays,checkpoint,sample,interact,maskAt,
   get revision(){return revision},get day(){return Math.floor(slots/parcels)},get carried(){return taken.size-dropped.size},
   get removed(){return taken.size},get budget(){return {owners:scheduler.resident,perSlot:1,cellsPerSlot:N/parcels}}}
 }

@@ -19,6 +19,7 @@ import {createOperationAssetResolver,requireOperationModelBindings} from './oper
 import {dispose as disposeScene} from '@travessia/engine/graphics'
 import {studioAssetAdmission} from './asset-admission.js'
 import { navigationPanel, navigationReportText, navigationMemoryText } from './navigation-panel.js'
+import {createStudioNavigationPorts} from './navigation.js'
 import { publishedGameHtml } from './published-game-shell.js'
 import { defaultStudioSessionMenu } from './session-menu-profile.js'
 import { actorOutfit, studioActorOutfits } from './wardrobe-catalog.js'
@@ -374,10 +375,7 @@ export async function laboratory(published) {
   const navigation=editor?mountNavigationPanel($('nav-mount'),{
     document:()=>edits.document,
     edit:fn=>change(fn),
-    ports:()=>{
-      const current=sim
-      return {field,entities:doc.entities,colliders:current.colliders(),clearSegment:current.clearSegment,extent:worldExtent(doc)}
-    },
+    ports:()=>createStudioNavigationPorts({field,entities:doc.entities,sim,extent:worldExtent(doc)}),
     observe:()=>({time,self:doc.navigation.start,target:doc.navigation.end}),
     show:view.navigation.show,clear:view.navigation.clear,
     canEdit:()=>active&&!busy&&!posePreview.blocked&&!player.body&&!transforming&&!pending,
@@ -390,7 +388,7 @@ export async function laboratory(published) {
   }):publishedNavigation()
   function publishedNavigation(){
     const output=$('player-navigation');let routeText=''
-    const panel=navigationPanel({read:()=>({config:doc?.navigation,ports:{field,entities:doc.entities,colliders:sim.colliders(),clearSegment:sim.clearSegment,extent:worldExtent(doc)}}),
+    const panel=navigationPanel({read:()=>({config:doc?.navigation,ports:createStudioNavigationPorts({field,entities:doc.entities,sim,extent:worldExtent(doc)})}),
       show:route=>{if(publicationPolicy?.allows('diagnostics')!==false)view.navigation.show(route)},clear:view.navigation.clear,report(r){
         output.dataset.state=r.state
         routeText=navigationReportText(r);output.value=routeText+' · Sem observação.'
@@ -897,7 +895,12 @@ export async function laboratory(published) {
     if(field.voxelDatum&&Math.abs(field.ecology.sample('height',player.body.x,player.body.z)-player.body.y)>1.2)return
     const take=event.code==='KeyH'
     const changed=field.ecology.interact(player.body,take?'take':'place')
-    if(changed)ecosystemSave?.save(field.ecology,climate)
+    if(changed){
+      // Only a committed physical ecology mutation retires the old route;
+      // the climate scheduler's moisture/tint revisions do not.
+      if(doc.navigation){navigation.invalidate();void navigation.calculate()}
+      ecosystemSave?.save(field.ecology,climate)
+    }
     ecoHint=take?(changed?'Pedra recolhida':'Aproxime-se de uma pedra'):(changed?'Pedra depositada':'Recolha uma pedra e procure espaço livre')
     hintUntil=time+3
   })
