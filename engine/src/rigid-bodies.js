@@ -8,7 +8,7 @@ import { bodyPool } from './articulation/dynamics.js'
 import {ArticulatedFluidStepFault} from './articulation/fluid.js'
 import {captureNativeRigidBody,restoreNativeRigidBody,validateRigidResidenceState} from './rigid-residency.js'
 import {physicalMaterialProfile} from './physical-materials.js'
-export {createRigidResidence,planRigidResidence,rigidSupportFootprint,terrainFootprintKeys,createTerrainPortGroup} from './rigid-residency.js'
+export {createRigidResidence,planRigidResidence,rigidSupportFootprint,terrainFootprintKeys,createTerrainPortGroup,validateRigidResidenceState} from './rigid-residency.js'
 
 export const rigidStep = 1 / 60
 const GROUND = 1, SOLID = 2, GHOST = 4
