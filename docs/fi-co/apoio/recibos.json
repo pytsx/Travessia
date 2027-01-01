@@ -1,0 +1,258 @@
+{
+  "a": {
+    "veredas": {
+      "peakMm": 877.4614710297276,
+      "lengthError": 6.36093434536189e-07,
+      "maxRadius": 4.545413439795657,
+      "flight": 58,
+      "land": 74,
+      "queries": 1480
+    },
+    "divinaDefaultBefore": {
+      "peakMm": 0,
+      "lengthError": 5.58417147283885e-06,
+      "maxRadius": 0.6588507298199447,
+      "flight": 50,
+      "land": 82,
+      "queries": 1988
+    },
+    "divinaShoeAfter": {
+      "peakMm": 1197.8564397616121,
+      "lengthError": 6.901647489898632e-06,
+      "maxRadius": 43.35609065372037,
+      "flight": 50,
+      "land": 82,
+      "queries": 1988
+    },
+    "tread082": {
+      "peakMm": 593.196455553778,
+      "lengthError": 1.3595377207908932e-06,
+      "maxRadius": 5.879525112940689,
+      "flight": 75,
+      "land": 90,
+      "queries": 1480
+    },
+    "tread120": {
+      "peakMm": 671.8995746713723,
+      "lengthError": 2.0533109220677304e-06,
+      "maxRadius": 6.104891359679224,
+      "flight": 75,
+      "land": 90,
+      "queries": 1548
+    },
+    "divinaDefaultAfter": {
+      "peakMm": 1286.533950688068,
+      "lengthError": 6.90164748978761e-06,
+      "maxRadius": 43.35609065372037,
+      "flight": 50,
+      "land": 82,
+      "queries": 1988
+    },
+    "cpu": [
+      {
+        "batches": 150,
+        "batch": 160,
+        "p50": 0.0012175625000001133,
+        "p95": 0.002868587500000075,
+        "sink": 2263.736682919544
+      },
+      {
+        "batches": 150,
+        "batch": 160,
+        "p50": 0.002194899999999933,
+        "p95": 0.0048722000000001485,
+        "sink": 2263.736682919544
+      },
+      {
+        "batches": 150,
+        "batch": 160,
+        "p50": 0.0013187187499998031,
+        "p95": 0.00284599374999992,
+        "sink": 2263.736682919544
+      }
+    ],
+    "webgl": [
+      {
+        "tick": 45,
+        "gl": 0,
+        "calls": 288,
+        "triangles": 465885,
+        "geometries": 100,
+        "textures": 61
+      },
+      {
+        "tick": 67,
+        "gl": 0,
+        "calls": 244,
+        "triangles": 359081,
+        "geometries": 100,
+        "textures": 61
+      },
+      {
+        "tick": 93,
+        "gl": 0,
+        "calls": 244,
+        "triangles": 347611,
+        "geometries": 100,
+        "textures": 61
+      }
+    ]
+  },
+  "b": {
+    "veredas": {
+      "peakMm": 0,
+      "lengthError": 6.210766592684713e-07,
+      "maxRadius": 0.46443271763616756,
+      "flight": 58,
+      "land": 74,
+      "queries": 1480
+    },
+    "divinaDefaultBefore": {
+      "peakMm": 0,
+      "lengthError": 5.58417147283885e-06,
+      "maxRadius": 0.6588507298199447,
+      "flight": 50,
+      "land": 82,
+      "queries": 1988
+    },
+    "divinaShoeAfter": {
+      "peakMm": 0,
+      "lengthError": 5.58417147283885e-06,
+      "maxRadius": 0.6588507298199447,
+      "flight": 50,
+      "land": 82,
+      "queries": 1988
+    },
+    "tread082": {
+      "peakMm": 0,
+      "lengthError": 1.0840977643922223e-06,
+      "maxRadius": 0.44341543866307753,
+      "flight": 75,
+      "land": 90,
+      "queries": 1480
+    },
+    "tread120": {
+      "peakMm": 0,
+      "lengthError": 1.6229547891155605e-06,
+      "maxRadius": 0.6896429800767494,
+      "flight": 75,
+      "land": 90,
+      "queries": 1548
+    },
+    "divinaDefaultAfter": {
+      "peakMm": 0,
+      "lengthError": 5.58417147283885e-06,
+      "maxRadius": 0.6588507298199447,
+      "flight": 50,
+      "land": 82,
+      "queries": 1988
+    },
+    "cpu": [
+      {
+        "batches": 150,
+        "batch": 160,
+        "p50": 0.0016305562500001259,
+        "p95": 0.0026697312500001402,
+        "sink": 2263.736682919544
+      },
+      {
+        "batches": 150,
+        "batch": 160,
+        "p50": 0.001873168750000076,
+        "p95": 0.0029471437499999807,
+        "sink": 2263.736682919544
+      },
+      {
+        "batches": 150,
+        "batch": 160,
+        "p50": 0.0015841749999999876,
+        "p95": 0.0022279437499999944,
+        "sink": 2263.736682919544
+      }
+    ],
+    "webgl": [
+      {
+        "tick": 45,
+        "gl": 0,
+        "calls": 288,
+        "triangles": 465885,
+        "geometries": 100,
+        "textures": 61
+      },
+      {
+        "tick": 67,
+        "gl": 0,
+        "calls": 244,
+        "triangles": 359081,
+        "geometries": 100,
+        "textures": 61
+      },
+      {
+        "tick": 93,
+        "gl": 0,
+        "calls": 244,
+        "triangles": 347611,
+        "geometries": 100,
+        "textures": 61
+      }
+    ],
+    "divinaDefaultAfterPartial": {
+      "peakMm": 268.84172053314035,
+      "lengthError": 5.58417147283885e-06,
+      "maxRadius": 0.6588507298199447,
+      "flight": 50,
+      "land": 82,
+      "queries": 1988
+    },
+    "brasa": {
+      "pass": true,
+      "errors": [],
+      "network": [],
+      "far": {
+        "phase": "01-free",
+        "time": 0.6833333333333338,
+        "clearance": 1.8001896795178445,
+        "grounded": true,
+        "spells": 0,
+        "orbClear": true,
+        "lightClear": true
+      },
+      "near": {
+        "phase": "02-near",
+        "time": 1.4499999999999997,
+        "clearance": 0.3951101916787294,
+        "grounded": true,
+        "spells": 0,
+        "orbClear": true,
+        "lightClear": true
+      },
+      "tap": {
+        "phase": "03-tap",
+        "time": 1.4666666666666663,
+        "clearance": 0.3951002729013504,
+        "grounded": true,
+        "spells": 1,
+        "orbClear": null,
+        "lightClear": true
+      },
+      "release": {
+        "phase": "06-release",
+        "time": 2.8999999999999946,
+        "clearance": 0.39530531080391507,
+        "grounded": true,
+        "spells": 2,
+        "orbClear": null,
+        "lightClear": true
+      },
+      "gateNear": {
+        "phase": "09-gate-near",
+        "time": 4.849999999999988,
+        "clearance": 0.3951031078695416,
+        "grounded": true,
+        "spells": 2,
+        "orbClear": true,
+        "lightClear": true
+      }
+    }
+  }
+}
