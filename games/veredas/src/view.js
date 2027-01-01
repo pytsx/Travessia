@@ -37,7 +37,8 @@ function ground(page,materials,tone,world) {
   for(let i=0;i<p.count;i++){
     const x=p.getX(i),z=p.getZ(i),y=p.getY(i)
     const a=tone(x*.36,z*.36),b=tone(x*1.9,z*1.9)
-    const grass=Math.max(0,Math.min(1,(normal.getY(i)-.72)*4.2))*Math.min(1,Math.max(0,(y-water)*5))
+    const history=world.land.history?.sampleAt(x,z)
+    const grass=(history ? Math.min(1,.21+history.pioneer+history.moss*.62):1)*Math.max(0,Math.min(1,(normal.getY(i)-.72)*4.2))*Math.min(1,Math.max(0,(y-water)*5))
     const sx=x/cell,sz=z/cell,ix=Math.floor(sx),iz=Math.floor(sz)
     const u=sx-ix,v=sz-iz
     for(let j=0;j<2;j++)for(let k=0;k<2;k++)
@@ -113,7 +114,8 @@ export async function landscapeView(canvas,game,options={}) {
   scene.add(fill,sun,sun.target)
   const pool=surfacePool({workerFactory,packNormalRoughness:structural})
   const projection=structural&&world.land.climatology?spatialMaterialProjection({
-    climatology:world.land.climatology,moistureAt:game.groundMoistureAt
+    climatology:world.land.climatology,moistureAt:game.groundMoistureAt,
+    formationAt:world.land.history?(x,z,base)=>.55*base+.45*world.land.history.sampleAt(x,z).moss:undefined
   }):null
   let structured=null,materialProjectionFault=null
   try{
@@ -311,6 +313,7 @@ export async function landscapeView(canvas,game,options={}) {
   function render(dt,tool,target,editor,work,impact) {
     if(lastChange!==world.changed||lastBeds!==data.beds.length||lastBuild!==data.buildings.length||lastStructure!==game.structureRevision())reconcile()
     else if(lastPlan!==data.plan){construction.reconcile();lastPlan=data.plan}
+    if(game.cover)for(const [key,tile] of tiles)tile.layer?.userData.evolve?.(game.cover.at(key))
     crops()
     const t=data.tick/60,w=game.weather().state
     wind.update(t,w.wind)

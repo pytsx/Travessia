@@ -1,3 +1,4 @@
+import {growPoint} from './crown-growth.js'
 // CPU counterpart of the actual vegetation shader, using the same packed
 // Float32 uniforms and wind image. No independent climate/reaction clock.
 const C=Object.freeze({gustBase:.68,gustAmplitude:.32,gustX:.107,gustZ:.083,gustTime:1.17,waveX:.27,waveZ:.18,waveTime:2.18,wave2:.33,wave2X:.79,wave2Time:3.61,flutterX:3.41,flutterZ:2.18,flutterTime:6.1,flutterAmplitude:.18,swayBase:.7,down:.12,legacyZ:.43,maxStrength:2.6,minMagnitude:.001,decodeScale:4,decodeOffset:2})
@@ -34,6 +35,8 @@ function validateFrame(snapshot,{amplitude,flutter=true,space='world',instanceMa
 }
 export function prepareVegetationPoseFrame(snapshot,options){
  validateFrame(snapshot,options)
+ const crown=options.crown?.data,point=crown?new Float64Array(3):null
+ if(crown&&(!finite(crown,12)||!(crown[2]>0&&crown[3]>0)))throw TypeError('Invalid crown pose')
  const {amplitude,flutter=true,space='world',instanceMatrix:im=null,modelMatrix:mm=null,batchingMatrix:bm=null,limbAmplitude=0,limbResponseMax=0,coherentTree=null}=options,world=space==='world',t=snapshot.time,strength=snapshot.strength,ox=snapshot.origin[0],oz=snapshot.origin[1]
  // All inputs are immutable for this canonical frame. The field sample at
  // instance origin and the structural volume determinant do not depend on vertex.
@@ -59,6 +62,7 @@ export function prepareVegetationPoseFrame(snapshot,options){
  // by their owning surface before this frame is prepared.
  return function pose(position,at,bend,limbFlex,li,limbResponse,ri,out,oi,groundY=0){
   let px=f(position[at]),py=f(position[at+1]),pz=f(position[at+2]),x,y,z
+  if(crown){growPoint(crown,px,py,pz,point);px=point[0];py=point[1];pz=point[2]}
   if(bm){x=bm[0]*px+bm[4]*py+bm[8]*pz+bm[12];y=bm[1]*px+bm[5]*py+bm[9]*pz+bm[13];z=bm[2]*px+bm[6]*py+bm[10]*pz+bm[14];px=x;py=y;pz=z}
   if(im){x=im[0]*px+im[4]*py+im[8]*pz+im[12];y=im[1]*px+im[5]*py+im[9]*pz+im[13];z=im[2]*px+im[6]*py+im[10]*pz+im[14];px=x;py=y;pz=z}
   if(groundY)py+=groundY;

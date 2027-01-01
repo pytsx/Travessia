@@ -330,7 +330,8 @@ p {
 }
 .btn,
 select,
-input[type='text'] {
+input[type='text'],
+#formationOptions input {
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -1100,3 +1101,8 @@ pre {
   .map-layer-toolbar { display: block; }
   .map-layer-toolbar select { margin-top: 0.25em; }
 }
+#formationOptions { margin: .55em 0 1.1em; }
+#formationOptions label { margin: .25em 0 0; min-width: 0; }
+#formationOptions input { min-width: 0; background: #15161b; color-scheme: dark; }
+#formationOptions input::placeholder { color: #bdb5aa; }
+#genesisProof { margin: 0; color: #e5be84; font-size: .9em; justify-content: center; }

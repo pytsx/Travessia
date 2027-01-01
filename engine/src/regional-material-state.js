@@ -128,7 +128,7 @@ export function createRegionalMaterialState({initialMoisture=.12,residentLimit=L
  }
  restore(checkpoint)
  function result(status,updated=0,evicted=0){return Object.freeze({status,tick,updated,evicted,resident:active.size,retained:cells.size})}
- function step(next,footprints,source){
+ function step(next,footprints,source,formationAt){
   check(!busy&&validTick(next),'step clock')
   if(source===undefined||source===null)return result('unsupported')
   if(next<tick)return result('stale')
@@ -146,7 +146,8 @@ export function createRegionalMaterialState({initialMoisture=.12,residentLimit=L
     // across elapsed ticks. This is not reconstruction of missing weather.
     // A newly admitted/evicted cell starts at authored baseline for .25s.
     const elapsed=(previous?next-previous.tick:L.intervalTicks)*fixedStep
-    nextCells.set(cell.key,row(cell.ix,cell.iz,relaxMaterialMoisture(previous?.moisture??initialMoisture,local,elapsed),next))
+    const initial=previous?.moisture??formationAt?.(cell.x,cell.z)??initialMoisture
+    nextCells.set(cell.key,row(cell.ix,cell.iz,relaxMaterialMoisture(initial,local,elapsed),next))
    }
    check(source.tick===next,'weather changed during sample')
    const remove=Math.max(0,nextCells.size-retainedLimit)

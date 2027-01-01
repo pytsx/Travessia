@@ -1,4 +1,5 @@
 import { noise, random, waves } from '@travessia/engine'
+import {valleyHistory} from './genesis.js'
 import { edition } from './edition.js'
 import {landClimatology,climateGeneratorKey,treeHabitatDensity} from './climatology.js'
 import { prototypePhysicalMaterials as profiles } from '@travessia/engine/physical-materials'
@@ -21,19 +22,33 @@ export const region = (x,z) => Math.floor(x/size)+','+Math.floor(z/size)
 export const names = {'dry-loam':'Terra','river-sand':'Areia','fractured-scree':'Rocha'}
 export const distance = (p,q) => Math.hypot(p.x-q.x,p.z-q.z)
 
-export function landscape(seed,climatologyKey=null) {
+export function landscape(seed,climatologyKey=null,genesis=false) {
   const climatology=landClimatology(seed,climatologyKey)
   const relief = noise(seed), bank = noise(seed^711), stone = noise(seed^8193)
   const river = z => 8.7 + 4*(bank(0,z/21)-bank(0,0)) + 1.8*Math.sin(z/13)
   const margin = (x,z) => Math.abs(x-river(z)) - 1.68 - .34*bank(x/12,z/8)
   const rise = (x,z) => Math.min(1,Math.hypot(x-3,z-3)/16)
-  function heightAt(x,z) {
+  function baseHeight(x,z) {
     const slope = Math.max(0,Math.min(1,(margin(x,z)+1.5)/3))
     const h = .71*relief(x/12,z/12)+.32*relief(x/5,z/5)
     return 2.23 + slope*1.28 + h*rise(x,z)*slope + .09*relief(x/3,z/3)
   }
+  const history=genesis?valleyHistory(seed,climatology,baseHeight,margin,water):null
+  const site={},reliefChannel=['delta'],geology=['rock','sediment','wear']
+  function heightAt(x,z){
+    const h=baseHeight(x,z)
+    if(!history)return h
+    const influence=Math.min(1,Math.max(0,(Math.hypot(x-3,z-3)-7)/3))
+    return h+influence*history.sampleAt(x,z,site,reliefChannel).delta
+  }
   function materialAt(x,z) {
     if (margin(x,z)<1.14 || heightAt(x,z)<water+.06) return 0
+    if(history&&Math.hypot(x-3,z-3)>7){
+      const sample=history.sampleAt(x,z,site,geology)
+      if(sample.sediment>.045&&margin(x,z)<5)return 0
+      if(sample.rock+sample.wear>.68)return 2
+      return 1
+    }
     return Math.hypot(x-1.5,z-4.5)<.82 || (rise(x,z)>.6 && stone(x/5,z/5)>.45) ? 2 : 1
   }
   function entities(rx,rz) {
@@ -67,9 +82,13 @@ export function landscape(seed,climatologyKey=null) {
     const habitatRoll=random((seed^0x7ab316^Math.imul(rx,73939133)^Math.imul(rz,19349663))>>>0)
     return items.filter((q,i)=>{
       if(i<authoredCount||q.kind!=='tree')return true
+      if(history){
+        const {canopy,soil}=history.sampleAt(q.x,q.z)
+        return habitatRoll()<Math.min(1,canopy*1.32+.08*soil)
+      }
       return habitatRoll()<treeHabitatDensity(climatology.sampleAt(q.x,q.z))
     }).map((q,i)=>({...q,id:[rx,rz,i].join(':')}))
   }
-  return {seed,mesher:'dual',generatorKey:climateGeneratorKey(climatologyKey),...(climatology?{climatology}:{}),cellSize:cell,materials:Object.keys(profiles),profiles,deepMaterial:2,
+  return {seed,mesher:'dual',...(history?{history}:{}),generatorKey:genesis?'veredas-regional-genesis-v1':climateGeneratorKey(climatologyKey),...(climatology?{climatology}:{}),cellSize:cell,materials:Object.keys(profiles),profiles,deepMaterial:2,
     heightAt,materialAt,margin,river,entities}
 }

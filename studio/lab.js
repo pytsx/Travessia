@@ -287,7 +287,7 @@ export async function laboratory(published) {
   const publicationPanel=editor?mountStudioPublicationPanel($('publication-mount'),{document:()=>edits.document,edit:fn=>change(fn),canEdit:editAllowed}):null
   const hudPanel=editor?mountStudioHudPanel($('hud-mount'),{document:()=>edits.document,edit:fn=>change(fn),canEdit:editAllowed}):null
   const ecologyPanel=editor?authorPorts.mountEcologyPanel({
-    doc:()=>edits.document,terrain:()=>field,extent:worldExtent,allowed:editAllowed,
+    assets:()=>assets,doc:()=>edits.document,terrain:()=>field,extent:worldExtent,allowed:editAllowed,
     prepare:()=>view.prepareVegetation(),edit:fn=>change(fn),frame:mode=>view.ecologicalView(mode),stats:()=>view.environmentalStats()
   }):null
   const terrainPanel=editor?mountTerrainProfilePanel($('terrain-profile-mount'),{document:()=>edits.document,edit:fn=>change(fn),legacyProfile:legacyTerrainProfile,canEdit:()=>editAllowed()&&!edits.document.voxelTerrain,canDiagnose:()=>editAllowed()&&!edits.document.voxelTerrain}):null

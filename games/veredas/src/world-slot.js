@@ -2,7 +2,7 @@ import {regionalClimatologyKey} from './climatology.js'
 
 // Storage routing is chosen before opening or generating a world. Never
 // overwrite, migrate or silently reinterpret an existing version-2 slot.
-export function selectWorldSlot({seed,edition=null,requestedClimatology=null,importMode=null,allowDiagnostics=false,readSlot}){
+export function selectWorldSlot({seed,edition=null,genesis=false,requestedClimatology=null,importMode=null,allowDiagnostics=false,readSlot}){
   if(!Number.isSafeInteger(seed)||seed<0||seed>0xffffffff||typeof readSlot!=='function')throw RangeError('Seed inválida')
   if(importMode!==null&&importMode!=='v1')throw RangeError('Importação desconhecida')
   const explicit=requestedClimatology!==null
@@ -17,6 +17,11 @@ export function selectWorldSlot({seed,edition=null,requestedClimatology=null,imp
   }
   const finish=(slot,raw,climatologyKey)=>Object.freeze({slot,raw,climatologyKey,accessible,
     importLegacy:importMode==='v1'&&raw===null&&accessible})
+  if(genesis){
+    if(edition||importMode||explicit&&requestedClimatology!==regionalClimatologyKey)throw Error('Gênese indisponível neste mapa')
+    const slot='travessia:veredas:4:'+seed+':genesis-v1'
+    return finish(slot,read(slot),regionalClimatologyKey)
+  }
   // Authored maps and explicit v1 import always retain original identity.
   if(edition||importMode==='v1')return finish(legacy,read(legacy),null)
   // An ordinary old save is preferred exactly as stored, including an
