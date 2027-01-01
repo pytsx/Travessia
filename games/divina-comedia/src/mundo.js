@@ -1,4 +1,5 @@
 import {production} from './adventure-content.js'
+import {formChapter,formationId} from './campaign-genesis.js'
 import { embedded } from '@travessia/engine/scene'
 import { schema } from '../schema.js'
 import { embeddedCampaign } from '../campaign.js'
@@ -19,13 +20,20 @@ export const start = 43
 // Only the latest generation of each chapter stays resident. Dynamic state
 // (items, star and actors) belongs to the new visit, never to the cache.
 const maps = []
-export function layout(i, seed = newSeed()) {return finishSteps(layoutSteps(i,seed))}
-export function* layoutSteps(i,seed=newSeed()){
+export function layout(i, seed = newSeed(),genesis=0,age,windSeed=seed) {return finishSteps(layoutSteps(i,seed,genesis,age,windSeed))}
+export function* layoutSteps(i,seed=newSeed(),genesis=0,age,windSeed=seed,checkpoint){
+  if(genesis!==0&&genesis!==1)throw RangeError('Versão de gênese incompatível')
+  const identity=genesis?formationId(i,seed,age,windSeed):null
+  const matches=m=>m?.seed===seed&&m.formation===identity
   let map=maps[i]
-  if(map?.seed!==seed){const generated=yield* generateSteps(i,seed);map=maps[i]?.seed===seed?maps[i]:maps[i]=generated}
+  if(!matches(map)){
+    const generated=yield* generateSteps(i,seed,genesis,{age,windSeed,checkpoint,solar:regions[i].sky})
+    generated.formation=identity
+    map=matches(maps[i])?maps[i]:maps[i]=generated
+  }
   return {...map,items:map.items.map(o=>({...o})),star:{...map.star}}
 }
-function* generateSteps(i, seed) {
+function* generateSteps(i, seed,genesis,options) {
   const rng = random(seed ^ 0x37fa4123),
     field = yield* reliefSteps(i, seed)
   const region = regions[i]
@@ -107,6 +115,11 @@ function* generateSteps(i, seed) {
         obstacles.some((p) => dist(object, p) < p.r + r + 1.95))
     )
       return
+    if(field.genesis){
+      const site=field.genesis.sampleAt(x,z)
+      const chance=kind==='tree'||kind==='cypress' ? .26+.93*site.canopy:.48+.66*(site.rock+site.wear)
+      if(habitat()>chance)return
+    }
     if (kind === 'rock' && h <= 0.42) object.stepHeight = h
     if (kind === 'pillar' || kind === 'gate') {
       if (kind === 'gate') object.y = field.height(0, exit.z)
@@ -127,6 +140,8 @@ function* generateSteps(i, seed) {
         place('pillar', x, z, 0.77, i < 5 && rng() < 0.42 ? 1.7 + rng() * 3 : 7.4)
       }
   }
+  const habitat=random(seed^0x303e1a)
+  if(genesis)yield* formChapter(field,i,anchors,scenery,options)
   const forest = !!field.spec.tree
   for (let k = 0; k < field.spec.density; k++) {
     if(k>0&&k%64===0)yield

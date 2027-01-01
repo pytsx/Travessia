@@ -6,9 +6,14 @@ import {vegetationTreeObstacles} from './vegetation-response.js'
 // the authored RNG order, including conditional short-circuit calls.
 export function authorForestCover(f,i,rand,emit){
  if(![0,4,5].includes(i))return
+ const recruitment=random(f.seed^0x42ed)
  for(let k=0;k<24000;k++){
   const x=rand()*114-57,z=rand()*114-57,bank=f.bank(x,z)
   if(bank<.26||Math.abs(x-f.path(z))<1.85||(Math.abs(x)<5&&Math.abs(z-f.crossing)<10))continue
+  if(f.genesis){
+   const site=f.genesis.sampleAt(x,z)
+   if(site.reserve>.65||recruitment()>.2+site.pioneer+.38*site.canopy)continue
+  }
   const y=f.bed(x,z)
   if(k<580&&Math.abs(x)>4&&Math.abs(z)<54){
    const s=(.49+rand()*.76)*(i===4?.72:1)

@@ -15,6 +15,6 @@ export function campaignTreeHabitat(game,treeSets){
   for(const [data] of vertices)for(let j=0;j<data.length;j+=5){radial=Math.max(radial,Math.hypot(data[j],data[j+2]));height=Math.max(height,data[j+1])}
   for(const d of leaf){const m=d.m.elements,radius=Math.min(30,radial*Math.hypot(m[0],m[2])*.78),h=height*Math.abs(m[5]);if(radius>0&&h>0)canopies.push({x:m[12],z:m[14],radius,height:h})}
  }
- const solar=solarExposureProfile(campaignSolarDirection(game.region.sky)),atlas=surfaceColonizationAtlas({bounds:[-72,-72,72,72],size:48,humidity:habitat,moisture:(x,z,h)=>habitualSubstrateMoisture(h,baseline?.sampleAt?.(x,z)?.precipitation??h,Math.max(0,1-Math.max(0,field.bank(x,z))/12)),canopies,solar})
+ const solar=solarExposureProfile(campaignSolarDirection(game.region.sky)),atlas=surfaceColonizationAtlas({bounds:[-72,-72,72,72],size:48,humidity:habitat,moisture:(x,z,h)=>habitualSubstrateMoisture(h,baseline?.sampleAt?.(x,z)?.precipitation??h,Math.max(0,1-Math.max(0,field.bank(x,z))/12)),canopies,solar,formation:field.genesis})
  return createSurfaceColonizationView(atlas,solar,woodMicroRelief().bytes,(game.forestVisit?.mossEvolution??game.mossHabitat)?.field)
 }

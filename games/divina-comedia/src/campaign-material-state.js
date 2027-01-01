@@ -41,11 +41,19 @@ export function campaignMaterialState(data){
   if(!source||!covered(x,z))return
   return source.sampleAt(x,z,{})
  }
+ // Seed only newly admitted substrate. A saved observation always wins.
+ function formationAt(x,z){
+  for(const r of regions){
+   const b=r.bounds
+   if(r.formation&&x>=b.minX&&x<=b.maxX&&z>=b.minZ&&z<=b.maxZ)
+    return r.formation.sampleAt(x-r.originX,z-r.originZ,{},['moisture']).moisture
+  }
+ }
  function step(){
   if(!source)return
   const tick=source.tick,footprints=[...regions.map(r=>r.bounds),...extra]
   for(const r of regions)if(r.crate?.strength){const c=regionalMaterialCell(r.crate.x+r.originX,r.crate.z+r.originZ);if(covered(c.x,c.z))footprints.push({minX:c.x-1,maxX:c.x+1,minZ:c.z-1,maxZ:c.z+1})}
-  const wet=moisture.step(tick,footprints,source)
+  const wet=moisture.step(tick,footprints,source,formationAt)
   const cooled=thermal.advance(tick,{tick,sampleAtReceiver(id,out){
    const r=regions.find(r=>r.receiverId===id&&r.crate?.strength)
    return r&&covered(r.crate.x+r.originX,r.crate.z+r.originZ)?source.sampleAt(r.crate.x+r.originX,r.crate.z+r.originZ,out):null
@@ -104,7 +112,7 @@ export function campaignMaterialRegion(game,coordinator){
  const {climate,environment,crate,field,i,seed}=game
  const f=climate.field,originX=f.originX,originZ=f.originZ
  const x=field.bounds.x,z=field.bounds.z
- const region={climate,environment,crate,originX,originZ,receiverId:'crate:'+i+':'+seed,coordinator,
+ const region={climate,environment,crate,originX,originZ,formation:field.genesis,receiverId:'crate:'+i+':'+seed,coordinator,
   bounds:{minX:originX-x,maxX:originX+x,minZ:originZ-z,maxZ:originZ+z},
   weatherAt(p){return region.coordinator?.weather(p.x+originX,p.z+originZ)},
   port:{moistureAt(p){return region.coordinator?.moisture.moistureAt(p.x+originX,p.z+originZ)??.12},

@@ -80,7 +80,9 @@ export function undergrowth(page,world) {
     if(world.data.plan&&floorOccupies(world.data.plan,{x,z},.08)||world.data.beds.some(b=>distance(b,{x,z})<.87)||
       world.data.buildings.some(b=>distance(b,{x,z})<1.72))continue
     if(world.pages.revision && Math.abs(world.top(x,z).center[1]-Math.floor(y/.75))>0)continue
-    const a=rng(),h=.5+.6*rng()
+    const site=world.land.history?.sampleAt(x,z)
+    if(site&&rng()>.22+.78*site.pioneer+.19*site.moisture)continue
+    const a=rng(),h=(.5+.6*rng())*(site ? .65+.81*site.pioneer:1)
     for(let j=0;j<6;j++){
       mat.position.set(x+.11*(rng()-.5),y-.054,z+.11*(rng()-.5))
       mat.scale.set(.81,h*(.65+rng()*.7),.75)
@@ -88,6 +90,23 @@ export function undergrowth(page,world) {
       mat.updateMatrix()
       layer.setMatrixAt(n,mat.matrix)
       layer.setColorAt(n++,color.setHex(j===0&&a>.86?0xffdfa6:a>.57?0xa4be60:a>.2?0x6a9b3f:0x9b9e3a))
+    }
+  }
+  if(world.land.history&&n){
+    // Grounded blades use a unit-local Y axis translated at the foot.
+    const initial=layer.instanceMatrix.array.slice(0,n*16),colors=layer.instanceColor.array.slice(0,n*3)
+    let tick=-1
+    layer.userData.evolve=state=>{
+      if(!state||state.tick===tick)return
+      tick=state.tick
+      for(let i=0;i<n;i++){
+        const base=i*16+4
+        for(let j=0;j<3;j++)layer.instanceMatrix.array[base+j]=initial[base+j]*state.growth
+        layer.instanceColor.array[i*3]=colors[i*3]*(1.22-.42*state.moisture)
+        layer.instanceColor.array[i*3+1]=colors[i*3+1]*(.76+.36*state.moisture+.15*state.moss)
+      }
+      layer.instanceMatrix.needsUpdate=layer.instanceColor.needsUpdate=true
+      layer.boundingSphere=null
     }
   }
   layer.count=n

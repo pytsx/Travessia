@@ -37,7 +37,7 @@ export function* terrainSurfaceDepositSteps(field,{profile,seed,bounds,bank,path
   }
   if((j+1)%8===0)yield
  }
- const [lo,hi]=p.bankRange
+ const [lo,hi]=p.bankRange,site={},channels=['sediment','wear']
  for(let j=0;j<stride;j++){
   const z=j*step-extent
   for(let i=0;i<stride;i++){
@@ -53,7 +53,11 @@ export function* terrainSurfaceDepositSteps(field,{profile,seed,bounds,bank,path
    }
    // Authored broad irregular deposits, not a uniform band or gravel rename.
    const patch=ease((n(x/p.patchSize,z/p.patchSize)+.32)/.62)
-   bytes[k]=Math.round(255*mask*patch)
+   // Keep all native slope, water, route and foundation masks. Both
+   // contact queries and the PBR blend read this same final byte.
+   const history=mask>0&&field.genesis?.sampleAt(x,z,site,channels)
+   const coverage=history?clamp(patch*.89+ease(history.sediment/.045)*.40-ease(history.wear/.18)*.18,0,1):patch
+   bytes[k]=Math.round(255*mask*coverage)
   }
   if((j+1)%8===0)yield
  }

@@ -1,5 +1,6 @@
 import {checkpointChecksum,checkpointJSON} from './checkpoint-storage.js'
 import {prototypeResistance} from './physical-materials.js'
+import {formTerrainSteps} from './world-genesis.js'
 import {noise} from './physics.js'
 import {validateTerritory,regionalOrigin,masks,fieldSample,smooth,unit,segmentDistance} from './territorial-intent.js'
 import {runoff,drainTerritory} from './drainage-corridor.js'
@@ -23,7 +24,7 @@ const parcels=16,framesPerSlot=120
 const forcing={rain:[.94,.04],dry:[0,.32],summer:[.19,.26],winter:[.4,-.26],spring:[.56,-.04],autumn:[.27,-.10]}
 const hex=Array.from({length:256},(_,i)=>i.toString(16).padStart(2,'0'))
 
-export function livingEnvironment({recipe:d,field,extent,climatology,protectedSites=[],paths=[],snapshot=null,readOnlyBed=false}){
+export function livingEnvironment({recipe:d,field,extent,climatology,protectedSites=[],paths=[],snapshot=null,readOnlyBed=false,genesisFrame=null}){
  validateTerritory(d,extent)
  if(!field||typeof field.height!=='function')throw TypeError('Falta a superfície física.')
  const climate=climatology??regionalOrigin(d)
@@ -52,22 +53,46 @@ export function livingEnvironment({recipe:d,field,extent,climatology,protectedSi
  }
  // Erosion-resistant strata express themselves in the real bed, using the
  // same substrate weights later consumed by PBR and the vegetation solver.
- if(!readOnlyBed&&field.heights&&d.strokes.some(s=>s.kind==='stone'&&!s.erase)){
+ const shaping=d.strokes.some(s=>['raise','lower'].includes(s.kind)&&!s.erase)
+ if((shaping||d.genesis)&&!field.heights)throw Error('A gênese e a alteração de altitude requerem terreno de superfície.')
+ if(shaping&&readOnlyBed)throw Error('A altitude deste terreno é controlada pela travessia ou bacia.')
+ if(!readOnlyBed&&field.heights&&(shaping||d.strokes.some(s=>s.kind==='stone'&&!s.erase))){
   const {heights,resolution:r,step}=field,offset=step*r*.5
   for(let j=0;j<=r;j++)for(let i=0;i<=r;i++){
    const x=i*step-offset,z=j*step-offset,m=sample('stone',x,z)
-   if(m&&!protectedAt(x,z,step*1.45))heights[j*(r+1)+i]+=m*(.18+1.32*rocks(x,z)**2)
+   const lift=shaping?3.6*(sample('raise',x,z)-sample('lower',x,z)):0
+   if((m||lift)&&!protectedAt(x,z,step*1.45))heights[j*(r+1)+i]+=lift+m*(.18+1.32*rocks(x,z)**2)
   }
  }
  const hasRiver=d.strokes.some(s=>s.kind==='river')
  if(hasRiver&&(readOnlyBed||!field.heights||field.riverWater||field.shallowWater))throw Error('O leito já é controlado pela água ou malha existente. Mantenha o curso original ou use outro terreno para esculpir este rio.')
  const river=hasRiver?drainTerritory(d,map,field,protectedAt):null
  if(river)field.riverWater=river
+ const groundWater=river??field.shallowWater??field.riverWater??(field.submerged?field:null)
+ // Sculpture, river routing and foundations own the bed first. Transfer
+ // the mature history directly into this territory's existing occupants,
+ // projection, scheduler and checkpoint. No second vegetation registry.
+ if(d.genesis){
+  const wet=(x,z)=>groundWater?.submerged({x,z,y:0},0,1)>.001?1:0
+  const basin=field.shallowWater
+  const fixed=(x,z)=>protectedAt(x,z,field.step*1.45)||
+   !!(basin&&x>=basin.minX&&x<=basin.maxX&&z>=basin.minZ&&z<=basin.maxZ)||
+   !!(field.bank&&(field.bank(x,z)<1.85||Math.abs(x-field.path(z))<3.2))||!!river?.sample(x,z)
+  const stages=formTerrainSteps(field,{seed:d.seed,recipe:d.genesis,climate,protectedAt:fixed,
+   waterAt:wet,snapshots:!!genesisFrame,
+   habitatAt(x,z,out){
+    out.forest=sample('forest',x,z);out.meadow=sample('meadow',x,z)
+    out.marsh=sample('marsh',x,z);out.rock=rocks(x,z)
+    return out
+   }})
+  for(const stage of stages)if(stage?.grid)genesisFrame?.(stage)
+  basin?.seal()
+ }
+ const formation=field.genesis,site={}
  for(const key of names)f[key]=new Float32Array(N)
  const each=fn=>{for(let i=0;i<N;i++)fn(i,map.at(i%n),map.at(Math.floor(i/n)))}
  each((i,x,z)=>{f.height[i]=field.height(x,z)})
  const basin=runoff(f.height,n),habitat={}
- const groundWater=river??field.shallowWater??field.riverWater??(field.submerged?field:null)
  each((i,x,z)=>{
   const y=f.height[i],profile=climate.sampleAt(x,z,habitat)
   const dx=(field.height(x+w/2,z)-field.height(x-w/2,z))/w,dz=(field.height(x,z+w/2)-field.height(x,z-w/2))/w
@@ -96,6 +121,16 @@ export function livingEnvironment({recipe:d,field,extent,climatology,protectedSi
   f.moisture[i]=wet;f.sediment[i]=unit(.03+.44*flow+.31*near-.18*slope+.56*(field.terrainDeposit?.weightAt(x,z)??0))
   f.cover[i]=unit((.12+.84*Math.max(canopy,f.meadow[i],f.marsh[i]))*(.23+wet)*(1-.43*rock))
   f.moss[i]=unit((.32*potential+.96*wet-.12*sun)*(.28+.46*cracks+.52*pores))
+  if(formation){
+   const g=formation.sampleAt(x,z,site)
+   f.canopy[i]=g.canopy
+   f.cover[i]=unit(g.pioneer+.52*g.canopy)
+   f.moss[i]=g.moss
+   f.moisture[i]=g.moisture
+   f.sediment[i]=unit(.45*f.sediment[i]+5*g.sediment)
+   f.rock[i]=unit(.7*g.rock+.3*rock+g.wear)
+   f.exposure[i]=unit(.64*g.exposure+.36*sun-.26*g.canopy)
+  }
  })
  const cells=Array.from({length:parcels},()=>[])
  for(let i=0;i<N;i++)cells[Math.floor(i%n*4/n)+Math.floor(i/n*4/n)*4].push(i)
@@ -115,7 +150,8 @@ export function livingEnvironment({recipe:d,field,extent,climatology,protectedSi
    const id=layer*1000000+j*m+i,r=s=>random(d.seed,id,s)
    const x=-extent+(i+.1+.8*r(1))*size,z=-extent+(j+.1+.8*r(2))*size,k=guild(x,z)
    const wood=sample('canopy',x,z),soil=f.rock[k],wet=f.moisture[k],marsh=f.marsh[k],grass=f.meadow[k]
-   const influence=Math.max(wood,marsh,grass,f.stone[k],f.riparian[k])
+   const influence=Math.max(wood,marsh,grass,f.stone[k],f.riparian[k],formation?f.cover[k]:0)
+   if(formation&&(layer===0?wood:layer===1?f.cover[k]+f.stone[k]:f.cover[k])<=.008)continue
    if(influence<.04||f.reserve[k]>.38||r(9)>d.density*influence*(layer===0?1:.92))continue
    if(protectedAt(x,z,layer===0?.94:layer===1?.49:.13)||(groundWater?.submerged({x,z,y:0},0,1)??0)>.005)continue
    if(f.slope[k]>.85&&layer!==1)continue
@@ -127,10 +163,10 @@ export function livingEnvironment({recipe:d,field,extent,climatology,protectedSi
     scale=(.7+.53*r(5))*(.82+.27*wet)
    }else if(layer===1){
     if(r(3)<.07+soil*soil*.58+f.stone[k]*.28){kind='boulder';scale=.26+.78*r(5)*(.61+soil)}
-    else if(r(3)<.31+.28*wet){kind='shrub';scale=.4+.67*r(5)}
+    else if((!formation||f.cover[k]>.09)&&r(3)<.31+.28*wet){kind='shrub';scale=.4+.67*r(5)}
     else continue
    }else{
-    if(r(3)>.36+grass*.72+marsh*.53+f.riparian[k]*.22)continue
+    if(r(3)>.36+grass*.72+marsh*.53+f.riparian[k]*.22+(formation?f.cover[k]*.63:0))continue
     kind=marsh>.34||f.riparian[k]>.55?'rush':'grass';scale=.63+.78*r(5)
    }
    // Large procedural boulders can exceed the generic initial placement
