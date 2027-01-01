@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {coherentTreeProfile} from './vegetation-pose.js'
+import {coherentTreeProfile,validVegetationClock,validVegetationWindField,validVegetationWindRevision} from './vegetation-pose.js'
 
 // Geometry/placement are supplied by the application. Nothing here chooses a
 // species, bioma, density, texture, or modifies collision/gameplay.
@@ -158,17 +158,23 @@ export function createVegetationWindClock({spatial=false,branches=null,grounding
   const field=texture?{texture:{value:texture},bounds:{value:new T.Vector3(-155,1/320,1/64)},blend:{value:0}}:null
   let source=null,revision=-1
   return Object.freeze({...clock,field,...(branches?{branches}:{}),...(grounding?{grounding}:{}),update(time,strength,originX=0,originZ=0){
-    if(!Number.isFinite(time)||!Number.isFinite(strength)||!Number.isFinite(originX)||!Number.isFinite(originZ)||strength<0||strength>2.6)throw new TypeError('Invalid vegetation wind state')
+    if(!validVegetationClock(time,strength,originX,originZ))throw new TypeError('Invalid vegetation wind state')
     clock.time.value=time;clock.strength.value=strength;clock.origin.value.set(originX,originZ)
   },updateField(next){
     if(!field||!next)return
-    if(next.size!==32||next.windImage.length!==packed.length)throw new RangeError('Expected 32×32 vegetation wind field')
-    if(source!==next||revision!==next.revision){
-      packed.set(next.windImage);texture.needsUpdate=true
-      field.bounds.value.set(next.min,1/(next.cell*next.size),.5/next.size)
-      source=next;revision=next.revision
+    const {size,windImage,min,cell,blend,revision:nextRevision}=next
+    if(size!==32||windImage?.length!==packed.length)throw new RangeError('Expected 32×32 vegetation wind field')
+    const scale=1/(cell*size),bias=.5/size
+    if(!Number.isFinite(cell)||!validVegetationWindField(size,windImage,min,scale,bias,blend)||!validVegetationWindRevision(nextRevision))
+      throw new TypeError('Invalid vegetation pose field')
+    // Admit the full field before changing cached identity, uniforms or
+    // texture version. A rejected source leaves the last valid frame intact.
+    if(source!==next||revision!==nextRevision){
+      packed.set(windImage);texture.needsUpdate=true
+      field.bounds.value.set(min,scale,bias)
+      source=next;revision=nextRevision
     }
-    field.blend.value=next.blend
+    field.blend.value=blend
   }})
 }
 export function defineVegetationWind({amplitude,flutter=true,space='world',attribute='bend',limbAmplitude=0,limbResponseMax=0,coherentTree=null}){
