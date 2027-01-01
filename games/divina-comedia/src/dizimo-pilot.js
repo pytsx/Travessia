@@ -192,8 +192,14 @@ function createActorPilot(cast,shared){
       ...(g.motorSession?{penetration:model.frame?.penetration,deepest:model.frame?.deepest,motor:model.frame?.motor,cadence:model.cadence,policy:g.motorSession.fingerprint}:{}),headRiseTicks:track.headRiseTicks,peakRecoveryPenetration:track.peakRecoveryPenetration,joints:model.dynamic?recipe.segments.length-1:0,ticks:track.ticks,hosts:track.hosts,creationMs:live.creationMs,stepMs:performance.now()-started,x:a.x,z:a.z,
       poseClock:poseBefore===null?null:{before:poseBefore,after:poseAfter,slotLast:slot.last,loads:{...loads}}}
     // Expose the same measurements on the existing host in test builds.
-    if(typeof __TEST__!=='undefined'&&__TEST__&&!g.motorSession)
-      Object.assign(last,{penetration:model.frame?.penetration,deepest:model.frame?.deepest})
+    if(typeof __TEST__!=='undefined'&&__TEST__&&!g.motorSession){
+      const f=model.frame
+      Object.assign(last,{penetration:f?.penetration,deepest:f?.deepest})
+      if(f?.reactions)last.physical={
+        loads:f.reactions.filter(p=>p.ns>0&&f.contacts.some(c=>c.id===p.id&&c.signed<=.002)).map(p=>[p.id,p.ns]),
+        pd:f.joints.map(j=>[j.id,j.effort]),velocity:{...model.state.velocity},
+      }
+    }
     })
     return true
   }

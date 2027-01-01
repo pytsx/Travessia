@@ -49,7 +49,12 @@ export function fallFeedback({groups,basis,guard,surfaces,gravity,dt,scale}){
       const origin=upper.anchor.clone().applyQuaternion(rot(chest)).add(chest.body.translation())
       const lane=origin.clone().addScaledVector(velocity,guard.latency)
       lane.y=origin.y
-      lane.addScaledVector(right,upper.sign*hand.radius)
+      // Do not aim the inside hand through the moving ribcage when
+      // the guard is rotating across the direction of approach.
+      const outward=new Vector3(upper.sign,0,0).applyQuaternion(rot(chest))
+      const travel=lane.clone().sub(origin).dot(outward)
+      lane.addScaledVector(outward,Math.max(0,hand.radius-travel))
+      lane.y=origin.y
       const hit=surfaces.sample(lane,Math.min(10,length*2),.10*scale)
       if(!hit||hit.normal.y<.55){a.share*=1-rate;continue}
       const target=vec(hit.point).addScaledVector(hit.normal,hand.radius).sub(origin)
@@ -69,7 +74,8 @@ export function fallFeedback({groups,basis,guard,surfaces,gravity,dt,scale}){
     const q=arm.aim
     const component=(q.x*m.axis.x+q.y*m.axis.y+q.z*m.axis.z)*(q.w<0?-1:1)
     const angle=2*Math.asin(clamp(component,-1,1))
-    return goal+(clamp(angle,m.min,m.max)-goal)*arm.share
+    const aim=goal+(clamp(angle,m.min,m.max)-goal)*arm.share
+    return m.axis.z?p.sign*Math.max(.11,aim*p.sign):aim
   }
   return {update,correct,reset,get direction(){return direction},get side(){return side},get risk(){return risk},status:()=>({direction,side,risk,reach:arms.map(a=>a.share),yield:arms.map(a=>a.yield)})}
 }

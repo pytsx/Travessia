@@ -1,4 +1,4 @@
-import {Vector3} from 'three'
+import {Quaternion,Vector3} from 'three'
 import {clamp} from '../physics.js'
 
 const V=()=>new Vector3()
@@ -12,6 +12,12 @@ export function balanceFeedback({groups,forward,side,surfaces,gravity,scale,weig
   const neutralPitch=new Map(feet.map(p=>{
     const n=V().fromArray(p.pad.normal).transformDirection(p.bone.matrixWorld)
     return [p,Math.atan2(n.dot(forward),n.y)]
+  }))
+  const legs=new Map(feet.map(foot=>{
+    const knee=foot.parent,hip=knee.parent
+    const v=hip.b.clone().sub(hip.a)
+    const down=foot.a.clone().sub(foot.center)
+    return [foot,{pitch:Math.atan2(-v.dot(forward),-v.y),heel:down.y+foot.radius,offset:down.dot(forward)}]
   }))
   let swing,mode,pitch,lateral,remaining,grip
   function reset(){
@@ -52,7 +58,7 @@ export function balanceFeedback({groups,forward,side,surfaces,gravity,scale,weig
     const range=Math.min(.52*length,grip*gravity*time*time)
     // The supporting toe is behind the capture point during swing.
     // Test the reachable landing, never count it in the support polygon.
-    const residual=swing?Math.abs(remaining-swing.sign*swing.span):Math.abs(remaining)
+    const residual=swing?Math.abs(remaining-swing.target.clone().sub(center).dot(forward)):Math.abs(remaining)
     const other=feet.find(p=>!p.loaded)
     const gap=other&&pads.length?V().copy(other.body.translation()).sub(pads[0].body.translation()):null
     const near=gap&&gap.y<.16*scale&&gap.y>-.16*scale
@@ -97,32 +103,52 @@ export function balanceFeedback({groups,forward,side,surfaces,gravity,scale,weig
       const {foot,origin,sign}=swing
       const moved=V().copy(foot.body.translation()).sub(origin)
       if(!foot.loaded)swing.free=true
-      if(swing.free&&foot.loaded){
+      if(swing.free&&foot.loaded&&(moved.dot(forward)*sign>.18*swing.span||Math.abs(remaining)<half)){
         for(const link of [foot,foot.parent,foot.parent.parent]){
           const j=f.joints.find(j=>j.id===link.s.id)
           stance.set(link,j.angle-link.rest)
         }
         swing=null
       }else if(remaining*sign<0||!pads.some(p=>p!==foot))swing=null
-      else if(moved.dot(forward)*sign>=swing.span*.6||Math.abs(remaining)<foot.pad.radius*scale)mode='plant'
+      else if(moved.dot(forward)*sign>=swing.span*.64||Math.abs(remaining)<foot.pad.radius*scale)mode='plant'
     }
-    if(!swing&&range>half&&f.margin<-.035*scale&&Math.abs(remaining)>half+.055*scale&&Math.abs(lateral)<.12*scale){
+    if(!swing&&range>half&&f.margin<-.035*scale&&Math.abs(remaining)>half+.04*scale&&Math.abs(lateral)<.12*scale){
       const sign=Math.sign(remaining)
       const options=feet.filter(p=>pads.some(o=>o!==p))
       options.sort((a,b)=>a.normal-b.normal)
       for(const foot of options){
         const origin=V().copy(foot.body.translation())
-        const span=clamp(Math.abs(remaining)+half,.08*scale,range)
+        // Measure the landing from the supporting foot. A trailing
+        // ankle must also cover the distance between the two shoes.
+        const gap=center.clone().sub(origin).dot(forward)*sign
+        const span=clamp(Math.abs(remaining)+gap+.5*half,.08*scale,range+Math.max(0,gap))
         const point=origin.clone().addScaledVector(forward,span*sign)
         const hit=surfaces.sample(point,.32*scale,.18*scale)
         if(!hit||hit.normal.y<slope||Math.abs(hit.point.y-center.y)>.15*scale)continue
-        swing={foot,origin,span,sign,free:!foot.loaded,lift:Math.max(0,hit.point.y-center.y)}
+        swing={foot,origin,span,sign,free:!foot.loaded,target:V().copy(hit.point),normal:V().copy(hit.normal)}
         mode='unload'
         break
       }
     }
     if(!swing)mode='balance'
     else if(swing.free&&mode==='unload')mode='swing'
+    if(swing){
+      const {foot,normal,target}=swing
+      const knee=foot.parent,hip=knee.parent,leg=legs.get(foot)
+      const body=hip.parent.body,pose=new Quaternion().copy(body.rotation())
+      const socket=hip.anchor.clone().applyQuaternion(pose).add(body.translation())
+      const up=V().set(0,1,0).applyQuaternion(pose)
+      const lean=Math.atan2(up.dot(forward),up.y)
+      const point=target.clone().addScaledVector(forward,leg.offset)
+      point.y+=leg.heel+(mode==='plant'?0:.055*scale)
+      const delta=point.sub(socket)
+      const z=delta.dot(forward),h=-delta.y
+      const a=hip.length,b=knee.length
+      const bend=Math.acos(clamp((h*h+z*z-a*a-b*b)/(2*a*b),-1,1))
+      swing.hip=Math.atan2(-z,h)-Math.atan2(b*Math.sin(bend),a+b*Math.cos(bend))-leg.pitch-lean
+      swing.knee=bend-knee.rest
+      swing.ankle=Math.atan2(normal.dot(forward),normal.y)-neutralPitch.get(foot)-lean-swing.hip-swing.knee
+    }
     for(const p of pads){
       const hit=f.loaded.get(p.s.id)
       const half=(p.pad.halfLength??p.pad.radius)*scale
@@ -139,11 +165,9 @@ export function balanceFeedback({groups,forward,side,surfaces,gravity,scale,weig
     const foot=swing?.foot
     if(foot){
       const knee=foot.parent,hip=knee.parent
-      const reach=swing.span*swing.sign/(hip.length+knee.length)
-      const bend=mode==='plant'?0:clamp(Math.sqrt((swing.lift+.024*scale)*4/(hip.length+knee.length)),0,.85)
-      if(p===hip)return {angle:-reach-bend*.5,tone:1.6}
-      if(p===knee)return {angle:bend,tone:1.4}
-      if(p===foot)return {angle:reach-bend*.5,tone:1.25}
+      if(p===hip)return {angle:swing.hip,tone:1.6}
+      if(p===knee)return {angle:swing.knee,tone:1.4}
+      if(p===foot)return {angle:swing.ankle,tone:1.25}
     }
     const home=(stance.get(p)??0)+(roll.get(p)??0)
     if(ankle.has(p))return {angle:home+ankle.get(p),tone:4}
@@ -151,6 +175,6 @@ export function balanceFeedback({groups,forward,side,surfaces,gravity,scale,weig
     return neutral
   }
   return {update,drive,reset,get stepping(){return !!swing},
-    rebase(delta){swing?.origin.add(delta)},
+    rebase(delta){swing?.origin.add(delta);swing?.target.add(delta)},
     status:()=>({mode,pitch,lateral,remaining,grip,step:swing?.foot.s.id})}
 }
