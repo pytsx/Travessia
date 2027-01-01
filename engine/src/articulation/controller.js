@@ -54,7 +54,26 @@ export function createArticulatedBody({rig,recipe,surfaces,physics,contacts,id,s
   const support=createBodySupport({rig,recipe:config,surfaces,contacts,skinClearance})
   const source=poseBuffer(rig), physical=poseBuffer(rig)
   let steerable=false, lease=null, blend=0, frame=null, sampled=false, disposed=false
+  let adopted=null
+  function captureRoot({root,at,rotation}){
+    root.position.copy(root.parent.worldToLocal(at.clone()))
+    root.quaternion.copy(root.parent.getWorldQuaternion(rotation.clone()).invert().multiply(rotation))
+    physical.capture()
+  }
+  // An ancestor outside the pose buffer may drop its hit reaction while
+  // sampling the first host reference. Re-express the accepted world pose
+  // once, after restoring the physical bones. Leave the IK clock alone.
+  function displayPhysical(){
+    physical.apply(blend*blend*(3-2*blend))
+    if(!adopted)return
+    if(!adopted.parent.equals(adopted.root.parent.matrixWorld)){
+      captureRoot(adopted)
+      rig.root.updateWorldMatrix(true,true)
+    }
+    adopted=null
+  }
   function reset(){
+    adopted=null
     if(sampled)source.apply()
     sampled=false
     lease?.dispose()
@@ -98,13 +117,13 @@ export function createArticulatedBody({rig,recipe,surfaces,physics,contacts,id,s
     // intent first, then solve the actual loaded shoes. Local quaternion
     // interpolation after IK can sweep a split stance through the floor.
     const steering=explicitHandoff&&blend>0&&steerable
-    if(steering)physical.apply(blend*blend*(3-2*blend))
+    if(steering)displayPhysical()
     frame=support.sample({...options,loads:options.loads??loads,inspect:steering&&blend===1||options.inspect})
     // Host adoption already preserved the world pose. Ease *from* that
     // pose to a fitted reference. Never refit the captured physical pose
     // in the handoff tick (a second IK pass would move the pelvis).
     if(blend>0 && explicitHandoff){
-      if(!steering)physical.apply(blend*blend*(3-2*blend))
+      if(!steering)displayPhysical()
       blend=Math.max(0,blend-(options.dt??1/60)/.32)
       if(frame)frame={...frame,mode:'handoff',remaining:blend}
     }
@@ -135,9 +154,8 @@ export function createArticulatedBody({rig,recipe,surfaces,physics,contacts,id,s
       finally{if(!accepted)lease.cancelHandoff(ticket)}
       if(!accepted)return false
     }else if(adopt(lease.frame.displacement.clone())!==true)return false
-    root.position.copy(root.parent.worldToLocal(at))
-    root.quaternion.copy(root.parent.getWorldQuaternion(rotation.clone()).invert().multiply(rotation))
-    physical.capture()
+    captureRoot({root,at,rotation})
+    if(explicitHandoff)adopted={root,at,rotation,parent:root.parent.matrixWorld.clone()}
     if(ticket){
       if(!lease.handoff(ticket))throw Error('Native handoff lost its pre-adopt permission')
     }else lease.handoff()
@@ -153,6 +171,7 @@ export function createArticulatedBody({rig,recipe,surfaces,physics,contacts,id,s
     sectors:bounds=>lease?.sectors(bounds)??[],
     rebase(delta){
       if(lease)lease.rebase(delta)
+      if(adopted)adopted.at.add(delta)
       if(explicitHandoff)support.reset()
       // KCC anchors are collider-local. The host moves the rig parent,
       // terrain and authority together and resamples static support.
