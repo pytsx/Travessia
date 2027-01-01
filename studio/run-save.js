@@ -63,9 +63,9 @@ export function runStore(data,storage,worldAt,models=[]){
     const world=worldAt(v.scene),c=world.bridgeCourse
     if(![v.scene,c?.from].filter(Boolean).includes(v.region)||typeof v.deck!=='boolean'||
       v.objective?.visit!==v.scene||!v.objective.current)return false
-    if(world.mission.beats){
-      try{chapterRun(world.mission,v.scene,alt.includes(v.scene),v.objective)}catch{return false}
-    }
+    // Even a mission without authored beats has a native objective run.
+    // Admission must use the same path validator as campaignVisit.
+    try{chapterRun(world.mission,v.scene,alt.includes(v.scene),v.objective)}catch{return false}
     if(v.runtime===null)return v.objective.completed.length===0&&v.region===v.scene&&!v.deck
     return compatible(world,v.runtime)
   }
