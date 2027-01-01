@@ -14,10 +14,32 @@ const envelope=(land,z0,z1)=>{
  const mid=(z0+z1)/2,r=riverHalfWidth+riverSlopeBound*(z1-z0)/2
  return [land.river(mid)-r,land.river(mid)+r]
 }
+// A proven disjoint box must stay outside the authored strip over the
+// entire Z interval, not merely at its midpoint. Refine the same native
+// Lipschitz envelope when the coarse test is inconclusive; uncertainty
+// remains potential water. Keep coarse-disjoint separate: a refined dry
+// result still owes the native mesh coverage previously required here.
+function footprintStatus(land,box){
+ if(!validBox(box))return 'invalid'
+ const {x,z,halfX,halfZ}=box,left=x-halfX,right=x+halfX,z0=z-halfZ,z1=z+halfZ
+ if(![left,right,z0,z1].every(finite))return 'invalid'
+ const stack=[[z0,z1,0]]
+ while(stack.length){
+  const [a,b,depth]=stack.pop(),mid=a+(b-a)/2,center=land.river(mid),r=riverHalfWidth+riverSlopeBound*(b-a)/2
+  if(!finite(center)||!finite(r))return 'invalid'
+  // Tiny numerical reserve avoids admitting a tangential contact from
+  // rounding alone. Eight binary levels bound work to 511 samples.
+  const epsilon=1e-9+8*Number.EPSILON*Math.max(1,Math.abs(center),Math.abs(left),Math.abs(right),r)
+  if(right<center-r-epsilon||left>center+r+epsilon){if(!depth)return 'coarse-dry';continue}
+  if(right>=center-riverHalfWidth-epsilon&&left<=center+riverHalfWidth+epsilon)return 'possible'
+  if(depth>=8||b-a<=.005||mid===a||mid===b)return 'possible'
+  stack.push([mid,b,depth+1],[a,mid,depth+1])
+ }
+ return 'refined-dry'
+}
 export function riverFootprintMayOverlap(land,box){
- if(!validBox(box))return true
- const {x,z,halfX,halfZ}=box,[left,right]=envelope(land,z-halfZ,z+halfZ)
- return x+halfX>=left&&x-halfX<=right
+ const status=footprintStatus(land,box)
+ return status!=='coarse-dry'&&status!=='refined-dry'
 }
 // Legacy saves already accepted global base heights >= rest water (floor
 // deck strictly > rest). Never retroactively reject such records. New
@@ -55,8 +77,10 @@ export function nativeDryFootprint(world,box,clearance=0){
   const p=world.surface(sx,sz)
   if(!p||!finite(p.y)||p.y<cell)return false
  }
- if(!riverFootprintMayOverlap(world.land,box))return true
- const high=riverHighWater+clearance
+ const status=footprintStatus(world.land,box)
+ if(status==='invalid')return false
+ if(status==='coarse-dry')return true
+ const possible=status==='possible',high=riverHighWater+clearance
  let coverage=0
  // Native triangle mesh is the same registered with Rapier. Clip all
  // overlapping upward triangles to the actual placement footprint. The
@@ -75,9 +99,12 @@ export function nativeDryFootprint(world,box,clearance=0){
    const projected=area(polygon)
    if(projected<=1e-10)continue
    coverage+=projected
-   const zs=polygon.map(p=>p[2]),[left,right]=envelope(world.land,Math.min(...zs),Math.max(...zs))
-   const possiblyWet=clip(clip(polygon,0,left,true),0,right,false)
-   if(possiblyWet.some(p=>!finite(p[1])||p[1]<high))return false
+   if(possible){
+    const zs=polygon.map(p=>p[2]),[left,right]=envelope(world.land,Math.min(...zs),Math.max(...zs))
+    if(!finite(left)||!finite(right))return false
+    const possiblyWet=clip(clip(polygon,0,left,true),0,right,false)
+    if(possiblyWet.some(p=>!finite(p[1])||p[1]<high))return false
+   }
   }
  }
  // Fail closed for uncovered or ambiguous projected surfaces (overhangs
