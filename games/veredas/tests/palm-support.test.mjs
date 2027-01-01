@@ -100,3 +100,13 @@ test('perder o chão antes de tocar cancela a coleta, sem pagamento após reabri
   assert.equal(r.calls,0)
   assert.equal(r.reason,'stale')
 })
+
+test('a grazing first touch without a surface witness cannot pay on a later crossing',async()=>{
+  const control=await visit({id:'0:0:0'})
+  const grazing=await visit({id:'0:0:0',drift:.0012})
+  assert.equal(control.calls,1)
+  assert.equal(control.paidAt,33)
+  assert.equal(grazing.obstruction,null)
+  assert.equal(grazing.reason,'complete')
+  assert.equal(grazing.calls,0)
+})

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {chromium} from 'playwright-core'
 import {launchNativeAudioBrowser,newNativeAudioPage} from '../../../tools/native-browser-audio.mjs'
 import {pathToFileURL} from 'node:url'
-import {mkdirSync,writeFileSync} from 'node:fs'
+import {mkdirSync,writeFileSync,readFileSync} from 'node:fs'
 import {fresh} from '../src/memoria.js'
 
 const out=process.env.SNAP_DIR??'dist/fi-co'
@@ -40,7 +40,8 @@ try{
       if(Math.abs(g.field.height(x,z)-g.field.height(x,z-6))<1.6)start={x,z}
     }
     if(!start)throw Error('No clear approach')
-    Object.assign(p,{...start,y:0,yaw:0,pitch:-.1,vx:0,vz:0,vy:0,grounded:true,travel:0,moving:0,cycle:0,support:0})
+    // Reset expired action clocks after the asynchronous loading frames.
+    Object.assign(p,{...start,swing:0,cast:0,y:0,yaw:0,pitch:-.1,vx:0,vz:0,vy:0,grounded:true,travel:0,moving:0,cycle:0,support:0})
     Object.assign(g.view,{free:false,yaw:0,pitch:0})
     v.follow.reset();v.cameraGait.reset()
     const state=()=>[p.x,p.y,p.z,p.yaw,p.pitch,p.vx,p.vy,p.vz,p.support,p.grounded,p.moving,p.hp,p.mana,p.energy,p.swing,p.cast]
@@ -74,6 +75,18 @@ try{
   const {rows}=results,air=rows.filter(x=>!x.state[9]),lengths=rows.map(x=>x.arm)
   console.log({start:results.start,air:air.length,first:air.at(0)?.tick,last:air.at(-1)?.tick,renderer:results.renderer,captures:results.captures,
     lengthDelta:Math.max(...lengths)-Math.min(...lengths),errors})
+  if(process.env.COMPARE_FLIGHT){
+    const ref=JSON.parse(readFileSync(process.env.COMPARE_FLIGHT))
+    assert.deepEqual(results.start,ref.start)
+    assert.deepEqual(rows.map(r=>r.state),ref.rows.map(r=>r.state))
+    const peak=(seq,side)=>Math.max(...seq.slice(87,97).map((r,j)=>
+      Math.hypot(...r[side].map((v,i)=>v-seq[86+j][side][i]))*1000))
+    for(const side of ['l','r']){
+      const before=peak(ref.rows,side),after=peak(rows,side)
+      console.log({side,before,after})
+      assert.ok(after<before&&after<45)
+    }
+  }
   assert.deepEqual(errors,[])
   assert.ok(rows.every(x=>x.active&&x.r.every(Number.isFinite)&&x.l.every(Number.isFinite)))
   assert.ok(air.length>20&&rows[45].state[9]&&!rows[67].state[9]&&rows.at(-1).state[9])
