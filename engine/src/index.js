@@ -26,7 +26,7 @@ export * from './terrain.js'
 export * from './abilities.js'
 export * from './game.js'
 export * from './world.js'
-export {cacheRiverBankColumns} from './river.js'
+export {cacheRiverBankColumns,riverCrossingCenter} from './river.js'
 
 export * from './combat-effects.js'
 export * from './strike-envelope.js'

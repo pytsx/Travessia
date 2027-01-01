@@ -36,15 +36,19 @@ export function roundedRidge(value, roundness = 0) {
 // A river with a road, arched crossing and optional upstream grade.
 // Distances are metres. The bed, walking surface and camera share one layout.
 export function riverValley(spec,generate){return finishSteps(riverValleySteps(spec,function*(...args){return generate(...args)}))}
+// Shared layout authority for authored bridge admission and the native valley.
+export function riverCrossingCenter({seed,valley:{variant=0,crossingOffset=17}}) {
+  return crossingOffset + Math.round(noise(seed ^ Math.imul(variant, 0x9e3779b9))(12, 71) * 5)
+}
 export function* riverValleySteps(spec, generate) {
   const { seed, valley, size } = spec
   const { variant: i = 0, amplitude, radius: width, frozen = false, grade: slope = 0,
-    ridges = 'none', crossingOffset = 17, pathEnd = 43, start = 42, end = -43, ridgeRoundness = 0,
+    ridges = 'none', pathEnd = 43, start = 42, end = -43, ridgeRoundness = 0,
     rockRelief=0,earthRelief=0,reliefPatchSize=6,surfaceDeposit } = valley
   const n = noise(seed ^ Math.imul(i, 0x9e3779b9)),
     a = (seed % 65536) * 0.000096 + i * 1.3,
     b = (seed >>> 16) * 0.000096 + i * 2.3
-  const crossing = crossingOffset + Math.round(n(12, 71) * 5)
+  const crossing = riverCrossingCenter(spec)
   const river = (x) =>
     crossing +
     ease((Math.abs(x) - 3) / 14) *

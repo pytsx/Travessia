@@ -1,4 +1,5 @@
 import {terrainDocumentBounds,terrainProfileField} from './terrain-profile.js'
+import {riverCrossingCenter} from '@travessia/engine'
 
 const check=(ok,text)=>{if(!ok)throw Error('Ponte · '+text)}
 const meters=(n,min,max)=>Number.isFinite(n)&&n>=min&&n<=max
@@ -42,6 +43,7 @@ export function checkCourse(world){
     meters(c.ahead,8,48)&&meters(c.behind,8,48)&&Number.isFinite(c.offset)&&
     c.offset===world.terrainProfile.valley.crossingOffset&&c.seed===world.terrainProfile.seed&&c.variant===world.terrainProfile.valley.variant,
     'confira a posição da ponte e os limites de 8 a 48 m')
+  check(c.center===riverCrossingCenter(world.terrainProfile),'a ponte mudou de posição')
   check(Array.isArray(c.pinned)&&new Set(c.pinned).size===c.pinned.length&&
     c.pinned.every(id=>world.entities.some(e=>e.id===id)),'há um membro ausente ou repetido')
 }
