@@ -63,14 +63,32 @@ function validMaterialWet(doc,values,sky){
 // A non-spatial clock is a native checkpoint, distinct from the spatial
 // envelope used by ecology. Validate it at the same boundary as the saved
 // player pose; the engine deliberately falls back on malformed checkpoints.
-export function validStudioWeatherCheckpoint(doc,time,sky){
-  const values=environmentValues(doc),finiteTime=v=>Number.isFinite(v)&&v>=0&&v<=1e9
-  return values.mode==='outdoor'&&!doc.ecology&&finiteTime(time)&&sky?.version===1&&validMaterialWet(doc,values,sky)&&
-    finiteTime(sky.time)&&sky.time===time+settledTime&&finiteTime(sky.windTravel)&&sky.mode===values.weather&&
+const finiteTime=v=>Number.isFinite(v)&&v>=0&&v<=1e9
+const unit=v=>Number.isFinite(v)&&v>=0&&v<=1
+const signedTravel=v=>Number.isFinite(v)&&Math.abs(v)<=1e9
+function validBaseWeatherCheckpoint(sky,values){
+  return sky?.version===1&&finiteTime(sky.time)&&finiteTime(sky.windTravel)&&sky.mode===values.weather&&
     (sky.transition===null||finiteTime(sky.transition)&&sky.transition<=sky.time)&&
     (sky.skip===null||finiteTime(sky.skip)&&sky.skip<=sky.time)&&
-    [sky.from,sky.to].every(v=>Number.isFinite(v)&&Math.abs(v)<=1e9)&&
-    (sky.source===null||Array.isArray(sky.source)&&sky.source.length===3&&sky.source.every(v=>Number.isFinite(v)&&v>=0&&v<=1))
+    [sky.from,sky.to].every(signedTravel)&&
+    (sky.source===null||Array.isArray(sky.source)&&sky.source.length===3&&sky.source.every(unit))
+}
+export function validStudioWeatherCheckpoint(doc,time,sky){
+  const values=environmentValues(doc)
+  return values.mode==='outdoor'&&!doc.ecology&&finiteTime(time)&&validMaterialWet(doc,values,sky)&&
+    validBaseWeatherCheckpoint(sky,values)&&sky.time===time+settledTime
+}
+// Spatial worlds write both clocks from the same settled simulation visit.
+// Keep their fractional values intact: neither is an integer frame counter.
+// Reject an invalid envelope before worldClimate can silently restart only
+// the native clock or spatial transport while retaining old ecology.
+export function validStudioSpatialWeatherCheckpoint(doc,elapsed,sky){
+  const values=environmentValues(doc)
+  return values.mode==='outdoor'&&!!doc.ecology&&finiteTime(elapsed)&&sky?.version===1&&
+    validMaterialWet(doc,values,sky)&&validBaseWeatherCheckpoint(sky.base,values)&&sky.base.time===elapsed&&
+    [sky.from,sky.target].every(unit)&&
+    (sky.transition===null||finiteTime(sky.transition)&&sky.transition<=sky.base.time)&&
+    [sky.windTravelX,sky.windTravelZ].every(signedTravel)
 }
 // The fixed-tick host owns this clock; weather, water and movement merely
 // consume its state. Initial settled weather matches the original Lab.
@@ -80,7 +98,7 @@ export function studioClimate(doc,spec,origin,weather){
   if(!validMaterialWet(doc,values,weather?.sky))throw Error('Estado de material do ambiente inválido.')
   const resume=origin&&weather?.sky,offset=resume?weather.elapsed:0
   const native=!origin&&weather?.sky!==undefined?weather.sky:undefined
-  if(resume&&(!Number.isFinite(offset)||offset<0||!Number.isFinite(resume.base?.time)))throw Error('Relógio do ambiente inválido.')
+  if(origin&&weather?.sky!==undefined&&!validStudioSpatialWeatherCheckpoint(doc,weather.elapsed,weather.sky))throw Error('Relógio do ambiente inválido.')
   if(native!==undefined&&!validStudioWeatherCheckpoint(doc,weather.time,native))throw Error('Relógio do ambiente inválido.')
   const clock=worldClimate({...spec.world,seed:doc.voxelTerrain?.recipe.seed??doc.terrainProfile?.seed??doc.seed,hour:values.hour,weather:values.weather,daySeconds:3600,
     ...(native!==undefined?{checkpoint:native}:{}),

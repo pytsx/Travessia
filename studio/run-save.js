@@ -3,7 +3,7 @@ import {checkpointStorage,checkpointJSON,checkpointChecksum} from '@travessia/en
 import {validateRigidResidenceState} from '@travessia/engine/rigid-bodies'
 import {terrainDocumentBounds} from './terrain-profile.js'
 import {campaignOrder,isGraph,graphCheckpoint} from './campaign-graph.js'
-import {validStudioWeatherCheckpoint} from './environment.js'
+import {validStudioWeatherCheckpoint,validStudioSpatialWeatherCheckpoint} from './environment.js'
 
 const same=(a,b)=>checkpointJSON(a)===checkpointJSON(b)
 const indexMatches=(map,ids)=>map&&typeof map==='object'&&!Array.isArray(map)&&
@@ -13,7 +13,7 @@ const finite=(...values)=>values.every(Number.isFinite)
 const attributes=(value,ids)=>value?.version===1&&Array.isArray(value.entities)&&
   same(value.entities.map(row=>row.id).sort(),ids.sort())&&!value.paused
 function compatible(scene,state){
-  if(!!scene.ecology!==!!state.ecology||scene.ecology&&(state.ecology?.version!==1||state.sky?.version!==1||!Number.isFinite(state.elapsed)))return false
+  if(!!scene.ecology!==!!state.ecology||scene.ecology&&(state.ecology?.version!==1||!validStudioSpatialWeatherCheckpoint(scene,state.elapsed,state.sky)))return false
   if(!scene.ecology&&state.sky!==undefined&&!validStudioWeatherCheckpoint(scene,state.time,state.sky))return false
   const {player:p,combat,patrol,observers,objects,actions}=state
   const limit=terrainDocumentBounds(scene).playable
