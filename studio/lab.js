@@ -1352,37 +1352,13 @@ export async function laboratory(published) {
     // exact remapped collider footprint before admitting history or assets.
     validate(world,remappedAssets)
     if(editor)edits.edit((draft) => {
-      delete draft.campaign
-      delete draft.bridgeCourse
-      delete draft.sequence
-      delete draft.mission
-      delete draft.spell
-      delete draft.model
-      delete draft.movementProfile
-      delete draft.playProfile
-      delete draft.ecology
-      delete draft.environment
-      delete draft.water
-      delete draft.navigation
-      delete draft.npcPatrols
-      delete draft.riverCrossing
-      delete draft.boundaryTopology
-      delete draft.sceneSegments
-      delete draft.terrainProfile
-      delete draft.voxelTerrain
-      delete draft.playerSpawn
-      delete draft.worldSize
-      delete draft.audio
-      delete draft.operations
-      delete draft.hud
-      delete draft.sessionMenu
-      delete draft.localLights
-      delete draft.publicationProfile
-      delete draft.studioRecipes
-      delete draft.building
-      delete draft.prefabs
-      delete draft.stormEvent
-      Object.assign(draft, world)
+      // Import replaces the entire admitted author document. A growing
+      // allowlist of deletions leaks previous-project extension metadata.
+      for(const key of Object.keys(draft))delete draft[key]
+      // JSON keys are data, not inherited properties or prototype setters.
+      for(const key of Object.keys(world))Object.defineProperty(draft,key,{
+        value:world[key],writable:true,enumerable:true,configurable:true
+      })
     });else publishedDocument=validate(world,remappedAssets)
     commitAssets(batch)
     admitted=true
