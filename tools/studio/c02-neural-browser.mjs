@@ -27,6 +27,25 @@ save()
 let trainer,browser,page,current,initialSeed
 const ui=k=>page.locator('[data-m="'+k+'"]')
 const text=el=>el.innerText()
+// Focused supervision deliberately hides the metadata strip and Python status.
+// Read those only as diagnostic identity, never as visual success.
+async function metadata(el,re){
+  await el.filter({hasText:re}).waitFor({state:'attached',timeout:240000})
+  const value=await el.textContent();assert.match(value,re)
+  return {value,visible:await el.isVisible()}
+}
+async function visiblePair(){
+  const canvas=page.locator('#body-screen.ml-screen canvas')
+  await canvas.waitFor({state:'visible'})
+  const size=await canvas.boundingBox();assert.ok(size?.width>200&&size?.height>100)
+  await ui('nameA').waitFor({state:'visible'});await ui('nameB').waitFor({state:'visible'})
+  const a=await text(ui('nameA')),b=await text(ui('nameB'))
+  assert.match(a,/^A\s+·/);assert.match(b,/^B\s+·/)
+  const range=await waitText(ui('range'),/Quadros 0 a 899/)
+  await ui('tick').waitFor({state:'visible'});assert.equal(await ui('tick').getAttribute('max'),'899')
+  await ui('time').waitFor({state:'visible'});await ui('play').waitFor({state:'visible'})
+  return {canvas:{width:size.width,height:size.height},a,b,range,frame:await text(ui('time')),transport:await text(ui('play'))}
+}
 const waitText=async(el,re,timeout=240000)=>{
   await el.filter({hasText:re}).waitFor({state:'visible',timeout})
   const value=await text(el);assert.match(value,re);return value
@@ -125,26 +144,35 @@ try{
   begin('N01')
   await click(page.locator('#ws-file'),'Projeto')
   await click(page.locator('#ws-projects [data-action=review]'),'Avaliar movimentos A/B')
-  await ready();await page.waitForFunction(()=>document.querySelector('[data-m=connection]')?.textContent.includes('Python local conectado'))
-  const first=await waitText(ui('info'),/Treino · \d+ · 900 passos a 60 Hz/)
+  await ready()
+  const connection=await metadata(ui('connection'),/Python local conectado/)
+  const scenario=await metadata(ui('info'),/Treino · \d+ · 900 passos a 60 Hz/)
+  const first=scenario.value
   initialSeed=seed(first);assert.ok(Number.isSafeInteger(initialSeed))
   assert.match(await text(ui('nameA')),/Físico de pesquisa · sem rede/)
   const model=JSON.parse(readFileSync('docs/articulated/neural/responsive.json','utf8'))
   // The original C01 reference is the exact R4 source, not the R5/R6 alternative.
   assert.equal(model.generation,8);assert.equal(model.weights.length,510)
   assert.ok((await text(ui('nameB'))).includes('v8 · '+trainingFingerprint(model)+' · R4'))
-  await waitText(ui('range'),/Quadros 0 a 899/)
-  await done({scenario:first,policy:trainingFingerprint(model),reference:'R4 v8 physical A'})
+  const presentation=await visiblePair()
+  assert.ok(receipt.requests.some(r=>r.path==='/motor/history'&&r.status===200))
+  await done({scenario,connection,presentation,policy:trainingFingerprint(model),reference:'R4 v8 physical A',
+    discoverability:{scenarioHidden:!scenario.visible,trainerStatusHidden:!connection.visible}})
   begin('N02',false)
-  // C01 clicked restart without establishing a nonzero paused initial frame.
-  // This explicit setup ensures actual rewind is proven and reported separately.
-  await click(ui('next'),'Setup: quadro seguinte',true)
-  assert.match(await text(ui('time')),/^1 ·/)
+  // The real initial replay can be paused at a nonzero impact-relative frame.
+  // Observe it first; do not insert a redundant interaction when already ready.
+  if(await text(ui('play'))==='Pausar')await click(ui('play'),'Setup: pausar replay',true)
+  let initialFrame=Number(/^\d+/.exec(await text(ui('time')))?.[0])
+  if(initialFrame===0){
+    await click(ui('next'),'Setup: quadro seguinte',true)
+    initialFrame=Number(/^\d+/.exec(await text(ui('time')))?.[0])
+  }
+  assert.ok(Number.isSafeInteger(initialFrame)&&initialFrame>0)
   assert.equal(await text(ui('play')),'Reproduzir')
   const from=await page.evaluate(()=>window.__uxC02Observer.timeline.length)
   await click(ui('restart'),'Reproduzir desde zero')
   await page.waitForFunction(n=>{const t=window.__uxC02Observer.timeline.slice(n);return t.some(x=>x.frame===0)&&t.some(x=>x.frame>0&&x.playing)},from)
-  await done({setup:'paused frame 1',rewind:true,playing:true,nonStrictReason:'C01 não estabeleceu quadro pausado não zero'})
+  await done({initialFrame,initialTransport:'Reproduzir',rewind:true,playing:true,nonStrictReason:'C01 não registrou quadro inicial; setup C02 só quando necessário'})
   begin('N03',false)
   const box=await ui('span').boundingBox();assert.ok(box&&box.width>0)
   // Real pixel input. Corrective gestures (if required due CSS pixel rounding)
@@ -177,6 +205,7 @@ try{
   await click(page.locator('[data-vote=A]'),'Prefiro A')
   await choose(ui('reason'),'Retomada pouco natural','Motivo')
   assert.equal(await ui('consent').isChecked(),false)
+  await page.screenshot({path:file('N03-trecho-antes.png'),timeout:120000})
   await click(ui('teach'),'Registrar e autorizar treino')
   const proof=await waitText(ui('receipt'),/armazenada.*438–850/)
   await done({review:proof,authorized:true,synthetic:true,nonStrictReason:'C01 seleção programática e consentimento não equivalente'})
@@ -184,15 +213,18 @@ try{
   // record(true) may auto-suggest through the legitimate UI. If observed,
   // no extra deliberate action is invented just to match C01.
   let automatic=true
-  const isNext=async()=>{await ready();const info=await text(ui('info'));return Number.isSafeInteger(seed(info))&&seed(info)!==initialSeed}
+  const isNext=async()=>{await ready();const info=await ui('info').textContent();return Number.isSafeInteger(seed(info))&&seed(info)!==initialSeed}
   if(!await isNext()){
     automatic=false;current.strict=true
     await click(ui('suggest'),'Próxima tomada')
     await ready()
   }
-  const next=await waitText(ui('info'),/Treino · \d+ · 900 passos a 60 Hz/)
-  const afterSeed=seed(next);assert.ok(Number.isSafeInteger(afterSeed)&&afterSeed!==initialSeed)
-  await done({automatic,beforeSeed:initialSeed,afterSeed,scenario:next,nonStrictReason:automatic?'C01 registrou clique explícito; C02 transição automática observada':null})
+  const next=await metadata(ui('info'),/Treino · \d+ · 900 passos a 60 Hz/)
+  const afterSeed=seed(next.value);assert.ok(Number.isSafeInteger(afterSeed)&&afterSeed!==initialSeed)
+  const presentationNext=await visiblePair()
+  if(!next.visible)current.strict=false
+  await done({automatic,beforeSeed:initialSeed,afterSeed,scenario:next,presentation:presentationNext,
+    discoverability:{scenarioHidden:!next.visible},nonStrictReason:automatic?'C01 registrou clique explícito; C02 transição automática observada':!next.visible?'Identidade da tomada não visível no modo focado':null})
   begin('N04',false)
   await click(ui('focus'),'Acompanhar treino')
   await waitText(ui('connection'),/Python local conectado/)
