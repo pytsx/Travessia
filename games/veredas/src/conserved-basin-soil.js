@@ -4,6 +4,11 @@
 import {nativeDryFootprint} from './dry-footprint.js'
 import {riverWetAt} from './land.js'
 import {pilotBounds} from './conserved-basin-runtime.js'
+import {createCropWeatherCache} from './farming.js'
+
+// Reuse the native historical climate sampler. The cache is nondurable,
+// shared by the same game's bounded domains and never rewinds live weather.
+const evaporationWeather=new WeakMap()
 
 const HALF_ROOT=.20,ROOT_DEPTH=.05
 const profiles=Object.freeze({
@@ -74,9 +79,29 @@ export function createBedWaterPort(game,{bounds=pilotBounds,halfOpen=false}={}){
  // Atmosphere owns local rain/humidity/temperature; rain is not a
  // newly fabricated basin source. Evaporation removes measured free
  // surface water using the actually wetted polygon.
- function surfaceEvaporation(){
-  const source=game.weather().source
-  return (x,z)=>{const local=source.sampleAt(x,z);return .000001*(1-local.humidity)*(1-local.rain)*(.5+local.temperature)}
+ function surfaceEvaporation(tick){
+  if(!Number.isSafeInteger(tick)||tick<0||tick>w.data.tick)throw RangeError('Relógio de evaporação inválido')
+  // Retain exact live sampling at the same hydraulic and world tick.
+  // Round-robin service and catch-up may otherwise run an earlier step.
+  let sourceAt
+  if(tick===w.data.tick){
+   const source=game.weather().source
+   sourceAt=()=>source
+  }else{
+   const recipe=w.land.climatology?.recipe??null
+   let cache=evaporationWeather.get(game)
+   if(!cache||cache.seed!==w.data.seed||cache.climatology!==recipe){
+    cache=createCropWeatherCache(w.data.seed,recipe)
+    evaporationWeather.set(game,cache)
+   }
+   sourceAt=(x,z)=>cache.sourceAt(x,z,tick)
+  }
+  return (x,z)=>{
+   const source=sourceAt(x,z)
+   if(source.tick!==tick)throw RangeError('Relógio de evaporação incompatível')
+   const local=source.sampleAt(x,z)
+   return .000001*(1-local.humidity)*(1-local.rain)*(.5+local.temperature)
+  }
  }
  return Object.freeze({receiver,receivers,validate,nearest,liveBeds,surfaceEvaporation})
 }

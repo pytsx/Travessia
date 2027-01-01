@@ -5,6 +5,7 @@ import { materialEditWork,prototypePhysicalMaterials } from '@travessia/engine/p
 import { gameSpec } from '../game.js'
 import { cell,distance,region,size } from './land.js'
 import {nativeDryFootprint,savedDryElevation} from './dry-footprint.js'
+import {captureEstablishedBeds,verifyEstablishedBeds} from './established-bed-native-support.js'
 import { recipes,blueprint,isTool } from './recipes.js'
 import { receive,timber,logs } from './materials.js'
 import { toolContact,markBracedSelection } from './tool-contact.js'
@@ -145,7 +146,13 @@ export async function play(save,options) {
   // against the staged same collider, within the existing durable write.
   function applyTerrain(tx,centers) {
     return world.atomic(()=>{
-      if(!tx.keys.length||!session.doc.parts.some(p=>p.kind==='floor'&&!p.level))return world.applyEdit(tx)
+      if(!tx.keys.length)return world.applyEdit(tx)
+      const establishedBeds=captureEstablishedBeds(world,data.beds,tx.keys,centers)
+      if(!session.doc.parts.some(p=>p.kind==='floor'&&!p.level)){
+        const result=world.applyEdit(tx)
+        verifyEstablishedBeds(world,establishedBeds)
+        return result
+      }
       const dirty=new Set(tx.keys),grid=session.doc.grid
       const owners=(x,z)=>{
         const keys=new Set()
@@ -188,6 +195,7 @@ export async function play(save,options) {
         const sampled=new Map(points.map((p,i)=>[p.x+','+p.z,after[i]]))
         verifyFoundation(session.doc,pad,{height:(x,z)=>sampled.get(x+','+z)})
       }
+      verifyEstablishedBeds(world,establishedBeds)
       return result
     })
   }
