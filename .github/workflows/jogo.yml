@@ -58,6 +58,12 @@ jobs:
           path: dist/rank-vignette/*.png
           if-no-files-found: warn
       - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: native-brasa-arm-contact
+          path: dist/brasa-arm-contact/
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
         with:
           name: Divina-Comedia
           path: dist/index.html
