@@ -133,25 +133,63 @@ export function continuousScenes(zones, { ahead=28, behind=18, prepare, activate
 export function sceneTaskQueue({budget=3, maxSteps=12, now=()=>performance.now(),onError=error=>{throw error}}={}) {
   if(!(budget>0)||!Number.isInteger(maxSteps)||maxSteps<1)throw new RangeError('Invalid scene task budget')
   const jobs=new Map(),samples=[],metrics={frames:0,steps:0,maxStepMs:0,maxSliceMs:0,overBudget:0,longTasks:0,completed:0,cancelled:0}
-  let disposed=false
-  function cancel(id){const iterator=jobs.get(id);if(!iterator)return false;jobs.delete(id);iterator.return?.();metrics.cancelled++;return true}
+  let disposed=false,pumping=false,running=null
+  const ready=row=>row.after.every(id=>!jobs.has(id))
+  function cancel(id){
+    const row=jobs.get(id);if(!row)return false
+    jobs.delete(id);metrics.cancelled++
+    // A generator cannot be returned while its next() is on the stack.
+    // Defer its cleanup to the current quantum, without reviving the id.
+    if(running===row)row.cancelled=true;else row.iterator.return?.()
+    return true
+  }
+  function advance(id,row){
+    running=row
+    try{
+      const result=row.iterator.next()
+      running=null
+      if(row.cancelled){if(!result.done)row.iterator.return?.();return}
+      if(jobs.get(id)!==row)return
+      jobs.delete(id)
+      if(result.done)metrics.completed++;else jobs.set(id,row)
+    }catch(error){running=null;if(jobs.get(id)===row)jobs.delete(id);onError(error,id)}
+  }
   return {
-    add(id,iterator){if(disposed||jobs.has(id)||typeof iterator?.next!=='function')return false;jobs.set(id,iterator);return true},
+    // Dependencies are live queue ids, not completed-history tokens.
+    // A missing/cancelled dependency is no longer pending; if it is added
+    // again before our quantum, it blocks again. Old callers need none.
+    add(id,iterator,{after=[]}={}){
+      if(disposed||jobs.has(id)||typeof iterator?.next!=='function')return false
+      if(!Array.isArray(after)||after.includes(id))throw new RangeError('Invalid scene task dependencies')
+      jobs.set(id,{iterator,after:[...new Set(after)],cancelled:false});return true
+    },
     cancel,
     step(){
-      if(disposed||!jobs.size)return 0
+      if(disposed||pumping||!jobs.size)return 0
+      pumping=true
       const start=now();let count=0
-      while(jobs.size&&count<maxSteps&&(count===0||now()-start<budget)){
-        const [id,iterator]=jobs.entries().next().value,t=now()
-        try {const result=iterator.next();jobs.delete(id);if(result.done)metrics.completed++;else jobs.set(id,iterator)}
-        catch(error){jobs.delete(id);onError(error,id)}
-        const ms=now()-t;metrics.maxStepMs=Math.max(metrics.maxStepMs,ms);if(ms>50)metrics.longTasks++;samples[metrics.steps%512]=ms;metrics.steps++;count++
-      }
-      const elapsed=now()-start;metrics.frames++;metrics.maxSliceMs=Math.max(metrics.maxSliceMs,elapsed);if(elapsed>budget)metrics.overBudget++;return count
+      try{
+        while(!disposed&&jobs.size&&count<maxSteps&&(count===0||now()-start<budget)){
+          // Blocked jobs keep their position but consume neither a quantum
+          // nor the maxSteps budget. All blocked (e.g. cycle) yields to host.
+          let entry
+          for(const candidate of jobs)if(ready(candidate[1])){entry=candidate;break}
+          if(!entry)break
+          const [id,row]=entry,t=now()
+          advance(id,row)
+          const ms=now()-t;metrics.maxStepMs=Math.max(metrics.maxStepMs,ms);if(ms>50)metrics.longTasks++;samples[metrics.steps%512]=ms;metrics.steps++;count++
+        }
+        const elapsed=now()-start;metrics.frames++;metrics.maxSliceMs=Math.max(metrics.maxSliceMs,elapsed);if(elapsed>budget)metrics.overBudget++;return count
+      }finally{pumping=false}
     },
     // Loading/recovery may explicitly drain work; never called from normal
     // gameplay advancement. Does not count these calls as frame slices.
-    drain(id){const iterator=jobs.get(id);if(!iterator)return;try{while(!iterator.next().done){};metrics.completed++}catch(error){onError(error,id)}finally{jobs.delete(id)}},
+    drain(id){
+      const row=jobs.get(id);if(!row||disposed||pumping||!ready(row))return
+      pumping=true
+      try{while(!disposed&&jobs.get(id)===row&&ready(row))advance(id,row)}
+      finally{pumping=false}
+    },
     dispose(){if(disposed)return;disposed=true;for(const id of [...jobs.keys()])cancel(id)},
     get pending(){return [...jobs.keys()]},get metrics(){const sorted=[...samples].sort((a,b)=>a-b);return {...metrics,p95StepMs:sorted.length?sorted[Math.ceil(sorted.length*.95)-1]:0}},
   }
