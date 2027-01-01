@@ -51,7 +51,7 @@ export function spatialAudio(output, { limit = 16, blocked = () => false } = {})
     } else obj.setPosition(x, y, z)
   }
   function refresh(v) {
-    const occluded = !!blocked(ear, v.pos)
+    const occluded = !v.listener && !!blocked(ear, v.pos)
     if (v.occluded === occluded) return
     v.occluded = occluded
     v.filter.frequency.setTargetAtTime(
@@ -61,19 +61,29 @@ export function spatialAudio(output, { limit = 16, blocked = () => false } = {})
     )
     v.gain.gain.setTargetAtTime(v.level * (occluded ? 0.35 : 1), c.currentTime, 0.035)
   }
-  function setSource(id, { x, y = 0, z }) {
+  function moveVoice(v, { x, y = 0, z }) {
+    v.pos.x=x;v.pos.y=y;v.pos.z=z
+    locate(v.pan, x, y, z)
+  }
+  function setSource(id, {x,y=0,z}) {
     const v = voices.get(id)
     if (!v) return false
-    Object.assign(v.pos, { x, y, z })
-    locate(v.pan, x, y, z)
+    // An explicit source position is always world-owned, even when the
+    // original play() omitted its position.
+    v.listener=false
+    moveVoice(v,{x,y,z})
     return true
   }
   function setListener({ position, quaternion: q }, amount = 0) {
     if (disposed) return
     const { x, y, z, w } = q,
       l = c.listener
+    const moved=ear.x!==position.x||ear.y!==position.y||ear.z!==position.z
     Object.assign(ear, { x: position.x, y: position.y, z: position.z })
     locate(l, ear.x, ear.y, ear.z)
+    // Listener-anchored one-shots stay at the current ear, not the camera
+    // position captured when play() began. World sources remain unchanged.
+    if(moved)for (const v of voices.values()) if (v.listener) moveVoice(v,ear)
     const fx = -2 * (x * z + w * y),
       fy = 2 * (w * x - y * z),
       fz = 2 * (x * x + y * y) - 1,
@@ -150,10 +160,10 @@ export function spatialAudio(output, { limit = 16, blocked = () => false } = {})
     } else node.connect(filter)
     filter.connect(gain).connect(pan).connect(bus)
     pan.connect(send)
-    const v = { node, env, pan, filter, gain, pos: {}, level, cutoff }
+    const v = { node, env, pan, filter, gain, pos: {}, level, cutoff, listener:position==null }
     voices.set(id, v)
     try {
-      setSource(id, position ?? ear)
+      moveVoice(v, position ?? ear)
       refresh(v)
       node.onended = () => stop(id)
       if (duration !== undefined) node.start(c.currentTime, offset, duration)
