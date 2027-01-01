@@ -2,6 +2,7 @@ import {livingAsset} from './living-landscape.js'
 import {territory,paintTerritory} from '@travessia/engine/living-environment'
 import {openGenesis} from './genesis-panel.js'
 import {environmentValues} from './environment.js'
+import {mountEcologyWindControl} from './ecology-wind-control.js'
 
 const palette={
  forest:['Floresta','#54b885'],meadow:['Campo','#cedb74'],marsh:['Brejo','#59c6c6'],
@@ -135,7 +136,7 @@ function cartography(c,field,doc,extent,layer){
 }
 
 export function mountEcologyPanel({doc,assets,terrain,extent,prepare,allowed,edit,frame,stats}){
- let root,panel,chart,canvas,ctx,bed,brush='forest',erase=false,mark=false,open=false,plan=true,pending=null,writing=false,visible=false,contextVersion=0
+ let root,panel,chart,canvas,ctx,bed,windControl,brush='forest',erase=false,mark=false,open=false,plan=true,pending=null,writing=false,visible=false,contextVersion=0
  const el=k=>document.getElementById('eco-'+k),tool=()=>document.getElementById('ws-ecology')
  const active=()=>open&&root&&!root.hasAttribute('data-play')&&!root.hasAttribute('data-document')
  const sizeM=()=>extent(doc())
@@ -190,7 +191,7 @@ export function mountEcologyPanel({doc,assets,terrain,extent,prepare,allowed,edi
  function sync(){
   if(!active()||!terrain()||!doc())return
   const env=terrain().ecology,d=doc().ecology,layer=el('layer').value
-  el('wind').value=doc().environment?.windBearing!==undefined?String(doc().environment.windBearing):''
+  windControl?.sync()
   el('weather-now').value=doc().environment?.weather??'clear'
   el('protect').disabled=!env||!!doc().voxelTerrain
   el('mark').disabled=el('river').disabled=!!doc().voxelTerrain
@@ -316,10 +317,13 @@ export function mountEcologyPanel({doc,assets,terrain,extent,prepare,allowed,edi
    label(erase?(brush==='river'?'Toque no corredor para retirar o curso inteiro.':'Apague apenas a camada escolhida.'):'Arraste para pintar.')
    plan=true;show()
   }
-  el('wind').onchange=()=>{
-   const value=el('wind').value
-   commit((d,w)=>{if(value==='')delete w.environment.windBearing;else w.environment.windBearing=Number(value)},'Corrente predominante alterada. Rajadas continuam locais.')
-  }
+  el('wind').onchange=()=>windControl.choose(el('wind').value)
+  windControl=mountEcologyWindControl(chart.querySelector('header'),el('wind'),{
+   read:()=>doc()?.environment?.windBearing,
+   canEdit:()=>active()&&allowed()&&!writing&&!pending,
+   canChoose:()=>plan&&!chart.hidden,
+   change:bearing=>commit((d,w)=>{if(bearing===undefined)delete w.environment.windBearing;else w.environment.windBearing=bearing},'Corrente predominante alterada. Rajadas continuam locais.')
+  })
   el('weather-now').onchange=()=>{
    const value=el('weather-now').value
    commit((d,w)=>{w.environment.weather=value},'Clima da região atualizado.')
