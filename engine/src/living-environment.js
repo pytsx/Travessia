@@ -191,15 +191,20 @@ export function livingEnvironment({recipe:d,field,extent,climatology,protectedSi
  const identity='territory/1/'+checkpointChecksum(checkpointJSON({d,extent,protectedSites,paths,revision:field.revision,climate:climate.recipe,bed:checkpointChecksum(new Uint8Array(f.height.buffer))}))
  let revision=0,slots=0,frames=0,forcingNow=null,live=null
  const owners=cells.map((items,id)=>({id:String(id),value:{items,tick:0}}))
- const local={}
+ let local={}
+ const staged=new Float32Array(N/parcels*channels.length)
  function advance(parcel,{toTick}){
+  let k=0
   for(const i of parcel.items){
    const sun=f.exposure[i],fr=f.fracture[i],pores=f.porosity[i],near=f.riparian[i],sl=f.slope[i]
    const weather=live?.(map.at(i%n),map.at(Math.floor(i/n)),local)
-   const rain=forcingNow?.[0]??weather?.rain??f.rainfall[i]
-   const temperature=unit((weather?.temperature??f.temperature[i])+(forcingNow?.[1]??0))
+   const weatherRain=weather?.rain,weatherTemperature=weather?.temperature,weatherHumidity=weather?.humidity
+   if(weatherRain!=null&&!Number.isFinite(weatherRain)||weatherTemperature!=null&&!Number.isFinite(weatherTemperature)||
+      weatherHumidity!=null&&!Number.isFinite(weatherHumidity))throw RangeError('Invalid living weather sample')
+   const rain=forcingNow?.[0]??weatherRain??f.rainfall[i]
+   const temperature=unit((weatherTemperature??f.temperature[i])+(forcingNow?.[1]??0))
    const wet=f.moisture[i],green=f.cover[i]
-   const humidity=unit((weather?.humidity??f.humidity[i])+.22*near+.16*f.marsh[i]-.15*sun+.11*green)
+   const humidity=unit((weatherHumidity??f.humidity[i])+.22*near+.16*f.marsh[i]-.15*sun+.11*green)
    const film=relaxMaterialMoisture(wet,{rain,temperature,humidity},1.8)
    const reserve=.22*near+.11*f.marsh[i]+.086*pores+.088*f.drainage[i]
    const next=unit(wet+(film-wet)*(.23+.25*sun+.14*sl)+.14*reserve-.034*temperature*sun)
@@ -209,10 +214,15 @@ export function livingEnvironment({recipe:d,field,extent,climatology,protectedSi
    const carrying=unit((.09+Math.max(f.meadow[i],f.marsh[i],f.canopy[i],near)*.96)*(.04+1.26*next)*(1-.39*f.rock[i])*(.7+.43*temperature))
    const shelter=unit(.56*pores+.46*fr+.39*(1-sun)+.14*sediment)
    const mossTarget=unit(smooth((next-.15)/.67)*shelter*(1-.44*sun))
-   f.sediment[i]=sediment;f.moisture[i]=next
-   f.cover[i]=unit(green+(carrying-green)*(carrying>green?.064:.12)-abrasion)
-   f.moss[i]=unit(f.moss[i]+(mossTarget-f.moss[i])*(mossTarget>f.moss[i]?.083:.17)-abrasion)
+   // Preserve the prior Float32 storage rounding without exposing partial
+   // updates when a later weather sample fails.
+   staged[k++]=next
+   staged[k++]=unit(green+(carrying-green)*(carrying>green?.064:.12)-abrasion)
+   staged[k++]=unit(f.moss[i]+(mossTarget-f.moss[i])*(mossTarget>f.moss[i]?.083:.17)-abrasion)
+   staged[k++]=sediment
   }
+  k=0
+  for(const i of parcel.items)for(const key of channels)f[key][i]=staged[k++]
   parcel.tick=toTick
  }
  if(snapshot){
@@ -241,9 +251,14 @@ export function livingEnvironment({recipe:d,field,extent,climatology,protectedSi
    if(!Array.isArray(p)||p.length!==3||!taken.has(p[0])||dropped.has(p[0])||!place(...p))invalid()
   }
  }
- const scheduler=createEnvironmentalScheduler({seed:d.seed,budget:1,intervalTicks:1,residentLimit:parcels,
-  readTick:p=>p.tick,advance,checkpoint:snapshot?.clock??null})
- for(const row of owners)scheduler.replaceChunk('parcel-'+row.id,[row])
+ function makeScheduler(clock){
+  const next=createEnvironmentalScheduler({seed:d.seed,budget:1,intervalTicks:1,residentLimit:parcels,
+   readTick:p=>p.tick,advance,checkpoint:clock})
+  for(const row of owners)next.replaceChunk('parcel-'+row.id,[row])
+  return next
+ }
+ let scheduler=makeScheduler(snapshot?.clock??null),advancing=false
+ function requireIdle(){if(advancing)throw Error('Living environment update reentry')}
  function waterLevel(){
   if(!river)return
   let volume=0
@@ -251,12 +266,26 @@ export function livingEnvironment({recipe:d,field,extent,climatology,protectedSi
   river.setStage(volume/N)
  }
  function slot(){
-  const status=scheduler.step(++slots)
-  if(status.failures.length)throw Error(status.failures[0].reason)
-  revision++
-  if(!forcingNow)waterLevel()
+  requireIdle()
+  // The scheduler normally quarantines a callback because effects may have
+  // escaped. This private owner stages all effects, so a rejected batch can
+  // instead restore its exact prior cursor and retry at the same logical slot.
+  const previous=scheduler.checkpoint(),previousLocal={...local}
+  advancing=true
+  try{
+   const status=scheduler.step(slots+1)
+   if(status.failures.length){
+    scheduler=makeScheduler(previous)
+    local=previousLocal
+    throw Error(status.failures[0].reason)
+   }
+   slots++
+   revision++
+   if(!forcingNow)waterLevel()
+  }finally{advancing=false}
  }
  function advanceDays(days,regime){
+  requireIdle()
   if(!Number.isInteger(days)||days<1||days>730||!Object.hasOwn(forcing,regime))invalid()
   forcingNow=forcing[regime]
   try{for(let i=0;i<days*parcels;i++)slot()}finally{forcingNow=null;waterLevel()}
@@ -264,12 +293,14 @@ export function livingEnvironment({recipe:d,field,extent,climatology,protectedSi
  if(!snapshot)for(const period of d.history)advanceDays(period.days,period.regime)
  waterLevel()
  function step(sampleWeather){
+  requireIdle()
   if(++frames<framesPerSlot)return false
   frames=0;live=sampleWeather
-  try{slot()}finally{live=null}
+  try{slot()}catch(error){frames=framesPerSlot-1;throw error}finally{live=null}
   return true
  }
  function checkpoint(){
+  requireIdle()
   const bytes=new Uint8Array(N*channels.length*4),view=new DataView(bytes.buffer)
   let i=0
   for(const key of channels)for(const x of f[key]){view.setFloat32(i,x,true);i+=4}
@@ -285,6 +316,7 @@ export function livingEnvironment({recipe:d,field,extent,climatology,protectedSi
   return true
  }
  function interact(body,action){
+  requireIdle()
   if(action==='take'){
    let candidate,dist=3.2
    visit(body.x,body.z,dist,o=>{
