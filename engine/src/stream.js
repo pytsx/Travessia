@@ -59,6 +59,10 @@ export function worldStream({
     const controller = new AbortController()
     pending.set(key, { lod, controller })
     running++
+    // Once a replacement reached old-owner retirement, its cleanup fault
+    // remains reportable even if that callback synchronously closes or
+    // changes the desired stream. It must never enqueue a stale owner.
+    let replacementFailure = false
     try {
       await Promise.resolve()
       if (controller.signal.aborted) return
@@ -72,14 +76,29 @@ export function worldStream({
         unloadSector(key, value)
         return
       }
-      release(key)
+      try { release(key) }
+      catch (error) {
+        replacementFailure = true
+        // The new lease was prepared but has not been admitted. Retire it
+        // once, even when retiring the previous owner failed after mutation.
+        try { unloadSector(key, value) }
+        catch (cleanup) { throw new AggregateError([error, cleanup], 'Sector replacement cleanup failed') }
+        throw error
+      }
+      // A release port may synchronously dispose or update this stream.
+      // Recheck ownership before publishing the already prepared candidate.
+      if (closed || controller.signal.aborted) {
+        replacementFailure = true
+        unloadSector(key, value)
+        return
+      }
       active.set(key, { lod, value })
       revision++
     } catch (error) {
       if (!controller.signal.aborted) {
         queue.push(cell)
         onError(error, key)
-      }
+      } else if (replacementFailure) onError(error, key)
     } finally {
       running--
       if (pending.get(key)?.controller === controller) pending.delete(key)
