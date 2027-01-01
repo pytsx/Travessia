@@ -25,6 +25,16 @@ export function validateStudioOperations(doc,recipe=doc.operations){
     if(!declaredOperationActions(entity).includes(target.actionId))
       throw Error('A entidade #'+target.entityId+' não suporta '+(operationActionLabels[target.actionId]??target.actionId)+'.')
   }
+  // The native Studio operation session consumes a static checkpoint once
+  // per visit. Reusing its target in another interaction objective could
+  // never complete, including after reopening the saved activated set.
+  // Keep the generic graph and repeatable physical pushes unchanged.
+  const singleUse=new Set(validated.targets.filter(t=>t.actionId==='checkpoint-switch').map(t=>t.id))
+  const used=new Set()
+  for(const goal of validated.objectives)if(goal.kind==='interaction'&&singleUse.has(goal.targetId)){
+    if(used.has(goal.targetId))throw Error('Checkpoint '+goal.targetId+' só pode ser ativado uma vez por visita.')
+    used.add(goal.targetId)
+  }
   return validated
 }
 function ordered(recipe){
