@@ -1,5 +1,6 @@
 import {saveVisit,resumeVisit} from './campaign-player-state.js'
 import {production} from './adventure-content.js'
+import {initialLithologicExposureRecipe} from '@travessia/engine/geology-surface'
 import {createCampaignMossEvolution,mossCell} from './campaign-moss-evolution.js'
 import {prepareCampaignWoodContact,campaignWoodContactPass} from './campaign-wood-contact.js'
 import {campaignHeightfieldVisit} from './campaign-heightfield-visit.js'
@@ -85,18 +86,26 @@ export class Game {
   #interactions
   #saveScope
   #environmentSurface
-  constructor(data, dispatch = () => {}, {physicalBrasa=false,defeatMastery=true,stormHazard=true,dizimoPreview=false,dizimoBodyEnabled=false,motorSession=null,forestOwnership=true,posedWoodContact=true,heightfieldImpact=false,heightfieldMutationAllowed=true,mossEvolutionEnabled=!(typeof __TEST__!=='undefined'&&__TEST__&&new URLSearchParams(globalThis.location?.search).get('mossEvolution')==='0')}={}) {
+  constructor(data, dispatch = () => {}, {geologyStudy=false,geologyFormation,physicalBrasa=false,defeatMastery=true,stormHazard=true,dizimoPreview=false,dizimoBodyEnabled=false,motorSession=null,forestOwnership=true,posedWoodContact=true,heightfieldImpact=false,heightfieldMutationAllowed=true,mossEvolutionEnabled=!(typeof __TEST__!=='undefined'&&__TEST__&&new URLSearchParams(globalThis.location?.search).get('mossEvolution')==='0')}={}) {
+    if(typeof geologyStudy!=='boolean'||geologyFormation!==undefined&&!geologyStudy)throw TypeError('Invalid geological research admission')
+    if(geologyStudy){
+      const researchBuild=(typeof __TEST__!=='undefined'&&__TEST__)||(typeof __RESEARCH_PREVIEW__!=='undefined'&&__RESEARCH_PREVIEW__)
+      if(!researchBuild||data.chapter!==0||data.genesis!==1||data.free!==false||chapterEdit(0)||data.formed!==undefined||data.weatherFieldCheckpoint!==undefined||data.regionalMaterialState!==undefined||Object.keys(data.levels??{}).length||dizimoPreview||dizimoBodyEnabled||motorSession!==null)
+        throw RangeError('Estudo geológico requer uma nova Selva de pesquisa sem save')
+      this.geologyStudy=true
+      this.geologyFormation=geologyFormation===undefined?undefined:initialLithologicExposureRecipe(geologyFormation)
+    }
     if(motorSession!==null){if(dizimoBodyEnabled!==true)throw Error('Sessão neural exige corpo experimental');this.motorSession=motorSession}
     this.dizimoPreview=dizimoPreview===true
     this.dizimoBodyEnabled=this.dizimoPreview||dizimoBodyEnabled===true
     this.forestOwnership=forestOwnership===true&&!this.dizimoBodyEnabled
     this.mossEvolutionEnabled=mossEvolutionEnabled===true
-    this.heightfieldMutationAllowed=heightfieldMutationAllowed===true
+    this.heightfieldMutationAllowed=heightfieldMutationAllowed===true&&!geologyStudy
     this.heightfieldImpactRequested=this.heightfieldMutationAllowed&&heightfieldImpact===true
     this.heightfieldVisit=null
     this.forestVisit=null
     this.posedWoodContact=posedWoodContact===true
-    this.physicalBrasa = physicalBrasa === true
+    this.physicalBrasa = physicalBrasa === true&&!geologyStudy
     this.stormHazardEnabled=stormHazard===true
     this.defeatMastery=defeatMastery===true
     this.data = data
@@ -194,6 +203,7 @@ export class Game {
     this.bindEnvironmentSurface(next.field)
   }
   load(i) {
+    if(this.geologyStudy&&i!==0)throw RangeError('Estudo geológico restrito à Selva')
     if(this.i===5&&this.mossHabitat)this.saveMossEvolution()
     this.heightfieldVisit=null
     resetStormHazard(this)
@@ -234,7 +244,7 @@ export class Game {
         }
       : regions[i]
     const level = (this.level = s.levels[i] ??= { taken: [], dead: [], heard: false })
-    const map = layout(i, s.seeds[i],s.genesis,s.genesisAge,s.genesisWindSeed)
+    const map = layout(i, s.seeds[i],s.genesis,s.genesisAge,s.genesisWindSeed,this.geologyFormation)
     Object.assign(this, map)
     this.riverLoop=gameRiverLoop(this)
     this.canSee = (a, b) => !blocked(this.obstacles, a, b)
@@ -655,7 +665,7 @@ export class Game {
     else if(this.i===5)this.level.mossEvolution=evolution.checkpoint(now)
   }
   save() {
-    if(this.voxelMode||this.dizimoBodyEnabled)return
+    if(this.geologyStudy||this.voxelMode||this.dizimoBodyEnabled)return
     if(this.#saveScope){this.#saveScope.requested=true;return}
     if(this.climate.state.spatial){
       if(this.materialRegion&&this.materialState)this.data.regionalMaterialState=this.materialState.checkpoint()
@@ -846,6 +856,7 @@ export class Game {
     this.progress()
   }
   advance() {
+    if(this.geologyStudy){this.mode='play';this.send('toast','Estudo da Selva sem travessia para outro capítulo.');return false}
     if (this.i === 7) {
       this.data.done = true
       this.mode = 'ending'

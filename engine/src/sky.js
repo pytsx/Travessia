@@ -86,7 +86,6 @@ export function atmosphereDome(
       spatialSkyBaseColors:{value:Array.from({length:5},()=>new T.Color())},spatialSkyWarmColors:{value:Array.from({length:5},()=>new T.Color())},spatialSkyGreyColors:{value:Array.from({length:5},()=>new T.Color())},spatialSkyLightning:{value:new T.Color(0)},spatialSkySolar:{value:new T.Vector4(1,0,1,1)},spatialSkyStormLight:{value:stormProfile?.skyLight??1},
       spatialSkyPrecipitationRain:{value:new T.Vector2(1,1)},spatialSkyPrecipitationStorm:{value:new T.Vector2(1,1)},
     })
-    ownSceneLease(scene,[spatial.uniforms.spatialSkyField.value],()=>spatial.dispose())
   }
   const sky = new T.Mesh(
     // A single triangle at the far depth. Reconstruct the same world ray
@@ -143,13 +142,23 @@ export function atmosphereDome(
     ()=>usesAngularAirlight(scene),
     withLegacyAtmosphereFallback)
 
+  // Explicit environment replacement and eventual scene retirement use one
+  // owner. The cloud volume is borrowed; only this dome, its optional local
+  // projection and associated sky-capture owner are retired here.
+  const dispose=ownSceneLease(scene,[sky.geometry,sky.material,...(spatial?[spatial.uniforms.spatialSkyField.value]:[])],()=>{
+    let failed=false,failure
+    const attempt=run=>{try{run()}catch(error){if(!failed){failed=true;failure=error}}}
+    attempt(()=>fogRadiance.dispose());attempt(()=>spatial?.dispose());attempt(unregister)
+    attempt(()=>scene.remove(sky));attempt(()=>sky.geometry.dispose());attempt(()=>sky.material.dispose())
+    if(failed)throw failure
+  })
   return {
     uniforms,
     cloudProfile:profile,
     stormAppearance:stormProfile,
     rainFogDensity:rainDensity,
     updateSpatialWeather:spatial?.update,
-    dispose(){fogRadiance.dispose();spatial?.dispose();unregister();scene.remove(sky);sky.geometry.dispose();sky.material.dispose()},
+    dispose,
     animate(t) {
       uniforms.drift.value = offset + t * speed
     },

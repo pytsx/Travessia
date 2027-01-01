@@ -2,6 +2,7 @@
 // One host scene/characterWorld; no alternate renderer, physics or clock.
 import * as T from 'three'
 import { terrainSurfaceSteps } from './terrain-surface.js'
+import { sliceGeologySurface,sliceGeologyCover } from './geology-surface.js'
 import { worldStream } from './stream.js'
 import { sceneTaskQueue } from './scene-transition.js'
 
@@ -23,12 +24,14 @@ export function* terrainSectorSteps({field,x,z,cells=128,uvScale=5,maskAt=(_x,_z
     throw new RangeError('Invalid terrain sector coordinate')
   const stride=field.resolution+1,localStride=cells+1,heights=new Float32Array(localStride**2)
   const left=x*cells,top=z*cells,cx=-extent+(x+.5)*size,cz=-extent+(z+.5)*size
+  const geologySurface=field.geologySurface===undefined?undefined:sliceGeologySurface(field.geologySurface,field.resolution,field.heights,left,top,cells,heights)
+  const geologyCover=field.geologyCover===undefined?undefined:sliceGeologyCover(field.geologyCover,field.resolution,field.heights,left,top,cells,heights,field)
   for(let j=0;j<=cells;j++){
     const start=(top+j)*stride+left
     heights.set(field.heights.subarray(start,start+localStride),j*localStride)
     if((j+1)%16===0)yield
   }
-  const geometry=yield* terrainSurfaceSteps({field:{heights,resolution:cells,materialBlendAtVertex:k=>field.materialBlendAtVertex?.((top+Math.floor(k/localStride))*stride+left+k%localStride)??-1,...(field.terrainDeposit?{terrainDeposit:{byteAtVertex:k=>field.terrainDeposit.byteAtVertex((top+Math.floor(k/localStride))*stride+left+k%localStride)}}:{})},extent:size/2,resolution:cells,uvScale,
+  const geometry=yield* terrainSurfaceSteps({field:{heights,resolution:cells,...(geologySurface?{geologySurface}:{}),...(geologyCover?{geologyCover}:{}),materialBlendAtVertex:k=>field.materialBlendAtVertex?.((top+Math.floor(k/localStride))*stride+left+k%localStride)??-1,...(field.terrainDeposit?{terrainDeposit:{byteAtVertex:k=>field.terrainDeposit.byteAtVertex((top+Math.floor(k/localStride))*stride+left+k%localStride)}}:{})},extent:size/2,resolution:cells,uvScale,
     maskAt:(u,v,ny,out,k)=>maskAt(u+cx,v+cz,ny,out,(top+Math.floor(k/localStride))*stride+left+k%localStride)})
   geometry.translate(cx,0,cz)
   const {position,uv,normal,color}=geometry.attributes,sample=[0,1,1]

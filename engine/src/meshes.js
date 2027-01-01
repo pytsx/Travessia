@@ -111,6 +111,25 @@ function leaseResources(resources){
  if(!owned.size||[...owned].some(r=>typeof r?.dispose!=='function'))throw TypeError('Invalid scene resources')
  return owned
 }
+// Retiring a live scene owner must not retain its callback, material or
+// typed arrays until the entire (potentially long-lived) scene is collected.
+// Weak tombstones only prevent duplicate generic disposal of a resource
+// whose explicit owner has already retired; they never retain the resource.
+function retireSceneLease(lease,leases,released,refresh=false){
+ if(lease.closed)return
+ lease.closed=true
+ const owned=lease.owned,supplier=lease.supplier,release=lease.release
+ lease.supplier=null;lease.release=null
+ let failed=false,failure
+ if(refresh&&supplier)try{for(const r of leaseResources(supplier))owned.add(r)}catch(error){failed=true;failure=error}
+ for(const r of owned)leases.retired.add(r)
+ try{
+  release()
+  if(!failed&&released)for(const r of owned)released.add(r)
+ }catch(error){if(!failed){failed=true;failure=error}}
+ finally{const i=leases.indexOf(lease);if(i>=0)leases.splice(i,1);owned.clear()}
+ if(failed)throw failure
+}
 function refreshSceneLeaseResources(leases){
  const all=new Set()
  for(const lease of leases){
@@ -121,14 +140,24 @@ function refreshSceneLeaseResources(leases){
  }
  return all
 }
+// A transient GPU eviction must not retire an explicitly owned geometry.
+// This snapshot is not a retained/shared-scene claim; the actual owner
+// still releases the resources when its scene retires.
+export function sceneLeaseResources(root){
+  return refreshSceneLeaseResources(sceneLeases.get(root) ?? [])
+}
 export function ownSceneLease(root, resources, release) {
   if (!root?.isScene || typeof release !== 'function') throw TypeError('Invalid scene lease')
   const owned=leaseResources(resources)
   let leases = sceneLeases.get(root)
-  if (!leases) sceneLeases.set(root, leases = [])
+  if (!leases) {leases=[];leases.retired=new WeakSet();sceneLeases.set(root,leases)}
   const existing=refreshSceneLeaseResources(leases)
-  if([...owned].some(r=>existing.has(r)))throw Error('Duplicate scene resource lease')
-  leases.push({owned,supplier:typeof resources==='function'?resources:null,release,closed:false})
+  if([...owned].some(r=>existing.has(r)||leases.retired.has(r)))throw Error('Duplicate scene resource lease')
+  const lease={owned,supplier:typeof resources==='function'?resources:null,release,closed:false}
+  leases.push(lease)
+  // Existing owners can ignore the handle. A replaceable owner uses this
+  // exact same one-shot release path while the containing scene stays live.
+  return ()=>retireSceneLease(lease,leases,undefined,true)
 }
 export function* disposeSteps(root, shared = new Set(), batch=32, released=new Set()) {
   if(!Number.isInteger(batch)||batch<1)throw new RangeError('Invalid disposal batch')
@@ -159,7 +188,7 @@ export function* disposeSteps(root, shared = new Set(), batch=32, released=new S
       yield
     }
     let count=0
-    for (const r of free) if (!owned.has(r)&&!shared.has(r)&&!released.has(r)) {released.add(r);r.dispose();if(++count%batch===0)yield}
+    for (const r of free) if (!owned.has(r)&&!leases.retired?.has(r)&&!shared.has(r)&&!released.has(r)) {released.add(r);r.dispose();if(++count%batch===0)yield}
   } catch (error) {
     failed = true
     failure = error
@@ -168,11 +197,9 @@ export function* disposeSteps(root, shared = new Set(), batch=32, released=new S
     // Close every lease exactly once, including on generator.return(). An
     // owner may fail after disposing some resources; never retry that owner,
     // interrupt later independent leases, or mask the original failure.
-    for (const lease of leases) if (!lease.closed) {
-      lease.closed = true
+    for (const lease of [...leases]) if (!lease.closed) {
       try {
-        lease.release()
-        for (const resource of lease.owned) released.add(resource)
+        retireSceneLease(lease,leases,released)
       } catch (error) {
         if (!failed) { failed = true; failure = error }
       }

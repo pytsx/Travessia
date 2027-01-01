@@ -9,7 +9,7 @@ import {sceneTransitionSession,sceneTaskQueue,sceneTransitionProgress} from '@tr
 import {indexObstacles,monitor} from '@travessia/engine'
 import {blendSkyFields,setSceneCloudDetail,resolveCloudDetail,DEFAULT_CLOUD_PREFERENCE} from '@travessia/engine/spatial-sky'
 import {signalNpc} from './npc-memory.js'
-import {instance,dispose,disposeSteps,invalidateReflections} from '@travessia/engine/graphics'
+import {instance,dispose,disposeSteps,invalidateReflections,sceneLeaseResources} from '@travessia/engine/graphics'
 import {gameSpec} from '../game.js'
 import {terrainRevisionQueue} from '@travessia/engine/terrain-revision-queue'
 import {Art} from './arte.js'
@@ -318,6 +318,10 @@ export function* attachCampaignLinkSteps(view,g,prepared){
     // Only geometry buffers are evicted; CPU graph and physics stay intact.
     // Three will reupload the same attributes when the player returns.
     const shared=sharedResources(targetScene,view.cast)
+    // Explicit scene leases retain custody of their geometry even during a
+    // reversible rebase. Keep these out of evicted, which is later passed to
+    // disposal only to avoid freeing already-evicted ordinary buffers.
+    const leased=sceneLeaseResources(original.scene)
     const stack=[original.scene]
     while(stack.length&&origin===shift){
       for(let i=0;i<32&&stack.length;i++){
@@ -326,7 +330,7 @@ export function* attachCampaignLinkSteps(view,g,prepared){
         // Keep the tiny smoke owner intact across a reversible rebase; its
         // own pool disposes on actual retirement, not transient terrain eviction.
         if(obj.parent===sourceAnimation?.torchSmoke?.root)continue
-        if(geometry&&!shared.has(geometry)&&!evicted.has(geometry)){geometry.dispose();evicted.add(geometry);sourceEvicted++}
+        if(geometry&&!shared.has(geometry)&&!leased.has(geometry)&&!evicted.has(geometry)){geometry.dispose();evicted.add(geometry);sourceEvicted++}
       }
       yield
     }

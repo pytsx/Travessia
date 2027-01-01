@@ -43,6 +43,7 @@
     "./terrain-revision-queue": "./src/terrain-revision-queue.js",
     "./environment-scheduler": "./src/environment-scheduler.js",
     "./world-genesis": "./src/world-genesis.js",
+    "./geology-surface": "./src/geology-surface.js",
     "./crown-growth": "./src/crown-growth.js",
     "./crown-view": "./src/crown-view.js",
     "./genesis-view": "./src/genesis-view.js",

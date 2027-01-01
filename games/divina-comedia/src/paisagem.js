@@ -46,7 +46,8 @@ export function* soilSteps(scene, a, game, lights, quality=1,bedLight=null,prepa
     }
   preparation?.mark('terrain-inputs')
   const geo=yield* observeBridgePreparation(terrainSurfaceSteps({field:f,extent,resolution:n,uvScale:soilUvMeters,obstacles:game.obstacles,maskAt:(x,z,normalY,sample)=>maskAt(x,z,normalY,sample)}),preparation,'terrain-grid')
-  let mounted=false,owned=false,procedural=null,material=null
+  let mounted=false,owned=false,procedural=null,material=null,coverStrips=null
+  const cover=f.geologyCover,pendingCoverStrips=cover===undefined?null:new Set()
   try{
   const tile = a.tex.tiles[[6, 4, 4, 1, 4, 6, 3, 3][i]]
   const params=new URLSearchParams(globalThis.location?.search)
@@ -54,6 +55,7 @@ export function* soilSteps(scene, a, game, lights, quality=1,bedLight=null,prepa
     photoDiagnostic:typeof __TEST__!=='undefined'&&__TEST__?params.get('terrainFinish'):null})
   const continuation=continuationFor(game)
   const binding=generated?regionalTerrainMoistureBinding(game,{extent,continuation}):null
+  if(cover!==undefined&&!generated)throw RangeError('Geology cover requires the native generated terrain material')
   preparation?.mark('terrain-inputs')
   if(generated){
     const options={...regionalTerrainProfile(i,game.seed>>>0),quality,
@@ -66,9 +68,27 @@ export function* soilSteps(scene, a, game, lights, quality=1,bedLight=null,prepa
       Object.assign(options.recipe,forestMaterialProfile(game,{spatial:!!formationAt}))
       if(formationAt)options.regionalWetness={...binding.projection,formationAt,relations}
     }
+    if(cover!==undefined)options.geologyCover={field:f,token:cover}
     // Only progressive next-link pixel production is off-thread.
     // Initial loading, Studio and other callers retain the synchronous API.
     procedural=pbrWorkerFactory?(yield* proceduralTerrainMaterialSteps({...options,workerFactory:pbrWorkerFactory,cooperativeFallback:true,...(preparation?{onTextureUpload:preparation.upload}:{})})):proceduralTerrainMaterial(options)
+  }
+  if(cover!==undefined){
+    // The research field owns one immutable scalar over the native grid.
+    // Check every actual receiver before mounting or leasing anything. The
+    // analytic continuation does not claim the formation's history.
+    procedural.validateGeologyCoverGeometry(geo)
+    if(continuation){
+      const weights=geo.attributes.geologyCoverWeight.array
+      for(let j=0;j<=n;j++)if(weights[j*(n+1)]||weights[j*(n+1)+n])throw RangeError('Geology cover crosses native continuation boundary')
+      coverStrips=riverContinuationLand(geo,continuation,(x,z,normalY,sample)=>maskAt(x,z,normalY,sample,Math.abs(z-continuation.river(x))-f.radius(x)))
+      for(const strip of coverStrips)pendingCoverStrips.add(strip)
+      for(const strip of coverStrips){
+        strip.setAttribute('geologyCoverWeight',new T.BufferAttribute(new Uint8Array(strip.attributes.position.count),1,true))
+        strip.userData.geologyCover=cover.metadata
+        procedural.validateGeologyCoverGeometry(strip)
+      }
+    }
   }
   if(procedural){
     try{ownSceneLease(scene,()=>procedural.ownedResources,procedural.release);owned=true}
@@ -91,13 +111,14 @@ export function* soilSteps(scene, a, game, lights, quality=1,bedLight=null,prepa
   preparation?.mark('terrain-sectors')
   const extraCulls=[]
   if(continuation){
-    const strips=riverContinuationLand(geo,continuation,(x,z,normalY,sample)=>maskAt(x,z,normalY,sample,Math.abs(z-continuation.river(x))-f.radius(x)))
+    const strips=coverStrips??riverContinuationLand(geo,continuation,(x,z,normalY,sample)=>maskAt(x,z,normalY,sample,Math.abs(z-continuation.river(x))-f.radius(x)))
     preparation?.mark('terrain-continuation')
     for(const strip of strips){
       if(bedLight){waterBedDepthAttribute(strip,{surface:f.surface,bank:(x,z)=>Math.abs(z-continuation.river(x))-f.radius(x)});preparation?.mark('terrain-bed-depth')}
       // Same existing daylight/fog and terrain layer material; distant strip
       // needs no extra point-light shader or shadow caster.
       const mesh=a.mesh(scene,strip,Array.isArray(surface.material)?surface.material[1]:surface.material,0,0,0)
+      pendingCoverStrips?.delete(strip)
       mesh.castShadow=false;mesh.name='Visual river bank continuation'
       const select = sectors(mesh,continuation.recipe.columns,n,6,12)
       mesh.userData.mirrorSectors = select.reflected
@@ -117,6 +138,7 @@ export function* soilSteps(scene, a, game, lights, quality=1,bedLight=null,prepa
     for (const update of extraCulls) update(camera, null, hidden)
   }
   }finally{
+    if(pendingCoverStrips)for(const strip of pendingCoverStrips)strip.dispose()
     // Before the terrain mesh is attached the private geometry has no scene
     // owner. Cancellation while painting must not leak it or the leases.
     if(!mounted){geo.dispose();if(procedural&&!owned)procedural.release();else if(!procedural)material?.dispose()}
