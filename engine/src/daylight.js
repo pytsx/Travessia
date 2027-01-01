@@ -201,14 +201,16 @@ function hook(mat, uniforms, high, beam, fogOnly=false) {
   const prior = mat.onBeforeCompile,
     beforeRender = mat.onBeforeRender,
     oldKey = mat.customProgramCacheKey,
-    key = oldKey.call(mat)
+    // Snapshot Three's default source-derived key. Explicit prior keys
+    // can follow a changing receiver variant without replacing our hook.
+    key = oldKey === T.Material.prototype.customProgramCacheKey ? oldKey.call(mat) : null
   const interpolate = mat.userData.vertexDaylight && !high
   const linked = uniformBinding(mat, uniforms)
   // Only choices which actually change generated GLSL belong in this key.
   // The base shader key and Three's native material/lights/target parameters
   // remain untouched; all rig-specific values are uniforms.
   const variant = [high,!!beam,!!interpolate,!!mat.userData.water,!!mat.userData.sky,!!mat.userData.transitionMist,!!fogOnly].map(Number).join('')
-  mat.customProgramCacheKey = () => key + '-daylight-v2-' + variant + '-'+layeredAtmosphereVariant(mat)
+  mat.customProgramCacheKey = () => (key ?? oldKey.call(mat)) + '-daylight-v2-' + variant + '-'+layeredAtmosphereVariant(mat)
   // Three r186 caches shader programs by key but keeps a single uniform
   // table per material. Prewarming a native-only variant can replace it.
   // Returning to an already compiled daylight program then skips
