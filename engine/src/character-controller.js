@@ -280,7 +280,7 @@ export function characterWorld(field, {
   }
   const movement=sweepContext(),adoption=sweepContext()
   const {probe}=movement
-  const objects = new Map(), contacts = new Map()
+  const objects = new Map(), contacts = new Map(), movementClearances = new Map()
   let dirty = true, disposed = false
   function addTerrain(id, vertices, indices) {
     if(!streamedTerrain||disposed||terrainParts.has(id))throw new Error('Invalid streamed terrain add')
@@ -303,39 +303,54 @@ export function characterWorld(field, {
     const staged=[],moves=[]
     try{
       for(const [id,o] of requested){
+        const padding=o.movementPadding??0
+        if(!Number.isFinite(padding)||padding<0||padding>0&&(o.mesh||o.halfX||o.halfZ||o.shape==='ball'))
+          throw RangeError('Movement padding requires a cylinder and a finite nonnegative distance')
         const dimensions=solidDimensions(o),revision=meshRevision(o),signature=solidSignature(o,dimensions),
-          old=objects.get(id),same=matchesShape(old,o,dimensions,revision)
+          old=objects.get(id),same=matchesShape(old,o,dimensions,revision)&&old.padding===padding
         if(same&&old.signature===signature)continue
         const pose=checkedPose(o)
         if(same){moves.push({old,signature,pose});continue}
         const collider=createStaticCollider(world,o,pose)
-        staged.push({id,old,next:geometryRecord(o,dimensions,revision,signature,collider)})
+        const next={...geometryRecord(o,dimensions,revision,signature,collider),padding}
+        staged.push({id,old,next})
+        if(padding>0)next.clearance=createStaticCollider(world,{...o,r:o.r+padding},pose)
       }
     }catch(error){
       // No accepted reference or pose was changed and no simulation tick
       // has occurred; discard only the private replacements made so far.
-      for(const {next} of staged.reverse())world.removeCollider(next.collider,false)
+      for(const {next} of staged.reverse()){
+        if(next.clearance)world.removeCollider(next.clearance,false)
+        world.removeCollider(next.collider,false)
+      }
       throw error
     }
     for(const {old,signature,pose} of moves){
-      old.collider.setTranslation(pose.position)
-      old.collider.setRotation(pose.rotation)
+      for(const collider of old.clearance?[old.collider,old.clearance]:[old.collider]){
+        collider.setTranslation(pose.position)
+        collider.setRotation(pose.rotation)
+      }
       old.signature=signature
       dirty=true
     }
-    for(const {id,old,next} of staged){
-      if(old){
-        contacts.delete(old.collider.handle)
-        world.removeCollider(old.collider,false)
+    function remove(old){
+      contacts.delete(old.collider.handle)
+      world.removeCollider(old.collider,false)
+      if(old.clearance){
+        movementClearances.delete(old.clearance.handle)
+        world.removeCollider(old.clearance,false)
       }
+    }
+    for(const {id,old,next} of staged){
+      if(old)remove(old)
       objects.set(id,next)
       contacts.set(next.collider.handle,id)
+      if(next.clearance)movementClearances.set(next.clearance.handle,id)
       dirty=true
     }
     for(const [id,old] of objects)
       if(!requested.has(id)&&!retain?.has(id)){
-        contacts.delete(old.collider.handle)
-        world.removeCollider(old.collider,false)
+        remove(old)
         objects.delete(id)
         dirty=true
       }
@@ -346,12 +361,17 @@ export function characterWorld(field, {
     }
   }
   const defaultHeight=height
-  function resolveMovement({controller,probe,contactSeen,supportBall},body,dt,{dx=body.vx*dt,dz=body.vz*dt,jump=false,descent=0,ramp=false,onContact,onSupport,exceptId}={}){
+  function resolveMovement({controller,probe,contactSeen,supportBall},body,dt,{dx=body.vx*dt,dz=body.vz*dt,jump=false,descent=0,ramp=false,onContact,onSupport,exceptId,useMovementClearance=false}={}){
     // A registered moving character may exclude only its own known collider.
     // Legacy callers omit the option and preserve the original native query.
     const except=exceptId===undefined?undefined:objects.get(exceptId)?.collider
     if(exceptId!==undefined&&!except)throw Error('Unknown movement collider')
-    const filter=except?collider=>collider.handle!==except.handle:undefined
+    const filter=except||movementClearances.size?collider=>{
+      const handle=collider.handle
+      if(handle===except?.handle)return false
+      if(movementClearances.has(handle))return useMovementClearance&&(!except||movementClearances.get(handle)!==exceptId)
+      return true
+    }:undefined
     const x = body.x, z = body.z
     const height=body.bodyPhysics?.height??defaultHeight
     const feet = field.height(x, z) + body.y + (splitSupport ? body.support || 0 : 0)
@@ -380,7 +400,8 @@ export function characterWorld(field, {
     if (onContact) {
       const hit = contactSeen;hit.clear()
       for (let i = 0; i < controller.numComputedCollisions(); i++) {
-        const c = controller.computedCollision(i), id = contacts.get(c.collider?.handle)
+        const c = controller.computedCollision(i), handle=c.collider?.handle,
+          id = contacts.get(handle)??movementClearances.get(handle)
         if (id == null || hit.has(id)) continue
         const speed = Math.max(0, -(dx * c.normal1.x + dz * c.normal1.z) / dt)
         if (speed > 0.05) {
@@ -506,9 +527,7 @@ export function characterWorld(field, {
     }
     return next.grounded&&Math.hypot(next.x-body.x-dx,next.z-body.z-dz)<=.012?next:null
   }
-  // Query the same static native colliders used for character movement. Only
-  // registered solids are tested; the terrain/locomotion probe do not become
-  // artificial melee targets. The host may exclude the intended breakable.
+  // Query physical scenery. The host may exclude the intended breakable.
   function clearSegment(from,to,except=null) {
     if (disposed || ![from.x,from.y,from.z,to.x,to.y,to.z].every(Number.isFinite)) return false
     const direction={x:to.x-from.x,y:to.y-from.y,z:to.z-from.z}
@@ -536,7 +555,8 @@ export function characterWorld(field, {
     const velocity={x:to.x-from.x,y:to.y-from.y,z:to.z-from.z}
     const hit=world.castShape(from,{x:0,y:0,z:0,w:1},velocity,new R.Ball(radius),0,1,true,
       R.QueryFilterFlags.EXCLUDE_SENSORS,undefined,probe,undefined,
-      collider=>!contacts.has(collider.handle)||(contacts.get(collider.handle)!==except&&!excludeIds?.has(contacts.get(collider.handle))))
+      collider=>!movementClearances.has(collider.handle)&&
+        (!contacts.has(collider.handle)||(contacts.get(collider.handle)!==except&&!excludeIds?.has(contacts.get(collider.handle)))))
     if(!hit)return null
     // Scenery IDs may be live objects; keep them out of generic diagnostics.
     const id=contacts.get(hit.collider.handle)
@@ -638,7 +658,7 @@ export function characterWorld(field, {
     return {commit(){if(disposed||terrainParts.get(id)!==collider||applied)throw Error('Stale streamed terrain stage');applied=true;collider.setShape(next);dirty=true},
       rollback(){if(applied){collider.setShape(prior);dirty=wasDirty;applied=false}}}
   }
-  const surfaces = surfaceQueries(world, () => !dirty && !disposed)
+  const surfaces = surfaceQueries(world, () => !dirty && !disposed, handle=>movementClearances.has(handle))
   return { sync, step, probeAdoption, clearSegment, toolOcclusion, sweepTerrainContact, sweepHeightfieldContact, stageHeightfieldEdit, stageTerrainPartEdit, addTerrain, removeTerrain, surfaces, get terrainCount(){return terrainParts.size}, terrainPrepared, dispose() {
     if (disposed) return
     disposed = true

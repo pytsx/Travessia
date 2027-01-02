@@ -101,12 +101,23 @@ test('a sword blow damages the aimed trunk once per swing and leaves nearby plan
   const g=start(t),w=g.open
   const tree=w.nodes.find(o=>o.kind==='tree'&&Math.hypot(o.x,o.z-spawn.z)<25)
   visit(g,{x:tree.x,z:tree.z+1.4})
+  step(g,45,{z:1})
+  const clearance=Math.hypot(g.p.x-tree.x,g.p.z-tree.z)-tree.r
+  assert.ok(clearance>.59&&clearance<.66,`Player stopped ${clearance} m from the trunk`)
+  assert.ok(w.reachable(tree))
+  const y=g.field.height(tree.x,tree.z)+1
+  const from={x:tree.x,y,z:g.p.z},to={x:tree.x,y,z:tree.z+tree.r+.04}
+  assert.equal(g.character.clearSegment(from,to),true)
+  assert.equal(g.character.toolOcclusion(from,to,.01),null)
+  assert.ok(g.character.toolOcclusion(from,{x:tree.x,y,z:tree.z},.01))
   for(let i=1;i<=3;i++){
     g.action('primary');step(g,39)
     assert.equal(w.state.wood,i===3?2:0)
     assert.equal(g.obstacles.includes(tree),i!==3)
   }
   assert.ok(w.falling.has(tree))
+  step(g,8,{z:1})
+  assert.ok(Math.hypot(g.p.x-tree.x,g.p.z-tree.z)-tree.r<.55)
   step(g,80)
   assert.equal(w.falling.size,0)
   assert.equal(w.state.herb,0)
