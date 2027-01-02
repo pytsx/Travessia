@@ -83,7 +83,9 @@ function makeArt(){const tex=new T.Texture();return new runtime.Art({sky:tex,act
 function divina(a,id,player){const scene=new T.Group(),body=new T.Group();scene.add(body);const m={kind:player?'player':id===5?'guarda':'friend',x:0,z:0,hp:90,face:id,moving:0,wind:0,swing:0};const motion=runtime.outfit(a,body,m,id,'#243e56','@#e3aa53',{i:0,height:()=>0});scene.updateMatrixWorld(true);return {scene,body,m,motion,meshes:body.getObjectByName('Humano').children.filter(o=>o.isSkinnedMesh)}}
 
 test('real Divina tunic and cached enemy preserve authored mesh counts, motion, and scene rebuild',()=>{
-  const a=makeArt(),actors=[[0,true,[154,21554,81672]],[1,false,[32,14222,66717]],[5,false,[26,10852,51255]],[5,false,[26,10852,51255]]].map(([id,p,expected])=>{const actor=divina(a,id,p);assert.deepEqual(counts(actor.body),expected);actor.m.moving=2;for(let i=0;i<60;i++){actor.m.z-=2/60;actor.motion.run(1/60,false)}actor.scene.updateMatrixWorld(true);assert.deepEqual(counts(actor.body),expected);assert.ok(actor.meshes.every(mesh=>mesh.getVertexPosition(0,new T.Vector3()).toArray().every(Number.isFinite)));return actor})
+  // One skinned interior per speaking face, plus the duplicated lower rim.
+  // The exterior keeps its triangle budget. Cached enemies have no mouth rig.
+  const a=makeArt(),actors=[[0,true,[154+1,21554+2721+51,81672+15804]],[1,false,[32+1,14222+2693+49,66717+15648]],[5,false,[26,10852,51255]],[5,false,[26,10852,51255]]].map(([id,p,expected])=>{const actor=divina(a,id,p);assert.deepEqual(counts(actor.body),expected);actor.m.moving=2;for(let i=0;i<60;i++){actor.m.z-=2/60;actor.motion.run(1/60,false)}actor.scene.updateMatrixWorld(true);assert.deepEqual(counts(actor.body),expected);assert.ok(actor.meshes.every(mesh=>mesh.getVertexPosition(0,new T.Vector3()).toArray().every(Number.isFinite)));return actor})
   for(const [i,mesh] of actors[2].meshes.entries()){assert.equal(mesh.geometry,actors[3].meshes[i].geometry);assert.notEqual(mesh.skeleton,actors[3].meshes[i].skeleton)}
   // A reopened scene builds the same appearance from its original app-owned
   // recipe; no wardrobe state or generated buffers enter the save schema.
