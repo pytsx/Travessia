@@ -24,7 +24,7 @@ export function openGenesis({doc,assets,apply}){
  const dialog=document.createElement('dialog')
  dialog.id='lab-genesis'
  dialog.setAttribute('aria-label','Gênese de mundos vivos')
- const recipe=structuredClone(genesisRecipe(doc.ecology.genesis))
+ const recipe=structuredClone(genesisRecipe(doc.ecology.genesis??{...genesisRecipe(),oakProfileVersion:1}))
  dialog.innerHTML=`
    <div class="gn-head"><div><small>AMBIENTE &nbsp; / &nbsp; TRAVESSIA STUDIO</small><h2>Gênese de mundos vivos</h2></div>
      <span id="gn-seed"></span><button id="gn-close" aria-label="Fechar sem aplicar">×</button></div>

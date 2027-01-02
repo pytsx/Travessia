@@ -88,6 +88,8 @@ const chapters = regions.map((region, index) => {
 })
 const chapterData = JSON.stringify(chapters).replaceAll('<', '\\u003c')
 const licenses = [
+  'games/divina-comedia/docs/licencas/Componentes.txt',
+  'games/divina-comedia/docs/licencas/eSpeak-NG.txt',
   'node_modules/three/LICENSE',
   'engine/licenses/Meshoptimizer.txt',
   'engine/licenses/Vegetation-PolyHaven.txt',
@@ -121,7 +123,7 @@ const html =
   payload('veredas', 'veredas') +
   motorAssets + motorSource + licenseNotice +
   '<script type="application/json" id="studio-game-package">'+gamePackage+'</script>' +
-  await adventureAssets() +
+  await adventureAssets({sharedVoice:true}) +
   '<script id="studio-runtime">' +
   outputFiles[0].text.replace(/<\/script/gi, '<\\/script') +
   '</script></body></html>'

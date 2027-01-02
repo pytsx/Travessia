@@ -113,7 +113,8 @@ test('jaw and limb channels compose on the same high detail skin, including norm
   const mesh=humans.bodyMesh(rig.root,rig.skeleton,rig.source,{fullHead:true,color:()=>({r:1,g:1,b:1})})
   const face=rig.face({skin:0xaa7755,mesh})
   const {position,normal}=mesh.geometry.morphAttributes
-  assert.equal(position.length,5+14+9)
+  assert.equal(position.length,5+14+10+2)
+  assert.equal(position.at(-1).name,'expression_bite')
   assert.equal(normal.length,position.length)
   const mixer=new T.AnimationMixer(rig.root)
   mixer.clipAction(flexionClip(rig,mesh.units)).play()

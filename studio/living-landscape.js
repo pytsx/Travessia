@@ -150,7 +150,7 @@ export function mountLivingLandscape(scene,field,catalogue,clock,pool){
    // and the maximum view change allowed before the next refresh.
    if(distance>(o.layer===0?19:8)){
     sphere.center.set(o.x,o.y+(o.layer===0?2:0),o.z)
-    sphere.radius=(o.layer===0?6:2)*o.scale+2.2+priorEye.distanceTo(sphere.center)*.1
+    sphere.radius=(o.layer===0?6:2)*o.scale*Math.max(1,o.oak?.stretch??1)+2.2+priorEye.distanceTo(sphere.center)*.1
     if(!frustum.intersectsSphere(sphere))return
    }
    const lod=o.layer===2?(distance<11?0:1):distance<8?0:distance<22?1:2
@@ -166,7 +166,7 @@ export function mountLivingLandscape(scene,field,catalogue,clock,pool){
     const o=items[i],k=o.cell,green=Math.min(1,f.cover[k]*1.1+.38*f.moisture[k])
     const scale=o.scale*row.scale*(o.layer===2?.68+.67*green:1)
     m.makeRotationY(o.yaw)
-    m.scale({x:scale,y:scale*(o.kind==='rush'?2.15:1),z:scale})
+    m.scale({x:scale,y:scale*(o.kind==='rush'?2.15:o.oak?.stretch??1),z:scale})
     const sink=o.kind==='boulder'?( .17+.16*f.slope[k])*o.scale:o.layer===2?.012:.065
     m.setPosition(o.x,o.y-sink,o.z)
     for(let j=0;j<row.meshes.length;j++){

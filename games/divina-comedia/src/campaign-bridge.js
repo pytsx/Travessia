@@ -20,7 +20,7 @@ import {bridgeTerrainMesh,bridgeDestinationTerrainGuard,campaignLinkFor,campaign
 import {extent} from './relevo.js'
 
 import {readCampaignLink as readSavedCampaignLink,planCampaignLinkSteps,adoptCampaignLink,campaignEntryAllowed,campaignFarewellApproach,campaignFarewellPending,campaignEntranceSolids,captureCampaignPlayer,restoreCampaignPlayer,recordCampaignDestinationWeather} from './campaign-bridge-state.js'
-import {regions} from './mundo.js'
+import {regions,treeMovementPadding} from './mundo.js'
 export {prepareCampaignLink,prepareCampaignLinkSteps,readCampaignLink,completeCampaignFarewell,prepareFirstLink,readFirstLink} from './campaign-bridge-state.js'
 const ease=t=>T.MathUtils.smoothstep(t,0,1)
 // A normal restart retains Cast and prewarmed rigs, not the old visit actors.
@@ -185,9 +185,9 @@ export function* attachCampaignLinkSteps(view,g,prepared){
     return blendedState
   },set(mode){sourceClimate.set(mode);arrivalClimate.set(mode)},next(){const mode=sourceClimate.next();arrivalClimate.set(mode);return mode},advance(){sourceClimate.advance();return arrivalClimate.advance()}}
   // Object identity namespaces same-named source and destination crates.
-  const sourceCollision=()=>original.obstacles.map(o=>({id:o,x:o.x,z:o.z,r:o.r,bottom:layout.source.height(o.x,o.z),top:layout.source.height(o.x,o.z)+(o.stepHeight||o.h||1.2)}))
+  const sourceCollision=()=>original.obstacles.map(o=>({id:o,x:o.x,z:o.z,r:o.r,bottom:layout.source.height(o.x,o.z),top:layout.source.height(o.x,o.z)+(o.stepHeight||o.h||1.2),movementPadding:treeMovementPadding(o)}))
   let sourceSolids=sourceCollision()
-  const destinationCollision=()=>next.obstacles.map(o=>({id:o,x:o.x,z:o.z+shift,r:o.r,bottom:layout.destination.height(o.x,o.z),top:layout.destination.height(o.x,o.z)+(o.stepHeight||o.h||1.2)}))
+  const destinationCollision=()=>next.obstacles.map(o=>({id:o,x:o.x,z:o.z+shift,r:o.r,bottom:layout.destination.height(o.x,o.z),top:layout.destination.height(o.x,o.z)+(o.stepHeight||o.h||1.2),movementPadding:treeMovementPadding(o)}))
   const rails=[...values.values()].flatMap((v,k)=>v.solids.map(s=>({...s,id:k+'-'+s.id})))
   let destSolids=destinationCollision()
   // Physical retaining walls keep the original exploration bounds outside

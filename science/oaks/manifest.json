@@ -1,0 +1,107 @@
+{
+  "bytes": 2158,
+  "domain": "oak",
+  "records": {
+    "Quercus alba": {
+      "completeTrees": 346,
+      "diameterRangeM": [
+        0.013000000000000001,
+        0.882
+      ],
+      "plantsURL": "https://plants.usda.gov/plant-profile/QUAL",
+      "talloReferenceIds": [
+        "4",
+        "62",
+        "65"
+      ],
+      "toleranceSE": [
+        0.17,
+        0.3,
+        0.14
+      ],
+      "woodLocator": "table 5-3a line 404"
+    },
+    "Quercus macrocarpa": {
+      "completeTrees": 48,
+      "diameterRangeM": [
+        0.065,
+        0.937
+      ],
+      "plantsURL": "https://plants.usda.gov/plant-profile/QUMA2",
+      "talloReferenceIds": [
+        "62",
+        "65"
+      ],
+      "toleranceSE": [
+        0.27,
+        0.15,
+        0.15
+      ],
+      "woodLocator": "table 5-3a line 388"
+    },
+    "Quercus nigra": {
+      "completeTrees": 65,
+      "diameterRangeM": [
+        0.013999999999999999,
+        0.903
+      ],
+      "plantsURL": "https://plants.usda.gov/plant-profile/QUNI",
+      "talloReferenceIds": [
+        "62",
+        "65"
+      ],
+      "toleranceSE": [
+        0.76,
+        0.0,
+        0.53
+      ],
+      "woodLocator": "table 5-3a line 359"
+    },
+    "Quercus rubra": {
+      "completeTrees": 475,
+      "diameterRangeM": [
+        0.01,
+        1.015
+      ],
+      "plantsURL": "https://plants.usda.gov/plant-profile/QURU",
+      "talloReferenceIds": [
+        "27",
+        "30",
+        "33",
+        "35",
+        "4",
+        "62",
+        "65",
+        "9"
+      ],
+      "toleranceSE": [
+        0.18,
+        0.12,
+        0.06
+      ],
+      "woodLocator": "table 5-3a line 350"
+    },
+    "Quercus velutina": {
+      "completeTrees": 106,
+      "diameterRangeM": [
+        0.025,
+        0.531
+      ],
+      "plantsURL": "https://plants.usda.gov/plant-profile/QUVE",
+      "talloReferenceIds": [
+        "62",
+        "65"
+      ],
+      "toleranceSE": [
+        0.22,
+        null,
+        0.09
+      ],
+      "woodLocator": "table 5-3a line 344"
+    }
+  },
+  "schemaSha256": "c13db6aaf9db357b399f4c67ee063cfc9d2c842f984a40fbccf63fafcbd608da",
+  "sha256": "a9f143223ad869f42dd5e278dc0a54d5b68f5df72a45c4051bb0e7879ebfde16",
+  "sourcesSha256": "73023a077b258a1f304782fd550bec766847916936003358421a4611fc0c0c0e",
+  "version": 1
+}

@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "dataset": "ambiente-v1",
+  "sources": {
+    "tuff": {
+      "license": "US-PD",
+      "citation": "USGS, Open-File Report 1962-41, table 4. Numeric transcription.",
+      "population": "USGS U12e.04 tunnel, Nevada, tuff subunit F. Only cores with all three measurements.",
+      "url": "https://pubs.usgs.gov/of/1962/0041/report.pdf#page=16",
+      "evidence": "https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits",
+      "path": "ambiente-v1/tuff.json",
+      "sha256": "725841f43bc8e4dab861eebce3026094054f66c02a393a8504e4190c6948da57"
+    }
+  }
+}

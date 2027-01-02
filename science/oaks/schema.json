@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "domain": "oak",
+  "minSamples": 30,
+  "fields": {
+    "diameterM": ["m", "observed quantiles 05/25/50/75/95", 5, 0.001, 10],
+    "heightM": ["m", "observed min/max", 2, 0.1, 150],
+    "radiusM": ["m", "observed mean crown radius min/max", 2, 0.01, 100],
+    "aspect": ["1", "observed 2R/H quantiles 05/50/95", 3, 0.01, 10],
+    "logFit": ["ln(m)", "fitted intercept and slope for H then R, input ln(D in m)", 4, -10, 10],
+    "residual": ["ln(m)", "fitted residual covariance Cholesky L00/L10/L11", 3, -5, 5],
+    "tolerance": ["score", "expert shade/drought/waterlogging", 3, 0, 5],
+    "rainMm": ["mm/year", "suitability range", 2, 0, 10000],
+    "coldC": ["degC", "suitability minimum", 1, -90, 40],
+    "pH": ["pH", "suitability range", 2, 0, 14],
+    "soil": ["boolean index", "coarse/medium/fine texture suitability", 3, 0, 1],
+    "height20M": ["m", "published maximum at 20 years", 1, 0.1, 100],
+    "matureM": ["m", "published mature height", 1, 0.1, 150],
+    "basicKgM3": ["kg/m3", "derived from specific gravity, oven dry mass / green volume", 1, 50, 1500],
+    "greenMoeMPa": ["MPa", "mean static bending, green clear wood", 1, 100, 50000]
+  },
+  "ordered": ["diameterM", "heightM", "radiusM", "aspect", "rainMm", "pH"]
+}

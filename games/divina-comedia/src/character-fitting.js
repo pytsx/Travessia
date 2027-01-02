@@ -2,7 +2,8 @@ import * as T from '@travessia/engine/three'
 import {model} from './personagens.js'
 import {gameSpec} from '../game.js'
 import {createFacialPresentation,speechTrack} from '@travessia/engine/facial'
-import {speak,voiceMarkers,voiceSampleRate} from '@travessia/engine/procedural-voice'
+import {neuralVoice} from '@travessia/engine/neural-voice'
+import workerSource from 'voz-local'
 
 const idleExpressions=[
   {emotion:'smile',line:'Ah, ha, ha!'},
@@ -11,10 +12,12 @@ const idleExpressions=[
   {emotion:'glanceRight'},
 ]
 
-function fittingVoice(settings){
+function fittingVoice(settings,audio){
   let context,source,sample,start
-  const clips=new Map()
+  let client,token=0
   function stop(){
+    ++token
+    if(client!==audio.neural||!audio.speaking)client?.cancel()
     source?.stop()
     source=null
     sample=null
@@ -22,19 +25,18 @@ function fittingVoice(settings){
   function unlock(){
     if(!settings?.voices||!settings.vol||typeof AudioContext==='undefined')return
     context??=new AudioContext()
+    client??=audio.neural??neuralVoice(context,{fixture:workerSource})
     if(context.state==='suspended')context.resume().catch(()=>{})
   }
-  function play(line,speaker){
+  async function play(line,speaker,onStart){
     stop()
     if(context?.state!=='running'||!settings.voices||!settings.vol)return
-    const key=JSON.stringify([line,speaker])
-    if(!clips.has(key)){
-      const pcm=speak(line,speaker)
-      const buffer=context.createBuffer(1,pcm.length,voiceSampleRate)
-      buffer.copyToChannel(pcm,0)
-      clips.set(key,{buffer,track:speechTrack(buffer,{markers:voiceMarkers(line,buffer.duration)})})
-    }
-    const {buffer,track}=clips.get(key)
+    if(!client||client.busy)return
+    const id=token
+    const result=await client.request(line,speaker).catch(error=>console.warn(error))
+    if(!result||id!==token)return
+    const {buffer,markers}=result
+    const track=speechTrack(buffer,{phonetic:true,markers})
     const gain=context.createGain(),node=context.createBufferSource()
     gain.gain.value=settings.vol*.7
     node.buffer=buffer
@@ -48,14 +50,15 @@ function fittingVoice(settings){
     sample=track
     start=context.currentTime
     node.start(start)
+    onStart(buffer.duration)
   }
   return {unlock,play,stop,frame:()=>sample?.(context.currentTime-start),
-    dispose(){stop();context?.close().catch(()=>{});clips.clear()}}
+    dispose(){stop();context?.close().catch(()=>{});if(client!==audio.neural)client?.dispose()}}
 }
 
 // The paused visit owns its renderer, scene, lights and actor pool. An
 // uncommitted rig uses the same model builder without taking a pool lease.
-export function characterFitting(view,beforePlay,settings){
+export function characterFitting(view,beforePlay,settings,audio){
   const {scene,cast,game,art,display}=view
   const actor=game.p,canvas=view.gl.domElement
   const original=cast.hero,hidden=[]
@@ -70,7 +73,7 @@ export function characterFitting(view,beforePlay,settings){
   const heading=!game.open&&Math.abs(actor.z)>32?(actor.z>0?0:Math.PI):Math.PI-actor.yaw
   const defaults={fabric:gameSpec.assets[gameSpec.character.outfit].robe}
   let started=false
-  const voice=fittingVoice(settings)
+  const voice=fittingVoice(settings,audio)
   const previous=new T.Matrix4(),projection=new T.Matrix4()
   function hide(object){
     if(object.visible){object.visible=false;hidden.push(object)}
@@ -98,8 +101,12 @@ export function characterFitting(view,beforePlay,settings){
       elapsed+=dt
       if(elapsed>=next){
         const {emotion,line}=idleExpressions[index++%idleExpressions.length]
-        if(line)voice.play(line,recipe.model==='woman'?1:0)
-        facial.express(emotion,undefined,line?1.7:1.15)
+        if(line&&settings?.voices&&settings.vol){
+          voice.play(line,recipe.model==='woman'?1:0,duration=>{
+            facial.express(emotion,undefined,duration+.35)
+            next=elapsed+duration+2
+          })
+        }else facial.express(emotion,undefined,1.15)
         next=elapsed+(line?5:3.5)
       }
       facial.step(dt,{time,speech:voice.frame()})
@@ -113,7 +120,7 @@ export function characterFitting(view,beforePlay,settings){
     const sword=group.getObjectByName('Espada do peregrino')
     if(sword)sword.visible=actor.equipped==='sword'
     if(inspect){
-      const keep=new Set([mesh])
+      const keep=new Set([mesh,face.oral?.interior])
       face.detail.traverse(o=>keep.add(o))
       group.traverse(o=>{
         if((o.isMesh||o.isSprite||o.isLine||o.isPoints)&&!keep.has(o))o.visible=false

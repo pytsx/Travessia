@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "domain": "hydraulic",
+  "fields": {
+    "water": [
+      "m3/m3",
+      "published residual and saturated water content",
+      2,
+      0,
+      1
+    ],
+    "conductivityMDay": [
+      "m/day",
+      "10^mean(log10 Ks in cm/day) / 100",
+      1,
+      0.00001,
+      100
+    ],
+    "retention": [
+      "m3/m3",
+      "van Genuchten at 15000, 330, 100 cm suction",
+      3,
+      0,
+      1
+    ]
+  },
+  "ordered": [
+    "water",
+    "retention"
+  ]
+}

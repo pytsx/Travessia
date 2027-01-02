@@ -33,13 +33,36 @@ export async function voxelFarEmbedding(bundle,enabled){
 export async function configure({ bundle, root }) {
   const fixture=process.argv.includes('--voice-fixture')
   if(fixture&&!process.argv.includes('--test'))throw Error('Voice fixture requires --test')
-  const payload=JSON.stringify(fixture?{fixture:'deterministic-voice-v1'}:{voice:'formants-v1'})
-  const synth=fixture?read(root+'/tests/voice-fixture.worker.js','utf8'):await bundle(root+'/src/voz.worker.js',{format:'iife',platform:'browser'})
+  const payload=fixture?JSON.stringify({fixture:'deterministic-voice-v1'}):(await import('./tools/model.mjs')).payload
+  const synth = fixture?read(root+'/tests/voice-fixture.worker.js','utf8'):await bundle(root + '/src/voz.worker.js', {
+    format: 'iife',
+    define: { 'import.meta.url': 'self.location.href' },
+    plugins: [
+      {
+        name: 'inline-ort',
+        setup(b) {
+          b.onLoad({ filter: /ort-wasm-simd-threaded.mjs$/ }, ({ path }) => ({
+            contents: read(path, 'utf8')
+              .replaceAll('import.meta.url', JSON.stringify('file:///offline/ort.mjs'))
+              .replace(/if .isNode. isPthread = .*/, ''),
+          }))
+          b.onLoad({ filter: /ort.wasm.bundle.min.mjs$/ }, ({ path }) => ({
+            contents: read(path, 'utf8').replace(
+              'import(/*webpackIgnore:true*/e)',
+              "import('./ort-wasm-simd-threaded.mjs')",
+            ),
+          }))
+        },
+      },
+    ],
+    external: ['module', 'worker_threads', 'fs', 'path', 'crypto', 'url', 'node:*'],
+  })
   const pbrWorker=await pbrEmbedding(bundle,!isolatedPreviewFlags.some(flag=>process.argv.includes(flag)))
   const farWorker=await voxelFarEmbedding(bundle,embedsVoxelFarWorker(process.argv))
   return {
-    notes: [humanCredits,read(root+'/docs/licencas/Three.txt','utf8'),read('engine/licenses/Rapier.txt','utf8')].join('\n\n'),
-    head: '<script id="neural" type="application/json">' + payload + '</script>',
+    notes: [humanCredits,...['Componentes','eSpeak-NG'].map(name=>read(root+'/docs/licencas/'+name+'.txt','utf8')),read(root+'/docs/licencas/Three.txt','utf8'),read('engine/licenses/Rapier.txt','utf8')].join('\n\n'),
+    head: '<script id="neural" type="application/json">' + payload + '</script>' +
+      (fixture?'':'<script id="piper" type="application/json">'+JSON.stringify(synth).replaceAll('<','\\u003c')+'</script>'),
     loader: { '.gz': 'binary', '.webp': 'dataurl' },
 
     plugins: [
@@ -49,7 +72,7 @@ export async function configure({ bundle, root }) {
         setup(b) {
           b.onResolve({ filter: /^voz-local$/ }, () => ({ path: 'worker', namespace: 'embedded' }))
           b.onLoad({ filter: /.*/, namespace: 'embedded' }, () => ({
-            contents: synth,
+            contents: fixture?synth:'',
             loader: 'text',
           }))
         },

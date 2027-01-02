@@ -50,7 +50,7 @@ function materialFormationOwner(data){
   const seed=data.seeds[chapter]
   if(seed==null)continue
   if(!uint(seed))throw RangeError('Invalid material formation seed')
-  formations.push([chapter,formationId(chapter,seed,age,wind??seed)])
+  formations.push([chapter,formationId(chapter,seed,age,wind??seed,undefined,data.oakProfileVersion??0)])
  }
  if(!formations.length)throw RangeError('Missing material formation owner')
  return {age:age??null,windSeed:wind??null,formations}

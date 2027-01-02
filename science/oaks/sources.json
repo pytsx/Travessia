@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "dataset": "Travessia-Genese-Dataset-Cientifico-v0.1 + originais-piloto-v1",
+  "sources": {
+    "tallo": {
+      "citation": "Jucker et al. (2022), Tallo v1.0.0, Global Change Biology, doi:10.1111/gcb.16302",
+      "population": "Worldwide, species subsets with unflagged stem diameter, height and mean crown radius on the same individual",
+      "license": "CC-BY-4.0",
+      "terms": "https://creativecommons.org/licenses/by/4.0/",
+      "evidence": "https://pmc.ncbi.nlm.nih.gov/articles/PMC9542605/",
+      "doi": "https://doi.org/10.5281/zenodo.6637599",
+      "url": "https://raw.githubusercontent.com/selva-lab-repo/TALLO/95d7788d204c090fa4c425ac21db76d2b5bb25c9/DB/Tallo.csv.zip",
+      "path": "originais-piloto-v1/Tallo.csv.zip",
+      "sha256": "8c68807f890c9b144dbd8ec862949cc01118ac10874b315795e103f0a8b6ca7b"
+    },
+    "tolerance": {
+      "citation": "Niinemets & Valladares (2006), Appendix A, Figshare v1 (2016)",
+      "population": "Northern Hemisphere temperate woody species, expert synthesis, scores with reported SE",
+      "license": "CC0-1.0",
+      "evidence": "https://api.figshare.com/v2/articles/3565671",
+      "doi": "https://doi.org/10.6084/m9.figshare.3565671.v1",
+      "url": "https://ndownloader.figshare.com/files/5640945",
+      "path": "originais-piloto-v1/tolerances.html",
+      "sha256": "e91b256ec92c7879ad7bb85d86157660760ce30dd7f4bfed763244d2c7968d1f"
+    },
+    "plants": {
+      "citation": "USDA NRCS PLANTS, conservation plant characteristics, snapshot lakerguy16/plant-data-sheets 2026-11-24 (CC0)",
+      "population": "US conservation planting descriptors, no individual measurements or standard errors",
+      "license": "CC0-1.0",
+      "evidence": "https://plants.sc.egov.usda.gov/DocumentLibrary/Pdf/PLANTS_Help_Document.pdf#page=3",
+      "snapshot": "https://huggingface.co/datasets/lakerguy16/plant-data-sheets",
+      "url": "https://huggingface.co/datasets/lakerguy16/plant-data-sheets/resolve/main/plants.csv",
+      "path": "originais-piloto-v1/plants.csv",
+      "sha256": "aa30143ed0ed5e35f765961ecc84b0a12ecabfa3ebc5e26cd7d89502252eef1a"
+    },
+    "wood": {
+      "citation": "Kretschmann, USDA Forest Products Laboratory, FPL-GTR-190 (2010, corrected 2018), Table 5-3a",
+      "population": "US clear wood, green condition, mean static bending MOE and specific gravity (oven-dry mass over green volume), n and SE unknown. SHA-256 of external numeric transcription, original PDF unavailable locally.",
+      "license": "US-PD",
+      "evidence": "https://research.fs.usda.gov/sites/default/files/2024-04/srs-authorsguide-2024.pdf",
+      "url": "https://research.fs.usda.gov/treesearch/download/37427.pdf",
+      "path": "madeira/usda-mechanical.json",
+      "sha256": "5240e8ecd96911d9a1849c0f0d6384b13e38f66aa98cbb5f1c60eb9ce4838f8c"
+    }
+  },
+  "aliases": {
+    "Quercus alba": ["QUAL", "Quercus alba L.", "white oak", "Oak, white — White"],
+    "Quercus macrocarpa": ["QUMA2", "Quercus macrocarpa Michx.", "bur oak", "Oak, white — Bur"],
+    "Quercus nigra": ["QUNI", "Quercus nigra L.", "water oak", "Oak, red — Water"],
+    "Quercus rubra": ["QURU", "Quercus rubra L.", "northern red oak", "Oak, red — Northern red"],
+    "Quercus velutina": ["QUVE", "Quercus velutina Lam.", "black oak", "Oak, red — Black"]
+  }
+}

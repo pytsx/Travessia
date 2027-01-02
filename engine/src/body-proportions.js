@@ -1,3 +1,4 @@
+import { shoulderFit } from './body-shoulder.js'
 // Art direction for the adult Travessia rig, not population percentiles.
 // Except for head units and paired ratios the denominator is standing height.
 import {MathUtils} from 'three'
@@ -60,7 +61,7 @@ function stations(base){
 // Solve the frame before fitting either the bind matrices or the surface.
 // Length controls are wishes. Project the pair onto both a total length
 // interval and a joint ratio interval, instead of clipping the tips.
-export function bodyFrame(base,p,shape,strength){
+export function bodyFrame(base,p,shape,strength,recipe){
   const {unit,crown,tip}=stations(base)
   const height=p.height,s=height/1.83,breadth=.32+.68*s
   const headScale=height/((7.72+(height<1.83?1.12:.84)*(height-1.83))*unit)
@@ -70,15 +71,16 @@ export function bodyFrame(base,p,shape,strength){
     if(Math.abs(v-result)>1e-8)changes.set(id,Math.abs(1-result/v))
     return result
   }
-  const half=bound('shoulderSpan',.21+.031*p.shoulderSpan+.013*shape.shoulders+.008*shape.mass,.182,.234)*s
+  const shoulder=recipe?.referenceProfile?shoulderFit(recipe.model,p,shape,tip,strength):null
+  const half=bound('shoulderSpan',.21+(shoulder?.spread??0)/s+.031*p.shoulderSpan+.013*shape.shoulders+.008*shape.mass,.182,.234)*s
   const spread=bound('hipSpan',.015*p.hipSpan*strength+.014*shape.hips+
     .022*Math.max(0,shape.mass+.52*shape.thighs),-.018,.033)*breadth
   const reach=(tip-.70471)*s
   // A neutral recipe retains neutral reach at every stature. Allow the
   // positive travel of a short limb to reach the standard arm length.
   const arm=(rest,travel,input)=>rest*s+input*travel+Math.max(0,input)*rest*Math.max(0,1-s)
-  const a=arm(.25112,.036,p.upperArmLength)
-  const b=arm(.24359,.044,p.forearmLength)
+  const a=arm(.25112,.036,p.upperArmLength)+(shoulder?.upper??0)
+  const b=arm(.24359,.044,p.forearmLength)+(shoulder?.lower??0)
   const total=bound('span',Math.max(a+b,1.85*b,1.82*a),Math.max(.231*height,.466*height-half-reach),Math.min(.317*height,.534*height-half-reach))
   const upper=bound('armRatio',a,Math.max(.118*height,total*.85/1.85,total-.157*height),
     Math.min(.161*height,total*1.23/2.23,total-.112*height))
@@ -115,7 +117,7 @@ export function bodyFrame(base,p,shape,strength){
       if(a[i]*Math.sign(x)<min)a[i]=Math.sign(x)*min
     }
   }
-  return {map,headScale,changes,scale:s}
+  return {map,headScale,changes,scale:s,shoulder,half}
 }
 
 function extent(p,list,k){

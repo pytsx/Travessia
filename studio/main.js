@@ -1,3 +1,4 @@
+import {embeddedVoice} from '@travessia/engine/neural-voice'
 import { scene } from '@travessia/engine/scene'
 import { schema as forest } from '../games/divina-comedia/schema.js'
 import { schema as sea } from '../games/titanic/schema.js'
@@ -283,7 +284,9 @@ $('project-save').onclick = () => {
 const payloads = new Map()
 function builtGame(id) {
   if (!payloads.has(id)) {
-    const bytes = Uint8Array.from(atob($(id).textContent), (c) => c.charCodeAt(0))
+    const binary = atob($(id).textContent)
+    const bytes = new Uint8Array(binary.length)
+    for(let i=0;i<bytes.length;i++)bytes[i]=binary.charCodeAt(i)
     const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))
     const decoded=new Response(stream).text()
     const pending=id==='motor-training-game'?Promise.all([builtGame('divina-comedia'),decoded]).then(async ([base,delta])=>{
@@ -303,6 +306,7 @@ function builtGame(id) {
   }
   return payloads.get(id)
 }
+$('lab-panel').embeddedVoice=async()=>embeddedVoice(await builtGame('divina-comedia'))
 async function playMotorSession(session,downloadOnly=false){
   const activeTab=()=>document.querySelector('#ws-documents [aria-selected="true"]')?.closest('.ws-doc-tab')?.dataset.document
   const prior={tab:activeTab(),chapter,game:schema.game,selected}

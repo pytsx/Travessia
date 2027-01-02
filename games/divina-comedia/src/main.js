@@ -309,7 +309,7 @@ async function editPlayer(initial,onApply,profile){
     const visit=new Game(structuredClone(profile))
     view.build(visit,true)
   }
-  const world=characterFitting(view,!!profile,settings)
+  const world=characterFitting(view,!!profile,settings,audio)
   openBodyEditor({library:tex.actors,initial:initial??{model:gameSpec.character.model},onApply,world})
 }
 const pausePresentation=createSessionMenu({
@@ -1026,7 +1026,7 @@ function geologyStudyMenu(){
 }
 function startGeologyStudy(arm){
   if(!geologyStudyAvailable||!['reference','shale','tuff'].includes(arm))throw Error('Estudo geológico indisponível')
-  const seed=234890,data={...fresh('Dante · estudo',false),...campaignFormation(seed,630),origin:'fire'}
+  const seed=234890,data={...fresh('Dante · estudo',false),...campaignFormation(seed,630),oakProfileVersion:0,origin:'fire'}
   const shale={version:4,key:'selva-630-common-shoulder/4/234890/shale',center:[-40.5,-24],strike:Math.PI/2,halfLength:10.5,halfWidth:7.5,incisionM:1.05,soilM:.12,soilVariationM:.04,weatheredM:.1,jointSpacingM:3.75,foldWavelengthM:9,phase:.5,family:'shale',material:{key:'split-shale',seed:17113,version:1,morphologyVersion:2,porosity:.34,fissility:.71,strata:.89},historyDetail:'transport-cover-v1',formationKind:'bedrock-shoulder-common-grid-v1',upliftM:2.6}
   const formation=arm==='reference'?undefined:arm==='shale'?shale:{...shale,key:'selva-630-common-shoulder/4/234890/tuff',family:'tuff',upliftM:3.2,material:{key:'porous-tuff',seed:49337,version:1,morphologyVersion:2,porosity:.92,fissility:.26,strata:.16}}
   return begin(data,'surface',null,{formation})
@@ -1424,10 +1424,10 @@ async function begin(data,voxelEntry='surface',dizimoEntry=null,geologyVisit=nul
       const i=data.chapter
       data.seeds??={}
       const seed=data.seeds[i]??=newSeed()
-      const id=formationId(i,seed,data.genesisAge,data.genesisWindSeed,geologyVisit?.formation)
+      const id=formationId(i,seed,data.genesisAge,data.genesisWindSeed,geologyVisit?.formation,data.oakProfileVersion??0)
       const returning=geologyVisit===null&&data.formed?.[i]===id
       const saved=returning?await loadFormation(id):null
-      const steps=layoutSteps(i,seed,1,data.genesisAge,data.genesisWindSeed,saved,geologyVisit?.formation)
+      const steps=layoutSteps(i,seed,1,data.genesisAge,data.genesisWindSeed,saved,geologyVisit?.formation,data.oakProfileVersion??0)
       if(returning){
         // Restore a completed history. A cache miss rederives the immutable
         // grid, while clocks, positions and edits still come from the save.
@@ -1535,7 +1535,7 @@ function updateFilm(dt) {
   film.elapsed += dt
   const time = recordings[film.lines[film.part]][2]
   film.progress = clamp(film.elapsed / time, 0, 1)
-  if (film.progress === 1) {
+  if (film.progress === 1 && !audio.speaking) {
     if (film.part + 1 >= film.lines.length) {
       endFilm()
       return
@@ -2089,7 +2089,7 @@ const application = {
         view.bridgePrototype?.update()
         view.campaignBridge?.update(canPlay())
         game.tick(dt, input)
-        if(connectionIntro&&game.i===connectionIntro.chapter&&game.time>=connectionIntro.at){const line=connectionIntro.line;say(line,line[0]==='v'?0:1);connectionIntro=null}
+        if(connectionIntro&&game.i===connectionIntro.chapter&&game.time>=connectionIntro.at&&!audio.speaking){const line=connectionIntro.line;say(line,line[0]==='v'?0:1);connectionIntro=null}
         view.bridgePrototype?.update()
         view.campaignBridge?.update(canPlay())
         if (game.p.hp < hp) pad.pulse(0.8, 175)

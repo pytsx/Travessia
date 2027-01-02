@@ -1,0 +1,117 @@
+{
+  "seed": 234890,
+  "age": 100000,
+  "owners": 141,
+  "rootFallback": null,
+  "unresolved": 0,
+  "frames": [
+    {
+      "lod": 0,
+      "time": 0,
+      "strength": 0,
+      "triangles": 442914,
+      "anyContactTrees": 0,
+      "cutFaces": 0,
+      "minVertex": 0.8175378816375218
+    },
+    {
+      "lod": 1,
+      "time": 0,
+      "strength": 0,
+      "triangles": 155454,
+      "anyContactTrees": 0,
+      "cutFaces": 0,
+      "minVertex": 1.0500911461849363
+    },
+    {
+      "lod": 2,
+      "time": 0,
+      "strength": 0,
+      "triangles": 28584,
+      "anyContactTrees": 0,
+      "cutFaces": 0,
+      "minVertex": 1.1258223793297386
+    },
+    {
+      "lod": 0,
+      "time": 2.7,
+      "strength": 2.6,
+      "triangles": 442914,
+      "anyContactTrees": 0,
+      "cutFaces": 0,
+      "minVertex": 0.8178859241046075
+    },
+    {
+      "lod": 1,
+      "time": 2.7,
+      "strength": 2.6,
+      "triangles": 155454,
+      "anyContactTrees": 0,
+      "cutFaces": 0,
+      "minVertex": 1.0482952328078792
+    },
+    {
+      "lod": 2,
+      "time": 2.7,
+      "strength": 2.6,
+      "triangles": 28584,
+      "anyContactTrees": 0,
+      "cutFaces": 0,
+      "minVertex": 1.1217131183113676
+    },
+    {
+      "lod": 0,
+      "time": 6.2,
+      "strength": 2.6,
+      "triangles": 442914,
+      "anyContactTrees": 0,
+      "cutFaces": 0,
+      "minVertex": 0.8191010437911137
+    },
+    {
+      "lod": 1,
+      "time": 6.2,
+      "strength": 2.6,
+      "triangles": 155454,
+      "anyContactTrees": 0,
+      "cutFaces": 0,
+      "minVertex": 1.0579201058611485
+    },
+    {
+      "lod": 2,
+      "time": 6.2,
+      "strength": 2.6,
+      "triangles": 28584,
+      "anyContactTrees": 0,
+      "cutFaces": 0,
+      "minVertex": 1.127681130928183
+    },
+    {
+      "lod": 0,
+      "time": 11.9,
+      "strength": 2.6,
+      "triangles": 442914,
+      "anyContactTrees": 0,
+      "cutFaces": 0,
+      "minVertex": 0.8177078219326024
+    },
+    {
+      "lod": 1,
+      "time": 11.9,
+      "strength": 2.6,
+      "triangles": 155454,
+      "anyContactTrees": 0,
+      "cutFaces": 0,
+      "minVertex": 1.0594553553673531
+    },
+    {
+      "lod": 2,
+      "time": 11.9,
+      "strength": 2.6,
+      "triangles": 28584,
+      "anyContactTrees": 0,
+      "cutFaces": 0,
+      "minVertex": 1.1306518589461607
+    }
+  ]
+}

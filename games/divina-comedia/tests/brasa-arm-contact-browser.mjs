@@ -105,9 +105,9 @@ try{
   const x=await page.evaluate(n=>armProof.snap(n),name);writeFileSync(join(out,name+'.png'),Buffer.from(x.png.split(',')[1],'base64'));console.log(name,JSON.stringify({clearance:x.row.clearance,inside:x.row.mesh?.inside,orbClear:x.row.orbClear,lightClear:x.row.lightClear,spells:x.row.spells,charge:x.row.charge}));return x.row
  }
  result.far=await snap('01-free')
- await page.evaluate(()=>{const a=armProof;for(let i=0;i<110;i++){a.step(1,'approach',{x:0,z:1});if(a.sample('approach').clearance<.42)break}a.step(22,'near')})
+ await page.evaluate(()=>{const a=armProof;for(let i=0;i<110;i++){a.step(1,'approach',{x:0,z:1});if(a.sample('approach').clearance<.64)break}a.step(22,'near')})
  result.near=await snap('02-near')
- assert.ok(result.near.grounded&&result.near.clearance>.3&&result.near.clearance<.48,'native KCC failed to approach trunk')
+ assert.ok(result.near.grounded&&result.near.clearance>.59&&result.near.clearance<.66,'native KCC failed to stop at the trunk clearance')
  await page.evaluate(()=>armProof.step(1,'tap',{},'primary'))
  result.tap=await snap('03-tap')
  await page.evaluate(()=>armProof.step(35,'reinvoke'))
@@ -149,7 +149,7 @@ try{
  assert.notEqual(result.recover.held.serial,result.charge.held.serial)
  assert.ok(result.gateNear.grounded&&result.gateNear.clearance>.3&&result.gateNear.clearance<.48,'KCC não se aproximou da estrutura de alvenaria')
  assert.equal(result.gateFree.held.serial,result.gateNear.held.serial)
- assert.deepEqual(result.errors,[]);assert.deepEqual(result.network,[]);console.log('PASS: Brasa nativa, contato da pele, esfera/luz e dois lançamentos; árvore e alvenaria')
+ assert.deepEqual(result.errors,[]);assert.deepEqual(result.network,[]);console.log('PASS: Brasa nativa, 50 ticks de carga sem atravessamento, esfera/luz e dois lançamentos; árvore e alvenaria')
  result.pass=true
 }catch(e){result.error=e.stack;console.error(e.stack);throw e}
 finally{writeFileSync(join(out,'receipt.json'),JSON.stringify(result,null,2));await browser.close()}

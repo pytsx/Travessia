@@ -1,0 +1,1 @@
+{"domain":"hydraulic","profiles":{"Clay":{"conductivityMDay":0.1475707,"retention":[0.1896748,0.3328694,0.3943335],"water":[0.098,0.459]},"Loam":{"conductivityMDay":0.1205036,"retention":[0.0911523,0.2360324,0.3246702],"water":[0.061,0.399]},"Sand":{"conductivityMDay":6.4268772,"retention":[0.0530004,0.0545426,0.073498],"water":[0.053,0.375]}},"version":1}

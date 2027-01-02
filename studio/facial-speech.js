@@ -1,13 +1,14 @@
 import { spatialAudio, createAudioCues } from '@travessia/engine'
 import { speechTrack } from '@travessia/engine/facial'
-import { speak, voiceMarkers, voiceSampleRate } from '@travessia/engine/procedural-voice'
+import { neuralVoice, embeddedVoice } from '@travessia/engine/neural-voice'
 
-// The audition uses the game's procedural voice on the existing mixer.
-export function previewVoice() {
+// The audition uses the game's neural voice on the existing mixer.
+export function previewVoice(builtGame) {
   let context, mixer, cues, active, token = 0
-  const buffers = new Map()
+  let client
   function stop() {
     ++token
+    client?.cancel()
     active = null
     cues?.dispose()
     cues = null
@@ -20,20 +21,22 @@ export function previewVoice() {
     if (id !== token) return
     mixer ??= spatialAudio(context.destination,{limit:1})
     if (!mixer) throw Error('Mixagem indisponível neste navegador.')
-    if (!buffers.has(clip.id)) {
-      const pcm = speak(clip.caption,clip.speaker,clip.duration)
-      const buffer = context.createBuffer(1,pcm.length,voiceSampleRate)
-      buffer.copyToChannel(pcm,0)
-      buffers.set(clip.id,{buffer,track:speechTrack(buffer,{duration:clip.duration,markers:voiceMarkers(clip.caption,clip.duration)})})
+    if (!client) {
+      const html = embeddedVoice(await builtGame('divina-comedia'))
+      if (id !== token) return
+      client = neuralVoice(context,{html})
     }
-    const {buffer,track:sample} = buffers.get(clip.id)
+    const result = await client.request(clip.caption,clip.speaker)
+    if (id !== token || !result) return
+    const {buffer,markers} = result
+    const sample = speechTrack(buffer,{phonetic:true,markers})
     cues = createAudioCues(mixer,{speech:{category:'voice',anchor:'listener',priority:1,
-      asset:()=>buffer, options:{duration:clip.duration,level:1.5}}},{limit:1})
+      asset:()=>buffer, options:{duration:buffer.duration,level:1.5}}},{limit:1})
     const start = context.currentTime
     const event = cues.emit({id:'preview-'+id,emitter:'portrait',cue:'speech',at:start})
     if (event.status !== 'played') throw Error('Fala indisponível.')
     active = {sample,start,id:event.id}
-    return true
+    return buffer.duration
   }
   return {
     play, stop,
@@ -48,7 +51,8 @@ export function previewVoice() {
       mixer?.dispose()
       context?.close()
       context = mixer = null
-      buffers.clear()
+      client?.dispose()
+      client = null
     },
   }
 }
