@@ -2,7 +2,8 @@ import * as T from '@travessia/engine/three'
 import {model} from './personagens.js'
 import {gameSpec} from '../game.js'
 import {createFacialPresentation,speechTrack} from '@travessia/engine/facial'
-import {speak,voiceMarkers,voiceSampleRate} from '@travessia/engine/procedural-voice'
+import {neuralVoice} from '@travessia/engine/neural-voice'
+import workerSource from 'voz-local'
 
 const idleExpressions=[
   {emotion:'smile',line:'Ah, ha, ha!'},
@@ -11,10 +12,12 @@ const idleExpressions=[
   {emotion:'glanceRight'},
 ]
 
-function fittingVoice(settings){
+function fittingVoice(settings,audio){
   let context,source,sample,start
-  const clips=new Map()
+  let client,token=0
   function stop(){
+    ++token
+    if(client!==audio.neural||!audio.speaking)client?.cancel()
     source?.stop()
     source=null
     sample=null
@@ -24,17 +27,16 @@ function fittingVoice(settings){
     context??=new AudioContext()
     if(context.state==='suspended')context.resume().catch(()=>{})
   }
-  function play(line,speaker){
+  async function play(line,speaker){
     stop()
     if(context?.state!=='running'||!settings.voices||!settings.vol)return
-    const key=JSON.stringify([line,speaker])
-    if(!clips.has(key)){
-      const pcm=speak(line,speaker)
-      const buffer=context.createBuffer(1,pcm.length,voiceSampleRate)
-      buffer.copyToChannel(pcm,0)
-      clips.set(key,{buffer,track:speechTrack(buffer,{markers:voiceMarkers(line,buffer.duration)})})
-    }
-    const {buffer,track}=clips.get(key)
+    client??=audio.neural??neuralVoice(context,{fixture:workerSource})
+    if(client.busy)return
+    const id=token
+    const result=await client.request(line,speaker).catch(error=>console.warn(error))
+    if(!result||id!==token)return
+    const {buffer,markers}=result
+    const track=speechTrack(buffer,{markers})
     const gain=context.createGain(),node=context.createBufferSource()
     gain.gain.value=settings.vol*.7
     node.buffer=buffer
@@ -50,12 +52,12 @@ function fittingVoice(settings){
     node.start(start)
   }
   return {unlock,play,stop,frame:()=>sample?.(context.currentTime-start),
-    dispose(){stop();context?.close().catch(()=>{});clips.clear()}}
+    dispose(){stop();context?.close().catch(()=>{});if(client!==audio.neural)client?.dispose()}}
 }
 
 // The paused visit owns its renderer, scene, lights and actor pool. An
 // uncommitted rig uses the same model builder without taking a pool lease.
-export function characterFitting(view,beforePlay,settings){
+export function characterFitting(view,beforePlay,settings,audio){
   const {scene,cast,game,art,display}=view
   const actor=game.p,canvas=view.gl.domElement
   const original=cast.hero,hidden=[]
@@ -70,7 +72,7 @@ export function characterFitting(view,beforePlay,settings){
   const heading=!game.open&&Math.abs(actor.z)>32?(actor.z>0?0:Math.PI):Math.PI-actor.yaw
   const defaults={fabric:gameSpec.assets[gameSpec.character.outfit].robe}
   let started=false
-  const voice=fittingVoice(settings)
+  const voice=fittingVoice(settings,audio)
   const previous=new T.Matrix4(),projection=new T.Matrix4()
   function hide(object){
     if(object.visible){object.visible=false;hidden.push(object)}

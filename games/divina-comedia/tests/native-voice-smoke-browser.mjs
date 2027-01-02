@@ -1,4 +1,4 @@
-// Actual offline procedural voice proof, isolated from the game
+// Actual offline neural voice proof, isolated from the game
 // renderer and without the deterministic gameplay fixture.
 import assert from 'node:assert/strict'
 import {chromium} from 'playwright-core'
@@ -16,9 +16,9 @@ try{
  await page.waitForFunction(()=>window.lab)
  const pack=await page.evaluate(()=>{
   const data=JSON.parse(document.querySelector('#neural').textContent)
-  return data
+  return [data.length,!!data.phon,!!data.data,!!data.ort]
  })
- assert.deepEqual(pack,{voice:'formants-v1'})
+ assert.ok(pack[0]>63000000&&pack.slice(1).every(Boolean))
  // Actual user activation, no game level creation or GPU render. Native
  // AudioDirector start and recordings/inference are not mocked.
  await page.evaluate(()=>{
@@ -50,7 +50,7 @@ try{
   for(const v of values){if(!Number.isFinite(v))throw Error('Non-finite native PCM');power+=v*v}
   return {sampleRate:b.sampleRate,duration:b.duration,rms:Math.sqrt(power/values.length),native:a.current instanceof AudioBufferSourceNode,failed:a.synthesis.failed}
  })
- assert.equal(pcm.sampleRate,22050);assert.ok(pcm.duration>1&&pcm.rms>.001,'actual non-silent procedural speech PCM');assert.equal(pcm.native,true);assert.equal(pcm.failed,0)
+ assert.equal(pcm.sampleRate,22050);assert.ok(pcm.duration>1&&pcm.rms>.001,'actual non-silent neural speech PCM');assert.equal(pcm.native,true);assert.equal(pcm.failed,0)
  await page.waitForFunction(()=>{
   const audio=lab.audio
   const frame=audio.speech()
@@ -61,6 +61,6 @@ try{
  await page.evaluate(()=>lab.audio.silence())
  assert.equal(await page.evaluate(()=>lab.audio.speech()),null)
  assert.deepEqual(errors,[]);assert.deepEqual(network,[])
- console.log('Síntese procedural isolada + WebAudio nativo PASS',pcm)
+ console.log('Síntese neural isolada + WebAudio nativo PASS',pcm)
  await page.close()
 }finally{await browser.close()}

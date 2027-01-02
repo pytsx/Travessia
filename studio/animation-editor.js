@@ -180,7 +180,7 @@ export function animationEditor(type,dock,project,builtGame,playGame){
   ui.save.onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(edits.document,null,2)],{type:'application/json'}));a.download=type+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
   ui.store.onclick=()=>{try{project.save(type,ui.key.value,edits.document);baseline=JSON.stringify(edits.document);dock.change(id,{key:ui.key.value,title:ui.key.value,dirty:false});status('Salva no projeto · '+ui.key.value)}catch(e){status(e.message,true)}}
   ui.return.onclick=()=>document.getElementById('lab-panel').workspaceRoutes.scene()
-  if(!body&&builtGame){voice=previewVoice();const select=make(ui.extra,'select'); // speech remains optional audition, not authored score
+  if(!body&&builtGame){voice=previewVoice(builtGame);const select=make(ui.extra,'select'); // speech remains optional audition, not authored score
     // Add persistent controls beside the viewport, outside the per-clip inspector.
     const tools=screen.parentElement.querySelector('.hs-tools')
     if(tools){
@@ -190,9 +190,10 @@ export function animationEditor(type,dock,project,builtGame,playGame){
       const button=make(tools,'button','Ouvir fala')
       button.onclick=async()=>{
         const clip=clips[+select.value]
-        if(!await voice.play(clip)||!visible||!stage)return
+        const duration=await voice.play(clip).catch(error=>status(error.message,true))
+        if(!duration||!visible||!stage)return
         stage.reset()
-        clock.load({duration:Math.max(plan.duration,clip.duration)},0)
+        clock.load({duration:Math.max(plan.duration,duration)},0)
         clock.play()
       }
     }

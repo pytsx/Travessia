@@ -8,7 +8,11 @@ import {button as b,cues,safe,setValue,pathValue} from './adventure-cues.js'
 
 const unpack=async id=>{
  const bytes=Uint8Array.from(atob($(id).textContent),x=>x.charCodeAt(0))
- return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text()
+ const value=await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text()
+ if(id!=='adv-resources')return value
+ const pack=JSON.parse(value)
+ if(pack.head===null)pack.head=await $('lab-panel').embeddedVoice()
+ return JSON.stringify(pack)
 }
 const initial=()=>({x:-1,z:39,angle:.12,tilt:.47,distance:7})
 const limit=(n,a,b)=>Math.max(a,Math.min(b,n))

@@ -1,4 +1,4 @@
-Faber medium · Piper pt_BR · pesos comprimidos em blocos para distribuição local
+Faber medium · Piper pt_BR · pesos comprimidos em blocos para distribuição local · saída de durações adicionada ao grafo
 https://huggingface.co/rhasspy/piper-voices/tree/main/pt/pt_BR/faber/medium
 # Model card for faber (medium)
 
@@ -25,7 +25,7 @@ eSpeak NG · GPL v3 ou posterior · https://github.com/espeak-ng/espeak-ng
 Piper Phonemize · https://github.com/rhasspy/piper-phonemize
 Piper WASM 1.0.0 · https://github.com/diffusion-studio/piper-wasm
 ONNX Runtime Web 1.22.0 · https://github.com/microsoft/onnxruntime
-O build integra o carregador WASM ao worker sem caminhos externos. Código e dependências em https://github.com/pytsx/divina-comedia
+O build integra o carregador WASM ao worker sem caminhos externos. Código e dependências em https://github.com/pytsx/Travessia (games/divina-comedia/tools/pack-faber.mjs, package-lock.json)
 
 MIT License
 Copyright (c) Michael Hansen

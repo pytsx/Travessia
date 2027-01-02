@@ -309,7 +309,7 @@ async function editPlayer(initial,onApply,profile){
     const visit=new Game(structuredClone(profile))
     view.build(visit,true)
   }
-  const world=characterFitting(view,!!profile,settings)
+  const world=characterFitting(view,!!profile,settings,audio)
   openBodyEditor({library:tex.actors,initial:initial??{model:gameSpec.character.model},onApply,world})
 }
 const pausePresentation=createSessionMenu({
@@ -1535,7 +1535,7 @@ function updateFilm(dt) {
   film.elapsed += dt
   const time = recordings[film.lines[film.part]][2]
   film.progress = clamp(film.elapsed / time, 0, 1)
-  if (film.progress === 1) {
+  if (film.progress === 1 && !audio.speaking) {
     if (film.part + 1 >= film.lines.length) {
       endFilm()
       return
@@ -2089,7 +2089,7 @@ const application = {
         view.bridgePrototype?.update()
         view.campaignBridge?.update(canPlay())
         game.tick(dt, input)
-        if(connectionIntro&&game.i===connectionIntro.chapter&&game.time>=connectionIntro.at){const line=connectionIntro.line;say(line,line[0]==='v'?0:1);connectionIntro=null}
+        if(connectionIntro&&game.i===connectionIntro.chapter&&game.time>=connectionIntro.at&&!audio.speaking){const line=connectionIntro.line;say(line,line[0]==='v'?0:1);connectionIntro=null}
         view.bridgePrototype?.update()
         view.campaignBridge?.update(canPlay())
         if (game.p.hp < hp) pad.pulse(0.8, 175)
