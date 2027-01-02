@@ -52,7 +52,9 @@ function collisions(first,second){
 }
 
 for(const recipe of [{model:'man'},{model:'woman',body:{jaw:.65,lipWidth:-.45}},
-  {model:'woman',seed:37,body:{jaw:-.45,lipWidth:.55}},null]){
+  {model:'woman',seed:37,body:{jaw:-.45,lipWidth:.55}},
+  {model:'man',referenceProfile:'shoulder-v1',body:{shoulderSpan:.45,upperArmLength:.3,jaw:.22}},
+  {model:'woman',referenceProfile:'shoulder-v1',seed:37,body:{shoulderSpan:-.35,forearmLength:.4,jaw:-.45,lipWidth:.55}},null]){
   test('oral aperture, seal, dental clearance and hinge · '+JSON.stringify(recipe),()=>{
     const rig=humans.humanCharacter(new T.Group(),data,{character:{model:recipe?.model??'man'},actions:[]},{recipe:recipe??undefined})
     const mesh=recipe?.seed?humans.bodyMesh(rig.root,rig.skeleton,rig.source,{fullHead:true,color:()=>new T.Color(0xd7a17d)}):undefined
