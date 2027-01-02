@@ -83,7 +83,7 @@ export function animationEditor(type,dock,project,builtGame,playGame){
       stage={reset(){sampler?.reset();sampler=faceScoreSampler(native.face,plan);last=0},sample(t){const speech=voice?.sample(),reducedMotion=matchMedia('(prefers-reduced-motion: reduce)').matches,pose=sampler.sample(t,{speech,reducedMotion});native.render();if(__TEST__)screen.querySelector('canvas').__studioChannelProof=Object.freeze(JSON.parse(JSON.stringify({time:t,speech,pose,reducedMotion,capabilities:native.face.capabilities})));ui.support.textContent='Olhos e sobrancelhas rígidas · expressão e visemas na pele procedural'},dispose(){native.dispose();display.dispose()}}}
     stage.reset()
   }
-  const clock=presentationControls(ui.transport,{prefix:type+'-editor',render(state){frame=state;drawHead?.(state.progress);if(visible&&stage){if(state.cancelled){stage.reset();stage.sample(0);status('Cancelado')}else stage.sample(state.elapsed)}}})
+  const clock=presentationControls(ui.transport,{prefix:type+'-editor',render(state){frame=state;drawHead?.(state.progress);if(visible&&stage){if(state.cancelled){voice?.stop();stage.reset();stage.sample(0);status('Cancelado')}else stage.sample(state.elapsed)}}})
   const input=body&&npcInput(screen.parentElement,clock,{
     ticks:()=>stage.ticks,active:()=>visible&&!!stage&&!motor.visible&&!compare&&!npc.base,
     save(commands){
@@ -214,5 +214,5 @@ export function animationEditor(type,dock,project,builtGame,playGame){
       if(id!==next){retain();id=next;const d=drafts.get(id);if(d){({edits,baseline,index,reference,compare}=d);ui.key.value=d.key;ui.model.value=d.model}else{edits=history(item?.data??source(),codec);baseline=JSON.stringify(edits.document);index=0;reference=undefined;compare=false;ui.key.value=item?.key??(item?.trial?'npc-fisico':body?'postura':'expressao')}}
       refresh(drafts.get(id)?.at??0);makeStage();clock.seek(drafts.get(id)?.at??0)
       if(body&&item?.learn)motor.show(item.focus!==false)
-      else if(item?.trial&&!drafts.has(id))clock.play()},hide(){if(body){motor.close(false);input.release()}++generation;retain();visible=false;clock.stop();closeStage();voice?.dispose();voice=undefined},close(tab){drafts.delete(tab);if(id===tab)id=undefined}}
+      else if(item?.trial&&!drafts.has(id))clock.play()},hide(){if(body){motor.close(false);input.release()}++generation;retain();visible=false;clock.stop();closeStage();voice?.dispose()},close(tab){drafts.delete(tab);if(id===tab)id=undefined}}
 }

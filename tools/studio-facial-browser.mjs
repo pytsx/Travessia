@@ -65,6 +65,13 @@ try {
   await page.locator(`#ws-documents [data-document="${tab}"] [role=tab]`).click();await canvas.waitFor()
   await page.waitForFunction(()=>document.querySelector('#face-screen canvas')?.__studioChannelProof?.speech==null)
   assert.deepEqual(await save(),recipe)
+  // Returning to the same document must reopen the released audio resources.
+  await page.emulateMedia({reducedMotion:'no-preference'})
+  await speech.selectOption({label:'Mapa, bolo, pipa.'})
+  await page.getByRole('button',{name:'Ouvir fala'}).click()
+  await page.waitForFunction(()=>document.querySelector('#face-screen canvas')?.__studioChannelProof?.speech?.viseme==='MBP')
+  await field('cancel').click()
+  assert.equal((await proof()).speech,null)
   await field('return').click();await page.waitForSelector('#ws:not([data-document])')
   assert.deepEqual(errors,[]);assert.deepEqual(requests,[])
   console.log('Unified Studio facial score · real blend layers/JSON, legacy import, native voice/viseme, reduced motion and document close/reopen OK')
