@@ -127,13 +127,13 @@ export function canvasTools(dialog){
     ctx.globalAlpha=1
     return el
   }
-  function select(key,title,items,value,x,y,w,h,fn,symbol){
+  function select(key,title,items,value,x,y,w,h,fn,symbol,caption){
     const el=target(key,title,x,y,w,h,'select')
     if(!el.options.length)for(const [k,text] of Object.entries(items))el.add(new Option(text,k))
     el.value=value;el.onchange=()=>fn(el.value)
     box(x,y,w,h,h/2,over===key?'white':glass)
     if(symbol)icon(symbol,x+19,y+h/2,16)
-    label(items[value],x+(symbol?34:12),y+h/2,13)
+    label(caption??items[value],x+(symbol?34:12),y+h/2,13)
     icon('down',x+w-16,y+h/2,15)
   }
   function slider(key,title,value,min,max,step,x,y,w,fn,vertical=false){

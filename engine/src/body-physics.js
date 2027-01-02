@@ -49,7 +49,7 @@ export function measureBody({points:p,indices,joints,weights,rig,eyes},landmarks
     const from=landmarks[id],to=landmarks[target]
     const delta=to.map((val,i)=>val-from[i])
     const length=Math.hypot(...delta)
-    segments[id]={from,to,length,axis:delta.map(d=>d/length),sum:0,n:0}
+    segments[id]={from,to,target,length,axis:delta.map(d=>d/length),sum:0,n:0}
   }
   // Measure the unloaded footprint in bind space, independently for each side.
   for(let i=1;i<p.length;i+=3)height=Math.max(height,p[i])

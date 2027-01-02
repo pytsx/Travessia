@@ -168,8 +168,8 @@ export function outfit(a, parent, m, id, robe, trim, region) {
     const trouserTop=player?Math.max(.53,hem+offset+.11):enemy?.72:woman?.52:.63
     surface=bodyMesh(root, skeleton, source, {
       fullHead:player,map: player?null:a.tex.armor[0],hair:player?new T.Color(hair):undefined,
-      omit: (x, y) => y > trouserTop && y < 1.01,
-      color: (x, y) => player && ((y>1.46&&Math.abs(x)<.125)||Math.abs(x)>.718)?skin:
+      omit: m.inspect?undefined:(x, y) => y > trouserTop && y < 1.01,
+      color: m.inspect?()=>skin:(x, y) => player && ((y>1.46&&Math.abs(x)<.125)||Math.abs(x)>.718)?skin:
         palette[
           y < 0.43 || Math.abs(x) > (woman ? 0.54 : 0.59)
             ? 1
@@ -379,7 +379,7 @@ export function outfit(a, parent, m, id, robe, trim, region) {
     mesh(boot, 'rod', '#38251f', 0, 0, 0, 0.092, 0.064, 0.098)
     mesh(boot, 'rod', trim, 0, 0.026, 0, 0.093, 0.009, 0.099)
   }
-  const features = enemy ? null : rig.face({hair,skin,mesh:player?surface:undefined,showHair:player&&!style?.hood})
+  const features = enemy ? null : rig.face({hair,skin,mesh:player?surface:undefined,showHair:player&&(m.inspect||!style?.hood)})
   const head = features?.head ?? mount('Head', 0, 1.718, -0.01)
   const back = mount('spine_03', 0, 1.48 + offset, -0.156)
   const shadows = ['l', 'r'].map((side) => {

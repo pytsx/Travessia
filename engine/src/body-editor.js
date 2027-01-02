@@ -11,6 +11,17 @@ const groups={
   Membros:{upperArmLength:'Comprimento do braço',upperArms:'Bíceps',forearmLength:'Comprimento do antebraço',forearms:'Antebraços',thighLength:'Comprimento da coxa',thighs:'Coxas',shinLength:'Comprimento da perna',calves:'Panturrilhas'},
   Rosto:{jaw:'Mandíbula',cheeks:'Maçãs do rosto',noseWidth:'Largura nasal',noseProjection:'Projeção nasal',lipWidth:'Largura da boca',upperLip:'Lábio superior',lowerLip:'Lábio inferior'},
 }
+const layers={final:'Personagem',skeleton:'Esqueleto',muscle:'Músculos',soft:'Gordura',skin:'Pele',hair:'Cabelo',physics:'Física'}
+const controls={
+  skeleton:['height','torso','shoulderSpan','hipSpan','upperArmLength','forearmLength','thighLength','shinLength'],
+  muscle:['muscle','chest','upperArms','forearms','thighs','calves','glutes'],
+  soft:['fat','mass','belly','waist','hips','cheeks'],
+  physics:['height','mass','muscle','fat','shoulderSpan','hipSpan']
+}
+const titles=Object.assign({},...Object.values(groups))
+for(const [layer,keys] of Object.entries(controls)){
+  groups[layers[layer]]=Object.fromEntries(keys.map(k=>[k,titles[k]]))
+}
 const style=`
 dialog.tr-body{position:fixed;inset:0;margin:0;padding:0;width:100vw;height:100dvh;max-width:none;max-height:none;border:0;border-radius:0;overflow:hidden;isolation:isolate;color-scheme:light;background:radial-gradient(ellipse at 49% 38%,#eafbf7e6 0%,#d3f5f35c 40%,transparent 69%),linear-gradient(25deg,#488cbe77,transparent 62%),linear-gradient(112deg,#8ab6df,#9ce0cf);font:14px "Segoe UI",system-ui;user-select:none}
 .tr-body::backdrop{background:#5893a8}
@@ -53,7 +64,7 @@ export function openBodyEditor({library,initial={},onApply,world}){
   const past=[],future=[]
   let source,render,pending,notice='',timer,broken=false,tab='',view='Corpo',pose='idle',bones=false
   let tool='Volume',mirror=true,radius=78,force=.55,unit=.003,seed=draft.seed??'',held=false
-  let smallBrush=false,spacing=3,guides=false
+  let layer='final',smallBrush=false,spacing=3,guides=false
   function layout(){
     const width=dialog.clientWidth,height=dialog.clientHeight
     const portrait=width<680&&height>width
@@ -73,7 +84,7 @@ export function openBodyEditor({library,initial={},onApply,world}){
   function update(){
     pending=0
     try{
-      source=render.show(draft)
+      source=render.show(draft,layer)
       if(source.sculptGain<1||source.strokeGain<1)message('Escultura limitada para preservar as proporções.')
       broken=false
     }catch(error){broken=true;message('Não foi possível gerar este corpo.');console.error(error)}
@@ -130,9 +141,20 @@ export function openBodyEditor({library,initial={},onApply,world}){
     }
   }
   function brushSize(step){radius=clamp(radius+step*(view==='Corpo'?5:1),6,160);redraw()}
+  function inspect(id){
+    render.cancelDrag()
+    layer=id
+    dialog.dataset.layer=id
+    smallBrush=false
+    focus(id==='skin'||id==='hair'?'Aparência':id==='clothes'?'Roupa':controls[id]?layers[id]:'Corpo')
+    if(id==='skin'){view='Corpo';radius=78;render.focus(view)}
+    queue()
+  }
   function focus(id){
+    if(id==='Roupa'&&layer!=='final'&&layer!=='clothes'){layer='clothes';dialog.dataset.layer=layer;queue()}
+
     tab=groups[id]||id==='Aparência'||id==='Roupa'?id:''
-    view=({Estrutura:'Corpo',Membros:'Corpo',Roupa:'Corpo',Traços:'Rosto',Aparência:'Rosto'})[id]??id
+    view=controls[layer]&&id===layers[layer]?'Corpo':({Estrutura:'Corpo',Membros:'Corpo',Roupa:'Corpo',Traços:'Rosto',Aparência:'Rosto'})[id]??id
     if(view!=='Corpo'&&view!=='Rosto')guides=false
     render.focus(view)
     radius=view==='Rosto'?21:view==='Mãos'||view==='Pés'?19:view==='Tronco'?53:78
@@ -147,7 +169,7 @@ export function openBodyEditor({library,initial={},onApply,world}){
   try{
     render=preview(dialog.querySelector('.stage'),library,{
       layout,frame,stroke,cursor,focus,radius:brushSize,ready:()=>!pending&&!broken,
-      brush:()=>({tool,mirror,radius:radius*.001,force,spacing})
+      brush:()=>({tool:controls[layer]?'Girar':tool,mirror,radius:radius*.001,force,spacing})
     },world)
   }catch(error){world?.leave();dialog.close();dialog.remove();throw error}
 
@@ -285,7 +307,7 @@ export function openBodyEditor({library,initial={},onApply,world}){
     const tight=w<830||h<515
     const margin=tight?12:26,top=tight?13:22,bh=tight?35:40
     const page=w-rail
-    const toolOpen=!compact||smallBrush
+    const toolOpen=!controls[layer]&&(!compact||smallBrush)
     if(!portrait){
       if(world)box(margin-10,top-10,Math.min(188,w*.21),94,16,'#f4ffffbf',null)
       label('T R A V E S S I A',margin,top+5,11,ink,740)
@@ -320,7 +342,10 @@ export function openBodyEditor({library,initial={},onApply,world}){
       button(i?'redo':'undo',title,margin+i*40,historyY,35,35,()=>history(!i),{
         symbol:'undo',reverse:!!i,disabled:!(i?future:past).length})
     }
-    if(compact){
+    const lx=compact?margin+120:margin,ly=compact?historyY:historyY+42
+    const choices=world?{...layers,clothes:'Roupa'}:layers
+    select('layers','Camadas do corpo',choices,layer,lx,ly,compact?133:190,35,inspect,null,compact?'Camadas':('Camadas · '+choices[layer]))
+    if(compact&&!controls[layer]){
       button('brush','Escultura',margin,historyY+40,36,36,()=>{smallBrush=!smallBrush;redraw()},{symbol:'brush',active:smallBrush})
     }
     const d=portrait?38:compact?41:Math.min(53,h*.063)
@@ -365,7 +390,7 @@ export function openBodyEditor({library,initial={},onApply,world}){
       }
     }
     if(toolOpen){
-      const by=compact?clamp(historyY+82,61,h-278):Math.max(historyY+55,cy-135)
+      const by=compact?clamp(historyY+82,61,h-278):Math.max(historyY+84,cy-135)
       brushPanel(margin,by,compact?180:190,compact)
     }
     const bottom=h-(tight?54:65),cancelW=compact?38:119,applyW=compact?42:155
@@ -380,8 +405,8 @@ export function openBodyEditor({library,initial={},onApply,world}){
     iconButton('turn-right','Girar à direita',rotX+gapX*2,bottom+21,36,()=>render.turn(Math.PI/8),'next')
     if(!compact&&h>=680&&view==='Corpo'){
       if(world)box(margin-10,h-145,guides?222:306,62,15,'#f4ffffb8',null)
-      label(guides&&source?'Envergadura de '+fmt(source.physics.proportions.span*source.physics.height)+' m':hints[tool],margin,h-125,13,ink,600)
-      label(guides?'Altura de '+fmt(source.physics.height)+' m':'Arraste o fundo para girar. Use a roda para aproximar.',margin,h-103,12,ink,480)
+      label(controls[layer]?'Camada · '+layers[layer]:guides&&source?'Envergadura de '+fmt(source.physics.proportions.span*source.physics.height)+' m':hints[tool],margin,h-125,13,ink,600)
+      label(controls[layer]?(layer==='physics'?'Volumes derivados da anatomia':'A cor indica a intensidade do relevo.'):guides?'Altura de '+fmt(source.physics.height)+' m':'Arraste o fundo para girar. Use a roda para aproximar.',margin,h-103,12,ink,480)
     }
     if(groups[tab])groupSliders(size)
     else if(card)stylePanel(size)

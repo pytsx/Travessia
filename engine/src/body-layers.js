@@ -101,3 +101,16 @@ export function tissueLayers(base,shape,fat){
     }
   }
 }
+
+// Strength in millimetres of the exact displacement field used by the compositor.
+export function tissueInfluence(source,layer){
+  const {reference:base,tissues}=source
+  const field=fields.get(base)
+  const strength=new Float32Array(base.points.length/3)
+  for(let i=0,j=0;i<strength.length;i++,j+=7){
+    strength[i]=layer==='muscle'?tissues.muscle*Math.hypot(field[j+2],field[j+3],field[j+4]):
+      layer==='soft'?tissues.soft*Math.hypot(field[j+5],field[j+6]):
+      tissues.skeleton*Math.hypot(field[j],field[j+1])
+  }
+  return strength
+}

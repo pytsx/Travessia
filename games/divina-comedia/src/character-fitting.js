@@ -32,14 +32,22 @@ export function characterFitting(view,beforePlay){
     scene.add(light,fill,rim,bounce)
     display.post?.reset()
   }
-  function build(recipe){
+  function build(recipe,layer){
+    const inspect=layer!=='final'&&layer!=='clothes'
     const group=new T.Group()
-    const pose={...actor,yaw:Math.PI-heading,travel:null,swordFrame:null,bodyRecipe:recipe,fitting:true}
+    const pose={...actor,yaw:Math.PI-heading,travel:null,swordFrame:null,bodyRecipe:recipe,fitting:true,inspect}
     const run=model(group,art,pose,{i:game.field.i,height:(x,z)=>game.field.height(x,z)})
     run(.016,0,false,true)
     const {rig,surface:mesh,features:face}=run.articulated
     const sword=group.getObjectByName('Espada do peregrino')
     if(sword)sword.visible=actor.equipped==='sword'
+    if(inspect){
+      const keep=new Set([mesh])
+      face.detail.traverse(o=>keep.add(o))
+      group.traverse(o=>{
+        if((o.isMesh||o.isSprite||o.isLine||o.isPoints)&&!keep.has(o))o.visible=false
+      })
+    }
     group.updateMatrixWorld(true)
     rig.root.getWorldPosition(origin)
     group.name='Peregrino · edição'

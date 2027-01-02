@@ -1,3 +1,4 @@
+import {tissueInfluence} from './body-layers.js'
 import {guideProjection} from './body-guides.js'
 import {brushGrid} from './body-brush-grid.js'
 import * as T from 'three'
@@ -25,9 +26,11 @@ export function preview(stage,library,editor,world){
     resize=new ResizeObserver(()=>renderer.setSize(stage.clientWidth,stage.clientHeight,false))
     resize.observe(stage)
   }
+  let overlay,layer
   let rig,mesh,project,grid,hover,helper,mixer,face,yaw=.06,pitch=world?.12:0,view='Corpo',bones=false,pose='idle',zoom=1
   function clear(){
     if(!rig)return
+    overlay?.dispose();overlay=null
     grid.dispose()
     scene.remove(helper)
     helper?.dispose()
@@ -44,9 +47,10 @@ export function preview(stage,library,editor,world){
     if(clip)mixer.clipAction(clip).play()
     mixer.setTime(clock)
   }
-  function show(recipe){
+  function show(recipe,mode='final'){
+    layer=mode
     if(drag)cancelDrag()
-    const built=world?.build(recipe)
+    const built=world?.build(recipe,mode)
     const next=built?.rig??humanCharacter(scene,library,{character:{model:recipe.model},actions:[]},{recipe})
     clear()
     rig=next
@@ -55,6 +59,9 @@ export function preview(stage,library,editor,world){
     else{
       const skin=new T.Color(recipe.look.skin),hair=recipe.look.hair
       mesh=bodyMesh(rig.root,rig.skeleton,rig.source,{fullHead:true,hair:new T.Color(hair),color:()=>skin})
+      face=rig.face({hair})
+    }
+    if((!actor||!['final','clothes'].includes(mode))&&!['skeleton','muscle','soft','physics'].includes(mode)){
       // Bind coordinates keep the sportswear on the same vertices for all proportions.
       mesh.geometry.setAttribute('pattern',new T.BufferAttribute(rig.source.pattern,3))
       const mat=mesh.material,shaderHook=mat.onBeforeCompile
@@ -71,7 +78,19 @@ export function preview(stage,library,editor,world){
           if(top || (cloth.y<1.019 && cloth.y>.704+.14*u))
             diffuseColor.rgb=vec3(.021,.055,.061)*(1.-.45*float(abs(cloth.y-1.0)<.017 || cloth.y>1.195 && cloth.y<1.215));`)
       }
-      face=rig.face({hair})
+    }
+    if(['skeleton','muscle','soft','physics'].includes(mode)){
+      face.detail.visible=false
+      const colors=mesh.geometry.getAttribute('color')
+      const influence=tissueInfluence(rig.source,mode)
+      const low=new T.Color(0x29465b),high=new T.Color({muscle:0xfa6345,soft:0xffbf52,skeleton:0x7be4dc,physics:0x6096ac}[mode])
+      const color=new T.Color()
+      for(let i=0;i<colors.count;i++){
+        color.copy(low).lerp(high,1-Math.exp(-influence[i]/2))
+        colors.setXYZ(i,color.r,color.g,color.b)
+      }
+      colors.needsUpdate=true
+      if(mode==='physics')overlay=collisionOverlay(rig)
     }
     project=null
     grid=brushGrid(scene,mesh,rig.source)
@@ -93,7 +112,8 @@ export function preview(stage,library,editor,world){
     if(!world)rig.root.rotation.y=yaw
     mixer.setTime(clock)
     face.animate(clock,0,0)
-    helper.visible=bones
+    helper.visible=bones||layer==='skeleton'
+    overlay?.update()
     const {width,height,cx,cy,span}=editor.layout()
     let h=rig.source.physics.height
     center.set(0,h*.495,0)
@@ -270,4 +290,41 @@ export function preview(stage,library,editor,world){
     align(angle){yaw=angle;pitch=0;zoom=1},
     focus(id){view=id;zoom=1;yaw=id==='Mãos'?-1.32:id==='Pés'?-.75:0;pitch=id==='Pés'?.6:world&&id==='Corpo'?.12:0},
     dispose(){resize?.disconnect();cancelAnimationFrame(raf);clear();world?.leave();renderer?.dispose();renderer?.forceContextLoss()}}
+}
+
+// Live in the same pose as the preview. This is a diagnostic view of the
+// measured segments, not a second physics world or another body mesh.
+function collisionOverlay(rig){
+  const group=new T.Group()
+  group.name='Volumes anatômicos'
+  rig.root.add(group)
+  const material=new T.MeshBasicMaterial({color:0xffc064,wireframe:true,transparent:true,opacity:.46,depthTest:false,depthWrite:false})
+  const segments=Object.entries(rig.source.physics.segments).map(([name,part])=>{
+    const {radius:r,length}=part
+    const head=name==='neck_01'
+    const geometry=head||length<=2*r?new T.SphereGeometry(r,12,8):new T.CapsuleGeometry(r,length-2*r,4,10)
+    const mesh=new T.Mesh(geometry,material)
+    mesh.renderOrder=9
+    group.add(mesh)
+    const from=rig.bones[name],to=rig.bones[part.target]
+    return {mesh,from,to,head}
+  })
+  const a=new T.Vector3(),b=new T.Vector3(),axis=new T.Vector3(0,1,0)
+  return {
+    update(){
+      rig.root.updateWorldMatrix(true,true)
+      for(const {mesh,from,to,head} of segments){
+        rig.root.worldToLocal(from.getWorldPosition(a))
+        rig.root.worldToLocal(to.getWorldPosition(b))
+        if(head)b.sub(a).setLength(rig.source.physics.height-rig.source.physics.landmarks.neck_01[1]).add(a)
+        mesh.position.lerpVectors(a,b,.5)
+        mesh.quaternion.setFromUnitVectors(axis,b.sub(a).normalize())
+      }
+    },
+    dispose(){
+      group.removeFromParent()
+      for(const {mesh} of segments)mesh.geometry.dispose()
+      material.dispose()
+    }
+  }
 }
