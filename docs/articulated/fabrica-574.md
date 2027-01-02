@@ -55,6 +55,13 @@ Também comparamos 18 impactos de força 120 no tick 40, em repouso, com e sem o
 
 Ângulos de cada terreno em graus: 25, 75, 135, 165, −125 e −60. O teste adicional em `tests/npc-contact-response.test.mjs` exige a devolução em até oito segundos de recuperação nos 13 casos bem-sucedidos. O ganho no plano foi a 75°. O tempo varia mesmo quando o resultado é o mesmo. Na encosta a 165°, a recuperação passou de 206 para 242 ticks.
 
+Após o ajuste lateral, passaram os 143 testes da bateria física abaixo e nove de malha e integração com o host. No Chrome, passaram a edição de camadas na Divina, a coleta em encosta no Veredas e o documento corporal no Studio. O Studio foi repetido após o ajuste lateral. Os alvos adicionais de posição e normal aumentam o consumo de memória. O custo de multidões ainda precisa ser medido.
+
+```sh
+node --import ./tools/test-physics.mjs --test --test-concurrency=3 tests/npc-contact-response.test.mjs tests/motor-trainer-exchange.test.mjs tests/articulated*.test.mjs tests/aquatic*.test.mjs tests/body-physical*.test.mjs tests/studio-body*.test.mjs games/veredas/tests/*pickup*.test.mjs games/veredas/tests/palm-support.test.mjs games/titanic/tests/fi-co-rescue.test.mjs
+node --import ./tools/test-physics.mjs --test tests/body-host-resolved.test.mjs tests/body-muscles.test.mjs
+```
+
 Os resultados são regressões locais. A tabela de notas da main permanece como referência. Não há ensaio independente suficiente para aumentar essas notas.
 
 ### Estudo de contração em movimento
