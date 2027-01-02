@@ -46,6 +46,20 @@ No Chrome o trajeto de teclado do Veredas também falhou na main. A primeira par
 
 `node tools/validate-body-factory.mjs 2000` exercitou 2.000 receitas e 16.000 poses. O compositor corrigiu 1.239 receitas. Essa varredura verifica geometria e proporções, sem simular partidas.
 
+## Queda e recuperação física
+
+A prova em `tests/body-physical-recovery.test.mjs` repete o impulso de pelve (25, 0, ±100) e o contrato de retomada da engine. Conserva a janela de 500 ticks, o limite de penetração de 6 cm, a velocidade angular abaixo de 36 rad/s, um apoio em contato e a liberação do corpo após a retomada.
+
+| Versão | Legados | Seis receitas, duas direções |
+|---|---:|---:|
+| Antes da correção de rotação | 4/4 | 0/12 |
+| Amortecimento implícito nos eixos principais de inércia | 4/4 | 10/12 |
+| Mais escala dos atuadores pela altura | 4/4 | 12/12 |
+
+O amortecimento explícito podia inverter o giro em um passo. Na menor receita masculina o pico chegou a 123,27 rad/s. Na versão corrigida o maior pico das seis receitas ficou abaixo de 8 rad/s. Para os corpos altos a rigidez e o torque fixos ainda deixavam o centro de massa fora do apoio. A nova regra de semelhança geométrica escala o torque por L³, a rigidez por L⁴ e o amortecimento por L⁴·⁵ em relação à referência de 1,83 m.
+
+Os legados levaram de 73 a 113 ticks. Os seis corpos gerados levaram de 135 a 459 ticks. O pior caso teve pouca margem. Outras quatro seeds anatômicas (410267, 518843, 632149 e 785071) passaram em ambos os modelos nas duas direções, 16/16. São receitas sobre piso plano. O teste de campo do PR 567 usa esses números como seeds do mapa com outro protocolo e não é comparável.
+
 ## Chrome real
 
 A suíte local combinada passou em 162 testes, sem falhas ou omissões. O conjunto inclui as 31 verificações da comparação inicial. No Chrome, as visitas de pesquisa em desktop e celular, o modo comum, o apoio articulado e o documento corporal passaram em execuções locais.

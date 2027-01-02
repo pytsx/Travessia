@@ -309,6 +309,16 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
       const limit=Math.min(parts.reduce((n,p)=>n+(p.s.joint?.torque??0),0),mass*g*height*1.8)
       const torque=axis.normalize().multiplyScalar((error.w<0?-1:1)*angle*mass*height*32)
         .addScaledVector(trunkRate(root),-mass*height*(partner()?1.65:4)).clampLength(0,limit)
+      // Implicit angular damping in the rigid body's principal frame.
+      // Explicit damping can reverse the spin in one step on a narrow torso.
+      if(anatomy&&!partner()){
+        const axes=rotation(root).multiply(Q().copy(root.principalInertiaLocalFrame()))
+        const inertia=root.principalInertia()
+        const damping=power*t*mass*height*4
+        torque.applyQuaternion(axes.clone().invert())
+        for(const k of ['x','y','z'])torque[k]*=inertia[k]/(inertia[k]+damping)
+        torque.applyQuaternion(axes)
+      }
       const transfer=partner()
       if(transfer){
         torque.multiplyScalar(power*t*.27)

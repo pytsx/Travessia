@@ -192,6 +192,15 @@ export function humanoidBody(rig,{hands=false,contacts=humanoidContactProfile,me
   if(measured)for(const segment of r.segments){
     const m=measured[segment.from]
     if(m){segment.mass=m.mass;segment.radius=m.radius}
+    if(segment.joint){
+      // Geometric similarity to the 1.83 m bind pose. Muscle area × lever
+      // gives L³, gravitational stiffness L⁴ and sqrt(stiffness × inertia) L⁴·⁵.
+      const length=anatomy.height/1.83
+      const j=segment.joint
+      j.torque*=length**3
+      j.stiffness=Math.min(5000,j.stiffness*length**4)
+      j.damping*=length**4.5
+    }
   }
   return validateBody(r,rig)
 }
