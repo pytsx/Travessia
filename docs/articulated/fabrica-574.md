@@ -1,0 +1,65 @@
+# Fábrica de corpos · controle de regressões do PR 574
+
+Referência local `f2ddfea3` da main. Candidata original `e7b249e3`. As notas abaixo pertencem ao [Mapa de sistemas e Interseções](https://docs.google.com/spreadsheets/d/1PVmf_XCV0IfhYPKIVe18U_9oQfwX0mLrun5NGRD8-2E/edit). A validação local cobre um subconjunto das capacidades. Não autoriza recalcular as notas ou integrar a candidata.
+
+## Experimento de isolamento
+
+Mesmo comando nos quatro estados, sem mudar os testes de contrato.
+
+```sh
+node --import ./tools/test-physics.mjs --test tests/articulated-aquatic-wet.test.mjs tests/npc-contact-response.test.mjs tests/studio-body-npc.test.mjs games/veredas/tests/palm-support.test.mjs games/veredas/tests/pickup.test.mjs
+```
+
+| Estado | Aprovados | Diferença observada |
+|---|---:|---|
+| main | 31/31 | Referência |
+| PR original | 25/31 | Aquisição na água, apoio no terreno e em degraus, documento do Studio, contato rasante e coleta em declive |
+| Só restaurando a decodificação nativa | 29/31 | Restam as duas falhas de coleta |
+| Com recuperação de contato no aro restrita ao ataque da Divina | 31/31 | O toque rasante sem testemunha permanece inválido para coleta |
+
+Sem receita, o ator reutiliza a malha e os clipes nativos. A edição explícita seleciona a referência procedural e o movimento correspondente. A release admite apenas os quatro arquivos comprimidos de atores legados, com créditos. O estudo geológico fica em Opções da pesquisa. A campanha continua sem módulos de pesquisa.
+
+## Evidência por interseção
+
+| Interseção e nota da main | Prova local | Limite |
+|---|---|---|
+| FI × CO · 63% | Dois atores nativos preservados. Seis receitas passaram no mesmo controlador com suporte confirmado, massas e raios de segmento e planta do pé derivados. | A massa regional usa uma aproximação por raio e comprimento normalizada pela massa integrada. Falta comparar o centro de massa dinâmico com a pele em movimento. |
+| FI × AG · 53% | Aquisição nativa de 991 ticks recuperada. Em imersão completa, a soma dos volumes molhados do Rapier corresponde ao volume fechado da malha nas seis receitas. | Ainda é necessário medir nado, saída e recuperação nas margens em cada extremo. |
+| FI × GE · 77% | Apoio e degraus nativos voltaram a passar. As seis receitas atravessaram 25 cm com testemunha de apoio e terminaram no solo. | A prova dos extremos não inclui todas as geometrias de terreno. |
+| FI × JO · 69% | Coleta no Chrome com contato válido nas seeds 4174 e 4175 e duas interações com a caixa na Divina. | Veredas usa o corpo legado. Ainda falta provar a coleta com alcance dos extremos. |
+| CO × ST · 48% | Documento corporal legado aprovado em Node e Chrome, queda e recuperação no Studio. Editor da Divina no mapa com cancelamento, persistência e roupa. | Não comprova recuperação e autoria de todos os corpos gerados no Studio. |
+
+No Chrome o trajeto de teclado do Veredas também falhou na main. A primeira parada ficou a 0,305 m do alvo de 0,30 m. O guia agora estima a duração da tecla pela distância percorrida, mantendo 16 pulsos, tolerâncias, obstáculos e verificações de contato. O mesmo guia passou nas duas versões.
+
+## Medidas de referência das novas receitas
+
+`tests/body-physical-contract.test.mjs` usa três combinações de altura, gordura e musculatura por modelo. Os volumes abaixo vêm dos recibos de imersão em água parada. A suíte não usa essas medidas como metas fixas.
+
+| Modelo | Altura (m) | Massa (kg) | Volume (L) |
+|---|---:|---:|---:|
+| man | 1,48 | 38,43 | 36,96 |
+| man | 1,83 | 86,61 | 86,61 |
+| man | 2,12 | 159,18 | 165,81 |
+| woman | 1,48 | 37,29 | 35,86 |
+| woman | 1,83 | 83,72 | 83,72 |
+| woman | 2,12 | 154,51 | 160,95 |
+
+`node tools/validate-body-factory.mjs 2000` exercitou 2.000 receitas e 16.000 poses. O compositor corrigiu 1.239 receitas. Essa varredura verifica geometria e proporções, sem simular partidas.
+
+## Chrome real
+
+A suíte local combinada passou em 162 testes, sem falhas ou omissões. O conjunto inclui as 31 verificações da comparação inicial. No Chrome, as visitas de pesquisa em desktop e celular, o modo comum, o apoio articulado e o documento corporal passaram em execuções locais.
+
+[Studio · retomada aos 3,8 s](fabrica-574/studio.jpg) · [Divina · receita 817 no mapa](fabrica-574/divina.jpg) · [Veredas · coleta no declive](fabrica-574/veredas.jpg)
+
+A captura da Divina mostra o pescoço estreito, a gola rígida e volumes de roupa ainda estilizados. Não certifica ajuste visual em todas as proporções.
+
+## Inventário da matriz
+
+Das 120 combinações dos cinco cruzamentos, estas 65 tinham avaliação na consulta. A listagem registra a linha de base e inclui vizinhanças sem cobertura nesta rodada.
+
+- **FI × CO** — RIGID × RIG 60%, RIGID × ANIM 52%, RIGID × HANDS 72%, RIGID × CREATURE 52%, KCC × RIG 68%, KCC × ANIM 87%, KCC × HANDS 70%, KCC × CREATURE 52%, ART × RIG 75%, ART × CREATURE 52%, AQUA × RIG 65%, AQUA × ANIM 65%, AQUA × HANDS 60%, AQUA × FACE 55%.
+- **FI × AG** — RIVER × RIGID 55%, RIVER × KCC 79%, RIVER × ART 60%, RIVER × AQUA 40%, RIVER × NAV 72%, LIQUID × RIGID 68%, LIQUID × KCC 60%, LIQUID × ART 49%, LIQUID × AQUA 55%, LIQUID × NAV 25%, WATERFX × RIGID 35%, WATERFX × KCC 62%, WATERFX × ART 0%, WATERFX × AQUA 80%.
+- **FI × GE** — TERRAIN × RIGID 93%, TERRAIN × KCC 90%, TERRAIN × ART 70%, TERRAIN × AQUA 68%, TERRAIN × NAV 78%, VOXELS × RIGID 88%, VOXELS × KCC 80%, VOXELS × NAV 75%, EROSION × RIGID 76%, EROSION × KCC 78%, EROSION × NAV 50%.
+- **FI × JO** — RIGID × ACTION 68%, RIGID × ATTR 52%, RIGID × COMBAT 85%, RIGID × ITEM 85%, RIGID × TOOL 85%, RIGID × BUILD 88%, RIGID × QUEST 60%, KCC × ACTION 58%, KCC × ATTR 68%, KCC × ITEM 52%, KCC × TOOL 62%, KCC × BUILD 86%, KCC × QUEST 65%, ART × ACTION 64%, ART × ATTR 55%, AQUA × QUEST 60%, NAV × BUILD 72%.
+- **CO × ST** — RIG × AUTHOR 65%, RIG × PLAY 42%, RIG × TRAINER 42%, ANIM × AUTHOR 55%, ANIM × TRAINER 42%, HANDS × AUTHOR 55%, FACE × AUTHOR 42%, FACE × PLAY 42%, CREATURE × AUTHOR 45%.
