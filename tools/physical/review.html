@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Travessia · Controle físico</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101b20;color:#eaf1ef;font:15px/1.52 system-ui,sans-serif}
+main{max-width:1160px;margin:auto;padding:26px 26px 60px}header,.row,nav,.transport{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+header{border-bottom:1px solid #35454e;padding-bottom:12px}.brand{font-weight:780;letter-spacing:.16em;font-size:13px}.flag{color:#ffc78e}
+h1{font-size:clamp(30px,4vw,46px);letter-spacing:-.045em;font-weight:590;line-height:1.1;margin:24px 0 10px}p{color:#b7c9cd;max-width:890px;margin:10px 0 18px}
+nav{justify-content:start;gap:6px;margin:18px 0 12px}button,select{background:#1b2a31;color:#ecf2f1;font:inherit;font-size:14px;border:1px solid #405057;border-radius:6px;padding:8px 13px;cursor:pointer}
+button:hover,button:focus-visible{border-color:#9cddd4}button[aria-pressed=true],#play{background:#c5f1e3;color:#0a3431;font-weight:650}
+#stage{position:relative;overflow:hidden;border-radius:10px 10px 0 0;background:#dfe6e7;height:clamp(290px,36vw,446px);touch-action:none}
+canvas{display:block;width:100%;height:100%;cursor:grab}canvas:active{cursor:grabbing}
+#stage:after{content:"";position:absolute;left:50%;top:0;bottom:0;border-left:2px solid #101b20;pointer-events:none}
+.labels{position:absolute;inset:12px 0 auto;pointer-events:none;display:grid;grid-template-columns:1fr 1fr}.labels span{justify-self:start;font-size:13px;margin-left:12px;border-radius:4px;background:#122229e6;color:white;padding:4px 10px;font-weight:600}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px}.read{background:#1a2a31;padding:13px 16px;font-size:14px}.read b{font-size:16px}.a b{color:#ffc28e}.b b{color:#89e2ce}
+small,.small{font-size:13px;color:#adc0c4} .mono,table{font-variant-numeric:tabular-nums}
+.transport{padding:14px 0;border-bottom:1px solid #34444a}#scrub{flex:1;min-width:110px;accent-color:#95d8c3}
+h2{font-size:24px;font-weight:580;letter-spacing:-.025em;margin:22px 0 8px}table{width:100%;border-collapse:collapse;text-align:right;white-space:nowrap}
+th,td{border-bottom:1px solid #35454e;padding:10px 9px}th:first-child,td:first-child{text-align:left}th{font-weight:550;color:#a2b9be;font-size:13px}td{font-size:14px}.scroll{overflow:auto}#status{color:#ffcd99}
+@media(max-width:700px){main{padding:16px 12px}.read{padding:10px;font-size:12px}.read b{font-size:14px}button,select{font-size:12px;padding:7px}.labels span{margin-left:6px;font-size:11px}#stage{height:270px}.mono{font-size:13px}}
+</style>
+<main>
+<header><div class="brand">TRAVESSIA &nbsp; / &nbsp; FI + CO</div><div class="flag">Experimento · Sem homologação</div></header>
+<h1>O corpo depois do impacto</h1>
+<p>Compare as duas respostas ao mesmo impulso. As câmeras acompanham cada pelve com o mesmo ângulo e distância. Arraste a cena para girar a câmera ou avance um passo de cada vez.</p>
+<nav id="tabs"></nav>
+<div id="stage"><canvas></canvas><div class="labels"><span>A &nbsp; Padrão</span><span>B &nbsp; Controle ativo</span></div></div>
+<div class="grid"><div id="A" class="read a"></div><div id="B" class="read b"></div></div>
+<div class="transport">
+<button id="play">Reproduzir</button><button id="prev" title="Passo anterior" aria-label="Passo anterior">−1</button><button id="next" title="Próximo passo" aria-label="Próximo passo">+1</button>
+<input id="scrub" type="range" min="0" value="0" step="1" aria-label="Passo físico">
+<span id="clock" class="mono"></span>
+<select id="speed" aria-label="Velocidade"><option value=".25">¼×</option><option selected value=".5">½×</option><option value="1">1×</option></select>
+<button id="impact">Impacto</button><button id="view">Câmera inicial</button></div>
+<p id="status">Carregando as duas capturas…</p>
+<h2>Resultado da tomada inteira</h2>
+<div class="scroll"><table><thead><tr><th>Controle</th><th>Queda</th><th>Retorno ao KCC</th><th>Pico de penetração</th><th>Maior pedido por junta</th><th>Cabeça sob carga</th></tr></thead><tbody id="summary"></tbody></table></div>
+<p id="reading"></p>
+<p class="small">As matrizes da malha vêm diretamente do esqueleto do Studio em cada passo de 1/60 s. A revisão mostra um trecho do ensaio e usa iluminação e material de inspeção. O limite de 4 mm vale para todo o episódio dinâmico. O torque é a demanda estimada do controlador proporcional e derivativo. A medição de cabeça usa o colisor ligado ao pescoço.</p>
+<p class="small">O controlador cinemático de personagem (KCC) conduz a marcha. A indicação de apoio sob carga usa reação positiva no Rapier. A sola ajustada pela cinemática é uma medida separada. O vídeo do Aqueronte acompanha esta revisão em arquivo próprio.</p>
+</main>
+<!--captures-->
+<!--viewer-->
+</html>

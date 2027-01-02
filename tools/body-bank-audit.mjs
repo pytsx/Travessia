@@ -27,7 +27,7 @@ function run(seed,side,hit){
   const sim={field,body,character,physics}
   const motion=humans.groundActionMotion(rig,clips,{contextual:bodyClips,floor:field.height})
   const pose=createBodyActions(rig,clips,motion)
-  const {model}=driveNpc({rig,mesh,sim,person:parent,spec,resetMotion:motion.reset,sample(){}})
+  const {model}=driveNpc({activeControl:process.argv.includes('--active-control'),rig,mesh,sim,person:parent,spec,resetMotion:motion.reset,sample(){}})
   const terrain=(x,z)=>{
     const g=u=>(field.height(x+.05*u,z+.05*(1-u))-field.height(x-.05*u,z-.05*(1-u)))/.1
     return {x,z,height:field.height(x,z),depth:field.depth(x,z),degrees:Math.atan(Math.hypot(g(0),g(1)))*180/Math.PI}

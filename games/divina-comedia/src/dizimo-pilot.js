@@ -44,6 +44,7 @@ function createActorPilot(cast,shared){
     const contacts=createArticulatedContacts({rig,mesh})
     const recipe=prepareHumanoidIntentProfile(authored,rig,mesh,{rocker:true,contacts})
     if(g.motorSession)Object.assign(recipe.recovery,{bilateralReplant:true,loadFeedback:true})
+    const activeControl=shared.activeControl
     const physics=shared.physics
     if(!physics||!shared.covers(a))return null
     const physical={...a}
@@ -53,7 +54,7 @@ function createActorPilot(cast,shared){
         const local=bind(foot).clone().multiply(bind(toe).clone().invert())
         return {toe,q:new Quaternion().setFromRotationMatrix(local.extractRotation(local))}
       })
-      const model=createIntentBody({id:a.id+1,rig,recipe,character,physics,body:physical,...(g.motorSession?{motorPolicy:g.motorSession.policy,adaptiveReach:true}:{}),
+      const model=createIntentBody({activeControl,id:a.id+1,rig,recipe,character,physics,body:physical,...(g.motorSession?{motorPolicy:g.motorSession.policy,adaptiveReach:true}:{}),
         place:slot.run.articulated.place,contacts,planSteps:false,impactFirst:true,
         resolveMove:(b,{x,z,dt,impactDisposition})=>{
           let dx=x*dt,dz=z*dt
@@ -191,8 +192,14 @@ function createActorPilot(cast,shared){
       ...(g.motorSession?{penetration:model.frame?.penetration,deepest:model.frame?.deepest,motor:model.frame?.motor,cadence:model.cadence,policy:g.motorSession.fingerprint}:{}),headRiseTicks:track.headRiseTicks,peakRecoveryPenetration:track.peakRecoveryPenetration,joints:model.dynamic?recipe.segments.length-1:0,ticks:track.ticks,hosts:track.hosts,creationMs:live.creationMs,stepMs:performance.now()-started,x:a.x,z:a.z,
       poseClock:poseBefore===null?null:{before:poseBefore,after:poseAfter,slotLast:slot.last,loads:{...loads}}}
     // Expose the same measurements on the existing host in test builds.
-    if(typeof __TEST__!=='undefined'&&__TEST__&&!g.motorSession)
-      Object.assign(last,{penetration:model.frame?.penetration,deepest:model.frame?.deepest})
+    if(typeof __TEST__!=='undefined'&&__TEST__&&!g.motorSession){
+      const f=model.frame
+      Object.assign(last,{penetration:f?.penetration,deepest:f?.deepest})
+      if(f?.reactions)last.physical={
+        loads:f.reactions.filter(p=>p.ns>0&&f.contacts.some(c=>c.id===p.id&&c.signed<=.002)).map(p=>[p.id,p.ns]),
+        pd:f.joints.map(j=>[j.id,j.effort]),velocity:{...model.state.velocity},
+      }
+    }
     })
     return true
   }
@@ -212,7 +219,13 @@ export function createDizimoPilot(cast){
   const eligible=a=>selectedDizimo(g,a)&&a.hp>0&&dist(a,g.p)<36
   const covered=a=>!!physics&&g.field===field&&g.character===character&&
     g.obstacles.every(o=>dist(o,a)>=18+o.r||solids.get(o)===stamp(o))
-  const shared={get physics(){return physics},covers:covered,finish:fn=>pending.push(fn)}
+  // Only the disposable preview/test host mounts this pilot. Never mix
+  // physical feedback with a motor-training session, including a saved one.
+  const preview=(typeof __TEST__!=='undefined'&&__TEST__)||
+    (typeof __RESEARCH_PREVIEW__!=='undefined'&&__RESEARCH_PREVIEW__)
+  const activeControl=!!(preview&&!g.motorSession&&g.dizimoBodyEnabled&&
+    (g.activeControl===true||new URLSearchParams(globalThis.location?.search).get('active-control')==='1'))
+  const shared={activeControl,get physics(){return physics},covers:covered,finish:fn=>pending.push(fn)}
   function retire(a,lease){
     lease.dispose();const r=lease.releaseReceipt;if(r)releases.set(a.id,r)
     actors.delete(a)

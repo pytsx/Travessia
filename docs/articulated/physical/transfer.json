@@ -1,0 +1,494 @@
+{
+  "seed": 234903,
+  "prep": 21,
+  "production": {
+    "name": "campaign",
+    "seed": 234903,
+    "policy": null,
+    "shots": [
+      12
+    ],
+    "damage": [
+      {
+        "j": 10,
+        "kind": "magia",
+        "amount": 36,
+        "before": 90,
+        "after": 54
+      },
+      {
+        "j": 52,
+        "kind": "guia",
+        "amount": 14,
+        "before": 54,
+        "after": 40
+      }
+    ],
+    "hit": 11,
+    "rise": 161,
+    "peak": 359,
+    "mm": 3.6500226706266403,
+    "pair": {
+      "a": "foot_r",
+      "b": null,
+      "own": false,
+      "signed": -0.0036500226706266403
+    },
+    "last": "settle-up",
+    "back": 410,
+    "walking": 531,
+    "accepted": true,
+    "fullMm": 3.6500226706266403,
+    "strict": true,
+    "strides": 0,
+    "maxUnilateral": 0,
+    "maxAssist": 246.37911121844672
+  },
+  "A": {
+    "hit": 11,
+    "rise": 134,
+    "back": -1,
+    "total": 0,
+    "longest": 0,
+    "distance": 0,
+    "peakMm": 3.5172291100025177,
+    "riseMm": 1.7254650592803955,
+    "pd": 161.50000000000003,
+    "medianMs": 2.100000001490116,
+    "p95Ms": 6.5
+  },
+  "B": {
+    "hit": 11,
+    "rise": 134,
+    "back": 348,
+    "total": 617,
+    "longest": 231,
+    "distance": 7.3243744004603535,
+    "peakMm": 3.5172291100025177,
+    "riseMm": 2.459987998008728,
+    "pd": 161.50000000000003,
+    "medianMs": 3.900000000372529,
+    "p95Ms": 33.100000001490116
+  },
+  "jumpMm": 3.5803616730494476e-12,
+  "turnRad": 0,
+  "presentation": [
+    {
+      "fps": 30,
+      "frames": 510,
+      "back": 348,
+      "longest": 231,
+      "maxActorMm": 0,
+      "maxCenterMm": 0
+    },
+    {
+      "fps": 60,
+      "frames": 1020,
+      "back": 348,
+      "longest": 231,
+      "maxActorMm": 0,
+      "maxCenterMm": 0
+    },
+    {
+      "fps": 144,
+      "frames": 2448,
+      "back": 348,
+      "longest": 231,
+      "maxActorMm": 0,
+      "maxCenterMm": 0
+    }
+  ],
+  "phases": [
+    {
+      "name": "Brasa",
+      "tick": 11,
+      "shown": 11,
+      "armsN": 0,
+      "legsN": 0,
+      "feetN": 176
+    },
+    {
+      "name": "Duas mãos",
+      "tick": 176,
+      "shown": 176,
+      "armsN": 472,
+      "legsN": 313,
+      "feetN": 0
+    },
+    {
+      "name": "Apoio de uma perna",
+      "tick": 192,
+      "shown": 194,
+      "armsN": 38,
+      "legsN": 548,
+      "feetN": 0
+    },
+    {
+      "name": "Primeiro pé",
+      "tick": 217,
+      "shown": 218,
+      "armsN": 0,
+      "legsN": 0,
+      "feetN": 1075
+    },
+    {
+      "name": "Dois pés",
+      "tick": 272,
+      "shown": 272,
+      "armsN": 0,
+      "legsN": 0,
+      "feetN": 1493
+    },
+    {
+      "name": "Em pé",
+      "tick": 347,
+      "shown": 347,
+      "armsN": 0,
+      "legsN": 0,
+      "feetN": 675
+    },
+    {
+      "name": "Marcha",
+      "tick": 403,
+      "shown": 404
+    }
+  ],
+  "original": {
+    "diagonal": {
+      "standard": {
+        "seed": 234891,
+        "hit": 11,
+        "rise": 145,
+        "back": null,
+        "walking": 0,
+        "longest": 0,
+        "strict": false,
+        "fullMm": 21.483495831489563,
+        "riseMm": 3.5670846700668335,
+        "last": "gather"
+      },
+      "candidate": {
+        "seed": 234891,
+        "hit": 11,
+        "rise": 230,
+        "back": null,
+        "walking": 0,
+        "longest": 0,
+        "strict": false,
+        "fullMm": 21.483495831489563,
+        "riseMm": 2.9782652854919434,
+        "last": "blocked"
+      }
+    },
+    "margem": {
+      "standard": {
+        "seed": 237802,
+        "hit": 9,
+        "rise": 162,
+        "back": 380,
+        "walking": 206,
+        "longest": 107,
+        "strict": false,
+        "fullMm": 18.449120223522186,
+        "riseMm": 3.266359679400921,
+        "last": "settle-up"
+      },
+      "candidate": {
+        "seed": 237802,
+        "hit": 9,
+        "rise": 263,
+        "back": null,
+        "walking": 0,
+        "longest": 0,
+        "strict": false,
+        "fullMm": 8.599314838647842,
+        "riseMm": 4.336811602115631,
+        "last": "press"
+      }
+    },
+    "outra-rota": {
+      "standard": {
+        "seed": 234898,
+        "hit": 11,
+        "rise": 193,
+        "back": 627,
+        "walking": 373,
+        "longest": 373,
+        "strict": false,
+        "fullMm": 20.9968164563179,
+        "riseMm": 20.9968164563179,
+        "last": "transfer"
+      },
+      "candidate": {
+        "seed": 234898,
+        "hit": 11,
+        "rise": 142,
+        "back": null,
+        "walking": 0,
+        "longest": 0,
+        "strict": false,
+        "fullMm": 15.406321734189987,
+        "riseMm": 12.398002669215202,
+        "last": "transfer"
+      }
+    },
+    "frente": {
+      "standard": {
+        "seed": 234891,
+        "hit": 12,
+        "rise": 186,
+        "back": 421,
+        "walking": 532,
+        "longest": 233,
+        "strict": false,
+        "fullMm": 5.764265079051256,
+        "riseMm": 5.764265079051256,
+        "last": "settle-up"
+      },
+      "candidate": {
+        "seed": 234891,
+        "hit": 12,
+        "rise": 141,
+        "back": 406,
+        "walking": 559,
+        "longest": 231,
+        "strict": false,
+        "fullMm": 5.398723762482405,
+        "riseMm": 1.67030468583107,
+        "last": "settle-up"
+      }
+    },
+    "lateral": {
+      "standard": {
+        "seed": 234891,
+        "hit": 6,
+        "rise": 208,
+        "back": 456,
+        "walking": 511,
+        "longest": 220,
+        "strict": false,
+        "fullMm": 4.880590829998255,
+        "riseMm": 4.880590829998255,
+        "last": "settle-up"
+      },
+      "candidate": {
+        "seed": 234891,
+        "hit": 6,
+        "rise": 148,
+        "back": null,
+        "walking": 0,
+        "longest": 0,
+        "strict": false,
+        "fullMm": 5.307456478476524,
+        "riseMm": 3.5520419478416443,
+        "last": "blocked"
+      }
+    },
+    "degrau": {
+      "standard": {
+        "seed": 237802,
+        "hit": 10,
+        "back": null,
+        "walking": 0,
+        "longest": 0,
+        "strict": false,
+        "fullMm": 11.846907436847687,
+        "riseMm": null
+      },
+      "candidate": {
+        "seed": 237802,
+        "hit": 10,
+        "back": null,
+        "walking": 0,
+        "longest": 0,
+        "strict": false,
+        "fullMm": 3.913532942533493,
+        "riseMm": null
+      }
+    },
+    "segundo": {
+      "standard": {
+        "seed": 234891,
+        "hit": 12,
+        "rise": 139,
+        "back": 375,
+        "walking": 584,
+        "longest": 245,
+        "strict": false,
+        "fullMm": 5.683538969606161,
+        "riseMm": 5.683538969606161,
+        "last": "settle-up"
+      },
+      "candidate": {
+        "seed": 234891,
+        "hit": 12,
+        "rise": 177,
+        "back": null,
+        "walking": 0,
+        "longest": 0,
+        "strict": false,
+        "fullMm": 14.253325760364532,
+        "riseMm": 14.253325760364532,
+        "last": "gather"
+      }
+    },
+    "duplo-lateral": {
+      "standard": {
+        "seed": 234891,
+        "hit": 6,
+        "rise": 270,
+        "back": 481,
+        "walking": 486,
+        "longest": 235,
+        "strict": true,
+        "fullMm": 3.551632631570101,
+        "riseMm": 3.551632631570101,
+        "last": "settle-up"
+      },
+      "candidate": {
+        "seed": 234891,
+        "hit": 6,
+        "rise": 210,
+        "back": null,
+        "walking": 0,
+        "longest": 0,
+        "strict": false,
+        "fullMm": 5.923226475715637,
+        "riseMm": 5.923226475715637,
+        "last": "gather"
+      }
+    },
+    "borda": {
+      "standard": {
+        "seed": 237802,
+        "hit": 8,
+        "rise": 173,
+        "back": null,
+        "walking": 0,
+        "longest": 0,
+        "strict": false,
+        "fullMm": 57.15633928775787,
+        "riseMm": 57.15633928775787,
+        "last": "transfer"
+      },
+      "candidate": {
+        "seed": 237802,
+        "hit": 8,
+        "rise": 125,
+        "back": null,
+        "walking": 0,
+        "longest": 0,
+        "strict": false,
+        "fullMm": 9.88128874450922,
+        "riseMm": 7.979817688465118,
+        "last": "press"
+      }
+    }
+  },
+  "fresh": {
+    "field-410267": {
+      "standard": {
+        "seed": 410267,
+        "hit": 10,
+        "rise": 227,
+        "back": null,
+        "walking": 0,
+        "longest": 0,
+        "strict": false,
+        "fullMm": 5.524362437427044,
+        "riseMm": 5.524362437427044,
+        "last": "settle-up"
+      },
+      "candidate": {
+        "seed": 410267,
+        "hit": 10,
+        "rise": 173,
+        "back": null,
+        "walking": 0,
+        "longest": 0,
+        "strict": false,
+        "fullMm": 4.503031726926565,
+        "riseMm": 2.9853247106075287,
+        "last": "transfer"
+      }
+    },
+    "field-518843": {
+      "standard": {
+        "seed": 518843,
+        "hit": 13,
+        "rise": 211,
+        "back": null,
+        "walking": 0,
+        "longest": 0,
+        "strict": false,
+        "fullMm": 38.86042535305023,
+        "riseMm": 2.552628517150879,
+        "last": "gather"
+      },
+      "candidate": {
+        "seed": 518843,
+        "hit": 13,
+        "rise": 189,
+        "back": null,
+        "walking": 0,
+        "longest": 0,
+        "strict": false,
+        "fullMm": 38.86042535305023,
+        "riseMm": 7.969332858920097,
+        "last": "transfer"
+      }
+    },
+    "field-632149": {
+      "standard": {
+        "seed": 632149,
+        "hit": 10,
+        "rise": 183,
+        "back": 395,
+        "walking": 554,
+        "longest": 241,
+        "strict": false,
+        "fullMm": 4.214734770357609,
+        "riseMm": 4.142282530665398,
+        "last": "settle-up"
+      },
+      "candidate": {
+        "seed": 632149,
+        "hit": 10,
+        "rise": 151,
+        "back": null,
+        "walking": 0,
+        "longest": 0,
+        "strict": false,
+        "fullMm": 6.391618400812149,
+        "riseMm": 4.0381005965173244,
+        "last": "blocked"
+      }
+    },
+    "field-785071": {
+      "standard": {
+        "seed": 785071,
+        "hit": 11,
+        "rise": 159,
+        "back": null,
+        "walking": 0,
+        "longest": 0,
+        "strict": false,
+        "fullMm": 6.5369452349841595,
+        "riseMm": 3.8506011478602886,
+        "last": "settle-up"
+      },
+      "candidate": {
+        "seed": 785071,
+        "hit": 11,
+        "rise": 116,
+        "back": null,
+        "walking": 0,
+        "longest": 0,
+        "strict": false,
+        "fullMm": 10.169431567192078,
+        "riseMm": 10.169431567192078,
+        "last": "press"
+      }
+    }
+  }
+}

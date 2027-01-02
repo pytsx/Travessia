@@ -11,19 +11,20 @@ const vector=(v,limit)=>v&&[v.x,v.y,v.z].every(x=>finite(x,limit))
 // One call per fixed host tick, before the sole shared rigidWorld.step.
 // Reference supplies native gait loads by tip name, never a second root.
 // Only already-authorized events enter this port. A denied edge is spent.
-export function createIntentBody({id,rig,recipe,physics,character,body,place,contacts,skinClearance,planSteps=false,walkingResponse=false,loadGait=false,freeHands=false,fluidProfile,aquaticRecovery=false,resolveMove,impactFirst=false}){
+export function createIntentBody({id,rig,recipe,physics,character,body,place,contacts,skinClearance,planSteps=false,walkingResponse=false,loadGait=false,freeHands=false,fluidProfile,aquaticRecovery=false,resolveMove,impactFirst=false,activeControl=false}){
   if(!Number.isSafeInteger(id)||id<1||!physics?.canAttachBody||!character?.surfaces||
     typeof place!=='function'||!body||(resolveMove!==undefined&&typeof resolveMove!=='function')||
     (resolveMove&&walkingResponse)||typeof impactFirst!=='boolean'||(impactFirst&&!resolveMove))throw TypeError('Invalid body host')
   const profile=validateBody(structuredClone(recipe),rig)
   const model=createArticulatedBody({id,rig,recipe:profile,physics,surfaces:character.surfaces,
-    contacts,skinClearance,explicitHandoff:true,fluidProfile,aquaticRecovery})
+    contacts,skinClearance,activeControl,explicitHandoff:true,fluidProfile,aquaticRecovery})
   let shore=aquaticRecovery?createAquaticHostEdges():null
   const yields=[]
   const velocity={x:0,y:0,z:0}
   let coordinated=false,speedX=0,speedZ=0,serial=0,rest=0,attempted=false,disposed=false
   const state={id,intent:'stand',owner:'kcc',lod:'near',event:null,impacts:0,returns:0,
     recovery:null,velocity,acceptedNs:0}
+  let resuming=false
   function adopt(delta){
     let descent=0,ramp=false
     const frame=model.frame
@@ -44,6 +45,15 @@ export function createIntentBody({id,rig,recipe,physics,character,body,place,con
     const next=character.probeAdoption?.(body,dt,{dx:delta.x,dz:delta.z,descent,ramp})
     if(!next||!next.grounded||Math.hypot(next.x-body.x-delta.x,next.z-body.z-delta.z)>.012)return false
     Object.assign(body,next,{moving:0,vy:0})
+    if(activeControl){
+      // Carry the solved tangential velocity through adoption. The
+      // grounded KCC owns the normal component from the next tick on.
+      speedX=velocity.x=frame.velocity.x
+      speedZ=velocity.z=frame.velocity.z
+      velocity.y=0
+      body.moving=Math.hypot(speedX,speedZ)
+      resuming=true
+    }
     // Optional yaw correction for a steering host. The lease is still
     // authoritative until this host has accepted the whole movement.
     place(body,frame?.headingDelta)
@@ -52,6 +62,13 @@ export function createIntentBody({id,rig,recipe,physics,character,body,place,con
   }
   function move(x,z,impactDisposition){
     if(resolveMove){
+      if(resuming){
+        const dx=x-speedX,dz=z-speedZ
+        const gain=Math.min(1,dt*3.4/Math.max(1e-8,Math.hypot(dx,dz)))
+        x=speedX+dx*gain
+        z=speedZ+dz*gain
+        if(gain===1&&!model.transferring)resuming=false
+      }
       const a=body.x,b=body.z
       resolveMove(body,{x,z,dt,impactDisposition})
       velocity.x=speedX=(body.x-a)/dt
@@ -60,6 +77,7 @@ export function createIntentBody({id,rig,recipe,physics,character,body,place,con
       place(body)
       return
     }
+    resuming=false
     const dx=x-speedX,dz=z-speedZ
     const gain=Math.min(1,dt*3.4/Math.max(1e-8,Math.hypot(dx,dz)))
     speedX+=dx*gain
@@ -135,6 +153,7 @@ export function createIntentBody({id,rig,recipe,physics,character,body,place,con
       attempted=false
       yields.length=0
       coordinated=false
+      resuming=false
       rest=speedX=speedZ=0
       body.moving=0
       state.recovery=null
@@ -176,7 +195,7 @@ export function createIntentBody({id,rig,recipe,physics,character,body,place,con
     const disposition=early?(far&&!model.dynamic?(state.event='distance'):attemptImpact(impact,x,z,at,wasDynamic)):undefined
     if(model.dynamic){
       const phase=model.frame?.state
-      if(phase==='falling'&&state.recovery==='assisted')state.recovery='blocked'
+      if(phase==='falling'&&(state.recovery==='assisted'||state.recovery==='active'))state.recovery='blocked'
       rest=phase==='resting'?rest+1:0
       const evidence=model.aquaticReceipt
       shore?.observe(evidence)
@@ -186,9 +205,9 @@ export function createIntentBody({id,rig,recipe,physics,character,body,place,con
       }else if(wetHistory){
         const result=shore.recover(()=>model.recover(true))
         if(result!=='defer')state.recovery=result
-      }else if(!attempted&&rest>=24){
+      }else if(!attempted&&(activeControl?phase==='resting'&&model.frame.loaded?.size>0:rest>=24)){
         attempted=true
-        state.recovery=model.recover(true)?'assisted':'blocked'
+        state.recovery=model.recover(true)?(activeControl?'active':'assisted'):'blocked'
       }
       if(phase==='controlled'&&!edge){
         if(wetHistory){
@@ -200,7 +219,7 @@ export function createIntentBody({id,rig,recipe,physics,character,body,place,con
         }
       }
     }else{
-      if(model.transferring&&turnRate!==undefined)x=z=0
+      if(!activeControl&&model.transferring&&turnRate!==undefined)x=z=0
       move(x,z,disposition)
     }
     if(!model.dynamic&&far){

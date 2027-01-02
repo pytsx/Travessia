@@ -38,9 +38,11 @@ function poseBuffer(rig) {
   }
 }
 
-export function createArticulatedBody({rig,recipe,surfaces,physics,contacts,id,skinClearance,explicitHandoff=false,fluidProfile,aquaticRecovery=false}) {
+export function createArticulatedBody({rig,recipe,surfaces,physics,contacts,id,skinClearance,explicitHandoff=false,activeControl=false,fluidProfile,aquaticRecovery=false}) {
   if((aquaticRecovery||fluidProfile!==undefined)&&(!aquaticRecovery||!explicitHandoff||!fluidProfile))
     throw RangeError('Aquatic controller requires explicit handoff and gated fluid profile')
+  if(typeof activeControl!=='boolean'||activeControl&&(!explicitHandoff||!recipe.recovery?.contactTransfer||aquaticRecovery))
+    throw RangeError('Active control requires a dry contact-transfer host')
   const config=structuredClone(recipe)
   const loadShapes=new Map()
   if(explicitHandoff&&config.recovery?.contactTransfer&&contacts?.shapes){
@@ -54,7 +56,14 @@ export function createArticulatedBody({rig,recipe,surfaces,physics,contacts,id,s
   const support=createBodySupport({rig,recipe:config,surfaces,contacts,skinClearance})
   const source=poseBuffer(rig), physical=poseBuffer(rig)
   let steerable=false, lease=null, blend=0, frame=null, sampled=false, disposed=false
+  let adoption=null
+  function bindRoot({root,at,rotation}){
+    root.position.copy(root.parent.worldToLocal(at.clone()))
+    root.quaternion.copy(root.parent.getWorldQuaternion(rotation.clone()).invert().multiply(rotation))
+    physical.capture()
+  }
   function reset(){
+    adoption=null
     if(sampled)source.apply()
     sampled=false
     lease?.dispose()
@@ -97,7 +106,16 @@ export function createArticulatedBody({rig,recipe,surfaces,physics,contacts,id,s
     // A steering actor may have landed mid-stride. Interpolate the
     // intent first, then solve the actual loaded shoes. Local quaternion
     // interpolation after IK can sweep a split stance through the floor.
-    const steering=explicitHandoff&&blend>0&&steerable
+    // A host can update an ancestor outside the pose buffer on the
+    // first reference sample (e.g. remove its pre-impact hurt tilt).
+    // Express the accepted pose in that final frame before reading IK.
+    const adopted=adoption!==null
+    if(adopted){
+      physical.apply()
+      bindRoot(adoption)
+      adoption=null
+    }
+    const steering=explicitHandoff&&blend>0&&(steerable||adopted)
     if(steering)physical.apply(blend*blend*(3-2*blend))
     frame=support.sample({...options,loads:options.loads??loads,inspect:steering&&blend===1||options.inspect})
     // Host adoption already preserved the world pose. Ease *from* that
@@ -114,7 +132,8 @@ export function createArticulatedBody({rig,recipe,surfaces,physics,contacts,id,s
     if(disposed || !physics || !sampled || (!lease && !frame?.contacts.some(p=>p.planted)))return false
     if(lease)lease.impact(segment,impulse,point)
     else {
-      const next=physics.attachBody({rig,recipe:config,id,velocity,predictContacts:explicitHandoff,loadShapes,...(fluidProfile===undefined?{}:{fluidProfile,aquaticRecovery})})
+      const planted=activeControl?frame.contacts.filter(p=>p.planted).map(p=>p.id):undefined
+      const next=physics.attachBody({rig,recipe:config,id,velocity,activeControl,planted,predictContacts:explicitHandoff,loadShapes,...(fluidProfile===undefined?{}:{fluidProfile,aquaticRecovery})})
       try{next.impact(segment,impulse,point)}catch(e){next.dispose();throw e}
       lease=next
     }
@@ -135,9 +154,9 @@ export function createArticulatedBody({rig,recipe,surfaces,physics,contacts,id,s
       finally{if(!accepted)lease.cancelHandoff(ticket)}
       if(!accepted)return false
     }else if(adopt(lease.frame.displacement.clone())!==true)return false
-    root.position.copy(root.parent.worldToLocal(at))
-    root.quaternion.copy(root.parent.getWorldQuaternion(rotation.clone()).invert().multiply(rotation))
-    physical.capture()
+    const pose={root,at,rotation}
+    bindRoot(pose)
+    if(activeControl)adoption=pose
     if(ticket){
       if(!lease.handoff(ticket))throw Error('Native handoff lost its pre-adopt permission')
     }else lease.handoff()
