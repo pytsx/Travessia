@@ -50,6 +50,8 @@ A ordem dos ângulos é 25°, 75°, 135°, 165°, −125° e −60°. Os ticks c
 
 A jornada da Divina entrou em diálogo em vez de lançar o segundo feitiço quando havia um guia e inimigos próximos. O clique agora preserva o combate na presença de um oponente visível no alcance de conversa, e E mantém a conversa disponível. A seleção do guia volta ao clique quando o confronto termina. A prova específica também verifica a prioridade original de E nos oito capítulos.
 
+Para Brasa em primeira pessoa, o contato da palma é medido com raios distintos na região metacarpal e nos dedos. A correção do braço pode repetir a consulta até cinco vezes, preservando a orientação dos dedos e o teto de recuo original. A amostragem anterior saltava quatro ticks entre medições e podia perder uma penetração no meio da carga. O teste em `games/divina-comedia/tests/brasa-arm-contact-browser.mjs` agora inspeciona os 50 ticks. Em quatro repetições no Chrome, a menor folga radial observada foi 0,56 mm. As quatro preservaram os dois lançamentos, a esfera e a luz, sem penetração detectada na árvore nem na alvenaria.
+
 #### RE × CO · custo dos músculos em multidões
 
 Execute `node tools/body-muscle-crowd.mjs` com `CHROME_BIN` apontando para o Chrome. Medianas de três execuções isoladas em Intel Arc 140T, ANGLE D3D11, 640 × 480, com 12 quadros de aquecimento e 100 amostras por configuração em ordem alternada. Cada quadro inclui atualização das poses, desenho e leitura de um pixel para aguardar a GPU.
