@@ -970,6 +970,7 @@ function options(back) {
     panel.append(row)
     if(id==='cloudDetail'){cloudPending=paragraph('','muted');cloudPending.setAttribute('role','status');updateCloudPending()}
   }
+  if(geologyStudyAvailable&&back===home)button('Afloramentos · estudo',geologyStudyMenu)
   button('Controles', () => controls(() => options(back)))
   button('Voltar', back, true)
 }
@@ -1012,7 +1013,6 @@ if (research.enabled&&!dedicatedVoxelMode&&!dedicatedDizimoMode&&!bridgeMode&&!s
   [ordinaryVoxelEntry.label,'compass',()=>begin(fresh('Dante · voxel',true),ordinaryVoxelEntry.entry)],
   [ordinaryFarVoxelEntry.label,'compass',()=>begin(fresh('Dante · voxel',true),ordinaryFarVoxelEntry.entry)],
   [ordinaryDizimoEntry,'sword',dizimoMenu])
-if(geologyStudyAvailable)items.splice(2,0,['Afloramentos · estudo','compass',geologyStudyMenu])
 function geologyStudyMenu(){
   modal('Afloramentos da Selva','Estudo experimental de formação nativa · sem salvamento',home)
   paragraph('A mesma semente 234890, história de 630 anos e percurso real. Compare a formação original, folhelho e tufo. O ombro rochoso forma no próprio leito antes da erosão, das árvores e dos obstáculos; não é uma rocha separada. A exposição mineral é uma aproximação óptica conservadora.')

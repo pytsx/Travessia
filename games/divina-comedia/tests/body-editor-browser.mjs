@@ -83,6 +83,7 @@ try{
   assert(during.canvas&&during.rig&&!during.live)
   assert.deepEqual(during.location,during.player)
   assert(await page.evaluate(()=>lab.view.scene===lab.view.cast.scene&&lab.view.game===lab.game))
+  await page.screenshot({path:'dist/body-editor-world.jpg',quality:90})
   const saved=await page.evaluate(()=>lab.view.cast.hero.run.articulated.source.recipe)
   assert.deepEqual(saved.outfit,{cut:'travel',hood:false,cape:false,fabric:'#274e74',lining:'#322541',trim:'#d4d8dd'})
   assert.equal(saved.look.style,'fringe')
