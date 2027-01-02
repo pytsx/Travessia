@@ -54,7 +54,13 @@ try {
   assert.deepEqual(await page.evaluate(()=>JSON.parse(document.querySelector('#neural').textContent)),{fixture:'deterministic-voice-v1'},'gameplay journey uses the explicit deterministic voice fixture')
   const credits = await page.locator('template').evaluate((t) => t.content.textContent)
   assert.match(credits, /three\.js authors/)
-  assert.doesNotMatch(credits, /Copyright The MediaPipe Authors|Quaternius/)
+  // The procedural mesh replaced the character assets. Animation
+  // channels and swimming clips still require accurate provenance.
+  assert.match(credits, /Autor: Quaternius/)
+  assert.match(credits, /As malhas são geradas pela Travessia/)
+  assert.match(credits, /Universal Animation Library 1 Standard/)
+  assert.match(credits, /Copyright The MediaPipe Authors/)
+  assert.doesNotMatch(credits, /mantêm a malha, as normais/)
   await page.getByRole('button', { name: 'Campanha', exact: true }).click()
   await page.locator('#name').fill('Lívia')
   await page.evaluate(() => (lab.settings.quality = 0))

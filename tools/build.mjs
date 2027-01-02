@@ -51,6 +51,9 @@ for (const id of wanted.length ? wanted : games) {
     if(file===root+'/src/main.js'&&waterPreview&&id==='veredas')assertWaterPreviewFence(res.metafile,res.outputFiles[0].text,{cultivation:waterCultivation,network:waterNetwork})
     if(file===root+'/src/main.js'&&!testing&&(id==='veredas'&&!waterPreview||id==='divina-comedia'&&!researchPreview&&!dizimoPreview&&!voxelPreview&&!motorPreview))
       assertResearchReleaseFence(res.metafile,res.outputFiles[0].text)
+    for(const input of Object.keys(res.metafile.inputs)){
+      if(/engine\/assets\/(humano-[fm]\.gz|rostos\.webp)$/.test(input))throw Error('Legacy human asset in bundle: '+input)
+    }
     return res.outputFiles[0].text
   }
   const { head = '', notes = '', ...options } = await configure({ bundle, root })

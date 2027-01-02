@@ -248,6 +248,10 @@ export function createBodySupport({rig,recipe,surfaces,contacts,skinClearance}) 
     const constrained=steering||planned&&travel.returning
     poleLimits.clear()
     releaseAxes.clear()
+    if(pads.length===4&&!continuous){
+      const forward=V().set(0,0,1).applyQuaternion(actorRotation)
+      for(const id of freeTips)releaseAxes.set(id,forward)
+    }
     if(constrained){
       // A planned swing already has its own collision corridor. Keep
       // the feet on those targets. Unconstrained hands may yield instead.
@@ -404,7 +408,8 @@ export function createBodySupport({rig,recipe,surfaces,contacts,skinClearance}) 
     // standard stance folds a limb into the trunk, ask #258 to rank
     // alternatives without committing any angle or history. Each trial
     // starts from identical clip rotations and uses the same native IK.
-    if(contacts && bearing.length>=3 && bearing.length===active.length){
+    const quadruped=pads.length===4&&!continuous
+    if(contacts && (bearing.length>=3||quadruped&&bearing.length===2) && bearing.length===active.length){
       const saved=active.map(({p})=>[p.a.quaternion.clone(),p.b.quaternion.clone(),p.c.quaternion.clone()])
       function restore(){
         for(let i=0;i<active.length;i++){
@@ -429,12 +434,13 @@ export function createBodySupport({rig,recipe,surfaces,contacts,skinClearance}) 
       if(best>.002*scale){
         const candidate=V(),winner=shift.clone()
         const radius=(initial ? .105 : Math.min(.105,dt*2.5))*scale
-        for(let i=0;i<16;i++){
-          const r=radius*(i<8 ? .5 : 1)
-          const x=previous.x+r*Math.cos(i*Math.PI/4),z=previous.z+r*Math.sin(i*Math.PI/4)
+        const samples=quadruped?24:8
+        for(let i=0;i<samples*2;i++){
+          const r=radius*(i<samples ? .5 : 1)
+          const x=previous.x+r*Math.cos(i*2*Math.PI/samples),z=previous.z+r*Math.sin(i*2*Math.PI/samples)
           if(Math.hypot(x,z)>.106*scale || !feasible(x,z))continue
           candidate.set(x,clamp(0,lo,hi),z)
-          if(supportBase(center.clone().add(candidate),bearing).margin<-.005*scale)continue
+          if(supportBase(center.clone().add(candidate),bearing).margin<(bearing.length===2?Math.min(base.margin,-.005*scale):-.005*scale))continue
           const cost=overlap(candidate)+candidate.distanceTo(shift)*.015
           if(cost<best){winner.copy(candidate);best=cost}
           if(best<.0008*scale)break
