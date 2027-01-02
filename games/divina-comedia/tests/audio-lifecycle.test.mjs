@@ -20,6 +20,7 @@ function platform() {
   const old = { Audio: globalThis.Audio, AudioContext: globalThis.AudioContext, Worker: globalThis.Worker, document: globalThis.document }
   class WorkerDouble {
     constructor() { this.messages = []; this.onmessage = null }
+    terminate() {}
     postMessage(message) { this.messages.push(message) }
     emit(data) { this.onmessage({ data }) }
   }
@@ -48,48 +49,56 @@ test('worker ready handshake, real started-source counter, and stale token handl
   const { audio, restore } = platform()
   try {
     assert.equal(audio.synthesis.worker, 'initializing')
-    audio.say('v0', 0)
-    await Promise.resolve()
+    const narration=audio.say('v0', 0)
+    audio.worker.emit({id:audio.token,pcm:new Float32Array(22050)})
+    await narration
     assert.equal(audio.played.narration, 1)
     audio.worker.emit({ type: 'ready' })
     assert.equal(audio.synthesis.worker, 'ready')
     audio.say('Lívia, siga o farol.', 0)
     const id = audio.synthesis.lastRequest
-    assert.equal(audio.synthesis.requested, 1)
-    audio.say('Lívia, outra fala.', 0)
+    assert.equal(audio.synthesis.requested, 2)
+    const latest=audio.say('Lívia, outra fala.', 0)
+    assert.ok(audio.worker.messages.some(m=>m.cancel===id))
     audio.worker.emit({ id, pcm: new Float32Array(22050) })
     assert.equal(audio.played.dynamic, 0)
     assert.equal(audio.synthesis.stale, 1)
     audio.worker.emit({ id: audio.synthesis.lastRequest, pcm: new Float32Array(22050) })
+    await latest
     assert.equal(audio.played.dynamic, 1)
     assert.equal(audio.current.buffer.sampleRate, 22050)
     assert.equal(audio.current.buffer.duration, 1)
   } finally { restore() }
 })
 
-test('worker initialization failure leaves the independent narration playing', async () => {
+test('worker failure leaves started audio and cached narration available', async () => {
   const { audio, restore } = platform()
   try {
-    audio.say('v0', 0)
-    await Promise.resolve()
+    const narration=audio.say('v0', 0)
+    audio.worker.emit({id:audio.token,pcm:new Float32Array(22050)})
+    await narration
     const recording = audio.current
     audio.worker.emit({ type: 'init-error', error: 'fixture init failed' })
     assert.equal(audio.current, recording)
     assert.equal(audio.synthesis.worker, 'init-error')
     assert.equal(audio.played.dynamic, 0)
-    audio.say('Lívia', 0)
+    await audio.say('v0',0)
+    assert.equal(audio.synthesis.hits,1)
+    assert.equal(audio.current.buffer,recording.buffer)
+    await audio.say('Lívia', 0)
     assert.equal(audio.speaking, false)
     assert.equal(audio.played.dynamic, 0)
   } finally { restore() }
 })
 
-test('buffer playback failure cannot increment dynamic playback counter', () => {
+test('buffer playback failure cannot increment dynamic playback counter', async () => {
   const { audio, restore } = platform()
   try {
     audio.worker.emit({ type: 'ready' })
-    audio.say('Lívia, siga o farol.', 0)
+    const playback=audio.say('Lívia, siga o farol.', 0)
     audio.ctx.failStart = true
     audio.worker.emit({ id: audio.synthesis.lastRequest, pcm: new Float32Array(22050) })
+    await playback
     assert.equal(audio.synthesis.failed, 1)
     assert.equal(audio.speaking, false)
     assert.equal(audio.played.dynamic, 0)
@@ -107,7 +116,7 @@ test('local nonspatial fallback consumes unavailable effects without replay; exi
   audio.setHidden(true);assert.equal(audio.effect({...event,id:'hidden',at:2}),undefined)
   audio.setHidden(false)
   audio.settings.vol=0;audio.volume();assert.equal(audio.effect({...event,id:'muted',at:3}),undefined)
-  audio.settings.vol=1;audio.volume();audio.say('v0',0);await Promise.resolve()
+  audio.settings.vol=1;audio.volume();const pending=audio.say('v0',0);audio.worker.emit({id:audio.token,pcm:new Float32Array(22050)});await pending
   assert.equal(audio.played.narration,1)
  }finally{restore()}
 })

@@ -23,7 +23,7 @@ async function bundle(file,{reference=false,plugins=[],...options}={}){
  }
  return out.outputFiles[0].text
 }
-export async function adventureAssets({test=false,reference=false}={}){
+export async function adventureAssets({sharedVoice=false,test=false,reference=false}={}){
  const {head,notes,...options}=await configure({bundle,root})
  // One source-compiled set of modules with two clients. No original HTML is
  // read, no game template or JS is ever accepted from a project.
@@ -42,7 +42,7 @@ export async function adventureAssets({test=false,reference=false}={}){
  const markup=readFileSync(root+'/src/index.html','utf8').split('<body>')[1].split('<template id="licenses">')[0]
    .replace('<h1>Divina<br>Comédia</h1>','<h1></h1>').replace('O nome que voltou','')
  const encoded=(id,x)=>'<script type="application/octet-stream" id="'+id+'">'+gzipSync(x,{level:3}).toString('base64')+'</script>'
- return encoded('adv-code',library)+encoded('adv-resources',JSON.stringify({css,markup,head,notes}))+
+ return encoded('adv-code',library)+encoded('adv-resources',JSON.stringify({css,markup,head:sharedVoice?null:head,notes}))+
    '<script type="application/json" id="adv-actions">'+JSON.stringify(landmarkProfile)+'</script>'+
    '<script type="application/json" id="adv-template">'+JSON.stringify(template).replaceAll('<','\\u003c')+'</script>'
 }

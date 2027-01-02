@@ -120,7 +120,7 @@ export function brushGrid(scene,mesh,source){
     const matrices=mesh.skeleton.boneMatrices
     const p=world.array
     const rest=posed
-    rest.set(mesh.geometry.attributes.position.array)
+    rest.set(mesh.geometry.attributes.position.array.subarray(0,rest.length))
     for(const [index,morph] of (mesh.geometry.morphAttributes.position??[]).entries()){
       const f=mesh.morphTargetInfluences[index]
       if(f)for(let i=0;i<rest.length;i++)rest[i]+=f*morph.array[i]

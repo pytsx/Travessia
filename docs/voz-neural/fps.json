@@ -1,0 +1,43 @@
+{
+  "browser": "159.0.8154.113",
+  "studio": {
+    "renderer": "ANGLE (Intel, Intel(R) Arc(TM) 140T GPU (16GB) (0x00007D51) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "buffer": [
+      794,
+      342
+    ],
+    "play": {
+      "n": 175,
+      "fps": 60.00206903686331,
+      "p95ms": 16.799999999999272
+    },
+    "synthesis": null,
+    "visible": 0,
+    "seal": 0,
+    "opened": 0,
+    "moving": 123,
+    "mismatch": 0
+  },
+  "divina": {
+    "renderer": "ANGLE (Intel, Intel(R) Arc(TM) 140T GPU (16GB) (0x00007D51) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "buffer": [
+      1074,
+      604
+    ],
+    "play": {
+      "n": 324,
+      "fps": 56.66766083615501,
+      "p95ms": 16.799999999999272
+    },
+    "synthesis": {
+      "n": 163,
+      "fps": 59.63117016969115,
+      "p95ms": 16.799999999999272
+    },
+    "visible": 326,
+    "seal": 19,
+    "opened": 106,
+    "moving": 208,
+    "mismatch": 0
+  }
+}

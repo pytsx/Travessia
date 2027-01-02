@@ -25,6 +25,11 @@
     "I": { "jaw": 0.24, "stretch": 0.8 },
     "O": { "jaw": 0.64, "round": 0.65 },
     "U": { "jaw": 0.28, "round": 0.92 },
-    "FV": { "jaw": 0.14, "press": 0.45 }
+    "FV": { "jaw": 0.14, "bite": 1 },
+    "LN": { "jaw": 0.31, "tongue": 1, "stretch": 0.14 },
+    "TD": { "jaw": 0.19, "tongue": 0.9 },
+    "SZ": { "jaw": 0.12, "tongue": 0.54, "stretch": 0.28 },
+    "R": { "jaw": 0.29, "tongue": 0.73, "round": 0.15 },
+    "KG": { "jaw": 0.36, "tongue": 0.12 }
   }
 }

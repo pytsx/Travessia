@@ -18,6 +18,7 @@
     "./construction-catalogue": "./src/construction-catalogue.js",
     "./architecture": "./src/architecture.js",
     "./facial": "./src/facial.js",
+    "./neural-voice": "./src/neural-voice.js",
     "./procedural-voice": "./src/procedural-voice.js",
     "./local-lights": "./src/local-lights.js",
     "./water-bed-light": "./src/water-bed-light.js",

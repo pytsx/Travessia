@@ -23,7 +23,7 @@ const faceLayer=emotion=>structuredClone(facialRecipe({version:1,layers:[{emotio
 const initialFace=()=>({version:1,cues:[{at:0,layer:faceLayer('surprise')}]})
 const bodyCodec={load:x=>{previewRecipe(x);return structuredClone(x)},validate:previewRecipe}
 const faceCodec={load:x=>{facialScore(x);return structuredClone(x)},validate:facialScore}
-const faceChannels={closure:'Fechamento',yaw:'Olhar lateral',pitch:'Olhar vertical',brow:'Elevação',tilt:'Inclinação',asymmetry:'Assimetria',jaw:'Mandíbula',smile:'Sorriso',frown:'Cantos baixos',cheek:'Bochechas',press:'Compressão',round:'Arredondar',stretch:'Alargar'}
+const faceChannels={closure:'Fechamento',yaw:'Olhar lateral',pitch:'Olhar vertical',brow:'Elevação',tilt:'Inclinação',asymmetry:'Assimetria',jaw:'Mandíbula',smile:'Sorriso',frown:'Cantos baixos',cheek:'Bochechas',press:'Compressão',round:'Arredondar',stretch:'Alargar',bite:'Contato com os dentes',tongue:'Língua'}
 const safeName=x=>String(x).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
 function make(parent,tag,text=''){const n=document.createElement(tag);n.textContent=text;parent.append(n);return n}
 // Same shell slots, same timeline and PresentationDirector; native body/face adapters only.
@@ -83,7 +83,7 @@ export function animationEditor(type,dock,project,builtGame,playGame){
       stage={reset(){sampler?.reset();sampler=faceScoreSampler(native.face,plan);last=0},sample(t){const speech=voice?.sample(),reducedMotion=matchMedia('(prefers-reduced-motion: reduce)').matches,pose=sampler.sample(t,{speech,reducedMotion});native.render();if(__TEST__)screen.querySelector('canvas').__studioChannelProof=Object.freeze(JSON.parse(JSON.stringify({time:t,speech,pose,reducedMotion,capabilities:native.face.capabilities})));ui.support.textContent='Olhos e sobrancelhas rígidas · expressão e visemas na pele procedural'},dispose(){native.dispose();display.dispose()}}}
     stage.reset()
   }
-  const clock=presentationControls(ui.transport,{prefix:type+'-editor',render(state){frame=state;drawHead?.(state.progress);if(visible&&stage){if(state.cancelled){stage.reset();stage.sample(0);status('Cancelado')}else stage.sample(state.elapsed)}}})
+  const clock=presentationControls(ui.transport,{prefix:type+'-editor',render(state){frame=state;drawHead?.(state.progress);if(visible&&stage){if(state.cancelled){voice?.stop();stage.reset();stage.sample(0);status('Cancelado')}else stage.sample(state.elapsed)}}})
   const input=body&&npcInput(screen.parentElement,clock,{
     ticks:()=>stage.ticks,active:()=>visible&&!!stage&&!motor.visible&&!compare&&!npc.base,
     save(commands){
@@ -180,7 +180,7 @@ export function animationEditor(type,dock,project,builtGame,playGame){
   ui.save.onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(edits.document,null,2)],{type:'application/json'}));a.download=type+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
   ui.store.onclick=()=>{try{project.save(type,ui.key.value,edits.document);baseline=JSON.stringify(edits.document);dock.change(id,{key:ui.key.value,title:ui.key.value,dirty:false});status('Salva no projeto · '+ui.key.value)}catch(e){status(e.message,true)}}
   ui.return.onclick=()=>document.getElementById('lab-panel').workspaceRoutes.scene()
-  if(!body&&builtGame){voice=previewVoice();const select=make(ui.extra,'select'); // speech remains optional audition, not authored score
+  if(!body&&builtGame){voice=previewVoice(builtGame);const select=make(ui.extra,'select'); // speech remains optional audition, not authored score
     // Add persistent controls beside the viewport, outside the per-clip inspector.
     const tools=screen.parentElement.querySelector('.hs-tools')
     if(tools){
@@ -190,9 +190,10 @@ export function animationEditor(type,dock,project,builtGame,playGame){
       const button=make(tools,'button','Ouvir fala')
       button.onclick=async()=>{
         const clip=clips[+select.value]
-        if(!await voice.play(clip)||!visible||!stage)return
+        const duration=await voice.play(clip).catch(error=>status(error.message,true))
+        if(!duration||!visible||!stage)return
         stage.reset()
-        clock.load({duration:Math.max(plan.duration,clip.duration)},0)
+        clock.load({duration:Math.max(plan.duration,duration+.15)},0)
         clock.play()
       }
     }
@@ -213,5 +214,5 @@ export function animationEditor(type,dock,project,builtGame,playGame){
       if(id!==next){retain();id=next;const d=drafts.get(id);if(d){({edits,baseline,index,reference,compare}=d);ui.key.value=d.key;ui.model.value=d.model}else{edits=history(item?.data??source(),codec);baseline=JSON.stringify(edits.document);index=0;reference=undefined;compare=false;ui.key.value=item?.key??(item?.trial?'npc-fisico':body?'postura':'expressao')}}
       refresh(drafts.get(id)?.at??0);makeStage();clock.seek(drafts.get(id)?.at??0)
       if(body&&item?.learn)motor.show(item.focus!==false)
-      else if(item?.trial&&!drafts.has(id))clock.play()},hide(){if(body){motor.close(false);input.release()}++generation;retain();visible=false;clock.stop();closeStage()},close(tab){drafts.delete(tab);if(id===tab)id=undefined}}
+      else if(item?.trial&&!drafts.has(id))clock.play()},hide(){if(body){motor.close(false);input.release()}++generation;retain();visible=false;clock.stop();closeStage();voice?.dispose()},close(tab){drafts.delete(tab);if(id===tab)id=undefined}}
 }

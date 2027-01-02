@@ -11,6 +11,9 @@ execFileSync(process.execPath, ['tools/build.mjs', '--test', ...targets], { stdi
 // deterministic transport/PCM lifecycle, not repeated neural inference.
 if(games.includes('divina-comedia')){
   await import('../games/divina-comedia/tests/native-voice-smoke-browser.mjs')
+  // Studio shares the authentic voice pack of its embedded Divina.
+  // Only the subsequent gameplay journeys should see the transport fixture.
+  if(studio)execFileSync(process.execPath,['tools/build-studio.mjs','--test'],{stdio:'inherit'})
   execFileSync(process.execPath,['tools/build.mjs','--test','--voice-fixture','divina-comedia'],{stdio:'inherit'})
   await import('../games/divina-comedia/tests/brasa-arm-contact-browser.mjs')
 }
@@ -18,7 +21,6 @@ if(games.includes('divina-comedia')){
 // Run them first for faster failure feedback; all game/renderer proofs below
 // still execute on every successful full suite.
 if (studio) {
-  execFileSync(process.execPath, ['tools/build-studio.mjs', '--test'], { stdio: 'inherit' })
   process.env.STUDIO_WORKSPACE_TARGET='dist/test-workspace.html'
   await import('../studio/workspace/browser.mjs')
   delete process.env.STUDIO_WORKSPACE_TARGET

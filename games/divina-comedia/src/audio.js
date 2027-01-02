@@ -3,7 +3,7 @@ import { gameSpec } from '../game.js'
 import { spatialAudio, footsteps, weatherAudio, createAudioCues } from '@travessia/engine'
 import { recordings } from './falas.js'
 import {effects,soundscape} from './procedural-audio.js'
-import {speak,voiceMarkers,voiceSampleRate} from '@travessia/engine/procedural-voice'
+import {neuralVoice} from '@travessia/engine/neural-voice'
 import {speechTrack} from '@travessia/engine/facial'
 import workerSource from 'voz-local'
 
@@ -55,63 +55,11 @@ export class AudioDirector {
       this.volume()
       for(const track of this.tracks)track.init(c)
       queueMicrotask(()=>{this.fxBuffer=effects(c,sounds)})
-      const url = URL.createObjectURL(new Blob([workerSource], { type: 'text/javascript' }))
-      this.synthesis.worker = 'initializing'
-      let objectURL = url
-      const releaseURL = () => {
-        if (objectURL) URL.revokeObjectURL(objectURL)
-        objectURL = null
-      }
-      const workerFailure = (stage, error) => {
-        releaseURL()
-        this.synthesis.worker = stage
-        this.synthesis.failed++
-        // An unavailable synthesizer must not stop independent narration.
-        if (this.synthesis.lastRequest === this.token && !this.current) this.silence()
-        console.error('Síntese · ' + stage, String(error ?? '').slice(0, 350))
-      }
       this.meter = c.createAnalyser()
       this.meter.fftSize = 512
       this.samples = new Float32Array(512)
-      try {
-        this.worker = new Worker(url)
-        this.worker.onerror = (event) => workerFailure('worker-error', event.message)
-        this.worker.onmessageerror = () => workerFailure('message-error')
-        this.worker.onmessage = ({ data }) => {
-          releaseURL()
-          if (data.type === 'ready') {
-            this.synthesis.worker = 'ready'
-            return
-          }
-          if (data.type === 'init-error') {
-            workerFailure('init-error', data.error)
-            return
-          }
-          if (!Number.isInteger(data.id)) return
-          this.synthesis.received++
-          this.synthesis.lastResponse = data.id
-          if (data.id !== this.token) {
-            this.synthesis.stale++
-            return
-          }
-          try {
-            if (data.error) throw Error(data.error)
-            if (!(data.pcm instanceof Float32Array) || !data.pcm.length) throw Error('PCM inválido')
-            const buffer = c.createBuffer(1, data.pcm.length, voiceSampleRate)
-            buffer.copyToChannel(data.pcm, 0)
-            this.voice(buffer, 0, buffer.duration, true, data.markers)
-          } catch (error) {
-            this.synthesis.failed++
-            this.silence()
-            console.error('Síntese · reprodução', String(error).slice(0, 350))
-          }
-        }
-        // Register listeners before init; a ready/error message can arrive
-        // independently of the first requested utterance.
-        this.worker.postMessage({ init: document.querySelector('#neural').textContent })
-      } catch (error) {
-        workerFailure('worker-error', error)
-      }
+      this.neural ??= neuralVoice(c,{fixture:workerSource,stats:this.synthesis})
+      this.worker = this.neural.worker
     }
     this.paused=false
     this.cues?.suspend(this.hidden)
@@ -206,6 +154,7 @@ export class AudioDirector {
   uiBell(at){return this.effect({id:`ui:${++this.uiAudioSequence}`,emitter:'ui',cue:'ui-bell',at,gain:.18,rate:1.2})}
   silence() {
     ++this.token
+    this.neural?.cancel()
     this.current?.stop()
     this.current = null
     this.voiceFrame = null
@@ -215,7 +164,7 @@ export class AudioDirector {
   voice(buffer, offset, duration, dynamic, markers = []) {
     const id = this.token
     const rate = dynamic ? [0.97, 1.13, 0.92, 1.09, 1, 0.89][this.speaker] || 1 : 1
-    const sample = markers.length ? speechTrack(buffer,{offset,duration,markers}) : null
+    const sample = markers.length ? speechTrack(buffer,{phonetic:true,offset,duration,markers}) : null
     const start = this.ctx.currentTime
     this.current = this.play(
       buffer,
@@ -252,34 +201,22 @@ export class AudioDirector {
     const frame = this.voiceFrame
     return frame ? frame.sample((this.ctx.currentTime-frame.start)*frame.rate) : {level:this.jaw()}
   }
-  say(line, speaker) {
+  async say(line, speaker) {
     this.silence()
     if (!this.ctx || !this.settings.voices || !this.settings.vol) return
-    const id = this.token,
-      clip = recordings[line]
+    const id = this.token, clip = recordings[line]
     this.speaker = speaker
-    if (clip) {
-      const [,,duration,text] = clip
-      queueMicrotask(()=>{
-        if(id!==this.token)return
-        const pcm=speak(text,speaker,duration)
-        const buffer=this.ctx.createBuffer(1,pcm.length,voiceSampleRate)
-        buffer.copyToChannel(pcm,0)
-        this.voice(buffer,0,duration,false,voiceMarkers(text,pcm.length/voiceSampleRate))
-      })
-    } else {
-      this.speaking = true
-      this.synthesis.requested++
-      this.synthesis.lastRequest = id
-      try {
-        if (!this.worker || ['worker-error', 'message-error', 'init-error'].includes(this.synthesis.worker))
-          throw Error('Sintetizador indisponível')
-        this.worker.postMessage({ id, text: line, speaker })
-      } catch (error) {
-        this.synthesis.failed++
-        this.silence()
-        console.error('Síntese · solicitação', String(error).slice(0, 350))
-      }
+    this.speaking = true
+    try {
+      const result = await this.neural.request(clip ? clip[3] : line,speaker,id)
+      if (!result || id !== this.token) return
+      if (!this.settings.voices || !this.settings.vol) return this.silence()
+      try { this.voice(result.buffer,0,result.buffer.duration,!clip,result.markers) }
+      catch (error) { this.synthesis.failed++; throw error }
+    } catch (error) {
+      if (id !== this.token) return
+      this.silence()
+      console.error('Síntese · reprodução',String(error).slice(0,350))
     }
   }
 }
