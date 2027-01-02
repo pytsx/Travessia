@@ -125,12 +125,19 @@ export function preview(stage,library,editor,world){
   const ray=new T.Raycaster(),pointer=new T.Vector2()
   function frame(ms){
     if(!rig||!stage.clientHeight)return
-    if(!drag)clock+=Math.min(.05,(ms-last)*.001)
+    const dt=last?Math.max(0,Math.min(.05,(ms-last)*.001)):0
+    const automatic=!!actor?.idleFace && pose==='idle'
+    const animateIdle=automatic&&!drag&&editor.idle?.(ms)&&['final','clothes','skin'].includes(layer)
+    if(!drag&&(!automatic||animateIdle))clock+=dt
     last=ms
     if(!world)rig.root.rotation.y=yaw
     if(pose!=='flex')mixer.setTime(clock)
     const cues=layer==='expression'?editor.expression:null
-    face.animate(clock,cues?.open??0,cues?.blink??0,cues??undefined)
+    if(animateIdle)actor.idleFace(dt,clock)
+    else{
+      actor?.resetIdleFace?.()
+      face.animate(clock,cues?.open??0,cues?.blink??0,cues??undefined)
+    }
     helper.visible=bones||layer==='skeleton'
     overlay?.update()
     const {width,height,cx,cy,span}=editor.layout()

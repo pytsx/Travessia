@@ -15,6 +15,7 @@ const limits = { closure: 1, yaw: .38, pitch: .24, brow: 1, tilt: 1, asymmetry: 
   jaw: 1, smile: 1, frown: 1, cheek: 1, press: 1, round: 1, stretch: 1 }
 const channels = Object.keys(limits)
 const signed = ['yaw', 'pitch', 'brow', 'tilt', 'asymmetry']
+const speechShapes = ['press','round','stretch']
 const state = () => Object.fromEntries(channels.map(key => [key, 0]))
 const clamp = (n, min = 0, max = 1) => Math.max(min, Math.min(max, n))
 const ease = x => (x = clamp(x), x*x*(3-2*x))
@@ -70,7 +71,8 @@ export function speechTrack(buffer, { offset = 0, duration = buffer.duration-off
   })
   const pcm = buffer.getChannelData(0), rate = buffer.sampleRate
   const start = Math.round(offset*rate), end = Math.min(pcm.length,Math.round((offset+duration)*rate))
-  const sample = {level:0, viseme:null}
+  const articulation = {jaw:0, press:0, round:0, stretch:0}
+  const sample = {level:0, viseme:null, articulation:null}
   return seconds => {
     if (!Number.isFinite(seconds) || seconds < 0 || seconds >= duration) return null
     const i = start + Math.floor(seconds*rate)
@@ -85,6 +87,20 @@ export function speechTrack(buffer, { offset = 0, duration = buffer.duration-off
       else hi = mid
     }
     sample.viseme = lo ? cues[lo-1][1] : null
+    sample.articulation = null
+    if (cues.length) {
+      const previous = lo ? visemes[cues[lo-1][1]] : null
+      const next = cues[lo]
+      // Reach the next viseme at its timestamp. Cap anticipation to half
+      // the preceding interval so short consonants retain a hold.
+      const lead = next ? Math.min(.018,(next[0]-(cues[lo-1]?.[0] ?? 0))*.5) : 0
+      const blend = lead ? ease(1-(next[0]-seconds)/lead) : 0
+      const upcoming = next ? visemes[next[1]] : null
+      articulation.jaw = sample.level * ((previous?.jaw ?? 1)*(1-blend) + (upcoming?.jaw ?? 1)*blend)
+      for (const key of speechShapes)
+        articulation[key] = (previous?.[key] ?? 0)*(1-blend) + (upcoming?.[key] ?? 0)*blend
+      sample.articulation = articulation
+    }
     return sample
   }
 }
@@ -150,10 +166,15 @@ export function createFacialPresentation(features, options) {
       const level = clamp(speech.level)
       const shape = Object.hasOwn(visemes,speech.viseme) ? visemes[speech.viseme] : null
       goal.jaw = level * (shape?.jaw ?? 1)
-      for (const key of ['press','round','stretch']) goal[key] = shape?.[key] ?? 0
+      for (const key of speechShapes) goal[key] = shape?.[key] ?? 0
     }
+    const markedSpeech = speech?.articulation
     for (const k of channels) {
       const max = limits[k]
+      if (markedSpeech && (k === 'jaw' || speechShapes.includes(k)) && Number.isFinite(markedSpeech[k])) {
+        pose[k] = lod !== 'near' && k !== 'jaw' ? 0 : clamp(markedSpeech[k])
+        continue
+      }
       const target = lod !== 'near' && !['closure','jaw'].includes(k) ? 0 :
         clamp(goal[k],signed.includes(k) ? -max : 0,max)
       const response = k === 'closure' ? 95 : k === 'jaw' ? 46 : 24

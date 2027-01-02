@@ -79,8 +79,8 @@ export function animationEditor(type,dock,project,builtGame,playGame){
         ui.support.textContent=physicalSummary(row.articulation)||row.rows?.map(r=>r.action+(r.fallback?' · '+r.fallback:'')).join(' / ')||'Repouso'
       },dispose:()=>native.dispose()}
     }
-    else{const display=new Display(screen.querySelector('canvas'),{fov:27,near:.01,far:4}),native=portrait(display,library,model,true,()=>Number(ui.angle.value));let sampler
-      stage={reset(){sampler?.reset();sampler=faceScoreSampler(native.face,plan);last=0},sample(t){const speech=voice?.sample(),reducedMotion=matchMedia('(prefers-reduced-motion: reduce)').matches,pose=sampler.sample(t,{speech,reducedMotion});native.render();if(__TEST__)screen.querySelector('canvas').__studioChannelProof=Object.freeze(JSON.parse(JSON.stringify({time:t,speech,pose,reducedMotion,capabilities:native.face.capabilities})));ui.support.textContent='Olhos e sobrancelhas rígidas · mandíbula aproximada, sem articulação de lábios'},dispose(){native.dispose();display.dispose()}}}
+    else{const display=new Display(screen.querySelector('canvas'),{fov:27,near:.01,far:4}),native=portrait(display,library,model,()=>Number(ui.angle.value));let sampler
+      stage={reset(){sampler?.reset();sampler=faceScoreSampler(native.face,plan);last=0},sample(t){const speech=voice?.sample(),reducedMotion=matchMedia('(prefers-reduced-motion: reduce)').matches,pose=sampler.sample(t,{speech,reducedMotion});native.render();if(__TEST__)screen.querySelector('canvas').__studioChannelProof=Object.freeze(JSON.parse(JSON.stringify({time:t,speech,pose,reducedMotion,capabilities:native.face.capabilities})));ui.support.textContent='Olhos e sobrancelhas rígidas · expressão e visemas na pele procedural'},dispose(){native.dispose();display.dispose()}}}
     stage.reset()
   }
   const clock=presentationControls(ui.transport,{prefix:type+'-editor',render(state){frame=state;drawHead?.(state.progress);if(visible&&stage){if(state.cancelled){stage.reset();stage.sample(0);status('Cancelado')}else stage.sample(state.elapsed)}}})
@@ -182,7 +182,21 @@ export function animationEditor(type,dock,project,builtGame,playGame){
   ui.return.onclick=()=>document.getElementById('lab-panel').workspaceRoutes.scene()
   if(!body&&builtGame){voice=previewVoice();const select=make(ui.extra,'select'); // speech remains optional audition, not authored score
     // Add persistent controls beside the viewport, outside the per-clip inspector.
-    const tools=screen.parentElement.querySelector('.hs-tools');if(tools){tools.append(select);for(const [i,c] of JSON.parse(document.getElementById('studio-speech').textContent).entries())select.add(new Option(c.caption,i));const b=make(tools,'button','Ouvir fala');b.onclick=async()=>{const clip=JSON.parse(document.getElementById('studio-speech').textContent)[+select.value];if(await voice.play(clip))clock.play()}}}
+    const tools=screen.parentElement.querySelector('.hs-tools')
+    if(tools){
+      const clips=JSON.parse(document.getElementById('studio-speech').textContent)
+      tools.append(select)
+      for(const [i,clip] of clips.entries())select.add(new Option(clip.caption,i))
+      const button=make(tools,'button','Ouvir fala')
+      button.onclick=async()=>{
+        const clip=clips[+select.value]
+        if(!await voice.play(clip)||!visible||!stage)return
+        stage.reset()
+        clock.load({duration:Math.max(plan.duration,clip.duration)},0)
+        clock.play()
+      }
+    }
+  }
   function retain(){if(id)drafts.set(id,{edits,baseline,index,reference,compare,at:clock.elapsed,key:ui.key.value,model:ui.model.value})}
   return {async show(item,next){const current=++generation
       if(body)motor.close(false)

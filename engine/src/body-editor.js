@@ -70,6 +70,29 @@ export function openBodyEditor({library,initial={},onApply,world}){
   let source,render,pending,notice='',timer,broken=false,tab='',view='Corpo',pose='idle',bones=false
   let tool='Volume',mirror=true,radius=78,force=.55,unit=.003,seed=draft.seed??'',held=false
   let layer='final',smallBrush=false,spacing=3,guides=false
+  const activityListeners=new AbortController()
+  const heldPointers=new Set()
+  let lastActivity=performance.now()
+  function activity(){
+    lastActivity=performance.now()
+    world?.interruptIdle?.()
+  }
+  const activityOptions={capture:true,signal:activityListeners.signal}
+  for(const type of ['pointermove','wheel','keydown','input','focusin'])
+    dialog.addEventListener(type,activity,activityOptions)
+  dialog.addEventListener('pointerdown',event=>{
+    heldPointers.add(event.pointerId)
+    activity()
+    world?.unlockIdleAudio?.()
+  },activityOptions)
+  for(const type of ['pointerup','pointercancel'])window.addEventListener(type,event=>{
+    if(heldPointers.delete(event.pointerId))activity()
+  },activityOptions)
+  window.addEventListener('blur',()=>{
+    heldPointers.clear()
+    activity()
+  },activityOptions)
+  document.addEventListener('visibilitychange',activity,activityOptions)
   function layout(){
     const width=dialog.clientWidth,height=dialog.clientHeight
     const portrait=width<680&&height>width
@@ -174,9 +197,11 @@ export function openBodyEditor({library,initial={},onApply,world}){
   try{
     render=preview(dialog.querySelector('.stage'),library,{
       layout,frame,stroke,cursor,focus,expression,radius:brushSize,ready:()=>!pending&&!broken,
+      idle:ms=>!heldPointers.size&&!pending&&!broken&&!guides&&!document.hidden&&
+        document.hasFocus()&&ms-lastActivity>=3000,
       brush:()=>({tool:controls[layer]?'Girar':tool,mirror,radius:radius*.001,force,spacing})
     },world)
-  }catch(error){world?.leave();dialog.close();dialog.remove();throw error}
+  }catch(error){activityListeners.abort();world?.leave();dialog.close();dialog.remove();throw error}
 
   function save(){
     const link=document.createElement('a')
@@ -449,6 +474,7 @@ export function openBodyEditor({library,initial={},onApply,world}){
   dialog.onclose=()=>{
     clearTimeout(timer)
     cancelAnimationFrame(pending)
+    activityListeners.abort()
     render.dispose()
     dialog.remove()
   }

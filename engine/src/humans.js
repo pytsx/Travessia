@@ -230,8 +230,11 @@ export function bodyMesh(root, skeleton, source, { map = null, omit, color, hair
 
 // Pigment follows the neutral skin, including through changes of pose and
 // facial sculpture. Fade fine features before they become subpixel noise.
+const mouthOpenings=new WeakMap()
 function skinDetail(mesh,source){
   const material=mesh.material,prior=material.onBeforeCompile,key=material.customProgramCacheKey()
+  const mouthOpening={value:0}
+  mouthOpenings.set(mesh,mouthOpening)
   material.customProgramCacheKey=()=>key+'-complexion'
   const eyes=source.pattern?source.reference.eyes:source.eyes
   if(source.pattern)mesh.geometry.setAttribute('complexion',new T.BufferAttribute(source.pattern,3))
@@ -239,12 +242,13 @@ function skinDetail(mesh,source){
     prior.call(material,shader)
     shader.uniforms.eyeLine={value:eyes[0][1]}
     shader.uniforms.mouthHeight={value:source.mouthDrop*1000}
+    shader.uniforms.mouthOpening=mouthOpening
     shader.uniforms.skinSeed={value:((source.recipe?.seed??5)%157)*.17}
     const coords=source.pattern?'complexion':'position'
     shader.vertexShader=(source.pattern?'attribute vec3 complexion;':'')+'varying vec3 skinCoord;\n'+
       shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nskinCoord='+coords+';')
     shader.fragmentShader=`varying vec3 skinCoord;
-      uniform float eyeLine,mouthHeight,skinSeed;
+      uniform float eyeLine,mouthHeight,skinSeed,mouthOpening;
       float speck(vec2 p){
         vec3 t=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
         t+=dot(t,t.yzx+33.33);
@@ -269,6 +273,11 @@ function skinDetail(mesh,source){
           float pores=speck(floor(mm.xy*2.2))-.5;
           diffuseColor.rgb*=1.+nearFace*(detail*(.037*pores-.55*spots*(pad+.35*bridge))-.10*temple);
           diffuseColor.rgb+=nearFace*(vec3(.065,.047,.04)*lip+vec3(.015,.009,.006)*bridge);
+          // The procedural skin is continuous. Shade an opening on the
+          // same rest coordinates as the lips so it follows their morphs.
+          vec2 oral=vec2(mm.x/17.,(mm.y+mouthHeight+1.5)/(0.5+3.8*mouthOpening));
+          float opening=1.-smoothstep(.72,1.,dot(oral,oral));
+          diffuseColor.rgb*=1.-.84*detail*nearFace*opening*smoothstep(.015,.18,mouthOpening);
         }`)
   }
 }
@@ -1302,11 +1311,27 @@ function articulatedFace({ root, skeleton }, source, features, hair, tone, mesh)
   const position=face.geometry.attributes.position
   const delta=new Float32Array(position.count*3)
   const eyeY=source.eyes[0][1]
+  const headScale=source.headScale??1
+  const reference=mesh?(source.pattern?source.reference:source):faceSection(source)
+  const mouthPoints=mesh&&source.pattern?source.pattern:reference.points
+  const mouth=reference.mouthDrop
   for(let i=0;i<position.count;i++){
-    const down=(eyeY-position.getY(i))/(source.headScale??1)
-    const weight=(1-T.MathUtils.smoothstep(down,.099,.15))*T.MathUtils.smoothstep(down,0.033,0.065)*
-      T.MathUtils.smoothstep(position.getZ(i),0.015,0.065)
-    delta[3*i+1]=-.009*weight*(source.headScale??1)
+    if(source.headGrid&&Number.isFinite(mouth)){
+      const j=i*3, points=mouthPoints
+      const x=Math.abs(points[j]), down=reference.eyes[0][1]-points[j+1]
+      // Keep the upper lip anchored. Fade the pull through the chin and
+      // toward the cheeks so neither the eyes nor the neck cut move.
+      const weight=T.MathUtils.smoothstep(down,mouth-.001,mouth+.009)*
+        (1-T.MathUtils.smoothstep(down,mouth+.026,mouth+.061))*
+        T.MathUtils.smoothstep(points[j+2],.018,.066)*
+        (1-T.MathUtils.smoothstep(x,.018,.054))
+      delta[j+1]=-.009*weight*headScale
+    }else{
+      const down=(eyeY-position.getY(i))/headScale
+      const weight=(1-T.MathUtils.smoothstep(down,.099,.15))*T.MathUtils.smoothstep(down,.033,.065)*
+        T.MathUtils.smoothstep(position.getZ(i),.015,.065)
+      delta[3*i+1]=-.009*weight*headScale
+    }
   }
   face.geometry.morphTargetsRelative=true
   // The speaking channel stays at index zero. A full-body mesh also has
@@ -1328,10 +1353,12 @@ function articulatedFace({ root, skeleton }, source, features, hair, tone, mesh)
   }
   face.updateMorphTargets()
   const blink=features.animate
+  const mouthOpening=mouthOpenings.get(face)
   features.jaw=face
   features.animate=(time,jaw=0,closure,expression={})=>{
     blink(time,jaw,closure)
     face.morphTargetInfluences[0]=clamp(jaw,0,1)
+    if(mouthOpening)mouthOpening.value=face.morphTargetInfluences[0]*(1-clamp(expression.press??0,0,1))
     for(const key of ['jaw','blink','smile','purse','brow','frown','press','stretch','cheek']){
       const i=face.morphTargetDictionary['expression_'+key]
       if(i===undefined)continue

@@ -1,5 +1,6 @@
 import { createBodySupport, humanoidBody } from '@travessia/engine/articulated-body'
 import { createPoseClock } from '@travessia/engine/pose-clock'
+import { createFacialPresentation } from '@travessia/engine/facial'
 import { effigy } from './efigies.js'
 import { followHeading,posturePresentation,createQuadrupedPresentation,extendedCreatureProfile,proportionHumanoid,creatureArmProportion,createQuadrupedRisePresentation,createTerminalSidePose } from '@travessia/engine'
 import { humanRig,bodyMesh,fixedClipPose } from '@travessia/engine/humans'
@@ -240,8 +241,9 @@ function humanoid(a, root, m, region) {
   mesh(back, cloth, mat, 0, 0, 0).visible=m.bodyRecipe?.outfit?.cape!==false
   let last = 0,
     flow = 0
+  let facial, expression, expressionHandle
   const viewmodel = player && !m.fitting ? createViewmodel() : null
-  const animate = (t, swing, step, jaw, talking, first) => {
+  const animate = (t, swing, step, speech, talking, first) => {
     const dt = Math.min(0.12, t - last)
     last = t
     run(dt, talking, first)
@@ -261,7 +263,18 @@ function humanoid(a, root, m, region) {
         wing.rotation.z = sign * ((m.phase - 1) * 0.14 + Math.sin(t * 2.3) * 0.09)
       }
     }
-    animateFace?.(t, jaw)
+    if(talking&&features&&!facial)facial=createFacialPresentation(features,{brows:false})
+    if(facial){
+      const mood=talking?(m.hurt>0?'pain':m.witch?'focus':'smile'):null
+      if(mood!==expression || (mood&&!facial.active)){
+        if(expressionHandle)facial.cancel(expressionHandle)
+        expression=mood
+        expressionHandle=mood&&facial.active<8?facial.play({version:1,layers:[
+          {emotion:mood,intensity:.55,duration:120}
+        ]}):null
+      }
+      facial.step(Math.max(0,dt),{time:t,speech:typeof speech==='number'?{level:speech}:speech})
+    }else animateFace?.(t,typeof speech==='number'?speech:0)
     flow = T.MathUtils.lerp(flow, Math.min(m.moving, 4), 1 - Math.exp(-dt * 6))
     const length = enemy ? 0.82 : 1.16
     for (let n = 0; n < verts.count; n++) {
@@ -290,7 +303,14 @@ function humanoid(a, root, m, region) {
       (!skin||o.geometry.attributes.position.count>skin.geometry.attributes.position.count))skin=o})
     return skin
   }}
-  animate.reset=()=>{last=0;flow=0;run.reset?.()}
+  animate.reset=()=>{
+    last=0
+    flow=0
+    facial?.neutralize(true)
+    expression=expressionHandle=null
+    run.reset?.()
+  }
+  animate.dispose=()=>facial?.dispose()
   return animate
 }
 // Native original humanoid creature, shared by the four selected archetypes.

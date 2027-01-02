@@ -3,7 +3,8 @@ import { gameSpec } from '../game.js'
 import { spatialAudio, footsteps, weatherAudio, createAudioCues } from '@travessia/engine'
 import { recordings } from './falas.js'
 import {effects,soundscape} from './procedural-audio.js'
-import {speak,voiceSampleRate} from '@travessia/engine/procedural-voice'
+import {speak,voiceMarkers,voiceSampleRate} from '@travessia/engine/procedural-voice'
+import {speechTrack} from '@travessia/engine/facial'
 import workerSource from 'voz-local'
 
 const sounds = {
@@ -98,7 +99,7 @@ export class AudioDirector {
             if (!(data.pcm instanceof Float32Array) || !data.pcm.length) throw Error('PCM inválido')
             const buffer = c.createBuffer(1, data.pcm.length, voiceSampleRate)
             buffer.copyToChannel(data.pcm, 0)
-            this.voice(buffer, 0, buffer.duration, true)
+            this.voice(buffer, 0, buffer.duration, true, data.markers)
           } catch (error) {
             this.synthesis.failed++
             this.silence()
@@ -161,7 +162,7 @@ export class AudioDirector {
       this.tracks.forEach((a) => a.pause())
     } else this.start()
   }
-  play(buffer, offset, duration, volume, rate = 1, echo = false) {
+  play(buffer, offset, duration, volume, rate = 1, echo = false, start = this.ctx.currentTime) {
     const c = this.ctx,
       node = c.createBufferSource(),
       gain = c.createGain()
@@ -175,7 +176,7 @@ export class AudioDirector {
       reverb.gain.value = 0.13
       gain.connect(delay).connect(reverb).connect(this.bus)
     }
-    const t = c.currentTime
+    const t = start
     gain.gain.setValueAtTime(volume, t)
     gain.gain.setValueAtTime(volume, t + Math.max(0, duration / rate - 0.07))
     gain.gain.linearRampToValueAtTime(0, t + duration / rate)
@@ -207,19 +208,25 @@ export class AudioDirector {
     ++this.token
     this.current?.stop()
     this.current = null
+    this.voiceFrame = null
     this.speaking = false
     this.volume()
   }
-  voice(buffer, offset, duration, dynamic) {
+  voice(buffer, offset, duration, dynamic, markers = []) {
     const id = this.token
+    const rate = dynamic ? [0.97, 1.13, 0.92, 1.09, 1, 0.89][this.speaker] || 1 : 1
+    const sample = markers.length ? speechTrack(buffer,{offset,duration,markers}) : null
+    const start = this.ctx.currentTime
     this.current = this.play(
       buffer,
       offset,
       duration,
       dynamic ? 0.96 : 1.5,
-      dynamic ? [0.97, 1.13, 0.92, 1.09, 1, 0.89][this.speaker] || 1 : 1,
+      rate,
       !dynamic,
+      start,
     )
+    this.voiceFrame = sample ? {start,rate,sample} : null
     this.current.connect(this.meter)
     // Count only a real buffer source successfully started and connected.
     this.played[dynamic ? 'dynamic' : 'narration']++
@@ -228,6 +235,7 @@ export class AudioDirector {
     this.current.onended = () => {
       if (id === this.token) {
         this.speaking = false
+        this.voiceFrame = null
         this.volume()
       }
     }
@@ -238,6 +246,11 @@ export class AudioDirector {
     let power = 0
     for (const v of this.samples) power += v * v
     return Math.min(1, Math.sqrt(power / this.samples.length) * 9)
+  }
+  speech() {
+    if (!this.speaking || !this.current) return null
+    const frame = this.voiceFrame
+    return frame ? frame.sample((this.ctx.currentTime-frame.start)*frame.rate) : {level:this.jaw()}
   }
   say(line, speaker) {
     this.silence()
@@ -252,7 +265,7 @@ export class AudioDirector {
         const pcm=speak(text,speaker,duration)
         const buffer=this.ctx.createBuffer(1,pcm.length,voiceSampleRate)
         buffer.copyToChannel(pcm,0)
-        this.voice(buffer,0,duration,false)
+        this.voice(buffer,0,duration,false,voiceMarkers(text,pcm.length/voiceSampleRate))
       })
     } else {
       this.speaking = true

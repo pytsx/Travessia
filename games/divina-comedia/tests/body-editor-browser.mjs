@@ -20,7 +20,7 @@ try{
   })
   await page.goto(pathToFileURL('dist/test-index.html').href)
   await click('Modo livre')
-  await page.evaluate(()=>lab.settings.quality=0)
+  await page.evaluate(()=>Object.assign(lab.settings,{quality:0,voices:true,vol:.65}))
   await click('Editar corpo')
   await page.selectOption('.tr-body .model','woman')
   const world=()=>page.evaluate(()=>{
@@ -35,6 +35,22 @@ try{
   const beforePlay=await world()
   assert(beforePlay.canvas&&beforePlay.rig&&!beforePlay.live)
   assert.deepEqual(beforePlay.location,beforePlay.player)
+  const idleFace=()=>page.evaluate(()=>{
+    let skin
+    lab.view.scene.getObjectByName('Peregrino · edição').traverse(o=>{if(o.units)skin=o})
+    const weights=skin.morphTargetInfluences, channels=skin.morphTargetDictionary
+    return {jaw:weights[channels.jaw],smile:weights[channels.expression_smile]}
+  })
+  await page.waitForFunction(()=>{
+    let skin
+    lab.view.scene.getObjectByName('Peregrino · edição')?.traverse(o=>{if(o.units)skin=o})
+    const channels=skin?.morphTargetDictionary
+    return channels&&skin.morphTargetInfluences[channels.jaw]>.05&&
+      skin.morphTargetInfluences[channels.expression_smile]>.1
+  },null,{timeout:25000,polling:'raf'})
+  await page.mouse.move(1180,380)
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))))
+  assert.deepEqual(await idleFace(),{jaw:0,smile:0})
   const layer=async id=>{
     await page.selectOption('.tr-body .layers',id)
     await page.waitForFunction(id=>document.querySelector('.tr-body')?.dataset.layer===id&&!document.querySelector('.tr-body .apply')?.disabled,id)
@@ -158,6 +174,19 @@ try{
   await click('Escolher destino')
   await page.locator('#panel .card').first().click()
   await page.waitForFunction(()=>lab.game?.mode==='play'&&!document.querySelector('#hud').hidden)
+  await page.evaluate(()=>lab.audio.say('Mapa, bolo, pipa. Vamos em frente.',lab.game.guide.face))
+  await page.waitForFunction(()=>{
+    const {audio,game,view}=lab
+    const speech=audio.speech()
+    if(!speech?.articulation||speech.articulation.jaw<.1)return false
+    const cast=view.cast, guide=game.guide
+    const slot=cast.pool.get(guide)??cast.pool.acquire(guide)
+    if(!slot)return false
+    cast.show(slot,guide,view.age,true,true,speech)
+    const jaw=slot.run.articulated?.features?.jaw
+    return jaw?.morphTargetInfluences[0]===speech.articulation.jaw
+  },null,{timeout:20000,polling:'raf'})
+  await page.evaluate(()=>lab.audio.silence())
   await page.keyboard.press('Escape')
   await click('Editar corpo')
   const during=await world()

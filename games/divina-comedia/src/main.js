@@ -273,7 +273,10 @@ function finishRank(){
   clearControls();session.blockPad();skipUntil=performance.now()+160
   if(reveal)audio.suspend(false)
   if(releaseMarker&&earned&&reveal)game.releaseRank(earned.id,earned.to)
-  if(reveal)view.draw(0,null,audio.speaking?audio.speaker:-1,audio.jaw())
+  if(reveal){
+    const speech=audio.speech()
+    view.draw(0,null,speech?audio.speaker:-1,speech)
+  }
   if(!rankSequence.blocked&&game&&!menu&&!building&&!film&&game.mode==='play'){
     audio.suspend(false);show('hud');if(caption)show('sub')
   }
@@ -306,7 +309,7 @@ async function editPlayer(initial,onApply,profile){
     const visit=new Game(structuredClone(profile))
     view.build(visit,true)
   }
-  const world=characterFitting(view,!!profile)
+  const world=characterFitting(view,!!profile,settings)
   openBodyEditor({library:tex.actors,initial:initial??{model:gameSpec.character.model},onApply,world})
 }
 const pausePresentation=createSessionMenu({
@@ -2116,7 +2119,8 @@ const application = {
     if (visible && game && !building) {
       audio.weather?.(game.climate.state)
       monitor.mark('áudio')
-      view.draw(dt, film, audio.speaking ? audio.speaker : -1, audio.jaw())
+      const speech=audio.speech()
+      view.draw(dt, film, speech ? audio.speaker : -1, speech)
       audio.listen(game, view.cam)
       monitor.mark('áudio')
       if (canPlay()) hud(dt, now)

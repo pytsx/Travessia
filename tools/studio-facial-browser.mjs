@@ -49,11 +49,13 @@ try {
   const speech=page.locator('#ws-animation-view [data-editor-type=face] .hs-tools select').last()
   await speech.selectOption({label:(await speech.locator('option').allTextContents()).find(s=>s.includes('Cuidado'))})
   await page.getByRole('button',{name:'Ouvir fala'}).click()
-  await page.waitForFunction(()=>{const s=document.querySelector('#face-screen canvas')?.__studioChannelProof?.speech;return !!s?.viseme&&s.level>0})
-  const voice=await proof();assert.ok(voice.speech.level>0);assert.ok(voice.speech.viseme)
-  // The current public product uses the whole native head. It does not
-  // expose the legacy optional morph-profile/mute/meter controls. Its engine
-  // capability and audio seek/silence tests remain in tests/facial.test.mjs.
+  const speaking=await page.waitForFunction(()=>{
+    const frame=document.querySelector('#face-screen canvas')?.__studioChannelProof
+    return frame?.speech?.articulation?.jaw>.1 && frame.pose?.jaw===frame.speech.articulation.jaw && frame
+  })
+  const voice=await speaking.jsonValue()
+  assert.equal(voice.capabilities.jaw,true)
+  assert.ok(voice.speech.viseme)
   await page.emulateMedia({reducedMotion:'reduce'})
   await page.waitForFunction(()=>document.querySelector('#face-screen canvas')?.__studioChannelProof?.reducedMotion===true)
   const reduced=await proof();assert.equal(reduced.reducedMotion,true)
