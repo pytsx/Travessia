@@ -106,6 +106,9 @@ export class Game {
       const researchBuild=(typeof __TEST__!=='undefined'&&__TEST__)||(typeof __RESEARCH_PREVIEW__!=='undefined'&&__RESEARCH_PREVIEW__)
       if(!researchBuild||data.chapter!==0||data.genesis!==1||data.free!==false||chapterEdit(0)||data.formed!==undefined||data.weatherFieldCheckpoint!==undefined||data.regionalMaterialState!==undefined||Object.keys(data.levels??{}).length||dizimoPreview||dizimoBodyEnabled||motorSession!==null)
         throw RangeError('Estudo geológico requer uma nova Selva de pesquisa sem save')
+      // Keep the established A/B geology study isolated from botanical changes.
+      // It has no durable save; both arms use the same legacy forest.
+      data.oakProfileVersion=0
       this.geologyStudy=true
       this.geologyFormation=geologyFormation===undefined?undefined:initialLithologicExposureRecipe(geologyFormation)
     }

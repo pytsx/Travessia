@@ -1026,7 +1026,7 @@ function geologyStudyMenu(){
 }
 function startGeologyStudy(arm){
   if(!geologyStudyAvailable||!['reference','shale','tuff'].includes(arm))throw Error('Estudo geológico indisponível')
-  const seed=234890,data={...fresh('Dante · estudo',false),...campaignFormation(seed,630),origin:'fire'}
+  const seed=234890,data={...fresh('Dante · estudo',false),...campaignFormation(seed,630),oakProfileVersion:0,origin:'fire'}
   const shale={version:4,key:'selva-630-common-shoulder/4/234890/shale',center:[-40.5,-24],strike:Math.PI/2,halfLength:10.5,halfWidth:7.5,incisionM:1.05,soilM:.12,soilVariationM:.04,weatheredM:.1,jointSpacingM:3.75,foldWavelengthM:9,phase:.5,family:'shale',material:{key:'split-shale',seed:17113,version:1,morphologyVersion:2,porosity:.34,fissility:.71,strata:.89},historyDetail:'transport-cover-v1',formationKind:'bedrock-shoulder-common-grid-v1',upliftM:2.6}
   const formation=arm==='reference'?undefined:arm==='shale'?shale:{...shale,key:'selva-630-common-shoulder/4/234890/tuff',family:'tuff',upliftM:3.2,material:{key:'porous-tuff',seed:49337,version:1,morphologyVersion:2,porosity:.92,fissility:.26,strata:.16}}
   return begin(data,'surface',null,{formation})

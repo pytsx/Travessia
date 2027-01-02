@@ -29,7 +29,10 @@ export const formationId=(i,seed,age,windSeed=seed,geology,oakProfileVersion=0)=
   if(geology===undefined)return legacy
   if(i!==0)throw RangeError('Formação geológica experimental apenas na Selva')
   const declared=initialLithologicExposureRecipe(geology)
-  return ['divina/geology/'+declared.version,i,seed,formationAge(i,age),windSeed,encodeURIComponent(JSON.stringify(declared))].join('/')+suffix
+  // The cover authority verifies the final segment byte-for-byte. Keep
+  // the botanical discriminator before that declared geological recipe.
+  return ['divina/geology/'+declared.version,i,seed,formationAge(i,age),windSeed,
+    ...(oakProfileVersion?['oak-1']:[]),encodeURIComponent(JSON.stringify(declared))].join('/')
 }
 export function* formChapter(field,i,anchors,landmarks,{age:requested,windSeed=field.seed,solar,checkpoint,geology,oakProfileVersion=0}){
   const age=formationAge(i,requested)
