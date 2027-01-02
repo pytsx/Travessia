@@ -67,6 +67,17 @@ import {
 import { dialogue, memory, style } from './memoria.js'
 
 import {profile} from './adventure-content.js'
+// Preserve the original four sites in order. If scenery blocks that row,
+// search inland without moving obstacles or altering the campaign seed.
+export function crateSpawn(obstacles,field){
+  for(const offset of [2,4,6,8,10])for(const x of [3,-3,4,-4]){
+    const pos={x,z:start-offset}
+    if(offset!==2&&field.bank(pos.x,pos.z)<=.6)continue
+    if(!blocked(obstacles,pos,pos,.8))return pos
+  }
+  return null
+}
+
 function actor(kind, x, z, r = 0.39) {
   return {
     kind,
@@ -292,9 +303,7 @@ export class Game {
         return f.surfaceMaterialAt?.(x,z)??([0, 4, 5].includes(i) ? 'soil' : 'stone')
       },
     })
-    const spawn = [3, -3, 4, -4]
-      .map((x) => ({ x, z: start - 2 }))
-      .find((pos) => !blocked(this.obstacles, pos, pos, 0.8))
+    const spawn = crateSpawn(this.obstacles,this.field)
     this.crate = spawn
       ? Object.assign(this.environment.register('crate', spawn), { r: 0.64, kind: 'crate' })
       : null
