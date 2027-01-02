@@ -1,15 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {readFileSync} from 'node:fs'
-import {gunzipSync} from 'node:zlib'
 import * as T from 'three'
 import {Game} from '../src/jogo.js'
 import {fresh} from '../src/memoria.js'
 import {gameSpec} from '../game.js'
 import {sweepSolidContact} from '@travessia/engine/character-controller'
-import {rockVegetationPose,rockVegetationContact,rockVegetationContactOverhang} from '@travessia/engine/vegetation-contact'
+import {rockVegetationPose} from '@travessia/engine/vegetation-contact'
+import {stoneLods,rockVegetationContact,rockVegetationContactOverhang} from '../src/open-stone.js'
 import {vegetationPartGeometry} from '@travessia/engine/vegetation-catalogue'
-const pack=JSON.parse(gunzipSync(readFileSync(new URL('../../../engine/assets/vegetation.gz',import.meta.url)))).stone
+const pack={lods:stoneLods}
 const radius=gameSpec.projectiles.friendly.sweeps[0].radius
 const dt=1/60
 function visualTriangles(rock,lod=0){

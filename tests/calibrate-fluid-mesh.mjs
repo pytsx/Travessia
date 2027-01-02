@@ -3,6 +3,7 @@
 import {Vector3} from 'three'
 export function calibrateFluidMesh({source,rig,recipe,cell=.005}){
   if(!Number.isFinite(cell)||cell<.002||cell>.02)throw RangeError('Invalid calibration resolution')
+  source=source.detail??source
   const {points,indices,joints,weights}=source,segments=recipe.segments
   const byBone=new Map(segments.map((s,i)=>[s.from,i]))
   const owner=rig.skeleton.bones.map(b=>{for(let x=b;x;x=x.parent)if(byBone.has(x.name))return byBone.get(x.name);return 0})
@@ -11,7 +12,7 @@ export function calibrateFluidMesh({source,rig,recipe,cell=.005}){
   const a=new Vector3(),b=new Vector3(),c=new Vector3()
   for(let i=0;i<n;i++){
     const x=points[i*3],y=points[i*3+1],z=points[i*3+2]
-    keys.push([x,y,z].map(v=>Math.round(v*1e6)).join(','));minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y)
+    keys.push(source.recipe?i:[x,y,z].map(v=>Math.round(v*1e6)).join(','));minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y)
     const w=new Float64Array(segments.length);let sum=0
     for(let j=0;j<4;j++){const k=owner[joints[i*4+j]],v=weights[i*4+j];if(!Number.isFinite(v)||v<0||k===undefined)throw RangeError('Invalid authored skin');w[k]+=v;sum+=v}
     if(!(sum>0))throw RangeError('Unweighted skin vertex')
@@ -45,6 +46,19 @@ export function calibrateFluidMesh({source,rig,recipe,cell=.005}){
   for(const intersections of rays){
     intersections.sort((p,q)=>p.z-q.z)
     if(intersections.length%2)throw RangeError('Ambiguous fluid ray')
+    // A ray can cross nested folds (ears, knuckles). Integrate the
+    // oriented boundary, checking closure independently on every ray.
+    if(source.recipe){
+      const stack=[]
+      for(const hit of intersections){
+        if(!stack.length||stack.at(-1).sign===hit.sign){stack.push(hit);continue}
+        const start=stack.pop(),v=hit.sign*(hit.z-start.z)*cell*cell
+        integrated+=v;intervals++
+        for(let j=0;j<segments.length;j++)measured[j]+=v*(start.skin[j]+hit.skin[j])/2
+      }
+      if(stack.length)throw RangeError('Open fluid interval')
+      continue
+    }
     for(let i=0;i<intersections.length;i+=2){
       const lo=intersections[i],hi=intersections[i+1]
       if(lo.sign===hi.sign||hi.z<lo.z)throw RangeError('Ambiguous mesh interior')

@@ -64,7 +64,7 @@ export class Duel {
           used: false,
         }
         if (
-          Math.max(Math.abs(q.x), Math.abs(q.z)) > limit - 1 ||
+          (!g.open && Math.max(Math.abs(q.x), Math.abs(q.z)) > limit - 1) ||
           blocked(g.obstacles, p, q, p.r - 0.01) ||
           dist(q, b) < 2 ||
           this.nodes.some((n) => dist(n, q) < 3) ||

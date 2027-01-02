@@ -1,3 +1,6 @@
+import {characterFitting} from './character-fitting.js'
+import {openBodyEditor} from '@travessia/engine/body-editor'
+import {bodyRecipe} from '@travessia/engine/body-factory'
 import {production} from './adventure-content.js'
 import {DEFAULT_CLOUD_PREFERENCE} from '@travessia/engine/spatial-sky'
 import {sweepSolidContact} from '@travessia/engine/character-controller'
@@ -10,10 +13,15 @@ import { gameSpec } from '../game.js'
 import { monitor } from '@travessia/engine'
 import { prepare, mount, lookInput, controller } from '@travessia/engine'
 import { chart } from './carta.js'
+import {minerals,sealCost,teacherFor} from './open-world.js'
+import {openWorkshop} from './open-workshop.js'
+import {interactionCanvas} from './interaction-canvas.js'
+import {plantPlacement} from './plant-placement.js'
+import {openChart} from './open-chart.js'
 import {availableClimateMapLayers,captureClimateMap,climateMapLegend} from './carta-clima.js'
 import { newSeed } from './relevo.js'
-import cover from '../assets/capa.webp'
-import { castURI, skyURI, atlas } from './arte.js'
+import {titleArt} from './procedural-title.js'
+import {atlas} from './arte.js'
 import { icon, crest } from './icons.js'
 import { View } from './render.js'
 import { unlockChapters, gifts, starters } from './dons.js'
@@ -44,7 +52,10 @@ const label = (el, text) => {
   if (el.textContent !== text) el.textContent = text
 }
 const style = document.documentElement.style
-for (const [k, src] of Object.entries({ cover, sky: skyURI, cast: castURI }))
+const titleImages = titleArt()
+const castPortraits = new Image()
+castPortraits.src = titleImages.cast
+for (const [k, src] of Object.entries(titleImages))
   style.setProperty('--' + k, 'url("' + src + '")')
 $('crest').innerHTML = crest
 $('expand').innerHTML = icon('expand')
@@ -210,6 +221,16 @@ function paragraph(text, cls = '') {
   panel.append(p)
   return p
 }
+const contextLayer = interactionCanvas()
+let selectedIntent = null, planting = null
+const shelterObject = {}
+
+function clearContext(){
+  contextLayer.clear()
+  planting?.dispose()
+  planting=null
+  selectedIntent=null
+}
 function clearControls() {
   game?.voxelPreview?.clear();touch?.cancel()
   session.suspend()
@@ -252,7 +273,10 @@ function finishRank(){
   clearControls();session.blockPad();skipUntil=performance.now()+160
   if(reveal)audio.suspend(false)
   if(releaseMarker&&earned&&reveal)game.releaseRank(earned.id,earned.to)
-  if(reveal)view.draw(0,null,audio.speaking?audio.speaker:-1,audio.jaw())
+  if(reveal){
+    const speech=audio.speech()
+    view.draw(0,null,speech?audio.speaker:-1,speech)
+  }
   if(!rankSequence.blocked&&game&&!menu&&!building&&!film&&game.mode==='play'){
     audio.suspend(false);show('hud');if(caption)show('sub')
   }
@@ -274,12 +298,28 @@ function lock(pointerLock=!touch) {
   look.reset()
   activateViewport(canvas,{pointerLock})
 }
+async function editPlayer(initial,onApply,profile){
+  if(document.querySelector('.tr-body'))return
+  const tex=await images
+  if(!view){view=new View(canvas,tex,settings);view.pbrWorkerFactory=createBrowserPbrWorkerFactory(pbrWorkerSource)}
+  view.resize()
+  if(profile){
+    // Assemble the actual region for this profile. No gameplay tick, save,
+    // visit events or admission to the campaign before the user starts.
+    const visit=new Game(structuredClone(profile))
+    view.build(visit,true)
+  }
+  const world=characterFitting(view,!!profile,settings)
+  openBodyEditor({library:tex.actors,initial:initial??{model:gameSpec.character.model},onApply,world})
+}
 const pausePresentation=createSessionMenu({
-  resume:()=>resume(),gifts:()=>grimoire(pauseMenu),map:()=>showMap(pauseMenu),
+  body:()=>editPlayer(game.data.bodyRecipe,recipe=>view.applyBody(recipe)),
+  resume:()=>resume(),gifts:()=>grimoire(pauseMenu),map:()=>showMap(pauseMenu),backpack:()=>backpack(),
   atlas:()=>atlasMenu(game.data,pauseMenu),controls:()=>controls(pauseMenu),
   settings:()=>options(pauseMenu),diagnostics:()=>monitor.download(),voxelSnapshot:()=>exportVoxelTerrainFromPause(),home:()=>home()
 })
 function modal(title, overline, back, css = '') {
+  clearContext()
   const presentation=typeof title==='object'?pausePresentation.present(title):null
   if(presentation){title=presentation.title;overline=presentation.subtitle}
   else pausePresentation.clear()
@@ -300,6 +340,7 @@ function modal(title, overline, back, css = '') {
   return presentation
 }
 function close() {
+  clearContext()
   pausePresentation.clear()
   menu = false
   previous = null
@@ -372,15 +413,15 @@ function home() {
   if(sessionPhase()==='idle'){homePrepare();homeCommit();homeRelease();homeAudio();homePresent();return}
   lifecycle.dispatch('exit')
 }
-function entry(free) {
+function entry(free,openWorld=false) {
   audio.start()
   modal(
-    free ? 'Modo livre' : 'Campanha',
-    free ? 'Todos os reinos' : 'Uma jornada em oito capítulos',
+    openWorld?'Mundo aberto':free ? 'Modo livre' : 'Campanha',
+    openWorld?'Sobrevivência · Oito dimensões':free ? 'Todos os reinos' : 'Uma jornada em oito capítulos',
     home,
   )
   paragraph(
-    free
+    openWorld?'Golpeie árvores e rochas com a espada. Use o esquerdo para colher ervas e o direito para preparar uma intenção secundária. Abra a mochila com R e construa com B antes da noite. A carta (Tab) indica o rumo da ponte e da história.':free
       ? 'Viaje entre regiões pelo atlas. As escolhas e o progresso da campanha ficam guardados.'
       : 'O Eco roubou sua voz. Desça ao Inferno, atravesse o Purgatório e recupere seu nome entre as estrelas.',
   )
@@ -407,7 +448,7 @@ function entry(free) {
           .join('') +
         '</select>',
     )
-  if(!custom&&!campaign&&!free){
+  if(!custom&&!campaign&&!free&&!openWorld){
     $('choices').insertAdjacentHTML('beforebegin',`
       <label for="worldHistory">Formação do novo mundo</label>
       <select id="worldHistory"><option value="1">Gênese de mundos vivos</option><option value="0">Paisagem clássica</option></select>
@@ -421,17 +462,29 @@ function entry(free) {
     $('worldHistory').onchange=()=>{$('formationOptions').hidden=$('worldHistory').value!=='1'}
     $('genesisProof').onclick=()=>{$('worldSeed').value='234890';$('worldAge').value='100000'}
   }
+  const customize=button('Editar corpo',null)
+  $('choices').before(customize)
+  const drafts=new Map()
   const field = $('name')
   field.value = profiles[0] || 'Dante'
   for (const name of profiles) $('profiles').append(new Option(name, name))
   function refresh() {
     const name = clean(field.value),
-      profile = openCampaignSlot(name, free),
+      profile = openCampaignSlot(name, free, openWorld),
       slot = profile.value,
       choices = $('choices')
     choices.replaceChildren()
+    let draft=drafts.get(name)??slot?.bodyRecipe
+    if(draft)try{draft=bodyRecipe(draft)}catch{draft=undefined}
+    function describe(){
+      customize.textContent=draft?'Editar corpo · '+draft.body.height.toFixed(2).replace('.',',')+' m':'Editar corpo'
+    }
+    describe()
+    customize.onclick=()=>editPlayer(draft,recipe=>{draft=recipe;drafts.set(name,recipe);describe()},slot&&!slot.done?slot:fresh(name,free,openWorld))
     const start = (data) => {
       profile.admit(data)
+      if(draft)data.bodyRecipe=draft
+      else delete data.bodyRecipe
       data.difficulty = Number($('diff').value)
       if (free) atlasMenu(data, () => entry(true))
       else begin(data)
@@ -446,9 +499,9 @@ function entry(free) {
     }
     if (!free || !slot) {
       button(
-        free ? 'Escolher destino' : slot ? 'Recomeçar a campanha' : 'Iniciar campanha',
+        openWorld?(slot?'Criar outro mundo':'Entrar na Selva'):free ? 'Escolher destino' : slot ? 'Recomeçar a campanha' : 'Iniciar campanha',
         () => {
-          const s = fresh(name, free)
+          const s = fresh(name, free,openWorld)
           if($('worldHistory')?.value==='1'){
             const seed=$('worldSeed'),age=$('worldAge')
             if(!seed.reportValidity()||!age.reportValidity())return
@@ -456,10 +509,11 @@ function entry(free) {
             Object.assign(s,campaignFormation(root,age.value===''?undefined:age.valueAsNumber))
           }
           if (!free) s.origin = $('origin').value
+          if(draft)s.bodyRecipe=draft
           s.difficulty = Number($('diff').value)
           if (slot && !slot.done) {
-            modal('Recomeçar?', 'Campanha de ' + name, () => entry(free))
-            paragraph('O progresso desta campanha será substituído ao entrar na selva.')
+            modal('Recomeçar?', (openWorld?'Mundo de ':'Campanha de ') + name, () => entry(free,openWorld))
+            paragraph(openWorld?'O novo mundo substituirá os abrigos, dons e recursos deste perfil.':'O progresso desta campanha será substituído ao entrar na selva.')
             button('Recomeçar', () => begin(profile.admit(s)), true)
           } else start(s)
         },
@@ -480,11 +534,148 @@ function entry(free) {
     'muted',
   )
 }
+function worldMap(back,wide=false){
+  const g=game,w=g.open
+  modal(g.region.name,wide?'Dimensão · 11,2 × 11,2 km':'Arredores · Recursos e cabanas',back,'wide local-map')
+  const grid=document.createElement('div'),aside=document.createElement('div')
+  grid.className='map-grid'
+  grid.append(openChart(g,wide),aside);panel.append(grid)
+  const info=document.createElement('p')
+  info.textContent='X '+Math.round(g.p.x)+' · Z '+Math.round(g.p.z)+' · '+(wide?'Todas as bordas se encontram. Atravesse apenas pelas pontes.':'Marrom indica árvores, dourado indica rochas e verde indica arbustos. ✧ Cabana · ⌂ Abrigo')
+  aside.append(info)
+  button(wide?'Ver arredores':'Ver dimensão',()=>worldMap(back,!wide),false,aside)
+  for(const [track,name] of [
+    ['story','História'],['bridge',g.i===7?'Santuário ao norte':'Ponte norte'],
+    ...(g.i?[['return','Ponte leste · Voltar']]:[]),
+    ...(g.field.forest?[['witch','Cabana mais próxima']]:[]),
+    ...(w.level.camp?[['shelter','Meu abrigo']]:[]),['none','Explorar sem guia'],
+  ]){
+    button((track===w.track?'◇ ':'')+name,()=>{
+      w.state.track=track;g.save();resume()
+    },track===w.track,aside)
+  }
+}
+function startWorkshop(){
+  if(!game?.open||view.editor)return
+  paused=menu=true
+  clearContext()
+  release()
+  audio.suspend(true)
+  for(const id of ['overlay','hud','sub'])show(id,false)
+  canvas.style.cursor='crosshair'
+  view.editor=openWorkshop(view,canvas,()=>{
+    view.editor.dispose()
+    view.editor=null
+    game.save()
+    resume()
+  })
+}
+function suspendForContext(suspendAudio = true){
+  pausePrepare()
+  paused = menu = true
+  pausePresentation.clear()
+  release()
+  audio.suspend(suspendAudio)
+  for(const id of ['overlay','hud','sub'])show(id,false)
+}
+function runFromContext(action){
+  resume()
+  action()
+}
+function startPlanting(pointer){
+  if(!game.open.state.saplings)return
+  planting=plantPlacement(view,canvas)
+  const where=pointer??{clientX:innerWidth/2,clientY:innerHeight*.75}
+  // Bring the paused player's current camera up to date before raycasting.
+  view.draw(0,null)
+  const preview=position=>{
+    const proposal=planting.preview(position)
+    contextLayer.focus(proposal.reason??'Plantar muda · 1 muda','Esquerdo colocar · Direito ou Esc cancelar',!!proposal.at&&!proposal.reason)
+    return proposal
+  }
+  contextLayer.place({preview,back:backpack,commit:position=>{
+    const {at,reason}=preview(position)
+    if(at&&!reason&&planting.commit(at))resume()
+  }},where)
+  preview(where)
+}
+function backpack(){
+  clearContext()
+  const g = game, w = g.open, s = w.state
+  const tree = g.nearest(w.nodes.filter(o=>o.plant&&w.available(o)))
+  const items = [
+    {id:'wood', label:'Lenha', count:s.wood, icon:'▨', detail:'Madeira para erguer e editar abrigos.',
+      actions:[{label:'Construir', run:startWorkshop}]},
+    {id:'sapling', label:'Muda', count:s.saplings, icon:'♧',
+      detail:tree ? 'Plantio próximo · '+w.plantStatus(tree.plant) : 'Coloque em solo seco e livre.',
+      place:s.saplings?startPlanting:null},
+    {id:'herb', label:'Erva', count:s.herb, icon:'❧', detail:'Uma erva rende um bálsamo que recupera 35 de vida.',
+      actions:[{label:'Preparar bálsamo', detail:g.p.hp>=g.p.max?'Vida cheia':'1 erva · +35 vida',
+        disabled:!s.herb||g.p.hp>=g.p.max, run:()=>runFromContext(()=>w.heal())}]},
+    ...minerals.flatMap((name,i)=>{
+      if(i!==g.i&&!s.ore[i])return []
+      const local=i===g.i, sealed=s.seals.includes(i)
+      return [{id:'mineral-'+i,label:name,count:s.ore[i],icon:'◇',
+        detail:sealed?'Selo forjado · +6 de vida máxima':local?'O selo ajuda a abrir a passagem da dimensão.':'Minério de outra dimensão.',
+        actions:local&&!sealed?[{label:'Forjar selo',detail:sealCost+' '+name,
+          disabled:s.ore[i]<sealCost,run:()=>runFromContext(()=>w.forge())}]:[]}]
+    }),
+  ]
+  suspendForContext()
+  contextLayer.show({id:'backpack',title:'Mochila',note:g.region.name+' · Dia '+(1+Math.floor(s.time/gameSpec.world.daySeconds)),items,back:resume})
+}
+function witchMenu(witch){
+  const w = game.open, school = witch.home.school
+  const items = school.gifts.map(id=>{
+    const gift = gifts[id], rank = game.book.rank(id), offer = w.offer(witch,id)
+    const cost = offer.reason ?? (w.state.ore[offer.material]+'/'+offer.cost+' '+minerals[offer.material])
+    return {id,label:gift.name,icon:'✦',detail:cost,actions:[
+      {label:rank?'Evoluir dom':'Aprender dom',detail:cost,disabled:!offer.ready,run:()=>{
+        if(w.learn(witch,id))resume()
+      }},
+    ]}
+  })
+  if(witch.balm)items.push({id:'gift',label:'Colheita',icon:'❧',detail:'A bruxa separou uma erva para você.',
+    actions:[{label:'Receber erva',run:()=>{
+      if(!witch.balm)return
+      witch.balm=false;w.state.herb++;game.save();resume()
+    }}]})
+  suspendForContext()
+  contextLayer.show({id:'witch',title:school.name,note:'Bruxa '+school.sign+' · '+witch.task,items,back:resume})
+}
+function mouseTarget(){
+  if(voxelMode||dizimoVisit.visit)return null
+  const target = game.interact(true)
+  if(target&&!target.ritual)return target
+  const w = game.open
+  if(!target&&w?.sheltered&&w.night&&game.p.pitch<-.25)
+    return {o:shelterObject,text:'Abrigo · Dormir até o amanhecer'}
+  return null
+}
+function objectIntent(target){
+  if(!target)return null
+  const o=target.o,w=game.open
+  if(o.plant)return {label:'Ver crescimento',text:w.plantStatus(o.plant)}
+  if(o.material==='wood')return {label:'Examinar árvore',text:'A árvore fornece lenha e uma muda ao cair.'}
+  if(o.material==='ore')return {label:'Examinar rocha',text:'Mineral desta dimensão · '+minerals[game.i]}
+  if(o.material==='herb')return {label:'Examinar erva',text:'Colha a erva para preparar um bálsamo na mochila.'}
+  if(o.witch)return {label:'Conhecer a escola',text:o.home.school.gifts.map(id=>gifts[id].name).join(' · ')}
+  return null
+}
+function targetUsesWeapon(target){
+  const o=target?.o
+  return !!o&&(o.material==='wood'||o.material==='ore')
+}
+function interactWithTarget(target){
+  if(target.o===shelterObject)game.open.rest()
+  else game.use(target.o)
+}
 function showMap(back = resume, initialLayer = 'terrain') {
   if(game.p.swordAction){game.cancelStrike();game.p.swing=0}
   paused = true
   audio.suspend(true)
   game.save()
+  if(game.open)return worldMap(back)
   modal(game.region.name, game.connection?.active?'Carta regional de referência · trajeto da ponte':'Carta da região · 112 × 112 m', back, 'wide local-map')
   const available=availableClimateMapLayers(game)
   const grid = document.createElement('div')
@@ -593,7 +784,7 @@ function seedMenu(data, back) {
 }
 
 function atlasMenu(data, back) {
-  modal('Atlas da travessia', data.free ? 'Modo livre' : 'Campanha', back, 'wide')
+  modal('Atlas da travessia', data.openWorld?'Mundo aberto':data.free ? 'Modo livre' : 'Campanha', back, 'wide')
   paragraph(
     data.free
       ? 'Escolha uma região para viajar. Ao retornar, os inimigos já vencidos continuam ausentes.'
@@ -601,6 +792,11 @@ function atlasMenu(data, back) {
   )
   const grid = document.createElement('div')
   grid.className = 'cards'
+  if(data.openWorld){
+    const progress=Object.values(data.levels).filter(l=>l.storyComplete).length
+    paragraph('História · '+progress+'/8 capítulos　·　'+data.journey.seals.length+'/8 selos. A ponte norte leva à próxima dimensão e a do leste faz o caminho de volta.','muted')
+    if(data.journey.epilogue)button('Ler o desfecho',()=>dispatch('ending'),true)
+  }
   panel.append(grid)
   regions.forEach((r, i) => {
     const el = document.createElement('button')
@@ -619,6 +815,7 @@ function atlasMenu(data, back) {
       '</b>'
     if (data.stars?.includes(i)) el.querySelector('small').textContent += '  ✦'
     el.disabled = !data.free
+    if(data.openWorld)el.querySelector('small').textContent=minerals[i]+(data.journey.seals.includes(i)?' · Selo':'')
     el.onclick = () => {
       data.chapter = i
       begin(data)
@@ -674,9 +871,8 @@ function controls(back) {
     ['Interagir', 'E'],
     ['Atlas', 'M'],
     ['Carta da região', 'Tab'],
-    ['Pós-processamento', 'B'],
-    ['Alternar clima', 'G'],
-    ['Avançar 6 horas', 'H'],
+    ...(game?.open?[['Construção','B'],['Pós-processamento','Shift + B']]:[['Pós-processamento', 'B']]),
+    ...(game?.open?[['Mochila e construção','R']]:[['Alternar clima', 'G'],['Avançar 6 horas', 'H']]),
     ['Pausar', 'Esc ou P'],
     ['Pular cena', 'Espaço'],
   ]
@@ -777,6 +973,7 @@ function options(back) {
     panel.append(row)
     if(id==='cloudDetail'){cloudPending=paragraph('','muted');cloudPending.setAttribute('role','status');updateCloudPending()}
   }
+  if(geologyStudyAvailable&&back===home)button('Afloramentos · estudo',geologyStudyMenu)
   button('Controles', () => controls(() => options(back)))
   button('Voltar', back, true)
 }
@@ -786,7 +983,7 @@ function credits() {
     'Adaptação livre da obra de Dante Alighieri. Os confrontos e o Eco foram criados para esta jornada. O texto das falas é original.',
   )
   paragraph(
-    'Motor 3D Three.js · Corpos e movimentos Quaternius · Terreno e vegetação Poly Haven (CC0) · Síntese embarcada Piper Faber · ONNX Runtime · MediaPipe · Tipos Cinzel e Inter. Ilustrações, trilha, efeitos e vozes produzidos com IA.',
+    'Travessia · Three.js e Rapier. O jogo gera os cenários, corpos, materiais, ilustrações e movimentos por código. A trilha, os efeitos e as falas usam síntese local.',
     'muted',
   )
   button('Obra e capítulos', () => {
@@ -819,7 +1016,6 @@ if (research.enabled&&!dedicatedVoxelMode&&!dedicatedDizimoMode&&!bridgeMode&&!s
   [ordinaryVoxelEntry.label,'compass',()=>begin(fresh('Dante · voxel',true),ordinaryVoxelEntry.entry)],
   [ordinaryFarVoxelEntry.label,'compass',()=>begin(fresh('Dante · voxel',true),ordinaryFarVoxelEntry.entry)],
   [ordinaryDizimoEntry,'sword',dizimoMenu])
-if(geologyStudyAvailable)items.splice(2,0,['Afloramentos · estudo','compass',geologyStudyMenu])
 function geologyStudyMenu(){
   modal('Afloramentos da Selva','Estudo experimental de formação nativa · sem salvamento',home)
   paragraph('A mesma semente 234890, história de 630 anos e percurso real. Compare a formação original, folhelho e tufo. O ombro rochoso forma no próprio leito antes da erosão, das árvores e dos obstáculos; não é uma rocha separada. A exposição mineral é uma aproximação óptica conservadora.')
@@ -869,6 +1065,8 @@ if (studioTest) items.unshift(['Jogar capítulo', 'sword', () => {
   begin(data)
 }])
 if (custom) items.splice(0, 2, ['Jogar cena', 'sword', () => begin(fresh('Dante', false))])
+if(!custom&&!campaign&&!studioTest&&!bridgeMode&&!dedicatedVoxelMode&&!dedicatedDizimoMode&&!motorTrainingPreview)
+  items.splice(0,0,['Mundo aberto','compass',()=>entry(false,true)])
 const highlight = (b) => {
   for (const item of $('menu').children) item.classList.toggle('active', item === b)
 }
@@ -886,12 +1084,12 @@ function grimoire(back = resume) {
   const book = game.book
   modal(
     'Livro dos dons',
-    'Os dons evoluem durante a travessia',
+    game.open?'Prática e escola das bruxas':'Os dons evoluem durante a travessia',
     back,
     'wide grimoire',
   )
   paragraph(
-    game.data.free
+    game.open?'Usos com efeito reduzem o custo de mana. Ao atingir o terceiro grau, leve o material pedido à bruxa que conhece seu dom. Procure as cabanas na Selva ou no Éden.':game.data.free
       ? 'Experimente todos os dons e evolua com derrotas reais. Este perfil é independente da campanha.'
       : game.defeatMastery?'Derrotas conquistadas com um dom útil no combate aprimoram sua proficiência. As memórias antigas continuam guardadas.':'A prática bem-sucedida faz cada dom evoluir naturalmente. As memórias conquistadas continuam guardadas.',
   )
@@ -914,8 +1112,8 @@ function grimoire(back = resume) {
       '</b><div></div><small></small></div>'
     const desc = row.lastElementChild
     desc.children[1].textContent = rank
-      ? gift.desc + ' Direito · ' + gift.alt
-      : 'Desbloqueio · ' + regions[unlockChapters[i]].name
+      ? gift.desc + (game.open&&rank===1?' Nível II · ':' Direito · ') + gift.alt
+      : game.open?'Aprenda com '+teacherFor(id).name+' · 1 '+minerals[Math.max(0,i-2)]:'Desbloqueio · ' + regions[unlockChapters[i]].name
     if (rank) {
       const r = book.current(id)
       desc.lastElementChild.textContent =
@@ -923,14 +1121,15 @@ function grimoire(back = resume) {
       if (next||game.defeatMastery&&book.progress(id).need) {
         const hint = document.createElement('small')
         const practice = book.progress(id)
-        hint.textContent = game.defeatMastery?'Proficiência · '+practice.earned+'/'+practice.need+' · '+practice.defeats+' derrotas'+(practice.legacyCredit?' + '+practice.legacyCredit+' práticas anteriores':''):'Prática · ' + practice.earned + '/' + practice.need + ' · Próximo nível · ' + next.tip
+        hint.textContent = game.open?'Prática · '+practice.earned+'/'+practice.need+(next?' · '+teacherFor(id).name+' · '+(rank+1)+' '+minerals[i]:' · Última forma'):game.defeatMastery?'Proficiência · '+practice.earned+'/'+practice.need+' · '+practice.defeats+' derrotas'+(practice.legacyCredit?' + '+practice.legacyCredit+' práticas anteriores':''):'Prática · ' + practice.earned + '/' + practice.need + ' · Próximo nível · ' + next.tip
         desc.append(hint)
       }
     }
     list.append(row)
   }
   paragraph(
-    'Use qualquer dom desbloqueado mesmo sem um alvo; mana e recarga são consumidas normalmente. Segure o direito por 0,85 s para ampliar o poder. Custo e recarga aumentam em 60%. Laço + Raio encadeia descargas. Geada + Vendaval estilhaça. Geada + Brasa causa ruptura. Laço + espada fortalece o próximo corte. Aparar no instante do impacto restaura mana.',
+    (game.open?'A partir do nível II, segure o botão direito por 0,85 s para ampliar o poder. ':'Use qualquer dom desbloqueado mesmo sem um alvo. Mana e recarga são consumidas normalmente. Segure o direito por 0,85 s para ampliar o poder. ')+
+    'Custo e recarga aumentam em 60%. Laço + Raio encadeia descargas. Geada + Vendaval estilhaça. Geada + Brasa causa ruptura. Laço + espada fortalece o próximo corte. Aparar no instante do impacto restaura mana.',
     'muted',
   )
   button('Voltar', back, true)
@@ -980,7 +1179,8 @@ function pausePresent() {
   // no automatic world reconstruction or rendering work at bridge arrival.
   if(view?.applyCloudPreference())view.draw(0.016,film)
   const actions=[['resume','Continuar',true],...(!film&&!voxelMode&&!dizimoPreviewMode?[
-    ['gifts','Livro dos dons',false],['map','Carta da região',false]
+    ...(game.open?[['backpack','Mochila e construção',false]]:[]),
+    ['gifts','Livro dos dons',false],['map','Carta da região',false],['body','Editar corpo',false]
   ]:[]),...(!voxelMode&&!dizimoVisit.visit?[['atlas','Atlas',false]]:[]),['controls','Controles',false],['settings','Opções',false],
     ['diagnostics','Exportar diagnóstico',false],...(game.voxelSelvaBlend?[['voxelSnapshot','Exportar terreno JSON',false]]:[]),['home','Voltar ao menu',false]]
   const presentation=modal({version:1,id:'pause',title:'Pausa',
@@ -1040,34 +1240,20 @@ function say(line, face) {
 function dialogue(d) {
   caption = null
   audio.silence()
-  modal('', '', finishTalk, 'dialog')
-  panel.querySelector('h2').remove()
-  panel.querySelector('.eyebrow').remove()
-  const pic = document.createElement('div')
-  pic.className = 'portrait'
-  pic.style.backgroundPosition = (d.speaker % 3) * 50 + '% ' + Math.floor(d.speaker / 3) * 100 + '%'
-  panel.append(pic)
-  const title = document.createElement('div')
-  title.className = 'eyebrow'
-  title.textContent = d.who
-  panel.append(title)
-  const line = paragraph(d.line)
-  audio.say(d.line, d.speaker)
-  const answers = document.createElement('div')
-  panel.append(answers)
-  for (const answer of d.answers)
-    button(
-      answer.label,
-      () => {
+  suspendForContext(false)
+  function present(message, answers) {
+    const items = answers.map((answer,i) => ({id:'answer-'+i,label:answer.label,icon:'‹›',detail:answer.label,
+      actions:[{label:'Responder',run:()=>{
         game.answer(answer.choice)
-        line.textContent = answer.result
+        present(answer.result,answer.choice?[]:answers)
         audio.say(answer.result, d.speaker)
-        if (answer.choice) answers.replaceChildren()
-      },
-      false,
-      answers,
-    )
-  button('Encerrar conversa', finishTalk, true)
+      }}]}))
+    items.push({id:'farewell',label:d.who,icon:'◇',detail:'Conversa',actions:[{label:'Despedir-se',run:finishTalk}]})
+    contextLayer.show({id:'dialogue',title:d.who,note:'Conversa',message,items,back:finishTalk,
+      portrait:{image:castPortraits,index:d.speaker}})
+  }
+  present(d.line,d.answers)
+  audio.say(d.line, d.speaker)
 }
 function finishTalk() {
   audio.silence()
@@ -1080,6 +1266,7 @@ function toast(text, seconds = 2.6) {
   show('toast')
 }
 function dispatch(type, data) {
+  if(type==='witch')return witchMenu(data)
   if(type==='save'&&game?.geologyStudy)return
   if(type==='voxel-error'){modal('Prévia interrompida','Terreno volumétrico',null);paragraph(data);button('Voltar ao menu',home,true);return}
   if(type==='abilitySublevelChanged'){
@@ -1159,7 +1346,7 @@ function dispatch(type, data) {
     )
     stats(game.data)
     button(
-      'Retomar o capítulo',
+      game.open?'Voltar ao mundo':'Retomar o capítulo',
       () => {
         if(dizimoVisit.visit){restartDizimoVisit();return}
         if(bridgeMode) {view.bridgePrototype.restore().then(()=>{close();show('hud');lock()}).catch(loadError)}
@@ -1171,7 +1358,7 @@ function dispatch(type, data) {
     button('Menu principal', home)
   }
   if (type === 'ending') {
-    modal('De volta às estrelas', 'Fim da campanha', null)
+    modal('De volta às estrelas', game.open?'Desfecho da história':'Fim da campanha', game.open?resume:null)
     const s = game.data
     paragraph(
       s.name +
@@ -1191,6 +1378,10 @@ function dispatch(type, data) {
     )
     stats(s)
     audio.say(memory(s, 'end'), 4)
+    if(game.open){
+      button('Continuar explorando',resume,true)
+      return
+    }
     button(
       'Explorar em modo livre',
       () => {
@@ -1288,7 +1479,7 @@ async function buildLevel() {
   if(bridgeMode) await (await import('./bridge-prototype.js')).buildBridgePrototype(view,game)
   else {
     view.campaignBridge?.dispose();view.campaignBridge=null
-    connectionRuntime = !game.geologyStudy && !custom && !campaign && !studioTest && game.i<7 && !game.data.free ? await import('./campaign-bridge.js') : null
+    connectionRuntime = !game.open && !game.geologyStudy && !custom && !campaign && !studioTest && game.i<7 && !game.data.free ? await import('./campaign-bridge.js') : null
     const prepared = connectionRuntime?.prepareCampaignLink(game)
     await game.prepareMotion()
     game.prepareForestVisit()
@@ -1296,6 +1487,7 @@ async function buildLevel() {
     if (jobs) await prepare(jobs)
     if(prepared){view.campaignBridge=connectionRuntime.attachCampaignLink(view,game,prepared); const saved=connectionRuntime.readCampaignLink(game.data); if(saved&&view.campaignBridge.begin(saved)){show('hud');game.mode='play'}}
     if (game.geologyStudy||studioTest&&!production) game.mode = 'play'
+    else if(game.open)game.save()
     else if (!game.data.free && !view.campaignBridge?.active) cinema()
   }
   view.draw(0.016, film)
@@ -1375,14 +1567,14 @@ function hud(dt, now) {
     poison:!!g.creaturePoison?.active(p,'poison'),
     hit:p.hit>0,precision:!!g.view.aim,health:p.hp/p.max*100,mana:p.mana/100*100,energy:p.energy/100*100
   })
-  const pressure = g.mission.pressure
+  const pressure = g.open?.pressure??g.mission.pressure
   show('threat', !g.data.free && pressure)
   if (!g.data.free && pressure) {
     const next =
       g.mobs.length >= pressure.cap
         ? 'Limite de sombras no campo'
         : 'Reforços em ' + Math.ceil(g.waves.delay) + ' s'
-    label($('threat'), next + '　·　' + pressure.wave + ' por onda')
+    label($('threat'), g.open?(g.open.sheltered?'Sob abrigo':g.open.night?'Noite':'Dia')+' · '+Math.floor(g.climate.state.hour)+'h · '+g.open.state.wood+' lenha · '+g.open.state.ore[g.i]+' '+minerals[g.i]+' · R mochila':next + '　·　' + pressure.wave + ' por onda')
   }
   $('wound').style.opacity = woundOpacity(p.hurt, g.playerWound, settings.motion)
   $('cross').style.visibility = g.view.free || g.mount?.rider ? 'hidden' : ''
@@ -1405,12 +1597,15 @@ function hud(dt, now) {
     label(marker.lastElementChild, Math.round(d) + ' m')
     marker.style.opacity = d < 2.6 ? '0' : '1'
   }
-  const it = g.interact()
-  show('interact', !!it)
-  if (it) {
-    $('interact').firstElementChild.hidden = !!it.ritual
-    label($('interact').lastElementChild, it.text)
-  }
+  const aimed = mouseTarget()
+  if(selectedIntent?.object!==aimed?.o)selectedIntent=null
+  const it = aimed ? null : g.interact()
+  const secondary = objectIntent(aimed)
+  const defaultLabel=targetUsesWeapon(aimed)?(p.equipped==='sword'?'Esquerdo golpear':'Esquerdo lançar feitiço'):'Esquerdo interagir'
+  show('interact', false)
+  contextLayer.focus(aimed?.text ?? it?.text,
+    selectedIntent?'Esquerdo · '+selectedIntent.label:
+      aimed?defaultLabel+(secondary?' · Direito escolher intenção':''):it&&!it.ritual?'E interagir':'',!!selectedIntent)
   const fraction = p.charge || g.trial?.fraction || 0
   show('channel', fraction > 0)
   if (fraction) $('channel').firstElementChild.style.width = fraction * 100 + '%'
@@ -1526,7 +1721,9 @@ function hud(dt, now) {
   const equipped = gifts[p.equipped]
   label(
     $('handName'),
-    equipped
+    equipped&&g.open&&g.book.rank(p.equipped)===1
+      ? equipped.name+' · '+g.book.current(p.equipped).cost+' MP · Carga no nível II'
+      : equipped
       ? equipped.name +
           '  ·  ' +
           equipped.alt.split(' · ')[0] +
@@ -1548,7 +1745,7 @@ function hud(dt, now) {
             ? dashHelp+'  esquivar　·　Espaço  pular　·　M  atlas　·　Tab  mapa　·　V  câmera'
             : ''
   show('help', !!text && settings.hints && (g.i === 0 || g.data.free))
-  label($('help'), text)
+  label($('help'), g.open&&elapsed<17?'Esquerdo usar · Direito intenção · B construir · R mochila · Tab carta':text)
   return receipt
 }
 const actions = {
@@ -1568,7 +1765,7 @@ function selectSlot(number, delta = 0) {
     toast(
       id === 'sword'
         ? 'Espada · direito para defender e congelar'
-        : gifts[id].name + ' · ' + gifts[id].alt,
+        : gifts[id].name + ' · ' + (game.open&&game.book.rank(id)===1?'Carga no nível II':gifts[id].alt),
       1.6,
     )
   }
@@ -1587,6 +1784,8 @@ function canPlay() {
 }
 addEventListener('keydown', (e) => {
   const k = e.code
+  if(view?.editor){view.editor.keydown(e);return}
+  if(!browserShortcut(e)&&contextLayer.keydown(e)){e.preventDefault();session.blockKey(e,true);return}
   // Ctrl/Meta/Alt chords belong to the browser, including Ctrl+W. Do not
   // consume their keydown or arm a gesture from them.
   if (browserShortcut(e) || document.querySelector('dialog[open]')) { session.resetGestures();if(!browserShortcut(e))session.blockKey(e,true);return }
@@ -1639,6 +1838,9 @@ addEventListener('keydown', (e) => {
     return
   }
   if (!canPlay()) { session.resetGestures();session.blockKey(e,true);return }
+  if(game.open&&k==='KeyR'){if(!e.repeat)backpack();return}
+  if(game.open&&k==='KeyB'&&!e.shiftKey){if(!e.repeat)startWorkshop();return}
+  if(game.open&&(k==='KeyG'||k==='KeyH'))return
   if (/^(Digit|Numpad)[1-9]$/.test(k)) {
     if(voxelMode){
       if(game.voxelSelvaFar&&!e.repeat&&k.at(-1)==='2'&&game.voxelPreview?.selectSpell())left=right=false
@@ -1715,7 +1917,9 @@ addEventListener('keyup', (e) => {
   session.keyUp(e)
 })
 canvas.oncontextmenu = (e) => e.preventDefault()
+addEventListener('keyup',e=>view?.editor?.keyup(e))
 canvas.onmousedown = (e) => {
+  if(view?.editor)return
   if(touch&&canPlay()&&e.sourceCapabilities?.firesTouchEvents)return
   if(rankSequence.blocked){clearRankInput();session.blockPointer(e.button);e.preventDefault();return}
   if(session.pointerLatched(e.button))return
@@ -1724,6 +1928,29 @@ canvas.onmousedown = (e) => {
     return
   }
   if (!canPlay()){session.blockPointer(e.button);return}
+  const target = (e.button===0||e.button===2) && mouseTarget()
+  if(e.button===2&&target){
+    const intent=objectIntent(target)
+    if(intent){
+      left=false
+      selectedIntent=selectedIntent?.object===target.o?null:{...intent,object:target.o}
+      if(selectedIntent)contextLayer.focus(target.text,'Esquerdo · '+intent.label,true)
+      return
+    }
+  }
+  if(e.button===0&&!right){
+    if(selectedIntent?.object===target?.o&&selectedIntent){
+      toast(selectedIntent.text)
+      selectedIntent=null
+      return
+    }
+    selectedIntent=null
+    if(target&&!targetUsesWeapon(target)){
+      if(document.pointerLockElement!==canvas)lock(true)
+      interactWithTarget(target)
+      return
+    }
+  }
   session.setActive(true);if(!session.pointerDown(e.button))return
   if (document.pointerLockElement !== canvas) lock(true)
   if (e.button === 0 && !right) {
@@ -1787,6 +2014,7 @@ const application = {
       return false
     }
     session.setActive(canPlay())
+    if(!canPlay()&&!menu)contextLayer.focus()
     const playPad=session.gamepad(pad)
     if(rankSequence.blocked&&game&&!building&&!menu&&!film&&game.mode==='play'){
       if(document.hidden){rankSequence.frame(now,{visible:false});visible=false;return false}
@@ -1794,6 +2022,14 @@ const application = {
       if(!rankSequence.active)startRank(now)
       else if(pad.pressed(9)){interruptRank();visible=false}
       else rankSequence.frame(now)
+      return false
+    }
+    if(view?.editor){visible=false;return false}
+    if(contextLayer.active){
+      for(const [index,code] of [[1,'Escape'],[9,'Escape'],[0,'Enter'],[12,'ArrowUp'],[13,'ArrowDown'],[14,'ArrowLeft'],[15,'ArrowRight']]){
+        if(pad.pressed(index)){contextLayer.keydown({code});break}
+      }
+      visible=false
       return false
     }
     if ((menu || !game) && !building) pad.menu()
@@ -1878,11 +2114,13 @@ const application = {
       }
       return
     }
+    if((view?.editor||planting)&&!document.hidden){view.draw(planting?0:dt,null);return}
     if (paused && !building) view?.display.prepareProbe()
     if (visible && game && !building) {
       audio.weather?.(game.climate.state)
       monitor.mark('áudio')
-      view.draw(dt, film, audio.speaking ? audio.speaker : -1, audio.jaw())
+      const speech=audio.speech()
+      view.draw(dt, film, speech ? audio.speaker : -1, speech)
       audio.listen(game, view.cam)
       monitor.mark('áudio')
       if (canPlay()) hud(dt, now)

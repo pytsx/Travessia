@@ -1,7 +1,6 @@
 import { build } from 'esbuild'
 import { readFileSync as read, writeFileSync as write, readdirSync, existsSync } from 'node:fs'
 import { humanCredits } from '@travessia/engine/credits'
-import { actorMeshes } from '../optimize-actors.mjs'
 if (!existsSync('dist/vfx-tapes.json')) await import('./fixtures.mjs')
 const root = 'tools/vfx-lab/'
 const {
@@ -15,7 +14,6 @@ const {
   target: 'es2022',
   format: 'iife',
   loader: { '.gz': 'binary', '.webp': 'dataurl' },
-  plugins: [actorMeshes],
   metafile: true,
   define: { __TEST__: 'false' },
 })

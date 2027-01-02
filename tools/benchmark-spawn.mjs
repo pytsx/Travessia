@@ -1,6 +1,5 @@
 import './test-physics.mjs'
 // Run against either revision. Isolate CPU first visibility, excluding GPU and scene loading.
-import { actorMeshes } from './optimize-actors.mjs'
 import { build } from 'esbuild'
 import { writeFile, unlink } from 'node:fs/promises'
 const output = new URL('./.spawn-' + process.pid + '.mjs', import.meta.url)
@@ -40,7 +39,6 @@ try {
       }`,
     },
     loader: { '.gz': 'binary', '.webp': 'dataurl', '.mp3': 'dataurl' },
-    plugins: [actorMeshes],
     bundle: true,
     write: false,
     platform: 'node',

@@ -50,7 +50,10 @@ test('external Python adapter matches exact JS inference and wraps an importable
  assert.deepEqual(readTrainerResult(trainerRequestReceipt(request),JSON.parse(wrapped.stdout)).policy,readMotorPolicy(candidate))
 })
 
-test('Python evaluator runs two real Studio Rapier episodes for an exported candidate', {skip:python.status!==0,timeout:60000},()=>{
+// Test both sides of the residual gate. A stable walk can complete without
+// recruitment, whereas rear impact exercises the exported motor policy.
+for(const scenario of [condition('train',0),condition('train',2)])
+test('Python evaluator runs two real Studio Rapier episodes · '+scenario.kind, {skip:python.status!==0,timeout:60000},()=>{
  const request=makeTrainerRequest(study(),scenario)
  const candidate={...p,generation:p.generation+1,weights:p.weights.map((w,i)=>i===0?w+.001:w)}
  const result=spawnSync('python3',['tools/motor/trainer_exchange.py','rollout'],{
@@ -62,5 +65,14 @@ test('Python evaluator runs two real Studio Rapier episodes for an exported cand
  assert.equal(pair.A.ticks,900);assert.equal(pair.B.ticks,900)
  assert.equal(pair.A.impacts,1);assert.equal(pair.B.impacts,1)
  assert.equal(pair.A.fallback,false);assert.equal(pair.B.fallback,false)
- assert.equal(pair.A.active,0);assert.ok(pair.B.active>0)
+ assert.equal(pair.A.active,0)
+ if(scenario.kind==='walk'){
+   assert.equal(pair.B.active,0)
+   assert.ok(pair.A.returnTick>0)
+   assert.equal(pair.A.returnTick,pair.B.returnTick)
+   assert.equal(pair.A.mm,pair.B.mm)
+ }else{
+   assert.ok(pair.B.active>0)
+   assert.ok(pair.A.returnTick>0&&pair.B.returnTick>0)
+ }
 })

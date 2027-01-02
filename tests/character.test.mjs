@@ -185,9 +185,9 @@ test('Rapier: terreno inclinado conserva apoio e não transporta jogador para o 
   } finally {world.dispose()}
 })
 
-test('Malha Quaternius completa e compacta, com pesos válidos e solo comum', () => {
-  for (const name of ['humano-m','humano-f']) {
-    const source=JSON.parse(gunzipSync(readFileSync('engine/assets/'+name+'.gz')))
+test('Malha procedural compacta, com pesos válidos e solo comum', async () => {
+  const {generatedCast}=await import('../engine/src/body-cast.js')
+  for (const source of Object.values(await generatedCast())) {
     const {points,weights,joints,indices,rig,eyes}=source
     assert.ok(points.length/3<8500)
     assert.ok(Math.max(...points.filter((_,i)=>i%3===1))>1.68)

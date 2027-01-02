@@ -34,6 +34,9 @@ test('reject mixed hosts and invalid anatomical or impulse settings before the l
   const fixture=world.studioRecipes.items[0].data
   for(const mutate of [
     d=>{d.npc.strength=181},d=>{d.npc.terrain='ice'},d=>{d.npc.recover=1},
+    d=>{d.articulation.recovery.obliqueRecovery=1},
+    d=>{d.articulation.recovery.trunkDamping.parallel=Infinity},
+    d=>{d.articulation.recovery.trunkDamping.staggered=-1},
     d=>{d.articulation.recovery.ramp=20},d=>{d.articulation.supports[0].halfLength=-1},
     d=>{d.articulation.segments[2].joint.gather=8},d=>{d.articulation.segments[0].mass=0},
     d=>{d.steps[0].action='pickup'},d=>{d.impulse=[1,2,3]},d=>{d.walk=[]},

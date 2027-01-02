@@ -2,7 +2,6 @@
 // output. Native bodyStage owns the same real Rapier, rig and renderer. Only
 // independently replay the authored document when comparing baseline/layer.
 import {build} from 'esbuild'
-import {actorMeshes} from './optimize-actors.mjs'
 import assert from 'node:assert/strict'
 let compiled
 export async function nativeBodyStageProbe(browser,{width=1000,height=640}={}){
@@ -17,7 +16,7 @@ export async function nativeBodyStageProbe(browser,{width=1000,height=640}={}){
     let current;
     globalThis.nativeBodyProof={reset(recipe,model,base,view){canvas.reviewView=view;let spec=previewRecipe(recipe);if(spec.impulse&&!spec.articulation)spec=previewRecipe(fitAnatomy(stage,model,recipe,spec));stage.reset(spec,model,base);current=stage.render();return current},
       advance(delta){stage.advance(delta);current=stage.render();return {row:current,png:canvas.toDataURL(),gl:canvas.getContext('webgl2').getError()}},dispose(){stage.dispose()}};
-  `,resolveDir:process.cwd()},format:'esm',bundle:true,minify:true,target:'es2022',write:false,plugins:[actorMeshes],define:{__TEST__:'true'},loader:{'.gz':'binary','.webp':'dataurl'}})
+  `,resolveDir:process.cwd()},format:'esm',bundle:true,minify:true,target:'es2022',write:false,define:{__TEST__:'true'},loader:{'.gz':'binary','.webp':'dataurl'}})
   const {outputFiles:[bundle]}=await compiled
   const page=await browser.newPage({offline:true,viewport:{width:Math.ceil(width),height:Math.ceil(height)}}),errors=[],requests=[]
   page.on('pageerror',error=>errors.push(error.message));page.on('console',m=>{if(m.type()==='error'||/GL_INVALID|GL_OUT_OF_MEMORY|CONTEXT_LOST_WEBGL/.test(m.text()))errors.push(m.text())});page.on('request',r=>{if(/^https?:/.test(r.url()))requests.push(r.url())})

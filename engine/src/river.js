@@ -71,10 +71,12 @@ export function* riverValleySteps(spec, generate) {
   const bridge = (x, z) => Math.abs(x) <= 2.05 && Math.abs(z - crossing) <= 8
   const stair = (x, z) => (Math.abs(z - crossing) < 8 ? Math.max(0, Math.abs(x) - 2.05) : 4)
   const deck = (z) => 0.89 + 0.44 * Math.cos(((z - crossing) * Math.PI) / 16)
-  function sample(x, z) {
+  function sample(x, z, reach) {
     const edge = Math.max(Math.abs(x) - size[0]/2, Math.abs(z) - size[1]/2)
-    const r = bank(x, z)
-    const flank = ease((Math.abs(x) - 6) / 34)
+    // A streaming host can continue the very same valley beyond its authored
+    // bounds. Keep the relief noise in world space, including between rivers.
+    const r = reach ? reach.bank : bank(x, z)
+    const flank = ease((Math.abs(reach ? reach.lateral : x) - 6) / 34)
     const mountain =
       n(x / 24, z / 24) * 0.52 +
       n(x / 13, z / 13) * 0.26 +
@@ -89,14 +91,14 @@ export function* riverValleySteps(spec, generate) {
       ridge = mix(ridge,roundedRidge(rawRidge,ridgeRoundness),strength)
     }
     const detail = 0.13 * n(x / 3, z / 3) + 0.045 * n(x, z)
-    const grade = (crossing - z) * slope
+    const grade = (reach ? reach.rise : crossing - z) * slope
     let y =
       1.45 +
       grade +
       detail +
       mountain * (1.7 + flank * amplitude) +
       flank * (ridge * ridge * amplitude * 0.6 + 2.5)
-    const ramp = ease((edge + 7) / 21)
+    const ramp = reach ? 0 : ease((edge + 7) / 21)
     if (ridges === 'rings') y += flank * 2.5 * Math.sin(Math.hypot(x, z) * 0.36 + a)
     if (frozen) y = mix(0.68 + detail * 0.28, y, ease((Math.hypot(x, z + 7) - 16) / 20))
     if (ridges === 'waves') y += flank * 1.5 * Math.sin(0.17 * z + a)
@@ -104,10 +106,12 @@ export function* riverValleySteps(spec, generate) {
     y += ramp * (8 + amplitude * (0.84 + mountain))
     const plateau = Math.min(1, Math.hypot(x, z - end) / 9, Math.hypot(x, z - start) / 7)
     y = mix(1.45 + grade, y, ease((plateau - 0.46) * 1.85))
-    const bed = surface(x) + (frozen ? -0.13 : -0.69) + 0.08 * n(x / 3, z / 2)
-    const coast = surface(x) + 0.41 + 0.12 * n(x * 0.5, z * 0.5)
+    const level = reach ? reach.level : surface(x)
+    const bed = level + (frozen ? -0.13 : -0.69) + 0.08 * n(x / 3, z / 2)
+    const coast = level + 0.41 + 0.12 * n(x * 0.5, z * 0.5)
     let h = mix(bed, coast, ease((r + 1.4) / 2.35))
     h = mix(h, y, ease((r - 0.65) / 9))
+    if (reach) return h
     // Abutments meet the arched deck. Water continues beneath the span.
     const abut =
       ease((Math.abs(z - crossing) - 5.4) / 2.25) *
@@ -189,7 +193,8 @@ export function* riverValleySteps(spec, generate) {
     ...world,
     // Presentation-only analytic extension. Physics and authored terrain still
     // read the immutable sampled bed, including clamped bounds.
-    visualSample: sample,
+    visualSample: (x,z) => sample(x,z),
+    valleySample: sample,
     crossing,
     river,
     radius,

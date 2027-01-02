@@ -213,7 +213,9 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
     }
     // If the body rolls back after losing the feet, remeasure the
     // posture instead of driving the old squat into a new support plane.
-    lost=(upper||low&&(!feet||stand>.5&&f.tilt>1))&&['transfer','extend','settle-up'].includes(stage)?lost+dt:0
+    const rolledBack=r.recovery.obliqueRecovery&&stage==='gather'&&upper&&stageTime>foldTime&&replant===1
+    const unstable=(upper||low&&(!feet||stand>.5&&f.tilt>1))&&['transfer','extend','settle-up'].includes(stage)
+    lost=rolledBack||unstable?lost+dt:0
     if(lost>.24){
       for(const p of parts)if(p.joint){
         const current=f.joints.find(j=>j.id===p.s.id)
@@ -335,7 +337,18 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
     // A second bound on the external balancing moment, independent of
     // how many contacts a compound limb can report. Even with all four
     // limbs loaded, allow at most 45% of weight times root height.
-    const torque=diff.multiplyScalar(weight*height*3).addScaledVector(ang,-weight*.35)
+    // Dissipate trunk rotation as the hands release. A staggered base
+    // adds a longer sagittal lever and needs slightly more damping.
+    // The loaded joints still set the same bound on available torque.
+    // Authored motion documents keep their original damping when the
+    // fitted pair is absent, including deterministic recorded impacts.
+    const fitted=r.recovery.trunkDamping?.[split?'staggered':'parallel']??.35
+    // In a prone oblique fall the upper body must roll onto the palms.
+    // Ease the extra braking as the lateral impulse takes over.
+    // A split base already supplies a lever for lateral rotation.
+    const roll=face<0?0:split||!r.recovery.obliqueRecovery?smooth((Math.abs(lateral)-.1)/.3):smooth((Math.abs(lateral)-.45)/.35)
+    const damping=mix(fitted,.35,roll)
+    const torque=diff.multiplyScalar(weight*height*3).addScaledVector(ang,-weight*damping)
       .clampLength(0,Math.min(limit,weight*height*((stand>0||stage==='extend') ? .40:.45))).multiplyScalar(progress*dt*r.control*r.recovery.strength)
     assistNm=torque.length()/dt
     chest.body.applyTorqueImpulse(torque.clone().multiplyScalar(.45),true)
@@ -411,7 +424,11 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
       if(arms&&b){
         let target=mix(joint(b.start),joint(b.yieldTo),bend)
         if(direction<-.35)target=a==='shoulder'?(i===0 ? .66:i===2?p.sign*.38:0):0
-        else if(Math.abs(lateral)>.4)target=a==='shoulder'?(i===0?-.76:i===2?p.sign*.55:0):0
+        else if(Math.abs(lateral)>.4){
+          // Keep the bracing hand closer to the shoulder during roll.
+          const spread=r.recovery?.obliqueRecovery ? .40:.55
+          target=a==='shoulder'?(i===0?-.76:i===2?p.sign*spread:0):0
+        }
         if(direction>.5&&a==='shoulder'&&i===0)target=mix(-1.32,-.64,bend)
         if(a==='elbow'&&direction<.5)target=.45
         aim=mix(value,target,recruit)

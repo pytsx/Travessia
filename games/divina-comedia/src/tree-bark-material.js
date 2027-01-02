@@ -74,16 +74,16 @@ const scenes=new WeakMap()
 // One small pool per scene; at most two optical profiles (shared tree
 // variants). The generator supplies identical seed/density/warp parameters
 // to its plate geometry and this material. Never acquire per tree/LOD.
-export function campaignBarkMaterial(scene,clock,wind,input={},weathered=false,junction=false,ultraView=null,mossView=null,structural=false,water=null){
+export function campaignBarkMaterial(scene,clock,wind,input={},weathered=false,junction=false,ultraView=null,mossView=null,structural=false,water=null,sharedPool=null){
   if(typeof junction!=='boolean'||junction&&!weathered)throw TypeError('Graft chart requires weathered wood')
   // One shared 512 bark set per species; trilinear mipmaps naturally
   // lower close optical detail at distance. Exposed wood stays 256.
   const quality=2,exposedQuality=1,recipe=campaignBarkRecipeFor(input,structural),recipeKey=JSON.stringify(recipe),key=recipeKey+(wind.coherentTree?'|wind:'+JSON.stringify(wind):'')+(junction?'|graft':'')+(ultraView?'|ultra':'')+(mossView?'|moss-array':'')+(water?'|relations':'')
   let state=scenes.get(scene)
-  if(!state){state={clock,wind,weathered,pool:surfacePool({budgetBytes:2*surfaceBytes(quality)+(weathered?surfaceBytes(exposedQuality):0)}),materials:new Map(),sources:new Map(),exposed:null};scenes.set(scene,state)}
+  if(!state){state={clock,wind,weathered,pool:sharedPool??surfacePool({budgetBytes:2*surfaceBytes(quality)+(weathered?surfaceBytes(exposedQuality):0)}),materials:new Map(),sources:new Map(),exposed:null};scenes.set(scene,state)}
   if(state.clock!==clock||state.weathered!==weathered||(!state.wind.coherentTree||!wind.coherentTree)&&state.wind!==wind)throw TypeError('Bark material scene wind mismatch')
   if(state.materials.has(key))return state.materials.get(key)
-  function maybeDispose(){if(!state.materials.size&&!state.sources.size&&!state.exposed){state.pool.dispose();scenes.delete(scene)}}
+  function maybeDispose(){if(!state.materials.size&&!state.sources.size&&!state.exposed){if(!sharedPool)state.pool.dispose();scenes.delete(scene)}}
   if(weathered&&!state.exposed){
     state.exposed=state.pool.acquire(exposedWoodRecipe,exposedQuality)
     const raw=state.exposed.material

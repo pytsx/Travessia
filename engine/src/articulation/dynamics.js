@@ -50,6 +50,13 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
         const p=profile[s.id];return !p||Object.getPrototypeOf(p)!==Object.prototype||Object.keys(p).length!==2||
           !Number.isFinite(p.displacedVolume)||p.displacedVolume<=0||!Number.isFinite(p.dragCoefficient)||p.dragCoefficient<0||p.dragCoefficient>3
       })))throw RangeError('Invalid articulated fluid profile')
+    // Keep the explicit fluid lease and calibrated drag. For generated bodies
+    // displace the integrated skin volume, including after a trunk split.
+    const anatomy=rig.source?.recipe?rig.source.physics:null
+    if(profile&&anatomy){
+      const mass=r.segments.reduce((sum,s)=>sum+s.mass,0)
+      for(const s of r.segments)profile[s.id].displacedVolume=anatomy.volume*s.mass/mass
+    }
     if(typeof aquaticRecovery!=='boolean'||aquaticRecovery&&(!profile||!r.recovery?.contactTransfer))
       throw RangeError('Aquatic recovery requires opt-in fluid and native loaded-response witness')
     const aquaticGate=aquaticRecovery?createAquaticRecoveryEligibility():null
@@ -174,18 +181,37 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
       p.target=0
     }
     let rising=0, floorY=0, height=0, boosted=false, prone
+    let landing
     function clearance(){
       // The COM can still be over a riser while both feet are on
       // another tread. Test the entire swept envelope at the loaded
       // base as well, without moving any body or skipping obstacles.
       if(standingAt(frame.center))return true
       if(!response)return false
+      // Feet can unload while pushing on the palms. Revalidate the
+      // entire path to the last reachable base with current obstacles.
+      if(landing){
+        landing.y=frame.center.y
+        if(landing.distanceTo(frame.center)<height&&standingAt(landing))return true
+        landing=null
+      }
       const feet=parts.filter(p=>p.pad&&frame.reactions.some(a=>a.id===p.s.id)&&frame.contacts.some(c=>c.id===p.s.id&&c.signed<=.002))
-      if(!feet.length)return false
+      if(!feet.length){
+        if(!rising||!r.recovery.obliqueRecovery)return false
+        for(const p of parts){
+          if(!p.loaded)continue
+          const over=position(p.body).setY(frame.center.y)
+          if(over.distanceTo(frame.center)<height&&standingAt(over)){landing=over;return true}
+        }
+        return false
+      }
       const mid=V()
       for(const p of feet)mid.addScaledVector(p.body.translation(),1/feet.length)
       mid.y=frame.center.y
-      if(mid.distanceTo(frame.center)<height&&standingAt(mid))return true
+      if(mid.distanceTo(frame.center)<height&&standingAt(mid)){
+        if(r.recovery.obliqueRecovery)landing=mid
+        return true
+      }
       return feet.length>1&&feet.some(p=>{
         const over=position(p.body).setY(frame.center.y)
         return over.distanceTo(frame.center)<height&&standingAt(over)
@@ -247,6 +273,7 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
       // before ordinary clearance, just like existing intent's attempt edge.
       const eligibility=aquaticGate?.current
       if(eligibility&&eligibility.decision!=='legacy'&&!aquaticGate.reserve(eligibility.generation))return false
+      landing=null
       if(!clearance())return false
       stable=missed=phase=rising=0
       state='rising'
@@ -302,6 +329,16 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
       const limit=Math.min(parts.reduce((n,p)=>n+(p.s.joint?.torque??0),0),mass*g*height*1.8)
       const torque=axis.normalize().multiplyScalar((error.w<0?-1:1)*angle*mass*height*32)
         .addScaledVector(trunkRate(root),-mass*height*(partner()?1.65:4)).clampLength(0,limit)
+      // Implicit angular damping in the rigid body's principal frame.
+      // Explicit damping can reverse the spin in one step on a narrow torso.
+      if(anatomy&&!partner()){
+        const axes=rotation(root).multiply(Q().copy(root.principalInertiaLocalFrame()))
+        const inertia=root.principalInertia()
+        const damping=power*t*mass*height*4
+        torque.applyQuaternion(axes.clone().invert())
+        for(const k of ['x','y','z'])torque[k]*=inertia[k]/(inertia[k]+damping)
+        torque.applyQuaternion(axes)
+      }
       const transfer=partner()
       if(transfer){
         torque.multiplyScalar(power*t*.27)
@@ -312,7 +349,8 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
       const push=V().copy(frame.velocity).setY(0).multiplyScalar(-3).clampLength(0,g*.35)
       // During extension the feet may land behind the mass center. Use
       // only the measured loaded patch, never the original world origin.
-      if(transfer && frame.margin!==null){
+      const outside=anatomy && frame.tilt<.25 && frame.velocity.length()<.16 && frame.margin<0
+      if((transfer||outside) && frame.margin!==null){
         const aim=frame.base.pressure.clone()
         if(frame.tilt<.35){
           const stance=V()
@@ -551,6 +589,22 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
         if(response&&state==='rising'&&(!reactions.some(a=>a.id===p.s.id)||
           !contacts.some(c=>c.id===p.s.id&&c.signed<=.002)))continue
         const point=position(p.body).addScaledVector(up,-p.s.radius*scale)
+        if(anatomy&&p.pad.halfLength){
+          // The rectangular sole can bear load along its length. Use only
+          // the range witnessed by the solver, inset by the patch radius.
+          const axis=V().set(0,0,1).applyQuaternion(p.body.collider(0).rotation())
+          let lo=Infinity,hi=-Infinity
+          for(const c of contacts)if(c.id===p.s.id&&c.signed<=.002){
+            const d=c.point.clone().sub(point).dot(axis)
+            lo=Math.min(lo,d);hi=Math.max(hi,d)
+          }
+          const radius=p.pad.radius*scale
+          if(hi-lo>2*radius){
+            feet.push({point:point.clone().addScaledVector(axis,lo+radius),radius},
+              {point:point.addScaledVector(axis,hi-radius),radius})
+            continue
+          }
+        }
         feet.push({point,radius:p.pad.radius*scale})
       }
       const base=supportBase(center,feet)

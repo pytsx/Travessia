@@ -1,22 +1,19 @@
 import { BufferGeometry, Mesh, Vector3 } from 'three'
 
-// Only the two audited Quaternius attachments have this gap between
-// eyelashes and brows. Share attributes and partition whole triangles once.
-// Never re-author a vertex, skin weight, bone or facial morph.
+// Procedural brows contain two islands and no eyelashes. Partition only
+// complete triangles and share their original attributes.
 function separateBrows(mesh, eyes) {
   const source = mesh?.geometry, points = source?.attributes.position
-  const gap = points?.count === 646 && source.index?.count === 2952 ? .0063 :
-    points?.count === 912 && source.index?.count === 4440 ? .01 : 0
-  if (!gap || !mesh.parent || eyes.length !== 2) return null
-  const above = eyes[0].position.y + gap
-  const part = i => points.getY(i) < above ? 0 : points.getX(i) > 0 ? 1 : 2
+  if (!source?.userData.proceduralBrows || !mesh.parent || eyes.length !== 2) return null
+  const above = eyes[0].position.y + .007
+  const part = i => points.getX(i) > 0 ? 1 : 2
   const bins = [[],[],[]], indices = source.index.array
   for (let i=0;i<indices.length;i+=3) {
     const a = indices[i], b = indices[i+1], c = indices[i+2], n = part(a)
     if (part(b) !== n || part(c) !== n) return null
     bins[n].push(a,b,c)
   }
-  if (bins.some(bin => !bin.length)) return null
+  if (bins.slice(1).some(bin => !bin.length)) return null
   const parts = bins.map(bin => {
     const g = new BufferGeometry()
     for (const [key,value] of Object.entries(source.attributes)) g.setAttribute(key,value)
@@ -84,7 +81,10 @@ export function bindFace(features = {}, { morphs, autoBlink = true, brows = true
   function apply(pose,time) {
     if (eyes.length) {
       const blink = autoBlink && time !== null ? blinkAt(time) : 0
-      animate(time,pose.jaw,Math.max(blink,pose.closure))
+      animate(time,pose.jaw,Math.max(blink,pose.closure),{
+        smile:pose.smile,cheek:pose.cheek,frown:pose.frown,stretch:pose.stretch,
+        press:pose.press,purse:pose.round,brow:pose.brow
+      })
       for (const pupil of pupils) {
         pupil.rotation.set(-pose.pitch,pose.yaw,0,'YXZ')
         pupil.position.set(0,0,.91).applyQuaternion(pupil.quaternion)

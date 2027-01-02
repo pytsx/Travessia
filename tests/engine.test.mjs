@@ -182,11 +182,12 @@ for (const id of ['titanic', 'divina-comedia']) {
       'ripples',
     ])
       assert.ok(inputs.includes('engine/src/' + part + '.js'))
+    for(const file of ['humano-f.gz','humano-m.gz','rostos.webp'])
+      assert.ok(!inputs.includes('engine/assets/'+file))
+    for(const module of ['body-factory','body-cast','procedural-human'])
+      assert.ok(inputs.includes('engine/src/'+module+'.js'))
     for (const file of [
-      'humano-f.gz',
-      'humano-m.gz',
       ...(id === 'titanic' ? [] : ['mocap.gz']),
-      'rostos.webp',
       id === 'titanic' ? 'water-motion.gz' : 'movimentos.gz',
     ])
       assert.ok(inputs.includes('engine/assets/' + file))

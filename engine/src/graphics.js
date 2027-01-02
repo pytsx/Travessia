@@ -219,6 +219,11 @@ export class Display {
   setQuality(profile) {
     this.resize(profile)
   }
+  // A close-up editing camera needs stable spatial detail while the
+  // gameplay optics and temporal history are paused.
+  presentEditor(scene,camera){
+    return renderSceneAtmosphere(scene,()=>renderWorld(scene,this.gl,camera,this.quality))
+  }
   present(scene, overlay, overlayCam, camera = this.cam) {
     if(typeof __TEST__!=='undefined'&&__TEST__&&this.atmosphereProof){
       const request=this.atmosphereProof;this.atmosphereProof=null

@@ -20,7 +20,7 @@ function support(g,where){
 function playerContacts(g,strike){
   const p=g.p
   if(g.mode!=='play'||!g.character||g.connection||p.hp<=0||p.deck||g.mount?.rider)return []
-  const feet=g.eye(p)-gameSpec.character.eye,dx=p.x-strike.point.x,dz=p.z-strike.point.z
+  const feet=g.eye(p)-(p.bodyPhysics?.eye??gameSpec.character.eye),dx=p.x-strike.point.x,dz=p.z-strike.point.z
   const distance=Math.max(0,Math.hypot(dx,dz)-p.r)
   if(distance>strike.radius||Math.abs(feet-strike.point.y)>2.2)return []
   const head=g.eye(p),above=point(p.x,head+30,p.z)

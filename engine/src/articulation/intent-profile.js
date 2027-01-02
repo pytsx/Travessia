@@ -2,6 +2,7 @@
 import { Vector3 } from 'three'
 import { protectiveBody } from './recipe.js'
 export function fitHumanoidIntentProfile(profile,rig,source){
+  source=source.detail??source
   const inverse=name=>rig.skeleton.boneInverses[rig.skeleton.bones.indexOf(rig.bones[name])]
   const head=profile.segments.find(s=>s.from==='neck_01')
   function bounds(names){
@@ -22,16 +23,23 @@ export function fitHumanoidIntentProfile(profile,rig,source){
   for(const pad of profile.supports){
     const foot=pad.bones[2]
     const {lo,hi}=bounds([foot,foot.replace('foot','ball')])
+    const sole=source.physics?.soles?.[foot.at(-1)]
+    if(sole){
+      // The loaded patch stops at the rolling edge of the toes.
+      lo.y=sole.floor
+      lo.z=sole.heel
+      hi.z=sole.toe
+    }
     const origin=new Vector3().setFromMatrixPosition(inverse(foot).clone().invert())
     pad.point=origin.setY(lo.y).setZ((hi.z+lo.z)/2).applyMatrix4(inverse(foot)).toArray()
-    pad.halfLength=(hi.z-lo.z)*.52
+    pad.halfLength=(hi.z-lo.z)*(sole ? .5 : .52)
   }
   for(const s of profile.segments){
     if(s.from.startsWith('thigh_'))s.joint.gather=-.75
     if(s.from.startsWith('calf_'))s.joint.gather=1.25
     if(s.from.startsWith('foot_'))s.joint.gather=-.44
   }
-  profile.recovery={strength:1,seconds:8,slope:.8,ramp:.75}
+  profile.recovery={strength:1,seconds:8,slope:.8,ramp:.75,obliqueRecovery:true,trunkDamping:{parallel:.455,staggered:.465}}
   return profile
 }
 

@@ -1,3 +1,6 @@
+import { fitCharacter } from './body-factory.js'
+import { bodyRecipe } from './body-recipe.js'
+import { validateBody } from './body-attributes.js'
 import { validatePractice } from './abilities.js'
 import {validateDefeatMastery} from './mastery.js'
 import { validateStrikeEnvelope } from './strike-envelope.js'
@@ -40,6 +43,8 @@ export function defineGame(data) {
   const { radius, height, maxStep, acceleration, jumpSpeed } = character
   requireField([radius, height, acceleration, jumpSpeed].every(n => Number.isFinite(n) && n > 0) &&
     height > 2 * radius && Number.isFinite(maxStep) && maxStep >= 0 && maxStep < height, 'character.capsule')
+  if (character.bodyRecipe !== undefined) bodyRecipe(character.bodyRecipe)
+  if (character.body !== undefined) validateBody(character.body)
   if (character.proportions != null) {
     const { width = 1, height = 1, depth = 1 } = character.proportions
     requireField([width, height, depth].every(n => Number.isFinite(n) && n > 0), 'character.proportions')
@@ -102,7 +107,9 @@ export function defineGame(data) {
 }
 
 export function spawnCharacter(spec, position) {
-  return humanoidBody({ r: spec.character.radius, ...position })
+  const actor=humanoidBody({ r: spec.character.radius, ...position })
+  const recipe=position?.bodyRecipe??spec.character.bodyRecipe
+  return recipe===undefined?actor:fitCharacter(actor,recipe)
 }
 
 // Game modules implement only the named objectives. Progress lives in the save.

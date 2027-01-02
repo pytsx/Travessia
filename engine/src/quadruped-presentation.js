@@ -7,9 +7,9 @@ const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x))
 const smooth=x=>{x=clamp(x);return x*x*(3-2*x)}
 const slots=['hand_l','foot_r','hand_r','foot_l']
 const modes=new Set(['walk','gallop','lunge','recover','seated','patrol','alert','chase','attack'])
-const defaults=Object.freeze({walkStride:.31,gallopStride:.92,walkStance:.76,gallopStance:.25,walkLift:.095,gallopLift:.17,hipHeight:.535,hipPitch:.77,frontBase:.59,rearBase:.115,frontWidth:.23,rearWidth:.17,spineA:.94,spineB:1.82,spineC:2.34,neck:.95,head:.18,hipTravel:.032,hipWave:.022,arcWave:.075,stretch:.045,gallopLead:.06})
+const defaults=Object.freeze({walkStride:.31,gallopStride:.92,walkStance:.76,gallopStance:.25,walkLift:.095,gallopLift:.17,hipHeight:.55,hipPitch:.77,frontBase:.59,rearBase:.115,frontWidth:.23,rearWidth:.17,spineA:.94,spineB:1.82,spineC:2.34,neck:.95,head:.18,hipTravel:.032,hipWave:.022,arcWave:.075,stretch:.045,gallopLead:.06})
 // The creature rest variant has longer arms and an open, extended stance.
-export const extendedCreatureProfile=Object.freeze({...defaults,seatedPalmSupport:true,walkStride:.5,walkPairLead:.035,gallopStride:1.45,walkStance:.73,gallopStance:.29,gallopFrontStance:.38,gallopRearBase:.20,gallopFrontPhase:.45,gallopDiagonalLead:.45,gallopHopHeight:.10,gallopFrontBase:.87,gallopLiftPower:1.45,rearSwingTrail:.24,rearSwingReach:.16,walkLift:.10,gallopLift:.21,hipHeight:.665,hipPitch:1.12,frontBase:.93,rearBase:-.22,frontWidth:.22,rearWidth:.15,spineA:1.36,spineB:1.68,spineC:1.98,neck:.92,head:.10,hipTravel:.075,hipWave:.04,arcWave:.10,stretch:.12,gallopLead:.16})
+export const extendedCreatureProfile=Object.freeze({...defaults,seatedPalmSupport:true,walkStride:.5,walkPairLead:.035,gallopStride:1.45,walkStance:.73,gallopStance:.29,gallopFrontStance:.38,gallopRearBase:.20,gallopFrontPhase:.45,gallopDiagonalLead:.45,gallopHopHeight:.10,gallopFrontBase:.87,gallopLiftPower:1.45,rearSwingTrail:.24,rearSwingReach:.16,walkLift:.10,gallopLift:.21,hipHeight:.618,hipPitch:1.12,frontBase:.93,rearBase:-.22,frontWidth:.22,rearWidth:.15,spineA:1.36,spineB:1.68,spineC:1.98,neck:.92,head:.10,hipTravel:.075,hipWave:.04,arcWave:.10,stretch:.12,gallopLead:.16})
 // Original distance-authored gait. No captured motion, trained model, actor
 // rule, AI or simulation decision. All dimensions are native model metres.
 export function quadrupedGait(distance,mode='walk',profile={}){
@@ -229,7 +229,11 @@ export function createQuadrupedPresentation({rig,bones=rig?.bones,mesh,floor,pro
        // Intermediate tips are diagnostic observations, not locked anchors.
        let resolved
        if(w>0){
-         resolved=self?.resolve()
+         // A pole correction rotates the wrist around its fixed support.
+         // Limit its angular velocity through the blend, as in locomotion.
+         const step=Math.max(0,elapsed-(restTransition.last??0))
+         restTransition.last=elapsed
+         resolved=self?.resolve({maxChange:Math.min(.45,8*step)})
          mesh.skeleton.update();let gap=Infinity
          for(let i=0;i<mesh.geometry.getAttribute('position').count;i++){
            mesh.getVertexPosition(i,scratch).applyMatrix4(mesh.matrixWorld)
@@ -320,7 +324,10 @@ export function createQuadrupedPresentation({rig,bones=rig?.bones,mesh,floor,pro
   const transfer=active?(family==='gallop'?1:.35)*Math.cos((g.phase-.61)*Math.PI*2):0
   const arch=g.flight?p.arcWave+.06*g.hop:0
   root.quaternion.copy(rootPose.quaternion).multiply(tilt(p.hipPitch+.045*transfer));root.updateMatrixWorld(true)
-  setHip(p.hipHeight+(p.gallopHopHeight??.060)*g.hop+p.hipWave*transfer-.045*attack-.055*prepare,p.hipTravel*transfer+.125*attack+.035*prepare)
+  const stanceHeight=active||p.seatedPalmSupport?p.hipHeight:Math.min(p.hipHeight,.49)
+  const ahead=parent.localToWorld(V(0,0,.25))
+  const rise=clamp((terrain(ahead.x,ahead.z)-terrain(actor.x,actor.z))/scale,0,.045)
+  setHip(stanceHeight+rise+(p.gallopHopHeight??.060)*g.hop+p.hipWave*transfer-.045*attack-.055*prepare,p.hipTravel*transfer+.125*attack+.035*prepare)
   for(const [n,a] of [['spine_01',p.spineA-arch*.5+p.stretch*(.025/.045)*transfer],['spine_02',p.spineB-arch+p.stretch*(.035/.045)*transfer],['spine_03',p.spineC-arch+p.stretch*transfer],['neck_01',p.neck+.12*prepare+.055*transfer],['Head',p.head+.22*attack+.18*prepare+.035*transfer]])
    setWorld(n,parentQ.clone().multiply(tilt(a)).multiply(bind[n]))
   const result={}

@@ -6,7 +6,7 @@ import { createFacialPresentation } from '@travessia/engine/facial'
 import { actorSpec } from './world.js'
 import { canvasBackbuffer } from './canvas-size.js'
 
-export function portrait(display, library, model, whole, angleValue) {
+export function portrait(display, library, model, angleValue) {
   const scene = new T.Scene()
   scene.background = new T.Color(0x24313e)
   const light = new T.DirectionalLight(0xffefdb,2.1)
@@ -14,11 +14,11 @@ export function portrait(display, library, model, whole, angleValue) {
   const rim = new T.DirectionalLight(0xccecff,2.8)
   rim.position.set(-3,2,-3)
   scene.add(light,rim,new T.HemisphereLight(0xfffafa,0xc1cee6,1.5))
-  const rig = humanCharacter(scene,library,actorSpec,{model})
+  const rig = humanCharacter(scene,library,actorSpec,{model,recipe:{model},closeup:true})
   const skin = new T.Color(model==='woman'?0xd7a17d:0xc58b66), hair = new T.Color(0x342328)
   fittedOutfit(rig,rig.source,{skin,hair,coat:new T.Color(0x266478),
-    trousers:new T.Color(0x243746),shoes:new T.Color(0x211f23),fullHead:whole})
-  const features = rig.face({hair,skin:whole ? undefined : skin})
+    trousers:new T.Color(0x243746),shoes:new T.Color(0x211f23),fullHead:false})
+  const features = rig.face({hair,skin})
   const face = createFacialPresentation(features,{autoBlink:false})
   const y = rig.source.eyes[0][1]-.012
   const {gl,cam} = display

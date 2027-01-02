@@ -7,8 +7,8 @@ import {resolve} from 'node:path'
 import {launchNativeAudioBrowser,newNativeAudioPage} from '../../../tools/native-browser-audio.mjs'
 const base=process.env.DIVINA_RELEASE_HTML??'dist/index.html'
 const research=process.env.DIVINA_RESEARCH_HTML??'dist/research-preview.html'
-const normal=['Campanha','Modo livre','Opções','Créditos']
-const experimental=['Campanha','Modo livre','Selva voxel (experimental)','Selva voxel · 24 m (experimental)','Guardas Dízimos (Max · experimental)','Opções','Créditos']
+const normal=['Mundo aberto','Campanha','Modo livre','Opções','Créditos']
+const experimental=['Mundo aberto','Campanha','Modo livre','Selva voxel (experimental)','Selva voxel · 24 m (experimental)','Guardas Dízimos (Max · experimental)','Opções','Créditos']
 const denied=['dizimo-body','heightfield-impact','brasa-impact','materialPlayground','voxelStreamed','voxelSelvaBlend','voxelSelvaFar','voxelSelvaStreamedNatural','voxelSelvaNatural','voxelSelvaFine','voxelSelva','voxelWorld']
 const fullPath=file=>pathToFileURL(resolve(file))
 const browser=await launchNativeAudioBrowser(chromium,{executablePath:process.env.CHROME_BIN||undefined,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']})

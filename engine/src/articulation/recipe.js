@@ -25,6 +25,9 @@ export function validateBodyDefinition(recipe,rig) {
   check(valid(r.control,0,1) && valid(r.lod?.near,0,1000) && valid(r.lod.far,r.lod.near,10000),'control/lod')
   if(r.recovery!==undefined){
     const c=r.recovery
+    check(c?.obliqueRecovery===undefined||typeof c.obliqueRecovery==='boolean','obliqueRecovery')
+    const damping=c?.trunkDamping
+    if(damping!==undefined)check(valid(damping?.parallel,0,1)&&valid(damping?.staggered,0,1),'trunkDamping')
     check(c?.contactTransfer===undefined||typeof c.contactTransfer==='boolean','contactTransfer')
     check(valid(c?.seconds,.5,12)&&valid(c.strength,0,1)&&valid(c.slope,.55,1)&&
       (c.ramp===undefined||valid(c.ramp,.3,Math.min(3,c.seconds))),'recovery')
@@ -155,9 +158,10 @@ function soleHeight(mesh, names) {
   return height
 }
 export function humanoidBody(rig,{hands=false,contacts=humanoidContactProfile,mesh}={}) {
+  const anatomy=rig.source?.recipe?rig.source.physics:null
   const r=base('pelvis','spine_01')
   segment(r,'pelvis','neck_01',null,30,.16)
-  const neck=segment(r,'neck_01',up().multiplyScalar(.225).applyQuaternion(
+  const neck=segment(r,'neck_01',up().multiplyScalar(anatomy?anatomy.height-anatomy.landmarks.neck_01[1]:.225).applyQuaternion(
     new Quaternion().setFromRotationMatrix(bind(rig,'neck_01'))).toArray(),'pelvis',5,.105,[1,0,0],-.58,.58)
   neck.shape='ball'
   for(const side of ['l','r']) {
@@ -168,11 +172,13 @@ export function humanoidBody(rig,{hands=false,contacts=humanoidContactProfile,me
       const inverse=bind(rig,c)
       const origin=new Vector3().setFromMatrixPosition(inverse.clone().invert())
       const normal=arm?[0,0,1]:up().transformDirection(inverse).toArray()
-      const point=arm?[0,0,-.035]:origin.setY(soleHeight(mesh,[c,id('ball')])).setZ(0).applyMatrix4(inverse).toArray()
+      const sole=!arm&&anatomy?.soles?.[side]
+      const point=sole?origin.set(sole.x,sole.floor,(sole.toe+sole.heel)/2).applyMatrix4(inverse).toArray():arm?[0,0,-.035]:origin.setY(soleHeight(mesh,[c,id('ball')])).setZ(0).applyMatrix4(inverse).toArray()
       segment(r,a,b,r.root,arm?2.5:7,arm?.046:.076,[1,0,0],-2,2)
       segment(r,b,c,a,arm?1.7:4,arm?.04:.056,[sign,0,0],arm?-.4:.01,2.65)
       segment(r,c,arm?id('middle_01'):id('ball'),b,arm?.7:1.15,arm?.036:.044,[1,0,0],-.85,.85)
-      if (!arm || hands) patch(r,bones,point,normal,sign,arm?.035:.055)
+      if (!arm || hands) patch(r,bones,point,normal,sign,sole?sole.radius:arm?.035:.055)
+      if(sole)r.supports.at(-1).halfLength=(sole.toe-sole.heel)/2
       r.sockets.push({id:c,bone:c,point:[0,0,0]})
     }
   }
@@ -183,6 +189,20 @@ export function humanoidBody(rig,{hands=false,contacts=humanoidContactProfile,me
     for(const d of contacts.segments) {
       const s=r.segments.find(s=>s.id===alias(d.id))
       if(s && d.radius!=null) s.radius=d.radius
+    }
+  }
+  const measured=anatomy?.segments
+  if(measured)for(const segment of r.segments){
+    const m=measured[segment.from]
+    if(m){segment.mass=m.mass;segment.radius=m.radius}
+    if(segment.joint){
+      // Geometric similarity to the 1.83 m bind pose. Muscle area × lever
+      // gives L³, gravitational stiffness L⁴ and sqrt(stiffness × inertia) L⁴·⁵.
+      const length=anatomy.height/1.83
+      const j=segment.joint
+      j.torque*=length**3
+      j.stiffness=Math.min(5000,j.stiffness*length**4)
+      j.damping*=length**4.5
     }
   }
   return validateBody(r,rig)

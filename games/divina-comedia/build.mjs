@@ -1,7 +1,7 @@
+import { humanCredits } from '@travessia/engine/credits'
 import {pbrEmbedding} from '../../tools/pbr-embedding.mjs'
 export {pbrEmbedding}
-import { humanCredits } from '@travessia/engine/credits'
-import { readFileSync as read, readdirSync } from 'node:fs'
+import { readFileSync as read } from 'node:fs'
 export const output = 'index.html'
 // The release never constructs an offline far worker. Research and tests
 // preserve the explicit far visits; other dedicated previews remain empty.
@@ -15,7 +15,9 @@ export const embedsVoxelFarWorker=args=>args.includes('--voxel-selva-streamed-fa
 export function assertResearchReleaseFence(metafile){
   const retained=new Set(Object.values(metafile.outputs).flatMap(output=>Object.entries(output.inputs)
     .filter(([,value])=>value.bytesInOutput>0).map(([path])=>path)))
+  const motionAssets=new Set(['movimentos.gz','mocap.gz'].map(file=>'engine/assets/'+file))
   const forbidden=[...retained].filter(path=>
+    /\.(mp3|webp|woff2|gz|glb|png|jpg)$/.test(path)&&!motionAssets.has(path)||path==='engine/src/stone-contact-mesh.js'||
     /^games\/divina-comedia\/src\/(research-runtime|dizimo-pilot|voxel-preview|voxel-streamed-preview|selva-voxel-[^/]+|material-playground)\.js$/.test(path)||
     /^engine\/src\/voxel-[^/]+\.js$/.test(path)||path==='voxel-far-embedded:worker'||path==='games/divina-comedia/src/motor-training-runtime.js'||path.startsWith('engine/src/articulation/research-v1/'))
   if(forbidden.length)throw Error('Pesquisa empacotada na Divina normal: '+forbidden.join(', '))
@@ -29,44 +31,16 @@ export async function voxelFarEmbedding(bundle,enabled){
   }}
 }
 export async function configure({ bundle, root }) {
-  // Only an explicit test build may replace neural inference. The normal
-  // production and ordinary --test artifact retain the exact real model.
   const fixture=process.argv.includes('--voice-fixture')
   if(fixture&&!process.argv.includes('--test'))throw Error('Voice fixture requires --test')
-  const payload=fixture?JSON.stringify({fixture:'deterministic-voice-v1'}):(await import('./tools/model.mjs')).payload
-  const synth = fixture?read(root+'/tests/voice-fixture.worker.js','utf8'):await bundle(root + '/src/voz.worker.js', {
-    format: 'iife',
-    define: { 'import.meta.url': 'self.location.href' },
-    plugins: [
-      {
-        name: 'inline-ort',
-        setup(b) {
-          b.onLoad({ filter: /ort-wasm-simd-threaded.mjs$/ }, ({ path }) => ({
-            contents: read(path, 'utf8')
-              .replaceAll('import.meta.url', JSON.stringify('file:///offline/ort.mjs'))
-              .replace(/if .isNode. isPthread = .*/, ''),
-          }))
-          b.onLoad({ filter: /ort.wasm.bundle.min.mjs$/ }, ({ path }) => ({
-            contents: read(path, 'utf8').replace(
-              'import(/*webpackIgnore:true*/e)',
-              "import('./ort-wasm-simd-threaded.mjs')",
-            ),
-          }))
-        },
-      },
-    ],
-    external: ['module', 'worker_threads', 'fs', 'path', 'crypto', 'url', 'node:*'],
-  })
+  const payload=JSON.stringify(fixture?{fixture:'deterministic-voice-v1'}:{voice:'formants-v1'})
+  const synth=fixture?read(root+'/tests/voice-fixture.worker.js','utf8'):await bundle(root+'/src/voz.worker.js',{format:'iife',platform:'browser'})
   const pbrWorker=await pbrEmbedding(bundle,!isolatedPreviewFlags.some(flag=>process.argv.includes(flag)))
   const farWorker=await voxelFarEmbedding(bundle,embedsVoxelFarWorker(process.argv))
-  const notes = readdirSync(root + '/docs/licencas')
-    .map((file) => read(root + '/docs/licencas/' + file, 'utf8'))
-    .join('\n\n')
-
   return {
-    notes: [notes, humanCredits, read('engine/licenses/Rapier.txt', 'utf8')].join('\n\n'),
+    notes: [humanCredits,read(root+'/docs/licencas/Three.txt','utf8'),read('engine/licenses/Rapier.txt','utf8')].join('\n\n'),
     head: '<script id="neural" type="application/json">' + payload + '</script>',
-    loader: { '.gz': 'binary', '.mp3': 'dataurl', '.webp': 'dataurl' },
+    loader: { '.gz': 'binary', '.webp': 'dataurl' },
 
     plugins: [
       farWorker,pbrWorker,

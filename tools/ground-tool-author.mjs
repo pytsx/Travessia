@@ -1,3 +1,6 @@
+import {workMotion} from './work-motion.mjs'
+import { motionRest } from '../engine/src/motion-rest.js'
+import { humanReference } from '../engine/src/procedural-human.js'
 // Offline authored pose calibration using the native female humanoid and
 // existing anatomical solver. No gameplay authority or runtime solver here.
 import * as T from 'three'
@@ -5,16 +8,16 @@ import {readFileSync,writeFileSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
 import {limbSolver} from '../engine/src/locomotion.js'
 const load=id=>JSON.parse(gunzipSync(readFileSync('engine/assets/'+id+'.gz')))
-const source=load('humano-f'),rig=source.rig,clip=load('movimentos').idle
+const skeleton=humanReference('woman').rig,rig=workMotion(skeleton),clip=load('movimentos').idle
 const v=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),q=()=>new T.Quaternion()
 const wp=b=>b.getWorldPosition(v()),wq=b=>b.getWorldQuaternion(q())
 const root=new T.Group();root.rotation.y=Math.PI
-const all=rig.map(([id,,p,r])=>{const b=new T.Bone();b.name=id;b.position.fromArray(p);b.quaternion.fromArray(r).normalize();return b})
+const all=motionRest(skeleton).map(([id,,p,r])=>{const b=new T.Bone();b.name=id;b.position.fromArray(p);b.quaternion.fromArray(r).normalize();return b})
 rig.forEach((row,i)=>(all[row[1]]||root).add(all[i]))
 const b=Object.fromEntries(all.map(x=>[x.name,x])),solve=limbSolver(),front=v(0,0,-1)
 const leg=['l','r'].map(side=>[b['thigh_'+side],b['calf_'+side],b['foot_'+side]])
 root.updateMatrixWorld(true)
-const footWorld=leg.map(a=>wp(a[2])),footRot=leg.map(a=>wq(a[2])),pelvis=wp(b.pelvis)
+const footWorld=leg.map(a=>wp(a[2])),footRot=leg.map(a=>wq(a[2])),pelvis=b.pelvis.parent.localToWorld(v(...rig[1][2]))
 const mount=new T.Group();mount.rotation.z=1.53;b.hand_r.add(mount)
 const arm=[b.upperarm_r,b.lowerarm_r,b.hand_r]
 const names=['root','pelvis','spine_01','spine_02','spine_03','clavicle_r','upperarm_r','lowerarm_r','hand_r','thigh_l','calf_l','foot_l','ball_l','thigh_r','calf_r','foot_r','ball_r']

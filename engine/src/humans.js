@@ -1,12 +1,15 @@
+import {facialTargets} from './body-regions.js'
+import {articulatedSkin} from './body-muscles.js'
+import {hairMesh} from './human-hair.js'
+import { generatedCast, generatedVariant } from './body-cast.js'
+import { validateBody } from './body-attributes.js'
+import { compileHumanBody } from './body-factory.js'
 import { resolveActionHands } from './spell-hands.js'
 import * as T from 'three'
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js'
-import male from '../assets/humano-m.gz'
-import female from '../assets/humano-f.gz'
 import land from '../assets/movimentos.gz'
 import mocap from '../assets/mocap.gz'
 import water from '../assets/water-motion.gz'
-import castURI from '../assets/rostos.webp'
 import { group, dynamic } from './meshes.js'
 import { clamp } from './physics.js'
 import { MotionMatcher, strides, stridePhase, matchActionEntry } from './motion-matching.js'
@@ -17,8 +20,8 @@ import { playerGestures } from './gestures.js'
 import { viewmodelLocomotion } from './viewmodel-locomotion.js'
 import { createArmCarry, createArmEntryBlend } from './arm-carry.js'
 import { poseLayer } from './pose-layer.js'
-export { castURI, playerGestures }
-export const aquaticActors = () => decodeHumanActors([male, female, water])
+export { playerGestures }
+export const aquaticActors = () => decodeHumanActors([water])
 async function decodeActors(buffers) {
   return Promise.all(
     buffers.map((data) =>
@@ -57,12 +60,12 @@ async function loadActors(buffers) {
   return decodeActors(buffers)
 }
 export function actors(library = land) {
-  return decodeHumanActors(library === land ? [male, female, library, mocap] : [male, female, library])
+  return decodeHumanActors(library === land ? [library, mocap] : [library])
 }
 // Keep the aquatic entry separate so offline Titanic never embeds the
 // growing terrestrial action library just to decode its three own clips.
 async function decodeHumanActors(buffers) {
-  const [man, woman, tracks, captured] = await loadActors(buffers)
+  const [[tracks,captured],{man,woman}]=await Promise.all([loadActors(buffers),generatedCast()])
   const makeClip = (key, [length, curves]) => new T.AnimationClip(
     key, length,
     curves.map(([name, t, v]) => name.endsWith('position')
@@ -72,7 +75,7 @@ async function decodeHumanActors(buffers) {
   const clips = Object.fromEntries(Object.entries({ ...tracks, ...captured }).map(([key,value]) => [key,makeClip(key,value)]))
   return { man, woman, clips }
 }
-export function skin(root, skeleton, points, joints, weights, indices, uv, material, colors, normals) {
+export function skin(root, skeleton, points, joints, weights, indices, uv, material, colors, normals, source) {
   const geo = new T.BufferGeometry()
   geo.setAttribute('position', new T.Float32BufferAttribute(points, 3))
   geo.setAttribute('skinIndex', new T.Uint16BufferAttribute(joints, 4))
@@ -82,7 +85,7 @@ export function skin(root, skeleton, points, joints, weights, indices, uv, mater
   geo.setIndex(indices)
   if (normals) geo.setAttribute('normal', new T.Float32BufferAttribute(normals, 3))
   else geo.computeVertexNormals()
-  const mesh = new T.SkinnedMesh(geo, material)
+  const mesh = articulatedSkin(geo,material,source)
   mesh.castShadow = mesh.receiveShadow = true
   mesh.boundingSphere = new T.Sphere(new T.Vector3(0, 1, 0), 1.85)
   mesh.bind(skeleton, new T.Matrix4())
@@ -117,6 +120,7 @@ export function humanRig(parent, source) {
   function mount(name, x, y, z) {
     const bone = bones[name],
       o = group(bone)
+    if(source.fitPoint && name!=='Head')[x,y,z]=source.fitPoint(x,y,z)
     o.position.set(x, y, z).applyMatrix4(bone.matrixWorld.clone().invert())
     o.quaternion.copy(new T.Quaternion().setFromRotationMatrix(bone.matrixWorld)).invert()
     return o
@@ -154,31 +158,36 @@ export function humanRig(parent, source) {
 }
 
 export function bindHumanMesh(root, skeleton, { geometry, material, boundingSphere }) {
-  const mesh = new T.SkinnedMesh(geometry, material)
+  const mesh = articulatedSkin(geometry,material)
   mesh.boundingSphere = boundingSphere.clone()
   mesh.castShadow = mesh.receiveShadow = true
   mesh.bind(skeleton, new T.Matrix4())
   root.add(mesh)
   return mesh
 }
-export function bodyMesh(root, skeleton, source, { map = null, omit, color, hair, fullHead = false }) {
-  const { points, joints, weights } = source
+export function bodyMesh(root, skeleton, source, { map = null, omit, color, hair, fullHead = false, shoes = false }) {
+  // The procedural head is appended after the neck. Avoid copying those
+  // vertices into every tunic, glove and first-person buffer.
+  const count=!fullHead && source.bodyCount ? source.bodyCount : source.points.length/3
+  const prefix=(values,stride)=>count*stride<values.length ? values.subarray?.(0,count*stride) ?? values.slice(0,count*stride) : values
+  const points=prefix(source.points,3), joints=prefix(source.joints,4), weights=prefix(source.weights,4)
   const cut = fullHead ? Infinity : source.headCut ?? Infinity
   const exclude = omit || cut !== Infinity
-  const hide = (x, y, z) => y > cut || omit?.(x, y, z)
+  const hide = (x, y, z, i) => (source.pattern && !fullHead ? source.pattern[i+1]>source.reference.headCut : y>cut) || (source.pattern && omit ?
+    omit(source.pattern[i],source.pattern[i+1],source.pattern[i+2]) : omit?.(x,y,z))
   // Three copies an index array into a typed attribute. Only allocate a
   // filtered list for clothing cutouts, never a temporary array per face.
   const indices = exclude ? [] : source.indices,
     uv = [],
     colors = []
   if (exclude) {
-    const hidden = (i) => hide(points[i * 3], points[i * 3 + 1], points[i * 3 + 2])
+    const hidden = (i) => i>=count || hide(points[i * 3], points[i * 3 + 1], points[i * 3 + 2],i*3)
     const faces = source.indices
     for (let k = 0; k < faces.length; k += 3) {
       const a = faces[k],
         b = faces[k + 1],
         c = faces[k + 2]
-      if (!(hidden(a) && hidden(b) && hidden(c))) indices.push(a, b, c)
+      if (a<count && b<count && c<count && !(hidden(a) && hidden(b) && hidden(c))) indices.push(a, b, c)
     }
   }
   for (let k = 0; k < points.length; k += 3) {
@@ -187,11 +196,20 @@ export function bodyMesh(root, skeleton, source, { map = null, omit, color, hair
       z = points[k + 2]
     // Close-cropped hair follows the native scalp, including head turns.
     const line = source.eyes[0][1] + 0.046 + 0.64 * (z - 0.055) - 0.24 * Math.abs(x)
-    const scalp = hair && y > source.headCut && y > line && (z < 0.04 || y > source.eyes[0][1]+0.031)
-    colors.push(...(scalp ? hair : color(x, y, z)).toArray())
+    const ear = T.MathUtils.smoothstep(Math.abs(x),.074,.085) *
+      (1-T.MathUtils.smoothstep(y-source.eyes[0][1],.008,.029))
+    const scalp = !hair || y<=source.headCut ? 0 : source.scalp ? source.scalp[k/3] ?? 0 :
+      (1-ear)*T.MathUtils.smoothstep(y-line,-.012,.012) *
+        Math.max(1-T.MathUtils.smoothstep(z,.032,.048),T.MathUtils.smoothstep(y-source.eyes[0][1],.026,.036))
+    const shade = scalp === 1 ? hair : source.pattern ? color(source.pattern[k],source.pattern[k+1],source.pattern[k+2]) : color(x, y, z)
+    const tint = source.lipTint?.[k / 3] ?? 0
+    const light = (1 - scalp) * (1 - (source.occlusion?.[k / 3] ?? 0))
+    colors.push(shade.r * (source.pigment?.[k] ?? 1) * (1 - .12*tint)*light + (hair?.r ?? 0)*scalp,
+      shade.g * (source.pigment?.[k+1] ?? 1) * (1 - .63*tint)*light + (hair?.g ?? 0)*scalp,
+      shade.b * (source.pigment?.[k+2] ?? 1) * (1 - .45*tint)*light + (hair?.b ?? 0)*scalp)
     uv.push(0.5 + x * 0.46 + z * 0.42, y * 0.54)
   }
-  return skin(
+  const mesh = skin(
     root,
     skeleton,
     points,
@@ -201,16 +219,143 @@ export function bodyMesh(root, skeleton, source, { map = null, omit, color, hair
     uv,
     new T.MeshPhongMaterial({ vertexColors: true, map, shininess: 8, specular: 0x121016 }),
     colors,
-    source.normals,
+    source.normals && prefix(source.normals,3),
+    source,
   )
+  if((source.beds || source.nativeNails) && !map) nailBeds(mesh,source,shoes)
+  if(source.pivots)correctFlexion(mesh,prefix(source.pivots,4))
+  if(fullHead&&source.headGrid)skinDetail(mesh,source)
+  return mesh
+}
+
+// Pigment follows the neutral skin, including through changes of pose and
+// facial sculpture. Fade fine features before they become subpixel noise.
+const mouthOpenings=new WeakMap()
+function skinDetail(mesh,source){
+  const material=mesh.material,prior=material.onBeforeCompile,key=material.customProgramCacheKey()
+  const mouthOpening={value:0}
+  mouthOpenings.set(mesh,mouthOpening)
+  material.customProgramCacheKey=()=>key+'-complexion'
+  const eyes=source.pattern?source.reference.eyes:source.eyes
+  if(source.pattern)mesh.geometry.setAttribute('complexion',new T.BufferAttribute(source.pattern,3))
+  material.onBeforeCompile=shader=>{
+    prior.call(material,shader)
+    shader.uniforms.eyeLine={value:eyes[0][1]}
+    shader.uniforms.mouthHeight={value:source.mouthDrop*1000}
+    shader.uniforms.mouthOpening=mouthOpening
+    shader.uniforms.skinSeed={value:((source.recipe?.seed??5)%157)*.17}
+    const coords=source.pattern?'complexion':'position'
+    shader.vertexShader=(source.pattern?'attribute vec3 complexion;':'')+'varying vec3 skinCoord;\n'+
+      shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nskinCoord='+coords+';')
+    shader.fragmentShader=`varying vec3 skinCoord;
+      uniform float eyeLine,mouthHeight,skinSeed,mouthOpening;
+      float speck(vec2 p){
+        vec3 t=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
+        t+=dot(t,t.yzx+33.33);
+        return fract((t.x+t.y)*t.z);
+      }
+      float dab(vec2 q){return exp(-dot(q,q));}
+      `+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+        vec3 mm=(skinCoord-vec3(0.,eyeLine,0.))*1000.;
+        vec2 cheek=vec2(abs(mm.x),mm.y);
+        float nearFace=smoothstep(14.,60.,mm.z)*smoothstep(-120.,-99.,mm.y)*(1.-smoothstep(32.,60.,mm.y));
+        float detail=1.-smoothstep(.48,1.6,length(fwidth(mm.xy)));
+        if(nearFace>0.){
+          vec2 q=mm.xy*.195+skinSeed;
+          vec2 cell=floor(q);
+          float n=speck(cell);
+          vec2 center=.18+.64*vec2(speck(cell+.7),speck(cell+.33));
+          float spots=(1.-smoothstep(.025,.155,length(fract(q)-center)))*smoothstep(.62,.97,n);
+          float pad=dab((cheek-vec2(40.,-22.))/vec2(22.,11.));
+          float bridge=dab((cheek-vec2(0.,-26.))/vec2(10.,12.));
+          float lip=dab((cheek-vec2(3.,-mouthHeight-4.))/vec2(14.,3.1));
+          float temple=dab((cheek-vec2(57.,9.))/vec2(14.,19.));
+          float pores=speck(floor(mm.xy*2.2))-.5;
+          diffuseColor.rgb*=1.+nearFace*(detail*(.037*pores-.55*spots*(pad+.35*bridge))-.10*temple);
+          diffuseColor.rgb+=nearFace*(vec3(.065,.047,.04)*lip+vec3(.015,.009,.006)*bridge);
+          // The procedural skin is continuous. Shade an opening on the
+          // same rest coordinates as the lips so it follows their morphs.
+          vec2 oral=vec2(mm.x/17.,(mm.y+mouthHeight+1.5)/(0.5+3.8*mouthOpening));
+          float opening=1.-smoothstep(.72,1.,dot(oral,oral));
+          diffuseColor.rgb*=1.-.84*detail*nearFace*opening*smoothstep(.015,.18,mouthOpening);
+        }`)
+  }
+}
+
+// Restore part of the radial loss of linear blend skinning. The weighted
+// pivot follows the same matrices as the vertex, including the hip chain.
+function correctFlexion(mesh,pivots){
+  mesh.geometry.setAttribute('flexPivot',new T.BufferAttribute(pivots,4))
+  const material=mesh.material, prior=material.onBeforeCompile, key=material.customProgramCacheKey()
+  material.customProgramCacheKey=()=>key+'-flex'
+  material.onBeforeCompile=shader=>{
+    prior.call(material,shader)
+    shader.vertexShader='attribute vec4 flexPivot;\n'+shader.vertexShader.replace('#include <skinning_vertex>',`vec3 flexRest=transformed;
+      #include <skinning_vertex>
+      if(flexPivot.w>0.){
+        vec4 hinge=bindMatrix*vec4(flexPivot.xyz,1.);
+        vec3 center=(bindMatrixInverse*(boneMatX*skinWeight.x+boneMatY*skinWeight.y)*hinge).xyz;
+        vec3 radial=transformed-center;
+        float loss=length(flexRest-flexPivot.xyz)/max(length(radial),.0001)-1.;
+        transformed+=radial*clamp(loss,0.,.36)*flexPivot.w;
+      }`)
+  }
+}
+
+// Interpolate a local nail bed coordinate across each fingertip and toe.
+// Use the same skin draw and weights for the cuticle and the free edge.
+function nailBeds(mesh,{beds,nativeNails,toeBeds},shoes) {
+  if(beds){
+    const coordinates=new Float32Array(mesh.geometry.attributes.position.count*3)
+    coordinates.set(beds)
+    mesh.geometry.setAttribute('nailBed',new T.BufferAttribute(coordinates,3))
+  }
+  mesh.material.customProgramCacheKey=()=>(beds?'beds':'native-beds')+shoes
+  mesh.material.onBeforeCompile=shader=>{
+    const vary='varying vec3 nailPoint;\n'+(beds?'varying vec3 digit;\n':'')
+    shader.uniforms.toes={value:toeBeds??nativeNails.toes}
+    if(nativeNails)shader.uniforms.fingertips={value:nativeNails.fingertips}
+    shader.vertexShader=(beds?'attribute vec3 nailBed;':'')+vary+shader.vertexShader.replace(
+      '#include <begin_vertex>','#include <begin_vertex>\n nailPoint=position*1000.;'+(beds?'digit=nailBed;':''))
+    const hands=beds?'vec3 bed=digit;':`vec3 bed=vec3(0.);
+      if(p0.x>760.){
+        for(int i=0;i<4;i++){
+          vec3 offset=p0-fingertips[i];
+          if(abs(offset.z)<11. && abs(offset.x)<16.)
+            bed=vec3(offset.z/6.7,(offset.x+3.)/8.3,offset.y*.14);
+        }
+      }`
+    const feet=shoes?'':`if(p0.y<50. && p0.z>65.){
+        for(int i=0;i<5;i++){
+          vec2 offset=(p0.xz-toes[i].xy)/toes[i].z;
+          if(dot(offset,offset)<2.)bed=vec3(offset,(p0.y-toes[i].z)*.16);
+        }
+      }`
+    shader.fragmentShader='uniform vec3 toes[5];'+(beds?'':'uniform vec3 fingertips[4];')+vary+shader.fragmentShader.replace(
+      '#include <color_fragment>',`#include <color_fragment>
+        vec3 p0=nailPoint;
+        p0.x=abs(p0.x);
+        ${hands}
+        ${feet}
+        if(bed.z>.38){
+          vec2 p=abs(bed.xy);
+          float d=dot(p*p,p)+.16*dot(p,p);
+          float face=smoothstep(.38,.76,bed.z);
+          float edge=smoothstep(.55,.81,bed.y);
+          float rim=smoothstep(.71,1.12,d)*(1.-smoothstep(1.12,1.85,d));
+          vec3 plate=diffuseColor.rgb*vec3(1.22,1.22,1.48)+.032+edge*.105;
+          diffuseColor.rgb=mix(diffuseColor.rgb,plate,(1.-smoothstep(.8,1.09,d))*face);
+          diffuseColor.rgb*=1.-.25*rim*face;
+        }`)
+  }
 }
 // Colour the native suit without changing the authored silhouette or skin weights.
 export function fittedOutfit(rig, source, { coat, trousers, skin, shoes, hair = new T.Color(0x33251e), fullHead = true }) {
-  const wrist = Math.abs(rig.bones.hand_l.matrixWorld.elements[12])
+  const wrist = source.pattern?.length ? .705 : Math.abs(rig.bones.hand_l.matrixWorld.elements[12])
   return bodyMesh(rig.root, rig.skeleton, source, {
-    fullHead, hair,
+    fullHead, hair, shoes:true,
     color(x, y) {
-      if (Math.abs(x) > wrist || y > source.headCut) return skin
+      if (Math.abs(x) > wrist || y > (source.pattern?1.529:source.headCut)) return skin
       return y < 0.115 ? shoes : y < 0.975 ? trousers : coat
     },
   })
@@ -974,11 +1119,56 @@ export function landMotion({ root, bones, hands }, clips, floor, player = false,
 export function humanFeatures(rig, source, owned, hairColor = 0x33251e) {
   const detail = rig.mount('Head', 0, 0, 0)
   const hairMaterial = new T.MeshStandardMaterial({ color: hairColor, roughness: 0.92 })
-  const eyeGeometry = new T.SphereGeometry(1, 12, 10)
-  const white = new T.MeshStandardMaterial({ color: 0xe1d9cc, roughness: 0.38 })
-  const iris = new T.MeshStandardMaterial({ color: 0x49372b, roughness: 0.32 })
+  if(source.headGrid)hairMaterial.color.multiplyScalar(.42)
+  const eyeGeometry = source.headGrid?new T.SphereGeometry(1,24,18):new T.SphereGeometry(1,12,10)
+  const white = new T.MeshStandardMaterial({ color: 0xe6ded7, roughness: 0.38 })
+  if(source.headGrid){
+    white.onBeforeCompile=s=>{
+      s.vertexShader='varying vec2 lid;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nlid=position.xy;')
+      s.fragmentShader='varying vec2 lid;\n'+s.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+        float edge=smoothstep(.43,.96,abs(lid.x));
+        diffuseColor.rgb*=vec3(1.-.15*edge,1.-.31*edge,1.-.32*edge);
+        diffuseColor.rgb*=1.-.52*smoothstep(-.12,.36,lid.y+.24*lid.x*lid.x);`)
+    }
+  }
+  const iris = new T.MeshStandardMaterial({ roughness: .32 })
+  iris.onBeforeCompile = shader => {
+    shader.uniforms.irisTint={value:new T.Color(source.recipe?.look.iris??'#714b30')}
+    shader.vertexShader = 'varying vec2 irisUV;\n' + shader.vertexShader.replace(
+      '#include <begin_vertex>', '#include <begin_vertex>\n irisUV = position.xy;')
+    shader.fragmentShader = 'uniform vec3 irisTint; varying vec2 irisUV;\n' + shader.fragmentShader.replace(
+      '#include <color_fragment>', `#include <color_fragment>
+        float r = length(irisUV);
+        float angle = atan(irisUV.y,irisUV.x);
+        float streak = .12*sin(47.*angle+r*4.)+.07*sin(73.*angle);
+        vec3 inner = irisTint*(.82-.48*irisUV.y+streak);
+        vec3 dark = vec3(.013,.007,.006);
+        diffuseColor.rgb = mix(dark,inner,smoothstep(.34,.45,r)*(1.-smoothstep(.72,.95,r)));
+        diffuseColor.rgb*=1.-.48*smoothstep(.12,.81,irisUV.y);
+        float glint = 1.-smoothstep(.09,.19,length(irisUV-vec2(-.26,.33)));
+        glint+=.52*(1.-smoothstep(.02,.084,length(irisUV-vec2(.30,-.16))));
+        diffuseColor.rgb += vec3(.94,.95,1.)*glint;
+      `)
+  }
   const brows = new T.BufferGeometry()
   brows.setAttribute('position', new T.Float32BufferAttribute(source.brows.points, 3))
+  if(source.headGrid){
+    const strand=[]
+    for(let i=0;i<source.brows.points.length/3;i++)strand.push(Math.floor(i/3)%29/28,(i%3)*.5)
+    brows.setAttribute('uv',new T.Float32BufferAttribute(strand,2))
+    hairMaterial.transparent=true
+    hairMaterial.depthWrite=false
+    hairMaterial.onBeforeCompile=s=>{
+      s.vertexShader='varying vec2 brow;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nbrow=uv;')
+      s.fragmentShader='varying vec2 brow;\n'+s.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+        float a=brow.x-.058*brow.y*(.37+1.5*brow.x);
+        float fiber=sin(a*367.+.95*sin(a*138.));
+        diffuseColor.a*=smoothstep(-.06,.21,brow.x+.04*fiber)
+          *smoothstep(.0,.24,min(brow.y,1.-brow.y)+.064*fiber);
+        diffuseColor.rgb*=.91+.22*fiber;`)
+    }
+  }
+  brows.userData.proceduralBrows=!!source.headGrid
   brows.setIndex(source.brows.indices)
   brows.computeVertexNormals()
   detail.add(new T.Mesh(brows, hairMaterial))
@@ -986,11 +1176,11 @@ export function humanFeatures(rig, source, owned, hairColor = 0x33251e) {
   for (const p of source.eyes) {
     const eye = new T.Mesh(eyeGeometry, white)
     eye.position.fromArray(p)
-    eye.scale.setScalar(0.015)
+    eye.scale.setScalar(.015*(source.detail?1:source.headScale??1))
     detail.add(eye)
     const pupil = new T.Mesh(eyeGeometry, iris)
     pupil.position.set(0, 0, 0.91)
-    pupil.scale.set(0.52, 0.52, 0.16)
+    pupil.scale.set(0.418, 0.418, 0.112)
     eye.add(pupil)
   }
   owned.push(hairMaterial, eyeGeometry, white, iris)
@@ -999,15 +1189,19 @@ export function humanFeatures(rig, source, owned, hairColor = 0x33251e) {
 
 // The face follows the same rig as the body. Keep headwear on a
 // separate socket so hiding it in first person never hides the skeleton.
-export function humanHead(rig, source, hair, owned=[]) {
+export function humanHead(rig, source, hair, owned=[], showHair=true) {
   const detail=humanFeatures(rig,source,owned,hair)
   const [x,y]=source.eyes[0]
   const head=rig.mount('Head',0,y-0.015,0)
   const eyes=detail.children.slice(1)
+  if(source.headGrid&&showHair){
+    const style=hairMesh(source.detail??source,hair,owned)
+    if(style)rig.mount('Head',0,0,0).add(style)
+  }
   const blinkAt = time => Math.max(0,1-Math.abs((time+Math.abs(x)*20)%4.1-2)/0.09)
   function animate(time, jaw, closure) {
     const blink = closure ?? blinkAt(time)
-    for(const eye of eyes) eye.scale.y=0.015*(1-0.94*blink)
+    for(const eye of eyes) eye.scale.y=eye.scale.x*(1-.94*blink)
   }
   return {head,detail,animate,blinkAt,eyes,brows:detail.children[0]}
 }
@@ -1019,18 +1213,20 @@ export { createArmCarry }
 
 // All visual components share a bind pose. Attach clothing and equipment before
 // creating the perspective mask. One motion controller lives for the whole actor.
-export function humanCharacter(parent, library, spec, { model = spec.character.model, scale = 1 } = {}) {
-  const source = library[model]
+export function humanCharacter(parent, library, spec, { model = spec.character.model, scale = 1, body = spec.character.body, recipe = spec.character.bodyRecipe, closeup = false } = {}) {
+  if(recipe===undefined&&body!==undefined)validateBody(body)
+  const base = recipe!==undefined ? compileHumanBody(library,recipe) : body === undefined || !library[model] ? library[model] : generatedVariant(model,body)
+  const source = closeup ? base?.detail??base : base
   if (!source || !Number.isFinite(scale) || scale <= 0) throw new RangeError('Invalid humanoid')
-  const { clips } = library
+  const clips = source.pelvisDelta?retargetClips(library.clips,source):library.clips
   for (const name of spec.actions) if (!clips[name]) throw new RangeError('Missing action: ' + name)
   const rig = humanRig(parent, source)
   const { width = 1, height = 1, depth = 1 } = spec.character.proportions ?? {}
   rig.root.scale.set(scale * width, scale * height, scale * depth)
-  function face({ hair, skin, headScale = 1, owned = [] }) {
-    const features = humanHead(rig, source, hair, owned)
+  function face({ hair=source.recipe?.look.hair??0x33251e, skin, mesh, showHair=true, headScale = 1, owned = [] }) {
+    const features = humanHead(rig, source, hair, owned, showHair)
     features.head.scale.setScalar(headScale)
-    if (skin != null) articulatedFace(rig, source, features, hair, new T.Color(skin))
+    if (skin != null) articulatedFace(rig, source, features, hair, new T.Color(skin), mesh)
     return features
   }
   function motion(options = {}) {
@@ -1038,16 +1234,28 @@ export function humanCharacter(parent, library, spec, { model = spec.character.m
     switch (spec.character.motion) {
       case 'aquatic': return aquaticMotion(rig, clips, options.floor)
       case 'actions': return groundActionMotion(rig, clips, {
-        contextual: spec.actions, sole: solePoints(rig), ...options, scale: size,
+        contextual: spec.actions, sole: solePoints(rig,source.physics), ...options, scale: size,
       })
       case 'ground': return landMotion(rig, clips, options.floor, false, size, spec.actions.includes('drive'))
       default: throw new RangeError('Unknown humanoid motion')
     }
   }
-  return { ...rig, source, face, motion, perspective: () => firstPersonArms(rig), viewmodel: options => firstPersonViewmodel(rig, clips, options) }
+  return { ...rig, source, clips, face, motion, perspective: () => firstPersonArms(rig), viewmodel: options => firstPersonViewmodel(rig, clips, {eye:source.physics?.eye,...options}) }
 }
 
-function solePoints({bones, skeleton}) {
+function retargetClips(clips,source){
+  return Object.fromEntries(Object.entries(clips).map(([key,clip])=>{
+    const tracks=clip.tracks.map(t=>{
+      if(t.name!=='pelvis.position')return t
+      const moved=t.clone()
+      for(let i=0;i<moved.values.length;i++)moved.values[i]+=source.pelvisDelta[i%3]
+      return moved
+    })
+    return [key,new T.AnimationClip(clip.name,clip.duration,tracks,clip.blendMode)]
+  }))
+}
+
+function solePoints({bones, skeleton},physics) {
   const sole = []
   for (const side of ['l', 'r']) {
     for (const [name, z] of [
@@ -1055,9 +1263,10 @@ function solePoints({bones, skeleton}) {
       ['ball_', 0.097],
     ]) {
       const b = bones[name + side]
+      const pad=physics?.soles?.[side]
       sole.push([
         b,
-        new T.Vector3(side === 'l' ? 0.11 : -0.11, 0, z).applyMatrix4(
+        new T.Vector3(pad?.x??(side === 'l' ? 0.11 : -0.11), pad?.floor??0, pad?(name==='foot_'?pad.heel:pad.toe):z).applyMatrix4(
           // The skeleton captures these in model space before scene placement.
           skeleton.boneInverses[skeleton.bones.indexOf(b)],
         ),
@@ -1067,33 +1276,95 @@ function solePoints({bones, skeleton}) {
   return sole
 }
 
-function articulatedFace({ root, skeleton }, source, features, hair, tone) {
-  const face=bodyMesh(root,skeleton,source,{
-    fullHead:true, hair:new T.Color(hair), omit:(x,y)=>y<=source.headCut, color:()=>tone
-  })
-  // Complement the body's triangle cut exactly, without overlapping the seam.
-  const indices=[]
-  for(let i=0;i<source.indices.length;i+=3) {
-    const tri=source.indices.slice(i,i+3)
-    if(tri.every(j=>source.points[3*j+1]>source.headCut)) indices.push(...tri)
+// A speaking head only needs its own vertices and the neck above the
+// cut. Share the rest data across actors, never the live jaw influence.
+const heads=new WeakMap()
+function faceSection(source) {
+  if(heads.has(source))return heads.get(source)
+  const result={...source,indices:[],beds:null,nativeNails:null,pivots:null,pattern:null,tissues:null}
+  const compact=source.bodyCount>0
+  const remap=new Map()
+  const fields={points:3,normals:3,joints:4,weights:4,pigment:3,scalp:1,lipTint:1,occlusion:1}
+  if(compact)for(const key in fields)result[key]=[]
+  function copy(id){
+    if(!compact)return id
+    if(remap.has(id))return remap.get(id)
+    const index=remap.size
+    remap.set(id,index)
+    for(const key in fields)for(let j=0;j<fields[key];j++){
+      result[key].push(source[key][id*fields[key]+j]??0)
+    }
+    return index
   }
-  face.geometry.setIndex(indices)
+  const above=id=>source.pattern?source.pattern[id*3+1]>source.reference.headCut:source.points[id*3+1]>source.headCut
+  for(let i=0;i<source.indices.length;i+=3){
+    const a=source.indices[i],b=source.indices[i+1],c=source.indices[i+2]
+    if(above(a)&&above(b)&&above(c))result.indices.push(copy(a),copy(b),copy(c))
+  }
+  heads.set(source,result)
+  return result
+}
+function articulatedFace({ root, skeleton }, source, features, hair, tone, mesh) {
+  const face=mesh??bodyMesh(root,skeleton,faceSection(source),{
+    fullHead:true, hair:new T.Color(hair), color:()=>tone
+  })
   const position=face.geometry.attributes.position
   const delta=new Float32Array(position.count*3)
   const eyeY=source.eyes[0][1]
+  const headScale=source.headScale??1
+  const reference=mesh?(source.pattern?source.reference:source):faceSection(source)
+  const mouthPoints=mesh&&source.pattern?source.pattern:reference.points
+  const mouth=reference.mouthDrop
   for(let i=0;i<position.count;i++){
-    const down=eyeY-position.getY(i)
-    const weight=T.MathUtils.smoothstep(down,0.033,0.065)*
-      T.MathUtils.smoothstep(position.getZ(i),0.015,0.065)
-    delta[3*i+1]=-0.009*weight
+    if(source.headGrid&&Number.isFinite(mouth)){
+      const j=i*3, points=mouthPoints
+      const x=Math.abs(points[j]), down=reference.eyes[0][1]-points[j+1]
+      // Keep the upper lip anchored. Fade the pull through the chin and
+      // toward the cheeks so neither the eyes nor the neck cut move.
+      const weight=T.MathUtils.smoothstep(down,mouth-.001,mouth+.009)*
+        (1-T.MathUtils.smoothstep(down,mouth+.026,mouth+.061))*
+        T.MathUtils.smoothstep(points[j+2],.018,.066)*
+        (1-T.MathUtils.smoothstep(x,.018,.054))
+      delta[j+1]=-.009*weight*headScale
+    }else{
+      const down=(eyeY-position.getY(i))/headScale
+      const weight=(1-T.MathUtils.smoothstep(down,.099,.15))*T.MathUtils.smoothstep(down,.033,.065)*
+        T.MathUtils.smoothstep(position.getZ(i),.015,.065)
+      delta[3*i+1]=-.009*weight*headScale
+    }
   }
   face.geometry.morphTargetsRelative=true
-  face.geometry.morphAttributes.position=[new T.BufferAttribute(delta,3)]
+  // The speaking channel stays at index zero. A full-body mesh also has
+  // independent limb targets, with a matching normal for each position.
+  const morphs=face.geometry.morphAttributes
+  if(!mesh&&source.headGrid){
+    morphs.position=facialTargets(faceSection(source)).map(u=>{
+      const a=new T.BufferAttribute(u.delta,3)
+      a.name=u.id
+      return a
+    })
+  }
+  const jaw=new T.BufferAttribute(delta,3)
+  jaw.name='jaw'
+  if(morphs.position?.[0]?.name==='jaw')morphs.position[0]=jaw
+  else {
+    morphs.position=[jaw,...(morphs.position??[])]
+    if(morphs.normal)morphs.normal.unshift(new T.BufferAttribute(new Float32Array(delta.length),3))
+  }
   face.updateMorphTargets()
   const blink=features.animate
+  const mouthOpening=mouthOpenings.get(face)
   features.jaw=face
-  features.animate=(time,jaw=0,closure)=>{
+  features.animate=(time,jaw=0,closure,expression={})=>{
     blink(time,jaw,closure)
     face.morphTargetInfluences[0]=clamp(jaw,0,1)
+    if(mouthOpening)mouthOpening.value=face.morphTargetInfluences[0]*(1-clamp(expression.press??0,0,1))
+    for(const key of ['jaw','blink','smile','purse','brow','frown','press','stretch','cheek']){
+      const i=face.morphTargetDictionary['expression_'+key]
+      if(i===undefined)continue
+      const value=key==='jaw'?jaw:key==='blink'?(closure??features.blinkAt(time)):expression[key]??0
+      face.morphTargetInfluences[i]=clamp(value,0,1)
+    }
+    features.brows.position.y=.003*clamp(expression.brow??0,0,1)*(source.headScale??1)
   }
 }

@@ -1,4 +1,6 @@
 import {reserveCampaignBridgeLights} from './campaign-bridge-lights.js'
+import {openView,streamFlora} from './open-view.js'
+import {rainCover} from './rain-cover.js'
 import {DEFAULT_CLOUD_PREFERENCE} from '@travessia/engine/spatial-sky'
 import { gameSpec } from '../game.js'
 import {colors,authoredRegionLighting} from './regional-lighting.js'
@@ -144,7 +146,8 @@ export function* makeLevelSteps(scene, a, game, quality, preparation=null,pbrWor
       }
     }
   }
-  const vegetation = flora(scene, a.tex.plants, game, high, volumes)
+  const vegetation = game.open?streamFlora(scene,a.tex.plants,game,high,volumes,sunRig):flora(scene,a.tex.plants,game,high,volumes)
+  const localRainCover=rainCover(game,vegetation)
   preparation?.mark('flora')
   yield
   const torchFinish=selvaTorchMaterial(scene,i,quality,game.scenery.some(o=>o.kind==='torch'))
@@ -154,7 +157,7 @@ export function* makeLevelSteps(scene, a, game, quality, preparation=null,pbrWor
   for (const o of game.scenery) {
     if(++sceneryBudget%12===0){preparation?.mark('scenery');yield}
     const { x, y, z, r, h, kind } = o
-    if (['rock', 'tree', 'cypress'].includes(kind)) continue
+    if (['rock', 'tree', 'cypress'].includes(kind)||game.open&&kind==='ice') continue
     const p = group(env, x, y, z)
     p.rotation.y = o.spin
     if (o.foundation) {
@@ -184,7 +187,7 @@ export function* makeLevelSteps(scene, a, game, quality, preparation=null,pbrWor
   let exposureEnabled=!!exposedTorch,weatherRevision,sourceWeather
   const flicker = braziers(scene, fires, flame, !!exposedTorch)
   const smoke=torchSmokeRequested()?torchSmokePresenter(scene,fires,quality):null
-  skyline(scene, game, fog, flame)
+  if(!game.open)skyline(scene, game, fog, flame)
   preparation?.mark('torch')
   const door = group(env, 0, ground(game.field, 0, exit.z), exit.z)
   if (i === 1 || i === 5 || i === 7) {
@@ -252,10 +255,10 @@ export function* makeLevelSteps(scene, a, game, quality, preparation=null,pbrWor
       r,
       0.6,
     )
-    if (game.connectionMouth !== -1) rings.push(hoop)
+    if (game.connectionMouth !== -1&&!game.open) rings.push(hoop)
     else hoop.visible = false
   }
-  if ([0, 1, 2, 4, 5].includes(i)) {
+  if (!game.open&&[0, 1, 2, 4, 5].includes(i)) {
     const continuation=continuationFor(game)
     for (let k = 0; k < 40; k++) {
       const x = (65 + rng() * 11) * (k % 2 ? 1 : -1),
@@ -329,7 +332,7 @@ export function* makeLevelSteps(scene, a, game, quality, preparation=null,pbrWor
       '#842416',
     )
   }
-  if (i === 2 || i === 4 || i >= 6) {
+  if (!game.open&&(i === 2 || i === 4 || i >= 6)) {
     for (let k = 0; k < 14; k++) {
       const t = (2 * PI * k) / 14
       const p = group(
@@ -342,7 +345,7 @@ export function* makeLevelSteps(scene, a, game, quality, preparation=null,pbrWor
       if (i !== 4 || Math.abs(Math.sin(t)) > 0.5) arch(p, 5.45, 10.7, i === 2)
     }
   }
-  if (i === 3) {
+  if (!game.open&&i === 3) {
     const p = group(scene, 0, game.field.bed(0, -59) - 3, -59)
     mesh(p, 'ball', dark, 0, 6, 0, 5, 9, 3.75)
     for (let j = -1; j <= 1; j++) {
@@ -508,7 +511,9 @@ export function* makeLevelSteps(scene, a, game, quality, preparation=null,pbrWor
   }
   mesh(crate, 'box', '#894c2d', 0, 0.44, 0, 0.9, 0.88, 0.9)
   for (const x of [-0.3, 0.3]) mesh(crate, 'box', '#38271f', x, 0.45, 0, 0.065, 0.93, 0.932)
+  const wilderness=game.open&&openView(scene,a,game)
   const animate = (t, dt, camera, motion=true) => {
+    wilderness?.(t)
     marks(game.environment)
     const box = game.crate
     crate.visible = !!box?.strength
@@ -529,7 +534,7 @@ export function* makeLevelSteps(scene, a, game, quality, preparation=null,pbrWor
     const climate = game.climate.state
     monitor.mark('cenário')
     const skyField=game.climate.skyFor?.(i)??(game.climate.fieldChapter===i?game.climate.skyField?.():null)
-    applyWeather(climate,skyField)
+    applyWeather(climate,skyField,climate.rain>.005?localRainCover(camera):undefined)
     monitor.mark('chuva e clima visual')
     motes.update(t,1-climate.rain)
     sky.tint(climate)
@@ -591,7 +596,7 @@ export function* makeLevelSteps(scene, a, game, quality, preparation=null,pbrWor
     rings.forEach((r, j) => {
       r.rotation.y = j < 3 ? 0.19 * Math.sin(t + j) : t * (0.14 + j * 0.018) + j * 1.4
     })
-    doorGlow.material.opacity = game.connectionMouth===-1 ? 0 : game.data.free || game.target === exit ? 0.95 : 0.28
+    doorGlow.material.opacity = game.open||game.connectionMouth===-1 ? 0 : game.data.free || game.target === exit ? 0.95 : 0.28
     for (const { it, root, rune, halo } of pickups) {
       const obj = game.items[it.id]
       root.visible = !obj.taken

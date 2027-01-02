@@ -1,10 +1,9 @@
 import {build} from 'esbuild'
 import {mkdirSync,readFileSync,writeFileSync} from 'node:fs'
-import {actorMeshes} from './optimize-actors.mjs'
 import {humanCredits} from '@travessia/engine/credits'
 const {outputFiles:[out],metafile}=await build({
  entryPoints:['tools/hand-player.js'],bundle:true,write:false,metafile:true,minify:true,target:'es2022',
- loader:{'.gz':'binary','.webp':'dataurl'},plugins:[actorMeshes]
+ loader:{'.gz':'binary','.webp':'dataurl'}
 })
 if(Object.keys(metafile.inputs).some(p=>/^(studio|games)\//.test(p))) throw Error('Non-standalone player')
 const files=['node_modules/three/LICENSE','engine/licenses/Meshoptimizer.txt']

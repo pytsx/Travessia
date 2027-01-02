@@ -1,5 +1,4 @@
 import { defineGame } from '@travessia/engine'
-import { actorMeshes } from './optimize-actors.mjs'
 import { build } from 'esbuild'
 import { readFileSync as read, writeFileSync as write, mkdirSync, readdirSync } from 'node:fs'
 import { boundaries } from './boundaries.mjs'
@@ -45,13 +44,16 @@ for (const id of wanted.length ? wanted : games) {
       legalComments: 'inline',
       ...options,
       metafile: true,
-      plugins: [...plugins, actorMeshes, boundaries(id)],
+      plugins: [...plugins, boundaries(id)],
     })
     if (file === root + '/src/main.js' && !Object.hasOwn(res.metafile.inputs, root + '/game.js'))
       throw Error(id + ' must consume its versioned game contract')
     if(file===root+'/src/main.js'&&waterPreview&&id==='veredas')assertWaterPreviewFence(res.metafile,res.outputFiles[0].text,{cultivation:waterCultivation,network:waterNetwork})
     if(file===root+'/src/main.js'&&!testing&&(id==='veredas'&&!waterPreview||id==='divina-comedia'&&!researchPreview&&!dizimoPreview&&!voxelPreview&&!motorPreview))
       assertResearchReleaseFence(res.metafile,res.outputFiles[0].text)
+    for(const input of Object.keys(res.metafile.inputs)){
+      if(/engine\/assets\/(humano-[fm]\.gz|rostos\.webp)$/.test(input))throw Error('Legacy human asset in bundle: '+input)
+    }
     return res.outputFiles[0].text
   }
   const { head = '', notes = '', ...options } = await configure({ bundle, root })

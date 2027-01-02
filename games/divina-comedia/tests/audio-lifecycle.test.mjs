@@ -12,7 +12,6 @@ const bundled = await build({
   plugins: [{ name: 'test-platform-assets', setup(b) {
     b.onResolve({ filter: /^voz-local$/ }, () => ({ path: 'worker', namespace: 'test-media' }))
     b.onLoad({ filter: /.*/, namespace: 'test-media' }, () => ({ contents: 'export default ""' }))
-    b.onLoad({ filter: /\.mp3$/ }, () => ({ contents: 'export default "data:audio/mp3;base64,AA=="' }))
   } }],
 })
 const { AudioDirector } = await import('data:text/javascript;base64,' + Buffer.from(bundled.outputFiles[0].text + '\n//# sourceURL=audio-lifecycle-bundle.mjs').toString('base64'))
@@ -51,7 +50,7 @@ test('worker ready handshake, real started-source counter, and stale token handl
     assert.equal(audio.synthesis.worker, 'initializing')
     audio.say('v0', 0)
     await Promise.resolve()
-    assert.equal(audio.played.recorded, 1)
+    assert.equal(audio.played.narration, 1)
     audio.worker.emit({ type: 'ready' })
     assert.equal(audio.synthesis.worker, 'ready')
     audio.say('Lívia, siga o farol.', 0)
@@ -68,7 +67,7 @@ test('worker ready handshake, real started-source counter, and stale token handl
   } finally { restore() }
 })
 
-test('initialization failure never claims synthesis or interrupts the unrelated recording', async () => {
+test('worker initialization failure leaves the independent narration playing', async () => {
   const { audio, restore } = platform()
   try {
     audio.say('v0', 0)
@@ -109,6 +108,6 @@ test('local nonspatial fallback consumes unavailable effects without replay; exi
   audio.setHidden(false)
   audio.settings.vol=0;audio.volume();assert.equal(audio.effect({...event,id:'muted',at:3}),undefined)
   audio.settings.vol=1;audio.volume();audio.say('v0',0);await Promise.resolve()
-  assert.equal(audio.played.recorded,1)
+  assert.equal(audio.played.narration,1)
  }finally{restore()}
 })

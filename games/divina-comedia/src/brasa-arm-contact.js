@@ -52,12 +52,12 @@ export function createBrasaArmContact(){
   // Recheck the resolved hand's physical envelope. If its anatomy prevents
   // the first target from clearing, refine along residual contact rather
   // than blindly accepting a fixed tuck. Each solve starts from the sampled
-  // pose and keeps the same finger quaternions; bounded two-step path.
+  // pose and keeps the same finger quaternions; stop as soon as the envelope clears.
   function adjust(side){
    target.copy(offset)
    let moved=viewmodel.tuckArm(side,target,amount,.5)
    if(!moved)return false
-   for(let iteration=0;iteration<3;iteration++){
+   for(let iteration=0;iteration<5;iteration++){
     let residual=0,contact=null
     function collect(center,radius){
      const h=castSphere(eye,center,radius,null,{witness:true})
@@ -87,8 +87,11 @@ export function createBrasaArmContact(){
      let radius=0;for(let i=0;i<count;i++)radius=Math.max(radius,center.distanceTo(landmarks[i]))
      // Broad envelope is only a rejection filter. Refining a broad sphere
      // as if it were actual skin pushes the source needlessly offscreen.
-     const broad=castSphere(eye,center,Math.max(.01,Math.min(.5,radius+.012)))
-     if(broad?.blocking)for(let i=0;i<count;i++)collect(landmarks[i],.015)
+     // The proximal landmarks include the metacarpal pads. Enclose
+     // their thicker skin in both the broad and the refined sweep.
+     const padding=group===0 ? .034:.015
+     const broad=castSphere(eye,center,Math.max(.01,Math.min(.5,radius+padding)))
+     if(broad?.blocking)for(let i=0;i<count;i++)collect(landmarks[i],padding)
     }
     if(side==='r'){
      sphericalGraspSample(brasaSphereGrasp,'r',charge,local);local.applyMatrix4(wrist.matrixWorld)
@@ -98,7 +101,7 @@ export function createBrasaArmContact(){
     normal.set(0,0,-1)
     const n=contact.contactNormal
     if(n&&[n.x,n.y,n.z].every(Number.isFinite))normal.set(n.x,n.y,n.z).transformDirection(worldCamera.matrixWorldInverse).transformDirection(viewmodel.camera.matrixWorld)
-    const extra=Math.min(.075,residual*.85+.005)
+    const extra=Math.min(.075,residual*.85+.008)
     target.x=T.MathUtils.clamp(target.x+normal.x*extra,-.22,.22)
     target.y=T.MathUtils.clamp(target.y+(normal.y+(n?.y??0)*.65)*extra,-.20,.28)
     target.z=Math.max(-.35,target.z-extra)

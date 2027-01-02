@@ -1,5 +1,6 @@
 import { createBodySupport, humanoidBody } from '@travessia/engine/articulated-body'
 import { createPoseClock } from '@travessia/engine/pose-clock'
+import { createFacialPresentation } from '@travessia/engine/facial'
 import { effigy } from './efigies.js'
 import { followHeading,posturePresentation,createQuadrupedPresentation,extendedCreatureProfile,proportionHumanoid,creatureArmProportion,createQuadrupedRisePresentation,createTerminalSidePose } from '@travessia/engine'
 import { humanRig,bodyMesh,fixedClipPose } from '@travessia/engine/humans'
@@ -60,7 +61,7 @@ function sword(a, p) {
   mesh('diamond', '!#f96824', 0, 0.025, 0.05, 0.03, 0.044, 0.018)
   return root
 }
-function face(a, head, id, robe, trim) {
+function face(a, head, id, robe, trim,player) {
   const hair = ['#33221c', '#673918', '#a59482', '#311b18', '#dbccab'][id]
   const mesh = a.mesh.bind(a)
   head.position.y += 0.057
@@ -106,6 +107,7 @@ function face(a, head, id, robe, trim) {
   const path = new T.CatmullRomCurve3(rim.slice(0, -1), true)
   mesh(head, new T.TubeGeometry(path, 72, 0.012, 8, true), robe, 0, 0, 0)
   mesh(head, new T.TubeGeometry(path, 72, 0.0026, 5, true), trim, 0, 0, 0.011)
+  if(player)return
   for (const side of [-1, 1]) {
     for (let i = 0; i < 7; i++) {
       const u = i / 6
@@ -140,13 +142,13 @@ function humanoid(a, root, m, region) {
   const player = m.kind === 'player',
     enemy = m.kind !== 'friend' && !player,
     id = enemy ? 5 : m.face
-  const robe = player
-    ? gameSpec.assets[gameSpec.character.outfit].robe
+  const robe = m.witch?'#315057':player
+    ? m.bodyRecipe?.outfit?.fabric??gameSpec.assets[gameSpec.character.outfit].robe
     : ['#243e56', '#f0debe', '#482c26', '#741929', '#f0e7d4', m.ranged ? '#4b2035' : '#302b40'][id]
   const frost = m.kind === 'Carcereiro'
   const glow = m.boss ? (frost ? '!#78eaff' : '!#edabff') : '!#ff742b'
-  const trim = m.boss ? (frost ? '@#95dfff' : gilded) : enemy ? '@#8c603f' : gilded
-  const { head, back, bones, hands, run, animateFace, createViewmodel,rig,source } = outfit(a, root, m, id, robe, trim, region)
+  const trim = m.boss ? (frost ? '@#95dfff' : gilded) : enemy ? '@#8c603f' : player&&m.bodyRecipe?.outfit?'@'+m.bodyRecipe.outfit.trim:gilded
+  const { head, back, bones, hands, run, animateFace, createViewmodel,rig,source,features,surface } = outfit(a, root, m, id, robe, trim, region)
   const mesh = a.mesh.bind(a)
   if (!enemy && !player && !m.still) {
     const staff = group(back, 0.025, -0.411, -0.139)
@@ -158,8 +160,14 @@ function humanoid(a, root, m, region) {
     a.glow(staff, '#ffb640', 0, 0.847, 0.013, 0.41)
   }
   const faceRoot = group(head, 0, -0.057, 0)
-  if (!enemy) face(a, faceRoot, id, robe, trim)
+  if (!enemy&&(!player||!m.bodyRecipe||m.bodyRecipe.outfit?.hood)) face(a, faceRoot, id, robe, trim, player)
   head.scale.setScalar(enemy ? 0.79 : 0.734)
+  if(m.witch){
+    mesh(head,'rod','#273346',0,.19,0,.44,.045,.44)
+    mesh(head,'spike','#324159',-.035,.41,0,.265,.52,.265).rotation.z=.17
+    mesh(head,'rod',gilded,0,.24,0,.224,.038,.224)
+    mesh(head,'diamond','!#91ffe4',0,.245,.229,.044,.068,.034)
+  }
   if (enemy) {
     mesh(head, 'ball', iron, 0, 0, -0.01, 0.145, 0.185, 0.156)
     mesh(head, 'diamond', trim, 0, 0, 0.153, 0.04, 0.157, 0.052)
@@ -192,7 +200,7 @@ function humanoid(a, root, m, region) {
     head.name = 'Capuz'
     back.name = 'Manto'
   }
-  if ((!enemy && !player) || m.boss)
+  if ((!enemy && !player&&!m.witch) || m.boss)
     mesh(head, 'ring', enemy ? glow : '!#f7cd6e', 0, 0.085, -0.185, m.boss ? 0.375 : 0.263)
   const wings = []
   if (m.boss)
@@ -230,11 +238,12 @@ function humanoid(a, root, m, region) {
   const verts = cloth.attributes.position
   const mat = a.mat(robe).clone()
   mat.side = T.DoubleSide
-  mesh(back, cloth, mat, 0, 0, 0)
+  mesh(back, cloth, mat, 0, 0, 0).visible=m.bodyRecipe?.outfit?.cape!==false
   let last = 0,
     flow = 0
-  const viewmodel = player ? createViewmodel() : null
-  const animate = (t, swing, step, jaw, talking, first) => {
+  let facial, expression, expressionHandle
+  const viewmodel = player && !m.fitting ? createViewmodel() : null
+  const animate = (t, swing, step, speech, talking, first) => {
     const dt = Math.min(0.12, t - last)
     last = t
     run(dt, talking, first)
@@ -254,7 +263,18 @@ function humanoid(a, root, m, region) {
         wing.rotation.z = sign * ((m.phase - 1) * 0.14 + Math.sin(t * 2.3) * 0.09)
       }
     }
-    animateFace?.(t, jaw)
+    if(talking&&features&&!facial)facial=createFacialPresentation(features,{brows:false})
+    if(facial){
+      const mood=talking?(m.hurt>0?'pain':m.witch?'focus':'smile'):null
+      if(mood!==expression || (mood&&!facial.active)){
+        if(expressionHandle)facial.cancel(expressionHandle)
+        expression=mood
+        expressionHandle=mood&&facial.active<8?facial.play({version:1,layers:[
+          {emotion:mood,intensity:.55,duration:120}
+        ]}):null
+      }
+      facial.step(Math.max(0,dt),{time:t,speech:typeof speech==='number'?{level:speech}:speech})
+    }else animateFace?.(t,typeof speech==='number'?speech:0)
     flow = T.MathUtils.lerp(flow, Math.min(m.moving, 4), 1 - Math.exp(-dt * 6))
     const length = enemy ? 0.82 : 1.16
     for (let n = 0; n < verts.count; n++) {
@@ -277,13 +297,20 @@ function humanoid(a, root, m, region) {
   }
   animate.viewmodel = viewmodel
   // The host uses this existing rig only for the explicitly selected pilot.
-  animate.articulated={rig,source,get poseClock(){return last},get mesh(){
+  animate.articulated={rig,source,features,surface,get poseClock(){return last},get mesh(){
     let skin
     rig.root.traverse(o=>{if(o.isSkinnedMesh&&o.skeleton===rig.skeleton&&
       (!skin||o.geometry.attributes.position.count>skin.geometry.attributes.position.count))skin=o})
     return skin
   }}
-  animate.reset=()=>{last=0;flow=0;run.reset?.()}
+  animate.reset=()=>{
+    last=0
+    flow=0
+    facial?.neutralize(true)
+    expression=expressionHandle=null
+    run.reset?.()
+  }
+  animate.dispose=()=>facial?.dispose()
   return animate
 }
 // Native original humanoid creature, shared by the four selected archetypes.
@@ -435,7 +462,7 @@ export function model(scene, a, m, i) {
     if (signal) signal.visible = (m.wind > 0 && !['rise','cast','return'].includes(m.postureFrame?.state)) || m.hurt > 0 || !!(m.creatureVisualKey && m.duel?.cast)
     frost.visible = m.stun > 0
   }
-  if(animate.articulated)run.articulated={rig:animate.articulated.rig,source:animate.articulated.source,get poseClock(){return animate.articulated.poseClock},get mesh(){return animate.articulated.mesh},sampleFixed(dt,speaking,talking,full=true,frozenRoot=false){
+  if(animate.articulated)run.articulated={rig:animate.articulated.rig,source:animate.articulated.source,features:animate.articulated.features,surface:animate.articulated.surface,get poseClock(){return animate.articulated.poseClock},get mesh(){return animate.articulated.mesh},sampleFixed(dt,speaking,talking,full=true,frozenRoot=false){
     return run(dt,speaking,talking,full,frozenRoot,true)
   },place(actor,headingDelta){
     // The generic articulated handoff supplies the solved world heading.

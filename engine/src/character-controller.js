@@ -345,6 +345,7 @@ export function characterWorld(field, {
       dirty=false
     }
   }
+  const defaultHeight=height
   function resolveMovement({controller,probe,contactSeen,supportBall},body,dt,{dx=body.vx*dt,dz=body.vz*dt,jump=false,descent=0,ramp=false,onContact,onSupport,exceptId}={}){
     // A registered moving character may exclude only its own known collider.
     // Legacy callers omit the option and preserve the original native query.
@@ -352,9 +353,10 @@ export function characterWorld(field, {
     if(exceptId!==undefined&&!except)throw Error('Unknown movement collider')
     const filter=except?collider=>collider.handle!==except.handle:undefined
     const x = body.x, z = body.z
+    const height=body.bodyPhysics?.height??defaultHeight
     const feet = field.height(x, z) + body.y + (splitSupport ? body.support || 0 : 0)
     const r = Math.min(height * 0.49, body.r)
-    if (probe.radius() !== r) {
+    if (Math.abs(probe.radius()-r)>1e-7 || Math.abs(probe.halfHeight()-(height/2-r))>1e-7) {
       probe.setRadius(r)
       probe.setHalfHeight(height / 2 - r)
     }
@@ -488,6 +490,20 @@ export function characterWorld(field, {
     if(disposed||dirty||!(dt>0)||![dt,dx,dz,descent].every(Number.isFinite))return null
     const next={...body}
     resolveMovement(adoption,next,dt,{dx,dz,descent,ramp})
+    // A single diagonal sweep can slide along a riser instead of
+    // stepping up. Retry the same path with bounded native sweeps on
+    // scratch state. Every intermediate landing needs ground contact.
+    const radius=adoption.probe.radius()
+    if(next.grounded&&descent===0&&Math.hypot(dx,dz)>radius&&Math.hypot(next.x-body.x-dx,next.z-body.z-dz)>.012){
+      const count=Math.ceil(Math.hypot(dx,dz)/radius)
+      if(count>16)return null
+      const step={...body}
+      for(let i=1;i<=count;i++){
+        resolveMovement(adoption,step,dt/count,{dx:body.x+dx*i/count-step.x,dz:body.z+dz*i/count-step.z,descent,ramp})
+        if(!step.grounded)return null
+      }
+      Object.assign(next,step)
+    }
     return next.grounded&&Math.hypot(next.x-body.x-dx,next.z-body.z-dz)<=.012?next:null
   }
   // Query the same static native colliders used for character movement. Only

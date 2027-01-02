@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 export async function checkSemanticAudio(page){
  await page.waitForFunction(()=>lab.audio.fxBuffer instanceof AudioBuffer&&lab.audio.ctx.state==='running')
  const result=await page.evaluate(()=>{
-  const a=lab.audio,G=lab.game.constructor,events=[],playedBefore=a.played.recorded,voiceBefore=a.played.dynamic
+  const a=lab.audio,G=lab.game.constructor,events=[],playedBefore=a.played.narration,voiceBefore=a.played.dynamic
   const oldVolume=lab.settings.vol,originalPlay=a.space.play,originalSetSource=a.space.setSource,calls=[],rebased=[]
   a.space.play=(asset,options)=>{calls.push({sameAtlas:asset===a.fxBuffer,options:structuredClone(options)});const id=originalPlay(asset,options);calls.at(-1).id=id;return id}
   a.space.setSource=(id,position)=>{rebased.push({id,position:{...position}});return originalSetSource(id,position)}
@@ -38,7 +38,7 @@ export async function checkSemanticAudio(page){
     acceptedEmitted:beforeMute.emitted-start.emitted,rebased,stopped:afterStop.stopped-beforeStop.stopped,atlasCalls:calls.slice(0,beforeMute.emitted-start.emitted),
     originalEvents:events.slice(0,n+casts+impacts),muted:mutedEnd.muted-mutedStart.muted,mutedActive:mutedEnd.active,
     resumed:resumed.emitted-mutedEnd.emitted,suspended:suspended.suspended-resumed.suspended,remaining:a.cues.stats().active,
-    speech:[a.played.recorded-playedBefore,a.played.dynamic-voiceBefore],native:a.fxBuffer instanceof AudioBuffer}
+    speech:[a.played.narration-playedBefore,a.played.dynamic-voiceBefore],native:a.fxBuffer instanceof AudioBuffer}
   }finally{a.space.play=originalPlay;a.space.setSource=originalSetSource;g.disposeMotion();a.resetScene();lab.settings.vol=oldVolume;a.volume();a.listen(lab.game,lab.view.cam)}
  })
  assert.ok(result.steps>0);assert.deepEqual(result.materials,result.contacts)

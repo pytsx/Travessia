@@ -1,3 +1,4 @@
+import { fitCharacter } from '@travessia/engine/body-factory'
 import {sampleBrasaReady,brasaReadyGain} from './brasa-ready-state.js'
 import { supportHeight, ActorPool, actorPoseInterval } from '@travessia/engine'
 import * as T from '@travessia/engine/three'
@@ -6,7 +7,7 @@ import { model } from './personagens.js'
 import { waveCapacity } from './missao.js'
 import {rankReleaseActor,rankPulseActor} from './rank-vignette.js'
 
-const visualKey=m=>m.creatureVisualKey??m.kind
+const visualKey=m=>m.witch?'witch':m.creatureVisualKey??m.kind
 const poseTiers=[{until:225,idle:0,active:0},{until:900,idle:.08,active:.055},{until:Infinity,idle:.2,active:.125}]
 // Each slot owns a complete rig and its instanced accessories. A detached
 // rig costs no matrix traversal, and can be reused by the next wave.
@@ -61,6 +62,7 @@ export class Cast {
       })
     }
     if (g.waves) {
+      if(g.open&&g.field.forest)reserve({...g.guide,witch:true,face:3})
       for (const kind of g.region.threats)
         for (let i = 0; i < waveCapacity; i++) reserve(g.enemy(kind, 0, 0, 100 + i))
       if (g.region.boss) reserve(g.enemy(g.region.boss, 0, 0, g.mission.bossId))
@@ -148,6 +150,34 @@ export class Cast {
     if(active)this.pool.rebind(slot,m)
     return slot
   }
+  replaceHero(recipe){
+    const player=this.game.p,old=this.hero
+    const draft={...player,bodyRecipe:recipe}
+    fitCharacter(draft,recipe,this.art.tex.actors)
+    // Build first. If composition fails the live actor still owns its slot.
+    const slot=this.create(draft,false)
+    this.pool.retire(old)
+    Object.assign(player,{bodyRecipe:recipe,bodyPhysics:draft.bodyPhysics,r:draft.r})
+    this.pool.rebind(slot,player)
+    this.hero=slot
+    this.blade=null
+    old.run.viewmodel?.dispose()
+    old.run.dispose?.()
+    for(const {batch} of old.parts)batch.allocated--
+    for(const [id,batch] of this.batches)if(batch.hero&&!batch.allocated){
+      batch.mesh.removeFromParent()
+      batch.mesh.dispose()
+      this.batches.delete(id)
+    }
+    const shared=new Set([...this.shared,...this.art.mats.values()])
+    const owned=new Set()
+    old.group.traverse(o=>{
+      for(const resource of [o.geometry,o.material,o.skeleton]){
+        if(resource && !shared.has(resource))owned.add(resource)
+      }
+    })
+    for(const resource of owned)resource.dispose?.()
+  }
   restore() {
     this.dizimoPilot?.dispose()
     if(this.game.dizimoPilot===this.dizimoPilot)delete this.game.dizimoPilot
@@ -166,7 +196,7 @@ export class Cast {
     )
     for (const slot of this.slots) {
       const m = slot.actor
-      if (m && m !== g.p && m.kind !== 'friend' && !g.mobs.includes(m)) {
+      if (m && m !== g.p && (m.witch?!g.open.witches.includes(m):m.kind !== 'friend' && !g.mobs.includes(m))) {
         this.pool.release(slot)
       }
     }
@@ -175,6 +205,7 @@ export class Cast {
     this.hero.run.viewmodel?.resize(camera.aspect)
     if(!rankFrame)this.show(this.hero, g.p, t, outside)
     for (const m of g.friends) this.visible(m, t, camera, speaker, jaw)
+    for(const w of g.open?.witches??[])this.visible(w,t,camera,-1,0)
     for (const m of g.mobs) this.visible(m, t, camera, speaker, jaw, rankFrame)
     this.updateBatches()
   }

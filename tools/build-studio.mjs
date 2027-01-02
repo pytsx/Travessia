@@ -8,7 +8,6 @@ import { gameSpec } from '../games/divina-comedia/game.js'
 import { layout, regions } from '../games/divina-comedia/src/mundo.js'
 import { schema } from '../games/divina-comedia/schema.js'
 import { previewSpeech } from '../games/divina-comedia/tools/preview-speech.mjs'
-import { actorMeshes } from './optimize-actors.mjs'
 import {adventureAssets} from './adventure-build.mjs'
 import { workspaceHtml } from '../studio/workspace/bundle.mjs'
 import {publishedGameBundle} from './published-game-bundle.mjs'
@@ -23,12 +22,12 @@ const { outputFiles, metafile } = await build({
   write: false,
   metafile: true,
   loader: { '.gz': 'binary', '.webp': 'dataurl' },
-  plugins: [actorMeshes],
   target: 'es2022',
 })
 for (const file of Object.keys(metafile.inputs)) {
   if (
     !['studio/', 'engine/src/', 'engine/assets/'].some((dir) => file.startsWith(dir)) &&
+    file!=='node_modules/meshoptimizer/meshopt_simplifier.js' &&
     !file.startsWith('node_modules/three/') &&
     !file.startsWith('node_modules/@dimforge/rapier3d-compat/') &&
     !/^node_modules\/@recast-navigation\/(core|generators|wasm)\/dist\//.test(file) &&
@@ -98,9 +97,9 @@ const licenses = [
 ].map(path => readFileSync(path, 'utf8')).join('\n\n')
 const licenseNotice = '<script type="text/plain" id="studio-dependency-licenses">' +
   (licenses + '\n\n' + humanCredits).replace(/<\/script/gi, '<\\/script') + '</script>'
-const speech = JSON.stringify(previewSpeech(readFileSync(prefix+'index.html','utf8'))).replaceAll('<','\\u003c')
+const speech = JSON.stringify(previewSpeech()).replaceAll('<','\\u003c')
 const worker=await build({entryPoints:['studio/motor/worker.js'],bundle:true,minify:true,write:false,target:'es2022',
-  define:{__TEST__:'false'},plugins:[actorMeshes],loader:{'.gz':'binary','.webp':'empty'}})
+  define:{__TEST__:'false'},loader:{'.gz':'binary','.webp':'empty'}})
 const policies=['responsive','seed','candidate','late','plateau','recovery','rescue'].map(name=>JSON.parse(readFileSync('docs/articulated/neural/'+name+'.json')))
 const motorAssets='<style>'+readFileSync('studio/motor/lab.css','utf8')+'</style>'+
   '<script type="application/octet-stream" id="studio-motor-references">'+readFileSync('engine/assets/mocap.gz').toString('base64')+'</script>'+

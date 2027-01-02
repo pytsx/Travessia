@@ -1,7 +1,4 @@
 import { MeshoptEncoder } from 'meshoptimizer'
-import { readFile } from 'node:fs/promises'
-import { gzipSync, gunzipSync } from 'node:zlib'
-import { resolve } from 'node:path'
 
 // The body format has no per-face state. Keep each oriented triangle intact
 // and apply the same fetch remap to every vertex attribute, never to bones.
@@ -39,23 +36,4 @@ export async function optimizeBody(source) {
     weights: reorder(weights, 4),
     indices: Array.from(order),
   }
-}
-
-const bodies = new Map()
-export const actorMeshes = {
-  name: 'actor-meshes',
-  setup(build) {
-    build.onLoad({ filter: /humano-[mf]\.gz$/ }, async ({ path }) => {
-      if (
-        path !== resolve('engine/assets/humano-m.gz') &&
-        path !== resolve('engine/assets/humano-f.gz')
-      )
-        return
-      if (!bodies.has(path)) {
-        const body = JSON.parse(gunzipSync(await readFile(path)))
-        bodies.set(path, gzipSync(JSON.stringify(await optimizeBody(body)), { level: 9 }))
-      }
-      return { contents: bodies.get(path), loader: 'binary' }
-    })
-  },
 }

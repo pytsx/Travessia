@@ -20,6 +20,7 @@ import { createStormVisuals } from './storm-visuals.js'
 import { opticalTargets } from './optical-targets.js'
 import { rankPreviewActor,rankFogProfile } from './rank-vignette.js'
 import {riverLoopFog} from './river-loop.js'
+import {workshopView} from './open-workshop.js'
 const smooth = (x) => x * x * (3 - 2 * x)
 // Project the warning footprint once. Scaling it as the attack charges
 // would lift the outer edge off slopes and submerge it on river banks.
@@ -118,6 +119,7 @@ export class View {
     ])
     if(g.voxelPreview){g.voxelPreview.dispose();g.voxelPreview=null}
     if (this.scene) {
+      this.workshop?.dispose()
       this.warnings?.clear()
       this.magic.dispose()
       this.animateLevel?.torchSmoke?.dispose()
@@ -139,6 +141,7 @@ export class View {
     enableLayeredAtmosphere(scene)
     this.follow.reset()
     this.cast = new Cast(scene, art, g)
+    this.workshop=g.open?workshopView(scene,g.open):null
     this.age = 0
     this.warnings = createAreaMarkerLayer(()=>this.scene)
     this.magic = magicEffects(scene, this.cast.hero.group, this.settings.quality, this.cast.hero.run.viewmodel,{game:g})
@@ -149,6 +152,14 @@ export class View {
     })
     if (deferred) return jobs
     for (const job of jobs) job()
+  }
+  applyBody(recipe){
+    this.cast.replaceHero(recipe)
+    this.magic.dispose()
+    this.magic=magicEffects(this.scene,this.cast.hero.group,this.settings.quality,this.cast.hero.run.viewmodel,{game:this.game})
+    this.game.data.bodyRecipe=recipe
+    this.game.save()
+    this.draw(.016,null)
   }
   sparks(data) {
     if (data.kind === 'blood' && !this.settings.motion) return
@@ -357,8 +368,15 @@ export class View {
     )
     monitor.event('avisosAtaque', g.warnings.length)
     const riverLoop=!g.connection?g.riverLoop:null
+    if(g.open?.rebased){
+      g.open.rebased=false
+      invalidateReflections(this.scene);this.follow.reset();this.display.post?.reset()
+    }
     if(riverLoop?.revision!==this.lastRiverLoopRevision){if(riverLoop?.revision>0){invalidateReflections(this.scene);this.follow.reset();this.display.post?.reset();this.display.opticalTargetResolver?.reset()}this.lastRiverLoopRevision=riverLoop?.revision}
-    this.camera(dt, film)
+    if(this.editor)this.editor.camera(dt)
+    else this.camera(dt, film)
+    this.workshop?.update(this.editor)
+    this.editor?.draw()
     monitor.mark('câmera')
     this.cast.draw(t, this.cam, this.outside, speakFace, jaw)
     monitor.mark('personagens')
@@ -371,7 +389,8 @@ export class View {
     // Generic dynamic optics remain exercisable only in test builds; the normal campaign exposes fixed/off.
     if(typeof __TEST__!=='undefined'&&__TEST__&&this.settings.depthOfField&&this.settings.focusMode==='dynamic'&&this.display.postprocessing&&!film)this.display.setOpticalTargets(opticalTargets(g,this.cast,this.scene,this.cam,g.interact()?.o),(a,b,target)=>g.character?.clearSegment(a,b,target.object)??true)
     const mouthMist=!film&&!g.connection?(riverLoop?.mist(g.p)??0):0
-    if(mouthMist>0)withAtmosphereVisibility(this.scene,riverLoopFog,mouthMist,()=>this.display.present(this.scene,hands?.active?hands.scene:undefined,hands?.camera),{keepFogColor:true,heightOrigin:g.eye(g.p)-1.5,time:g.time})
+    if(this.editor)this.editor.present(()=>this.display.present(this.scene))
+    else if(mouthMist>0)withAtmosphereVisibility(this.scene,riverLoopFog,mouthMist,()=>this.display.present(this.scene,hands?.active?hands.scene:undefined,hands?.camera),{keepFogColor:true,heightOrigin:g.eye(g.p)-1.5,time:g.time})
     else this.display.present(this.scene,hands?.active?hands.scene:undefined,hands?.camera)
     if (this.display.probesEnabled) {
       const { x, z } = g.p

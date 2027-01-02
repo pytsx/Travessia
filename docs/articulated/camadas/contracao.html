@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Travessia · Contração muscular</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101e26;color:#f6fafb;font-family:system-ui,sans-serif}
+main{max-width:1020px;margin:auto;padding:clamp(16px,4vw,40px)}
+h1{font-size:clamp(1.7rem,4vw,2.6rem);letter-spacing:-.035em;margin:.2em 0}
+p{color:#b8cfd7;max-width:72ch;line-height:1.5;margin:.5em 0 1.4em}
+small{color:#6ce5cd;letter-spacing:.14em;font-weight:600}
+figure{margin:0;position:relative;overflow:hidden;border-radius:14px;aspect-ratio:1.23;--cut:50%}
+img{display:block;position:absolute;width:320%;top:-28%;left:-58%;max-width:none}
+#after{position:absolute;inset:0;clip-path:inset(0 0 0 var(--cut))}
+figure:after{content:"";position:absolute;left:var(--cut);height:100%;width:2px;background:white;box-shadow:0 0 6px #16374788}
+input{width:100%;accent-color:#6ce5cd;cursor:ew-resize;margin:14px 0}
+nav{display:flex;gap:10px;justify-content:space-between;flex-wrap:wrap}
+a,button{font-size:.94rem;color:#cce7f1}
+button{background:#22414c;border:1px solid #386270;border-radius:8px;padding:.6em 1em;cursor:pointer}
+button:hover{background:#336172}
+figure.full{aspect-ratio:1210/815}
+.full img{inset:0;width:100%}
+footer{display:flex;gap:1.5em;flex-wrap:wrap;margin:2em 0}
+</style>
+<main>
+<small>TRAVESSIA &nbsp; / &nbsp; DIVINA</small>
+<h1>Contração do braço a 90°</h1>
+<p>Observe a curva entre o ombro e a dobra do cotovelo. Arraste a barra para comparar o mesmo corpo no mapa. À esquerda, a pele sem a correção muscular. À direita, a correção ativa.</p>
+<figure>
+<img src="skin-flex-off.jpg" alt="Braço sem a correção muscular">
+<div id="after"><img src="skin-flex-on.jpg" alt="Braço com a correção muscular"></div>
+</figure>
+<input type="range" value="50" aria-label="Divisão entre as duas capturas">
+<nav>
+<button id="before">Sem correção</button>
+<button id="zoom">Ver tela inteira</button>
+<button id="enable">Com correção</button>
+</nav>
+<footer><a href="layer-flexors.jpg">Flexores em repouso</a><a href="layer-flexion.jpg">Flexão de 120°</a><a href="../fabrica-574.md">Método e testes</a></footer>
+</main>
+<script>
+const figure=document.querySelector('figure'),range=document.querySelector('input')
+function split(value){
+  range.value=value
+  figure.style.setProperty('--cut',value+'%')
+}
+range.oninput=()=>split(range.value)
+document.querySelector('#before').onclick=()=>split(100)
+document.querySelector('#enable').onclick=()=>split(0)
+document.querySelector('#zoom').onclick=e=>{
+  e.target.textContent=figure.classList.toggle('full')?'Aproximar braço':'Ver tela inteira'
+}
+</script>
+</html>

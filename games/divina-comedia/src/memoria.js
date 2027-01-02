@@ -15,10 +15,11 @@ export const clean = (str) =>
 // namespace only for players explicitly reopening its old URL, never merge profiles.
 const pilot=typeof location!=='undefined'&&new URLSearchParams(location.search).get('mastery')==='defeats'
 const scope = (pilot?'mastery-defeats.':'')+storageScope(production??campaign)
-export const key = (name, free) =>
-  'comedia.1.' + (free ? 'livre.' : 'campanha.') + clean(name).toLocaleLowerCase('pt-BR')
-export function fresh(name, free = false) {
+export const key = (name, free, openWorld=false) =>
+  'comedia.1.' + (openWorld ? 'mundo.' : free ? 'livre.' : 'campanha.') + clean(name).toLocaleLowerCase('pt-BR')
+export function fresh(name, free = false, openWorld=false) {
   return {
+    ...(openWorld?{openWorld:true}:{}),
     ...(production?{seeds:production.regions.map(r=>r.seed)}:{}),
     name: clean(name),
     free,
@@ -42,7 +43,7 @@ const record=v=>!!v&&typeof v==='object'&&!Array.isArray(v)&&(v.version===undefi
 const profileList=v=>Array.isArray(v)&&v.every(n=>typeof n==='string')
 const campaignStore=checkpointStorage({
   storage:()=>globalThis.localStorage,app:'divina-comedia',schema:'campaign',revision:scope||'official',type:'legacy',
-  validate:record,allowLegacyKey:k=>k===scope+'comedia.names'||k.startsWith(scope+'comedia.1.campanha.')||k.startsWith(scope+'comedia.1.livre.')
+  validate:record,allowLegacyKey:k=>k===scope+'comedia.names'||k.startsWith(scope+'comedia.1.campanha.')||k.startsWith(scope+'comedia.1.livre.')||k.startsWith(scope+'comedia.1.mundo.')
 })
 const settingsStore=checkpointStorage({
   storage:()=>globalThis.localStorage,app:'divina-comedia',schema:'preferences',revision:'global',type:'legacy',
@@ -60,12 +61,12 @@ export function saveSettings(settings){
 // the same data object across chapter/atlas/seed transitions. Do not add
 // owner metadata to legacy saves or silently re-admit a stale data object.
 const owners=new WeakMap()
-export function openCampaignSlot(name,free=false){
-  const slot=scope+key(name,free),entry=campaignStore.readLegacy(slot)
+export function openCampaignSlot(name,free=false,openWorld=false){
+  const slot=scope+key(name,free,openWorld),entry=campaignStore.readLegacy(slot)
   return Object.freeze({
     value:entry.status==='ok'?entry.value:null,
     admit(data){
-      if(!record(data)||typeof data.name!=='string'||scope+key(data.name,data.free)!==slot)
+      if(!record(data)||typeof data.name!=='string'||scope+key(data.name,data.free,data.openWorld)!==slot)
         throw Error('Perfil de campanha incompatível.')
       if(!owners.has(data))owners.set(data,{slot,raw:entry.raw??null,
         blocked:['missing','ok'].includes(entry.status)?null:entry.status})
@@ -75,7 +76,7 @@ export function openCampaignSlot(name,free=false){
 }
 function saveRecord(data,owner=null) {
   if(!record(data)||typeof data.name!=='string')return 'invalid'
-  const slot=scope+key(data.name,data.free)
+  const slot=scope+key(data.name,data.free,data.openWorld)
   if(owner&&(owner.slot!==slot||owner.blocked))return owner.blocked??'invalid'
   // Recovery is explicit on save, never on inspection. The exact
   // predecessor must still belong to this owner after recovery, before

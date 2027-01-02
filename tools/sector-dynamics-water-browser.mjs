@@ -5,11 +5,10 @@ import {tmpdir} from 'node:os'
 import {join,resolve} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import assert from 'node:assert/strict'
-import {actorMeshes} from './optimize-actors.mjs'
 const output=resolve('dist/sector-dynamics-water-proof');await mkdir(output,{recursive:true})
 const dir=await mkdtemp(join(tmpdir(),'sector-dynamics-water-'));let browser
 try{
- const {outputFiles}=await build({entryPoints:['tests/fixtures/sector-dynamics-water.js'],bundle:true,format:'esm',platform:'browser',target:'es2022',define:{__TEST__:'false'},loader:{'.gz':'binary','.webp':'dataurl'},plugins:[actorMeshes],write:false,minify:true})
+ const {outputFiles}=await build({entryPoints:['tests/fixtures/sector-dynamics-water.js'],bundle:true,format:'esm',platform:'browser',target:'es2022',define:{__TEST__:'false'},loader:{'.gz':'binary','.webp':'dataurl'},write:false,minify:true})
  const file=join(dir,'index.html')
  await writeFile(file,'<!doctype html><meta charset="utf-8"><style>body{margin:0;background:#172733;color:white;font:14px Arial}canvas{width:100vw;height:100vh;display:block}output{position:absolute;top:12px;left:12px;background:#14212de0;padding:9px;border-radius:5px}</style><canvas></canvas><output>Preparando setores…</output><script type="module">'+outputFiles[0].text.replace(/<\/script/gi,'<\\/script')+'</script>')
  browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage','--disable-audio-output']})

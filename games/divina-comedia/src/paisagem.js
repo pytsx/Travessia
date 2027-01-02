@@ -6,6 +6,7 @@ import { waterSurface } from '@travessia/engine/graphics'
 import {riverContinuation,riverContinuationLand,riverContinuationNativeWater} from '@travessia/engine/river-continuation'
 import * as T from '@travessia/engine/three'
 import { extent, resolution } from './relevo.js'
+import {tileSize} from './open-field.js'
 import {finishSteps,cacheRiverBankColumns} from '@travessia/engine'
 import { clamp } from './mundo.js'
 import { terrainPresentation } from './terrain-presentation.js'
@@ -45,7 +46,7 @@ export function* soilSteps(scene, a, game, lights, quality=1,bedLight=null,prepa
       sample[2]=0.86 + 0.25 * trail + 0.1 * Math.cos(z * 0.41 + x * 0.38)
     }
   preparation?.mark('terrain-inputs')
-  const geo=yield* observeBridgePreparation(terrainSurfaceSteps({field:f,extent,resolution:n,uvScale:soilUvMeters,obstacles:game.obstacles,maskAt:(x,z,normalY,sample)=>maskAt(x,z,normalY,sample)}),preparation,'terrain-grid')
+  const geo=game.open?null:yield* observeBridgePreparation(terrainSurfaceSteps({field:f,extent,resolution:n,uvScale:soilUvMeters,obstacles:game.obstacles,maskAt:(x,z,normalY,sample)=>maskAt(x,z,normalY,sample)}),preparation,'terrain-grid')
   let mounted=false,owned=false,procedural=null,material=null,coverStrips=null
   const cover=f.geologyCover,pendingCoverStrips=cover===undefined?null:new Set()
   try{
@@ -99,6 +100,12 @@ export function* soilSteps(scene, a, game, lights, quality=1,bedLight=null,prepa
     color:[0xe6c2a8, 0xfba887, 0xe5a49a, 0x9ccaea, 0xffe0bf, 0xfffacc, 0x8f9ad8, 0xfff4e7][i],
     shininess:i === 3 ? 75 : 10,specular:i === 3 ? 0x44729b : 0x191914})
   preparation?.mark('terrain-material')
+  if(game.open){
+    bedLight?.attach(material)
+    const wet=procedural?value=>procedural.setWetness(value):wetFinish(material)
+    mounted=true
+    return streamSoil(scene,game,material,maskAt,bedLight,wet)
+  }
   if(bedLight){waterBedDepthAttribute(geo,{surface:f.surface,bank:sampleBank});bedLight.attach(material);preparation?.mark('terrain-bed-depth')}
   const surface = a.mesh(scene, geo, material, 0, 0, 0)
   mounted=true;surface.castShadow = false
@@ -141,9 +148,83 @@ export function* soilSteps(scene, a, game, lights, quality=1,bedLight=null,prepa
     if(pendingCoverStrips)for(const strip of pendingCoverStrips)strip.dispose()
     // Before the terrain mesh is attached the private geometry has no scene
     // owner. Cancellation while painting must not leak it or the leases.
-    if(!mounted){geo.dispose();if(procedural&&!owned)procedural.release();else if(!procedural)material?.dispose()}
+    if(!mounted){geo?.dispose();if(procedural&&!owned)procedural.release();else if(!procedural)material?.dispose()}
   }
 }
+// All sectors use the campaign material, masks and contact shadows. The
+// extra sample ring gives boundary vertices the same triangle normals on
+// both sides. Only the interior triangles are submitted to the GPU.
+function streamSoil(scene,game,material,maskAt,bedLight,wet){
+  const f=game.field,ground=new Map(),half=tileSize/2
+  const preparing=new Map()
+  function* make({cx,cz,grid,props}){
+    const step=grid.step,n=grid.resolution+2,extent=half+step
+    const heights=new Float32Array((n+1)**2)
+    const base=f.base,indices=new Int32Array(heights.length).fill(-1)
+    for(let j=0,k=0;j<=n;j++)for(let i=0;i<=n;i++,k++){
+      const x=cx-extent+i*step,z=cz-extent+j*step
+      heights[k]=i&&i<n&&j&&j<n?grid.heights[(j-1)*(n-1)+i-1]:f.sample(x,z)
+      if(Math.max(Math.abs(x),Math.abs(z))<49)
+        indices[k]=Math.round(z/base.step+resolution/2)*(resolution+1)+Math.round(x/base.step+resolution/2)
+    }
+    const field={heights,resolution:n,
+      materialBlendAtVertex:k=>indices[k]<0?-1:base.materialBlendAtVertex?.(indices[k]),
+      terrainDeposit:base.terrainDeposit&&{byteAtVertex:k=>indices[k]<0?0:base.terrainDeposit.byteAtVertex(indices[k])}}
+    const obstacles=[...game.open.baseObstacles,...props].filter(o=>game.open.available(o)&&Math.abs(o.x-cx)<extent+3&&Math.abs(o.z-cz)<extent+3)
+      .map(o=>({...o,x:o.x-cx,z:o.z-cz}))
+    const geo=yield* terrainSurfaceSteps({field,extent,uvScale:soilUvMeters,obstacles,
+      maskAt:(x,z,ny,sample)=>maskAt(cx+x,cz+z,ny,sample)})
+    const {position,uv}=geo.attributes
+    geo.translate(cx,0,cz)
+    for(let i=0;i<uv.count;i++)uv.setXY(i,position.getX(i)/soilUvMeters,position.getZ(i)/soilUvMeters)
+    const index=geo.index.array
+    let count=0
+    for(let j=1;j<n-1;j++){
+      const start=(j*n+1)*6
+      index.copyWithin(count,start,start+(n-2)*6)
+      count+=(n-2)*6
+    }
+    geo.setDrawRange(0,count)
+    if(bedLight)waterBedDepthAttribute(geo,f)
+    const mesh=new T.Mesh(geo,material)
+    mesh.receiveShadow=true
+    scene.add(mesh)
+    return mesh
+  }
+  return ()=>{
+    wet(game.environment.wet)
+    for(const [id,m] of ground){
+      m.visible=f.tiles.has(id)
+      if(!m.visible&&!f.queued.has(id)){
+        m.removeFromParent();m.geometry.dispose();ground.delete(id)
+      }
+    }
+    for(const [id,steps] of preparing)if(!f.queued.has(id)&&!f.tiles.has(id)){
+      steps.return();preparing.delete(id)
+    }
+    for(const [id,t] of f.tiles)if(!ground.has(id)){
+      ground.set(id,finishSteps(preparing.get(id)??make(t)))
+      preparing.delete(id)
+    }
+    const job=f.next
+    if(job&&!job.soilReady){
+      if(!preparing.has(job.id))preparing.set(job.id,make(job.tile))
+      const end=performance.now()+3
+      do{
+        const step=preparing.get(job.id).next()
+        if(step.done){
+          step.value.visible=false
+          ground.set(job.id,step.value)
+          preparing.delete(job.id)
+          job.soilReady=true
+          break
+        }
+      }while(performance.now()<end)
+      f.next=null
+    }
+  }
+}
+
 // The normal continued campaign uses a single expanded grid. The explicit
 // legacy opt-out retains the original native PlaneGeometry sampling path.
 export function campaignWaterGeometry(game){
@@ -160,11 +241,12 @@ export function campaignWaterGeometry(game){
 }
 function current(scene, a, game, sky) {
   const {field:f,i}=game,{geometry,grid}=campaignWaterGeometry(game)
+  const plane=new T.Plane(new T.Vector3(0.012,1,0).normalize(),0)
   const surface = waterSurface(scene, {
-    geometry,grid,
+    geometry,grid:game.open?undefined:grid,
     sky,
     ripples: a.tex.water,
-    plane: new T.Plane(new T.Vector3(0.012, 1, 0).normalize(), 0),
+    plane,
     current: f.current,
     frozen: f.frozen,
     roughness: f.frozen ? 0.18 : 0.31,
@@ -174,7 +256,24 @@ function current(scene, a, game, sky) {
     shallow: [0x61948e, 0xf45b15, 0xc96a48, 0xd1f3ff, 0x8ac6ac, 0x65d9bc, 0x81bbeb, 0xf2edd0][i],
   })
   surface.mesh.renderOrder = -1
+  let cx,cz
   return (t, camera) => {
+    if(game.open){
+      const x0=Math.round(game.p.x/40)*40,z0=f.row(game.p.z)
+      if(cx!==x0||cz!==z0){
+        cx=x0;cz=z0
+        const {position,depth}=geometry.attributes
+        for(let j=0,k=0;j<=grid.rows;j++)for(let i=0;i<=grid.columns;i++,k++){
+          const x=cx+(i/grid.columns-.5)*240,z=cz+f.river(x,cz)+(j/grid.rows-.5)*(f.radius(x)+1.9)*2
+          position.setXYZ(k,x,f.surface(x),z)
+          depth.setX(k,Math.max(0,f.surface(x)-f.bed(x,z)))
+        }
+        position.needsUpdate=depth.needsUpdate=true
+        geometry.computeBoundingSphere();geometry.computeBoundingBox()
+        plane.normal.set((f.surface(cx-1)-f.surface(cx+1))*.5,1,0).normalize()
+        plane.constant=-plane.normal.dot(new T.Vector3(cx,f.surface(cx),cz))
+      }
+    }
     surface.cull(camera)
     const contacts = []
     for (const m of [game.p, ...game.friends, ...game.mobs]) {

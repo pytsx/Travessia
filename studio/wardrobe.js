@@ -18,7 +18,9 @@ const bands=[[.88,'pelvis'],[1.22,'spine_02'],[1.58,'spine_03']]
 export function applyStudioOutfit(rig,owned,id=defaultActorOutfit,model='man'){
   if(!Object.hasOwn(studioActorOutfits,id))throw RangeError('Vestimenta do NPC inválida.')
   if(id===defaultActorOutfit)return null
-  const female=model==='woman',width=female?.92:1,offset=female?-.036:0
+  // Both neutral recipes share the shoulder and waist landmarks.
+  // Leave ease over the skin before the per-recipe fit is applied.
+  const width=1.05,offset=0
   const fabric=new T.MeshPhongMaterial({color:0x485b65,shininess:6,side:T.DoubleSide})
   const trim=new T.MeshPhongMaterial({color:0xa7b8be,shininess:14})
   const strap=new T.MeshPhongMaterial({color:0x27363c,shininess:4})

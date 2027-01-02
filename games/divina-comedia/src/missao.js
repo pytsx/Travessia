@@ -4,6 +4,7 @@ import {bindCampaignPatrol} from './campaign-patrol.js'
 import { gameSpec } from '../game.js'
 import { names, exit, dist, angle, random, blocked } from './mundo.js'
 import { limit } from './relevo.js'
+import {arena,nearbyCopy} from './open-field.js'
 export const waveCapacity = 7
 const conditions = Object.freeze({
   collect: state => state.itemsDone,
@@ -97,12 +98,20 @@ export class Waves {
   #scheduler
   constructor(g) {
     this.rng = random(g.seed ^ 0x413d72)
-    this.#scheduler = createEncounterScheduler({ initialDelay: 3, saturatedDelay: 0.75, retryDelay: 1 })
+    this.#scheduler = createEncounterScheduler({ initialDelay: g.open?18:3, saturatedDelay: 0.75, retryDelay: 1 })
     this.ensureBoss(g)
   }
   get delay() { return this.#scheduler.delay }
   get serial() { return this.#scheduler.serial }
   ensureBoss(g) {
+    if(g.open){
+      const site=nearbyCopy(g.p,arena)
+      if(g.open.completed||g.open.invocation||g.boss||dist(g.p,site)>31)return
+      const boss=g.enemy(g.region.boss,site.x,site.z,g.mission.bossId)
+      boss.yaw=angle(boss,g.p)
+      g.mobs.push(boss)
+      return
+    }
     if (!g.mission.duel || g.boss) return
     const id = g.mission.bossId
     const [type, x, z] = g.spawns[id]
@@ -112,6 +121,13 @@ export class Waves {
     g.mobs.push(boss)
   }
   progress(g) {
+    if(g.open){
+      if(g.open.completed&&!g.level.victory){
+        g.level.victory=true
+        g.send('toast',g.i===7?'O véu se abriu · A jornada continua':'Guardião vencido · '+(g.open.sealed?'Ponte aberta':'Forje o selo da região'))
+      }
+      return
+    }
     this.ensureBoss(g)
     if (g.mission.finished) {
       for (const m of g.mobs) {if (m.hp > 0) g.sparks(m, 'holy', 9);g.send('audio-stop-emitter',`actor:${m.id}`)}
@@ -122,10 +138,15 @@ export class Waves {
     } else this.#scheduler.advanceSoon(1.25)
   }
   tick(g, dt) {
-    this.#scheduler.tick(dt, g.mission.pressure, {
+    if(g.open)this.ensureBoss(g)
+    this.#scheduler.tick(dt, g.open?.pressure??g.mission.pressure, {
       actors: g.mobs,
-      expired: m => (m.hp <= 0 && m.fall <= 0) || (!m.boss && dist(g.p, m) > 39),
-      remove: (i, m) => { g.send('audio-stop-emitter',`actor:${m.id}`); g.mobs.splice(i, 1) },
+      expired: m => (m.hp <= 0 && m.fall <= 0) || (!m.boss && dist(g.p, m) > 39) ||
+        (g.open && m.boss && dist(g.p,nearbyCopy(g.p,arena))>45),
+      remove: (i, m) => {
+        if(g.open&&m.boss&&m.hp>0)m.duel.cancel(g,m)
+        g.send('audio-stop-emitter',`actor:${m.id}`); g.mobs.splice(i, 1)
+      },
       create: serial => {
         const types = g.region.threats
         // Fixed encounters lead the wave, in author order. The scheduler,
@@ -140,7 +161,7 @@ export class Waves {
         // observing or sneaking player can see the first Aqueronte sentry
         // patrol before perception, and it resumes its route after contact.
         // Other reinforcement quotas, alerts and combat remain unchanged.
-        const stationed=serial===0&&bindCampaignPatrol(g,m)
+        const stationed=!g.open&&serial===0&&bindCampaignPatrol(g,m)
         const activeArrival=g.p.moving>2||g.p.cast>0||g.p.swing>0||g.p.dash>0
         if(!stationed||activeArrival){signalNpc(m,g.time,g.p);m.yaw=angle(m,g.p)}
         m.wait = 1.35
@@ -152,7 +173,7 @@ export class Waves {
   }
   location(g, boss, preferred=null) {
     const { field, p, obstacles } = g
-    const toward = boss ? p.yaw : angle(p, g.target)
+    const toward = boss||g.open ? p.yaw : angle(p, g.target)
     return sampleEncounterPosition(preferred?37:36, k => {
       if(preferred&&k===0&&dist(preferred,p)>3&&dist(preferred,p)<34)return preferred
       const a = toward + (this.rng() - 0.5) * (k < 12 ? 2.1 : 2 * Math.PI)
@@ -161,7 +182,8 @@ export class Waves {
     }, point => {
       const { x, z } = point
       if (
-        Math.max(Math.abs(x), Math.abs(z)) > limit - 2 ||
+        (!g.open&&Math.max(Math.abs(x), Math.abs(z)) > limit - 2) ||
+        (g.open&&g.open.sites.some(site=>dist(site,point)<5)) ||
         field.depth(x, z) > 0.08 ||
         field.bridge(x, z)
       )

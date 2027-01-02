@@ -40,11 +40,11 @@ function pair(pose, target, distance, reverse=false) {
 
 export function pairedHandLibrary(model) {
   const large = model==='man'
-  const palms = {depth:.38,pitch:1.05,x:large?.0026:-.007,
+  const palms = {depth:.38,pitch:1.05,x:large?-.005:-.009,lift:large?.0017:.0005,stagger:large?-.00075:-.00265,
     roll:large?-.28:-.32,yaw:large?0:.075}
-  const tips = {depth:.33,pitch:.6,yaw:-1,x:large?.0568:.029}
+  const tips = {depth:.33,pitch:.6,roll:large?0:.50,yaw:-1,x:large?.0423:.0435,lift:large?.0013:-.00105,stagger:large?-.00065:.00095}
   const lace = {height:.09,depth:.29,lift:.014,stagger:-.006,pitch:.08,
-    yaw:-1.435,roll:-.2,x:large?.089:.061}
+    yaw:-1.435,roll:-.2,x:large?.085:.084}
   const apart = {...palms,x:.065}
   const raise = {
     hands:sides, mask:Object.fromEntries(sides.map(s=>[s,['index-1','index-2','index-3']])),
@@ -53,14 +53,14 @@ export function pairedHandLibrary(model) {
     })), markers:{held:.78},
   }
   return {
-    poses:{flat,tip,woven:weave(-.09),lifted:weave(.12)},
+    poses:{flat,tip,woven:weave(-.12),lifted:weave(.12)},
     gestures:{
       'bring-together':pair('flat',apart,.18),
       'move-apart':pair('flat',apart,.18,true),
       'join-palms':pair('flat',palms,.18),
       'separate-palms':pair('flat',palms,.18,true),
       'touch-indices':pair('tip',tips,.16),
-      'cross-indices':pair('tip',{...tips,lift:.016,x:tips.x-(large?.018:.011)},.16),
+      'cross-indices':pair('tip',{...tips,lift:.024,x:tips.x-.006},.16),
       interlace:pair('woven',lace,.148),
       disentangle:pair('woven',lace,.148,true),
       'lift-woven-indices':raise,

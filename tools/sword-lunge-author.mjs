@@ -51,7 +51,7 @@ const snapshot=()=>allBones.map(b=>({b,p:b.position.clone(),q:b.quaternion.clone
 function restore(state){for(const {b,p,q,s} of state){b.position.copy(p);b.quaternion.copy(q);b.scale.copy(s)}scene.updateMatrixWorld(true)}
 const variants={
  cut:{lean:18,twist:.3,elbowDegrees:24,bladePitch:-23,armPitch:-8,hipAdvance:0,hipLower:0},
- lunge:{lean:29,twist:.35,elbowDegrees:18,bladePitch:-27,armPitch:-11,hipAdvance:.29,hipLower:.13},
+ lunge:{lean:35,twist:.35,elbowDegrees:18,bladePitch:-22,armPitch:-11,hipAdvance:.31,hipLower:.13},
  diagonal:{lean:29,twist:.35,elbowDegrees:18,bladePitch:-27,armPitch:-11,hipAdvance:.29,hipLower:.13}
 }
 const samples={original:[],cut:[],lunge:[],diagonal:[]}
@@ -79,7 +79,7 @@ for(let j=0;j<=24;j++){
   // The source cut has an asymmetric azimuth. The new physical movement
   // uses an equally extended shoulder-led sweep on both sides; the old
   // generous envelope's extreme lateral edge still cannot be invented.
-  const heading=name==='diagonal' ? authoredHeading*(authoredHeading>=0?.96/1.1677:1.10/.5144) : name==='lunge' ? authoredHeading*(authoredHeading>=0?1.32/1.1677:1.32/.5144) : authoredHeading
+  const heading=name==='diagonal' ? authoredHeading*(authoredHeading>=0?.95/1.1677:.68/.5144)+.08*Math.exp(-(((phase-.46)/.047)**2)) : name==='lunge' ? authoredHeading*(authoredHeading>=0?1.42/1.1677:1.32/.5144) : authoredHeading
   const dir=v(Math.sin(heading),0,-Math.cos(heading))
   // The native rig and its bone lengths remain authoritative. Lunge uses
   // a planted split stance and pelvis displacement within its authored capsule
@@ -105,8 +105,8 @@ for(let j=0;j<=24;j++){
   // then a low left finish. Physical arm and sword remain rigid.
   const u=(phase-gameSpec.strike.curve[0][0])/(gameSpec.strike.curve.at(-1)[0]-gameSpec.strike.curve[0][0])
   const profile=(a,b,c)=>u<=.5?T.MathUtils.lerp(a,b,2*u):T.MathUtils.lerp(b,c,2*u-1)
-  const armPitch=name==='diagonal'?profile(30,-4,-27):c.armPitch
-  const bladePitch=name==='diagonal'?profile(38,-16,-44):c.bladePitch
+  const armPitch=name==='diagonal'?profile(30,-4,-22):c.armPitch
+  const bladePitch=name==='diagonal'?profile(36,-16,-33):c.bladePitch
   const armDir=dir.clone().multiplyScalar(Math.cos(rad(armPitch))).addScaledVector(up,Math.sin(rad(armPitch)))
   const bladeDir=dir.clone().multiplyScalar(Math.cos(rad(bladePitch))).addScaledVector(up,Math.sin(rad(bladePitch)))
   const current=pose(),bladeAxis=current.tip.clone().sub(current.base).normalize()
@@ -203,5 +203,5 @@ assert(rootErrorMax<1e-10&&lengthErrorMax<1e-8&&legErrorMax<.02)
 for(const [name,frames] of Object.entries(tracks)){
 const dataTrack={version:1,joints:selected.map(b=>({id:b.name,parent:selected.indexOf(b.parent)})),frames,
  tool:{joint:'hand_r',position:toolPosition.toArray(),quaternion:toolOrientation.normalize().toArray(),scale:toolScale.toArray(),base:[0,.02,0],tip:[0,1.07,0]}}
-writeFileSync('games/divina-comedia/src/sword-'+name+'-pose.js','// Authored native Quaternius rig calibration. See tools/sword-lunge-author.mjs.\nexport default '+JSON.stringify(dataTrack,null,0)+'\n')
+writeFileSync('games/divina-comedia/src/sword-'+name+'-pose.js','// Generated with the procedural pilgrim. See tools/sword-lunge-author.mjs.\nexport default '+JSON.stringify(dataTrack,null,0)+'\n')
 }
