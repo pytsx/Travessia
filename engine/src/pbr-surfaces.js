@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {structuralProfile,heightRangeM} from './pbr-structure.js'
-import { alloy } from './graphics.js'
+import { alloy } from './alloy-material.js'
 import catalog from './pbr-presets.json' with { type: 'json' }
 import {paintSteps,paintPacked,packNormalRoughnessSteps} from './pbr-texture.js'
 import {finishSteps} from './preparation.js'

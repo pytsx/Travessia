@@ -77,6 +77,7 @@ const bridgeMode = __TEST__ && new URLSearchParams(location.search).get('bridgeP
 const testChapter = $('travessia-studio-start')?.textContent
 const studioChapter = testChapter == null ? -1 : Number(testChapter)
 const studioTest = Number.isInteger(studioChapter) && studioChapter >= 0 && studioChapter < regions.length
+const geologyStudyAvailable=research.enabled&&!dedicatedVoxelMode&&!dedicatedDizimoMode&&!motorTrainingPreview&&!bridgeMode&&!studioTest&&!custom&&!campaign
 // Toggle presentation only. Hiding a bar never removes the underlying
 // element, data binding, ability or input (including touch targets).
 if(production?.hud){
@@ -818,6 +819,22 @@ if (research.enabled&&!dedicatedVoxelMode&&!dedicatedDizimoMode&&!bridgeMode&&!s
   [ordinaryVoxelEntry.label,'compass',()=>begin(fresh('Dante · voxel',true),ordinaryVoxelEntry.entry)],
   [ordinaryFarVoxelEntry.label,'compass',()=>begin(fresh('Dante · voxel',true),ordinaryFarVoxelEntry.entry)],
   [ordinaryDizimoEntry,'sword',dizimoMenu])
+if(geologyStudyAvailable)items.splice(2,0,['Afloramentos · estudo','compass',geologyStudyMenu])
+function geologyStudyMenu(){
+  modal('Afloramentos da Selva','Estudo experimental de formação nativa · sem salvamento',home)
+  paragraph('A mesma semente 234890, história de 630 anos e percurso real. Compare a formação original, folhelho e tufo. O ombro rochoso forma no próprio leito antes da erosão, das árvores e dos obstáculos; não é uma rocha separada. A exposição mineral é uma aproximação óptica conservadora.')
+  paragraph('Região de estudo na encosta oeste da Selva, aproximadamente X −40,5 e Z −24. A cobertura histórica é uma aproximação óptica; a espécie exposta e o revestimento vivo ainda não estão homologados.')
+  for(const [arm,label] of [['reference','A · Selva original'],['shale','B · Folhelho'],['tuff','C · Tufo poroso']])
+    button(label,()=>startGeologyStudy(arm),arm==='reference')
+  button('Voltar',home,true)
+}
+function startGeologyStudy(arm){
+  if(!geologyStudyAvailable||!['reference','shale','tuff'].includes(arm))throw Error('Estudo geológico indisponível')
+  const seed=234890,data={...fresh('Dante · estudo',false),...campaignFormation(seed,630),origin:'fire'}
+  const shale={version:4,key:'selva-630-common-shoulder/4/234890/shale',center:[-40.5,-24],strike:Math.PI/2,halfLength:10.5,halfWidth:7.5,incisionM:1.05,soilM:.12,soilVariationM:.04,weatheredM:.1,jointSpacingM:3.75,foldWavelengthM:9,phase:.5,family:'shale',material:{key:'split-shale',seed:17113,version:1,morphologyVersion:2,porosity:.34,fissility:.71,strata:.89},historyDetail:'transport-cover-v1',formationKind:'bedrock-shoulder-common-grid-v1',upliftM:2.6}
+  const formation=arm==='reference'?undefined:arm==='shale'?shale:{...shale,key:'selva-630-common-shoulder/4/234890/tuff',family:'tuff',upliftM:3.2,material:{key:'porous-tuff',seed:49337,version:1,morphologyVersion:2,porosity:.92,fissility:.26,strata:.16}}
+  return begin(data,'surface',null,{formation})
+}
 function dizimoMenu(){
   modal('Guardas Dízimos · Max','Visita experimental sem salvamento',home)
   paragraph('Jogue Aqueronte inteira com todos os Dízimos elegíveis ao controlador corporal. A recuperação em água ainda não foi validada.')
@@ -1003,7 +1020,7 @@ function resumeFinish() {
   skipUntil = performance.now() + 160
 }
 function openAtlas() {
-  if(dizimoVisit.visit)return
+  if(dizimoVisit.visit||game?.geologyStudy)return
   if (game.mode !== 'play' || menu) return
   if(game.p.swordAction){game.cancelStrike();game.p.swing=0}
   paused = true
@@ -1063,6 +1080,7 @@ function toast(text, seconds = 2.6) {
   show('toast')
 }
 function dispatch(type, data) {
+  if(type==='save'&&game?.geologyStudy)return
   if(type==='voxel-error'){modal('Prévia interrompida','Terreno volumétrico',null);paragraph(data);button('Voltar ao menu',home,true);return}
   if(type==='abilitySublevelChanged'){
     const gift=gifts[data.id]
@@ -1137,7 +1155,7 @@ function dispatch(type, data) {
     caption = null
     modal('Você caiu', game.region.name, null)
     paragraph(
-      dizimoBodyRequested?'Encontro experimental sem salvamento. Reinicie para repetir.':saveStatus==='ok'?'As marcas e vitórias desta travessia foram guardadas. O que restou do Eco ainda espera por você.':campaignSaveNotice(),
+      game.geologyStudy?'Estudo experimental sem salvamento. Retome a Selva para continuar.':dizimoBodyRequested?'Encontro experimental sem salvamento. Reinicie para repetir.':saveStatus==='ok'?'As marcas e vitórias desta travessia foram guardadas. O que restou do Eco ainda espera por você.':campaignSaveNotice(),
     )
     stats(game.data)
     button(
@@ -1185,8 +1203,9 @@ function dispatch(type, data) {
     button('Menu principal', home)
   }
 }
-async function begin(data,voxelEntry='surface',dizimoEntry=null) {
+async function begin(data,voxelEntry='surface',dizimoEntry=null,geologyVisit=null) {
   if (building) return
+  if(geologyVisit!==null&&(!geologyStudyAvailable||voxelEntry!=='surface'||dizimoEntry!==null))throw Error('Estudo geológico indisponível')
   cancelRank()
   building = true
   close()
@@ -1214,10 +1233,10 @@ async function begin(data,voxelEntry='surface',dizimoEntry=null) {
       const i=data.chapter
       data.seeds??={}
       const seed=data.seeds[i]??=newSeed()
-      const id=formationId(i,seed,data.genesisAge,data.genesisWindSeed)
-      const returning=data.formed?.[i]===id
+      const id=formationId(i,seed,data.genesisAge,data.genesisWindSeed,geologyVisit?.formation)
+      const returning=geologyVisit===null&&data.formed?.[i]===id
       const saved=returning?await loadFormation(id):null
-      const steps=layoutSteps(i,seed,1,data.genesisAge,data.genesisWindSeed,saved)
+      const steps=layoutSteps(i,seed,1,data.genesisAge,data.genesisWindSeed,saved,geologyVisit?.formation)
       if(returning){
         // Restore a completed history. A cache miss rederives the immutable
         // grid, while clocks, positions and edits still come from the save.
@@ -1228,7 +1247,7 @@ async function begin(data,voxelEntry='surface',dizimoEntry=null) {
       }else await presentGenesis(steps,$('loading'),regions[i].name,seed)
     }
     monitor.reset('divina-comedia')
-    game = new Game(data, dispatch, { heightfieldImpact:!voxelMode&&!bridgeMode&&!studioTest&&research.requested('heightfield-impact'), heightfieldMutationAllowed:research.enabled, physicalBrasa:research.requested('brasa-impact'),dizimoPreview:dizimoPreviewMode,dizimoBodyEnabled:dizimoBodyRequested&&!voxelMode,motorSession:motorTrainingPreview&&motorVisit?motorVisit:null,posedWoodContact:!(__TEST__&&new URLSearchParams(location.search).get('posed-wood')==='0'),forestOwnership:!voxelMode&&!bridgeMode&&!studioTest&&!dizimoPreviewMode&&!dizimoBodyRequested&&!(__TEST__&&(new URLSearchParams(location.search).has('proceduralTree')||new URLSearchParams(location.search).has('proceduralWood'))) })
+    game = new Game(data, dispatch, { geologyStudy:geologyVisit!==null,geologyFormation:geologyVisit?.formation,heightfieldImpact:!voxelMode&&!bridgeMode&&!studioTest&&research.requested('heightfield-impact'), heightfieldMutationAllowed:research.enabled, physicalBrasa:research.requested('brasa-impact'),dizimoPreview:dizimoPreviewMode,dizimoBodyEnabled:dizimoBodyRequested&&!voxelMode,motorSession:motorTrainingPreview&&motorVisit?motorVisit:null,posedWoodContact:!(__TEST__&&new URLSearchParams(location.search).get('posed-wood')==='0'),forestOwnership:!voxelMode&&!bridgeMode&&!studioTest&&!dizimoPreviewMode&&!dizimoBodyRequested&&!(__TEST__&&(new URLSearchParams(location.search).has('proceduralTree')||new URLSearchParams(location.search).has('proceduralWood'))) })
     game.researchRuntime=researchRuntime
     if(dizimoPreviewMode)prepareDizimoPreview(game)
     if(voxelMode){researchRuntime.prepareVoxelGame(game,voxelEntry);if(game.voxelSelvaFar)game.voxelFarWorkerFactory=researchRuntime.createBrowserVoxelFarFactory(researchRuntime.voxelFarWorkerSource)}
@@ -1269,14 +1288,14 @@ async function buildLevel() {
   if(bridgeMode) await (await import('./bridge-prototype.js')).buildBridgePrototype(view,game)
   else {
     view.campaignBridge?.dispose();view.campaignBridge=null
-    connectionRuntime = !custom && !campaign && !studioTest && game.i<7 && !game.data.free ? await import('./campaign-bridge.js') : null
+    connectionRuntime = !game.geologyStudy && !custom && !campaign && !studioTest && game.i<7 && !game.data.free ? await import('./campaign-bridge.js') : null
     const prepared = connectionRuntime?.prepareCampaignLink(game)
     await game.prepareMotion()
     game.prepareForestVisit()
     const jobs = view.build(game, true)
     if (jobs) await prepare(jobs)
     if(prepared){view.campaignBridge=connectionRuntime.attachCampaignLink(view,game,prepared); const saved=connectionRuntime.readCampaignLink(game.data); if(saved&&view.campaignBridge.begin(saved)){show('hud');game.mode='play'}}
-    if (studioTest&&!production) game.mode = 'play'
+    if (game.geologyStudy||studioTest&&!production) game.mode = 'play'
     else if (!game.data.free && !view.campaignBridge?.active) cinema()
   }
   view.draw(0.016, film)

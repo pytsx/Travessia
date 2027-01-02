@@ -63,10 +63,14 @@ export function createBedWaterPort(game,{bounds=pilotBounds,halfOpen=false}={}){
   game.prepareIrrigation(b)
   return receiverFor(b,sky.source.sampleAt(b.x,b.z),bounds,halfOpen)
  }
- function receivers(){
+ function receivers(tick){
   if(!w.data.beds.length)return []
-  const sky=game.weather()
-  return liveBeds().filter(b=>!riverWetAt(w.land,b.x,b.z,b.y,sky.state)).map(b=>receiverFor(b,sky.source.sampleAt(b.x,b.z),bounds,halfOpen))
+  const sky=game.weather(),localAt=tick===undefined?(x,z)=>sky.source.sampleAt(x,z):evaporationWeatherAt(tick,true)
+  // Current native eligibility, pore room and cultivation custody remain
+  // authoritative. Only atmospheric evaporation belongs to the hydraulic
+  // tick. Use the same aligned historical field even on-time, so a delayed
+  // receiver cannot accumulate different rounding from the live grid.
+  return liveBeds().filter(b=>!riverWetAt(w.land,b.x,b.z,b.y,sky.state)).map(b=>receiverFor(b,localAt(b.x,b.z),bounds,halfOpen))
  }
  function validate(rows){
   if(!Array.isArray(rows))return false
@@ -76,15 +80,14 @@ export function createBedWaterPort(game,{bounds=pilotBounds,halfOpen=false}={}){
  function nearest(x,z){
   return liveBeds().map(b=>({b,d:Math.hypot(x-b.x,z-b.z)})).filter(row=>row.d<.60).sort((a,b)=>a.d-b.d)[0]?.b??null
  }
- // Atmosphere owns local rain/humidity/temperature; rain is not a
- // newly fabricated basin source. Evaporation removes measured free
- // surface water using the actually wetted polygon.
- function surfaceEvaporation(tick){
+ // Both metered evaporation receivers use the same native local climate
+ // authority at the solver's committed hydraulic tick.
+ function evaporationWeatherAt(tick,historical=false){
   if(!Number.isSafeInteger(tick)||tick<0||tick>w.data.tick)throw RangeError('Relógio de evaporação inválido')
   // Retain exact live sampling at the same hydraulic and world tick.
   // Round-robin service and catch-up may otherwise run an earlier step.
   let sourceAt
-  if(tick===w.data.tick){
+  if(!historical&&tick===w.data.tick){
    const source=game.weather().source
    sourceAt=()=>source
   }else{
@@ -99,7 +102,16 @@ export function createBedWaterPort(game,{bounds=pilotBounds,halfOpen=false}={}){
   return (x,z)=>{
    const source=sourceAt(x,z)
    if(source.tick!==tick)throw RangeError('Relógio de evaporação incompatível')
-   const local=source.sampleAt(x,z)
+   return source.sampleAt(x,z)
+  }
+ }
+ // Atmosphere owns local rain/humidity/temperature; rain is not a
+ // newly fabricated basin source. Evaporation removes measured free
+ // surface water using the actually wetted polygon.
+ function surfaceEvaporation(tick){
+  const localAt=evaporationWeatherAt(tick)
+  return (x,z)=>{
+   const local=localAt(x,z)
    return .000001*(1-local.humidity)*(1-local.rain)*(.5+local.temperature)
   }
  }

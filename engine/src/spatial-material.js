@@ -189,11 +189,11 @@ export function spatialMaterialProjection({climatology,moistureAt,formationAt,sh
 // Reuse their actual bytes in two immutable arrays. Separate sRGB colour
 // from linear normals/signals so hardware interpolation and mipmaps keep
 // the original transfer function. No new PBR bakes, no shared lease release.
-export function spatialTerrainArrays(colors,normals,signals){
+export function spatialTerrainArrays(colors,normals,signals,{geologyCover=false}={}){
  const n=colors?.[0]?.image?.width,count=colors?.length
  const valid=(m,colorSpace)=>m?.isDataTexture&&m.colorSpace===colorSpace&&m.image.width===n&&m.image.height===n&&
    m.image.data instanceof Uint8Array&&m.image.data.length===n*n*4
- if(count!==3||!Array.isArray(normals)||normals.length!==count||![128,256,512].includes(n)||
+ if(typeof geologyCover!=='boolean'||count!==(geologyCover?4:3)||!Array.isArray(normals)||normals.length!==count||![128,256,512].includes(n)||
     !colors.every(m=>valid(m,T.SRGBColorSpace))||!normals.every(m=>valid(m,T.NoColorSpace))||
     !signals?.isDataArrayTexture||signals.colorSpace!==T.NoColorSpace||signals.image.width!==n||signals.image.height!==n||
     signals.image.depth!==count||!(signals.image.data instanceof Uint8Array)||signals.image.data.length!==n*n*4*count)

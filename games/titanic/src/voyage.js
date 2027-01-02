@@ -64,13 +64,41 @@ function swimmers(contextual) {
     return survivor
   })
 }
+// A swimmer uses the same permanent planar obstacle authority as the boat.
+// Keep the exact unconstrained trajectory; only a blocked displacement
+// enters the existing swept/substep resolver. No new water or terrain owner.
+function moveSwimmer(p,x,z) {
+  const target={x,z}
+  if(Math.abs(x)+p.r<=bounds.x&&Math.abs(z)+p.r<=bounds.z&&!blocked(obstacles,p,target,p.r)){
+    p.x=x;p.z=z;return true
+  }else{
+    const next={x:p.x,z:p.z,r:p.r}
+    moveBody(obstacles,next,x-p.x,z-p.z,bounds)
+    // A crowded contact can have no admissible solution from this step.
+    // Retain the last valid position rather than move into another solid.
+    if(!blocked(obstacles,next,next,Math.max(0,p.r-1e-9))){
+      p.x=next.x;p.z=next.z
+    }
+  }
+  return false
+}
+// Keep the existing hull capsule rule, but never let its correction cross
+// a permanent ice/hull obstacle. A bounded recheck uses only both existing
+// authorities; no geometric relocation or unbounded push.
+function separateSwimmer(p,b) {
+  for(let i=0;i<64;i++){
+    const target={x:p.x,z:p.z}
+    if(!separateCapsule(target,b,1.88,1.49))return
+    const x=p.x,z=p.z
+    if(moveSwimmer(p,target.x,target.z)||p.x===x&&p.z===z)return
+  }
+}
 // Keep a swimmer clear of the moving hull, including its long bow.
 function drift(p, b, t, dt, haul, sample) {
   const dx =
     (p.homeX - p.x) * 0.34 + 0.14 * Math.sin(t * 0.58 + p.id * 3) + 0.06 * Math.cos(t * 1.12)
   const dz = (p.homeZ - p.z) * 0.34 + 0.15 * Math.cos(t * 0.7 + p.id)
-  p.x += dx * dt
-  p.z += dz * dt
+  moveSwimmer(p,p.x+dx*dt,p.z+dz*dt)
   // Maritime visibility keeps its existing all-around, unobstructed
   // observation policy; boat noise is a semantic event, never audio volume.
   const observation=sample?p.brain.observe(t,p,b,{sourceId:'rescue-boat',clear:()=>true,noise:Math.abs(b.speed)>3?33:0}):p.brain.read(t)
@@ -87,8 +115,7 @@ function drift(p, b, t, dt, haul, sample) {
     const intent=response??agentIntent(observation,{follow:active,withdraw:active&&Math.abs(b.speed)>3.5})
     if(intent.action==='follow'||intent.action==='retreat'){
       const speed=intent.action==='retreat'?-.55:distance>4.5?.3:0
-      p.x += Math.sin(bearing) * speed * dt
-      p.z -= Math.cos(bearing) * speed * dt
+      moveSwimmer(p,p.x+Math.sin(bearing)*speed*dt,p.z-Math.cos(bearing)*speed*dt)
     }
   } else p.yaw += turn(p.yaw, Math.sin(0.5 * t + p.id) * 0.8) * (1 - Math.exp(-dt))
   // When the line is taut the swimmer rounds the bow and reaches the gunwale.
@@ -97,10 +124,9 @@ function drift(p, b, t, dt, haul, sample) {
       c = Math.cos(b.yaw)
     const side = (p.x - b.x) * c + (p.z - b.z) * s >= 0 ? 1 : -1
     const k = 1 - Math.exp(-dt * 2.1)
-    p.x += (b.x + side * 1.52 * c - 0.55 * s - p.x) * k
-    p.z += (b.z + side * 1.52 * s + 0.55 * c - p.z) * k
+    moveSwimmer(p,p.x+(b.x+side*1.52*c-.55*s-p.x)*k,p.z+(b.z+side*1.52*s+.55*c-p.z)*k)
   }
-  separateCapsule(p, b, 1.88, 1.49)
+  separateSwimmer(p,b)
 }
 export const obstacles = ice.slice()
 for (let i = -66; i <= 66; i += 3)

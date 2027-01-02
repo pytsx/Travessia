@@ -127,8 +127,17 @@ export function registerFogSkyRadiance(scene,skyMaterial,atmosphere,layerActive=
  const slots={main:{role:'main'},mirror:{role:'mirror'}}
  let renderer=null,closed=false,updates=0,active=null,caps=null,fallback=null,defineKey=JSON.stringify(skyMaterial.defines??{})
  const busy=new Set()
- function reset(){for(const slot of Object.values(slots)){slot.target?.dispose();slot.target=null;slot.stamp=null;slot.invalid=null}active=null;caps=null;fallback=null}
- function dispose(){if(closed)return;closed=true;renderer?.domElement.removeEventListener('webglcontextrestored',reset);reset();geometry.dispose();for(const m of Object.values(materials))m.dispose();if(states.get(scene)===owner)states.delete(scene)}
+ function resetOwned(attempt){for(const slot of Object.values(slots)){const target=slot.target;slot.target=null;slot.stamp=null;slot.invalid=null;if(target)attempt(()=>target.dispose())}active=null;caps=null;fallback=null}
+ function reset(){resetOwned(run=>run())}
+ function dispose(){
+  if(closed)return;closed=true
+  let failed=false,failure
+  const attempt=run=>{try{run()}catch(error){if(!failed){failed=true;failure=error}}}
+  attempt(()=>renderer?.domElement.removeEventListener('webglcontextrestored',reset));resetOwned(attempt)
+  attempt(()=>geometry.dispose());for(const m of Object.values(materials))attempt(()=>m.dispose())
+  if(states.get(scene)===owner)states.delete(scene)
+  if(failed)throw failure
+ }
  function bind(gl){
   if(renderer===gl)return
   renderer?.domElement.removeEventListener('webglcontextrestored',reset);reset();renderer=gl;gl.domElement.addEventListener('webglcontextrestored',reset)
@@ -219,8 +228,9 @@ export function registerFogSkyRadiance(scene,skyMaterial,atmosphere,layerActive=
    active=previous&&(slots.main.target===previous.target||slots.mirror.target===previous.target)?previous:null
   }
  }
- const owner={sky,scope,dispose,capable,get active(){return active},stats:()=>({updates,fallback,roles:Object.fromEntries(Object.entries(slots).map(([k,s])=>[k,s.target?{size:[s.target.width,s.target.height],bytes:fogSkyCaptureBudget(s.target.width,s.target.height,!s.encoded,k),encoded:!!s.encoded}:null]))})}
- states.set(scene,owner);ownSceneLease(scene,[geometry,...Object.values(materials)],dispose);return owner
+ const retire=ownSceneLease(scene,[geometry,...Object.values(materials)],dispose)
+ const owner={sky,scope,dispose:retire,capable,get active(){return active},stats:()=>({updates,fallback,roles:Object.fromEntries(Object.entries(slots).map(([k,s])=>[k,s.target?{size:[s.target.width,s.target.height],bytes:fogSkyCaptureBudget(s.target.width,s.target.height,!s.encoded,k),encoded:!!s.encoded}:null]))})}
+ states.set(scene,owner);return owner
 }
 export const hasFogSkyRadiance=scene=>states.get(scene)?.capable()??false
 export function withFogSkyRadiance(scene,renderer,camera,render,{role='main',origin}={}){

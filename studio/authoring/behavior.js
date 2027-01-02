@@ -32,12 +32,19 @@ export function compilePosture(doc,capabilities){
 export function observers(library,doc,sim,field,capabilities,saved){
   const rows=[],batch=behaviorBatch({budget:8}),intents=new Map(),transitions=new Map()
   const point={id:'player',x:0,y:0,z:0}
+  // Only the ordinary monolithic terrain is certified here. A valley can
+  // expose a walk-support cap instead of physical bed; streamed/voxel and
+  // aquatic surfaces retain their previous object-only port until certified.
+  const terrainSight=doc.voxelTerrain===undefined&&
+    !(doc.terrainProfile===undefined&&doc.worldSize===256)&&!doc.terrainProfile?.valley&&
+    doc.riverCrossing===undefined&&doc.water===undefined&&!field.riverWater&&!field.shallowWater&&
+    !doc.ecology?.strokes?.some(s=>s.kind==='river')
   for(const link of library?.bindings??[]){
     if(link.kind!=='behavior')continue
     const e=doc.entities.find(entity=>entity.id===link.target)
     const self={x:e.x,z:e.z,y:field.height(e.x,e.z)+e.y+1.5*e.scale,yaw:e.yaw*Math.PI/180,grounded:true}
     const behavior=createBehavior(link.plan,{actor:'actor-'+e.id,visit:'studio',seed:doc.seed,home:self,checkpoint:saved?.[e.id]})
-    rows.push({id:e.id,behavior,frame:{self,target:point,capabilities,clear:()=>sim.clearSegment(self,point,e.id)}})
+    rows.push({id:e.id,behavior,frame:{self,target:point,capabilities,clear:()=>terrainSight?sim.clearSegment(self,point,e.id,{terrain:'native-heightfield'}):sim.clearSegment(self,point,e.id)}})
   }
   if(!rows.length)return
   let disposed=false

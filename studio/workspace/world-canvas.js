@@ -27,10 +27,11 @@ export async function changeWorldField(field,value){
 }
 // A one-shot visual tool borrows only its own primary canvas press. The
 // native viewport still owns ordinary selection, orbit, drag and painting.
+const isLightMove=kind=>typeof kind==='string'&&/^move:[A-Za-z0-9_-]{1,64}$/.test(kind)
 export function worldLightPlacement({root,canvas,events,owner,hit,place,onState,message}){
  let armed=null,press=null,suppress=null
  const consume=e=>{e.preventDefault();e.stopImmediatePropagation()}
- const sameOwner=()=>{if(!armed)return false;const now=owner();return !!(now&&now.revision===armed.revision&&now.selected===armed.selected)}
+ const sameOwner=()=>{if(!armed)return false;const now=owner(armed.kind);return !!(now&&now.revision===armed.revision&&now.selected===armed.selected&&now.port===armed.port)}
  const cancel=(reason='')=>{
   if(!armed)return
   armed=null
@@ -39,9 +40,9 @@ export function worldLightPlacement({root,canvas,events,owner,hit,place,onState,
   if(reason)message(reason)
  }
  const arm=kind=>{
-  if(press||!['point','spot'].includes(kind))return false
-  const initial=owner();if(!initial)return false
-  armed={...initial,kind};onState(kind);message('Clique no terreno livre · Esc cancela.');return true
+  if(press||!['point','spot'].includes(kind)&&!isLightMove(kind))return false
+  const initial=owner(kind);if(!initial)return false
+  armed={...initial,kind};onState(kind);message(isLightMove(kind)?'Clique no destino livre · Esc cancela.':'Clique no terreno livre · Esc cancela.');return true
  }
  const check=()=>{if(armed&&!sameOwner())cancel('A cena mudou. Escolha a luz novamente.')}
  const inside=e=>{const r=canvas.getBoundingClientRect();return e.clientX>=r.left&&e.clientX<r.right&&e.clientY>=r.top&&e.clientY<r.bottom}
@@ -81,7 +82,7 @@ export function worldLightPlacement({root,canvas,events,owner,hit,place,onState,
   const at=ground(e)
   cancel()
   if(!contact.at||!at){message('Escolha um ponto livre no terreno.');return}
-  try{place(ticket.kind,at);message('Luz adicionada. Ajustes exatos disponíveis.')}
+  try{const changed=place(ticket.kind,at,ticket.port);message(isLightMove(ticket.kind)?changed?'Luz movida.':'Luz já está neste ponto.':'Luz adicionada. Ajustes exatos disponíveis.')}
   catch(error){message(error.message)}
  }
  const abort=e=>{
@@ -107,6 +108,23 @@ export function worldLightPlacement({root,canvas,events,owner,hit,place,onState,
  events.addEventListener('resize',abandon)
  events.addEventListener('keydown',e=>{if(armed&&e.key==='Escape'){consume(e);cancel('Posicionamento cancelado.')}},true)
  return {arm,cancel,check,get kind(){return armed?.kind??null}}
+}
+// Four bounded native descriptors, never a second light catalogue or
+// a guessed screen-space pick. Each button rechecks the mounted authority.
+export function renderLightMoveChoices(container,descriptors,{available,armed,choose}){
+ const buttons=[]
+ for(const l of descriptors){
+  const b=container.ownerDocument.createElement('button'),swatch=container.ownerDocument.createElement('span'),label=container.ownerDocument.createElement('span')
+  b.type='button';b.dataset.moveLight=l.id
+  swatch.className='wc-light-swatch';swatch.style.backgroundColor='#'+l.color.toString(16).padStart(6,'0');swatch.setAttribute('aria-hidden','true')
+  label.textContent=(l.kind==='point'?'Ponto':'Foco')+' · '+l.id
+  b.title=label.textContent+(l.anchored?' · Luz ancorada, ajuste a posição local.':' · Mover no terreno')
+  b.setAttribute('aria-label',b.title);b.setAttribute('aria-pressed',String(armed==='move:'+l.id))
+  b.disabled=l.anchored||!available(l.id)
+  b.append(swatch,label);b.onclick=()=>{if(Array.from(container.children).includes(b)&&!l.anchored&&available(l.id))choose(l.id)}
+  buttons.push(b)
+ }
+ container.replaceChildren(...buttons);return buttons
 }
 const glyphs={
  clear:'<circle cx="24" cy="24" r="8"/><path d="M24 4v7m0 26v7M4 24h7m26 0h7M10 10l5 5m18 18 5 5M10 38l5-5m18-18 5-5"/>',
@@ -153,8 +171,15 @@ const css=`
 #ws[data-light-placement] #lab-canvas{cursor:crosshair!important}
 #ws #ws-world-canvas[data-light-view]>.wc-section,#ws #ws-world-canvas[data-light-view]>.wc-row:not(#wc-light-choices),#ws #ws-world-canvas[data-light-view] :is(#wc-advanced,#wc-terrain){display:none}
 #ws #ws-world-canvas[data-light-view] .wc-footer{margin-top:0}
-#ws #wc-light-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin-top:7px}
-#ws #wc-light-exact{grid-column:1/-1}
+#ws #ws-world-canvas #wc-light-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin-top:7px}
+#ws #ws-world-canvas #wc-light-choices>button{min-width:28px;min-height:28px}
+#ws #wc-light-exact,#ws #wc-light-movement{grid-column:1/-1}
+#ws #wc-light-movement{border-top:1px solid #ffffff18;padding-top:5px;min-width:0}
+#ws #wc-light-movement h4{margin:0 0 4px}
+#ws #wc-light-moves{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+#ws #wc-light-moves button{display:flex;align-items:center;gap:5px;min-width:28px;min-height:28px;font-size:11px;padding:4px 5px}
+#ws #wc-light-moves button span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#ws #wc-light-moves .wc-light-swatch{width:13px;height:13px;flex:none;border-radius:50%;border:1px solid #ffffff60}
 #ws #ws-world-canvas[data-light-view] #wc-message{display:block;min-height:2.5em;margin-top:6px;line-height:1.25;overflow-wrap:anywhere}
 #ws #wc-light-choices button[aria-pressed=true]{background:#49382a;border-color:#f6bc77;color:#ffe1b8}
 `
@@ -181,7 +206,7 @@ export function mountWorldCanvas(root,api,ui){
     </div>
     <div class="wc-section"><h4>Pintar no mapa</h4><div class="wc-grid wc-tools">${brushes.map(([key,label])=>'<button type="button" class="wc-card" data-brush="'+key+'">'+glyph(key==='meadow'?'grass':key)+label+'</button>').join('')}</div></div>
     <div class="wc-footer"><button type="button" id="wc-advanced">${icon('settings')} Ajustes exatos</button><button type="button" id="wc-terrain">${icon('hill')} Terreno</button><button type="button" id="wc-lights" aria-controls="wc-light-choices" aria-expanded="false">${icon('fx')} Luzes</button></div>
-    <div id="wc-light-choices" class="wc-row" hidden><button type="button" id="wc-light-point" aria-pressed="false">${icon('fx')} Ponto</button><button type="button" id="wc-light-spot" aria-pressed="false">${icon('target')} Foco</button><button type="button" id="wc-light-exact">Ajustar luz</button></div>
+    <div id="wc-light-choices" class="wc-row" hidden><button type="button" id="wc-light-point" aria-pressed="false">${icon('fx')} Ponto</button><button type="button" id="wc-light-spot" aria-pressed="false">${icon('target')} Foco</button><button type="button" id="wc-light-exact">Ajustar luz</button><div id="wc-light-movement" hidden><h4>Mover luz existente</h4><div id="wc-light-moves"></div></div></div>
     <output id="wc-message" role="status" aria-live="polite"></output>`
   const style=document.createElement('style');style.textContent=css
   root.append(style);$('ws-view').append(card)
@@ -192,22 +217,51 @@ export function mountWorldCanvas(root,api,ui){
     output.value=hourLabel(value);hour.setAttribute('aria-valuetext',output.value)
   }
   const canEdit=()=>api.state.canEdit&&!api.playing&&!api.posing&&!api.running&&!root.hasAttribute('data-document')
-  const lightMount=lab('local-lights-mount'),lightChoices=$('wc-light-choices')
+  const lightMount=lab('local-lights-mount'),lightChoices=$('wc-light-choices'),moveList=$('wc-light-moves')
+  let moveKey=null,movePort=null,moveButtons=[]
   const setLightView=show=>{
     lightChoices.hidden=!show;card.toggleAttribute('data-light-view',show)
     card.querySelector('.wc-header b').textContent=show?'Luzes locais':'Mundo'
     $('wc-lights').innerHTML=show?icon('world')+' Voltar ao mundo':icon('fx')+' Luzes'
     $('wc-lights').setAttribute('aria-expanded',String(show))
   }
-  const placementOwner=()=>!root.inert&&canEdit()&&!pending&&!card.hidden&&!lightChoices.hidden&&!api.state.voxelWorld&&
-    !root.hasAttribute('data-ecology')&&!root.hasAttribute('data-adventure')&&$('ws-map')?.hidden!==false&&lightMount.localLightPlacement?.available()===true?
-    {revision:api.state.revision,selected:api.state.selected}:null
+  const placementOwner=(kind='point')=>{
+    if(root.inert||!canEdit()||pending||card.hidden||lightChoices.hidden||api.state.voxelWorld||
+      root.hasAttribute('data-ecology')||root.hasAttribute('data-adventure')||$('ws-map')?.hidden===false)return null
+    const moving=isLightMove(kind),port=moving?lightMount.localLightMovement:lightMount.localLightPlacement
+    if(!(moving?port?.available(kind.slice(5)):port?.available()))return null
+    return {revision:api.state.revision,selected:api.state.selected,port}
+  }
+  const movementAvailable=id=>!!placementOwner('move:'+id)
   const placement=worldLightPlacement({root,canvas:lab('canvas'),events:window,owner:placementOwner,
-    hit:(x,y)=>api.command('hit',x,y),place:(kind,at)=>{const port=lightMount.localLightPlacement;if(!port)throw Error('Editor de luz indisponível.');return port.place(kind,at)},
+    hit:(x,y)=>api.command('hit',x,y),place:(kind,at,port)=>{
+      if(!port||placementOwner(kind)?.port!==port)throw Error('Editor de luz indisponível.')
+      return isLightMove(kind)?port.move(kind.slice(5),at):port.place(kind,at)
+    },
     onState:kind=>{
       if(kind)root.dataset.lightPlacement=kind;else delete root.dataset.lightPlacement
       for(const type of ['point','spot'])$('wc-light-'+type).setAttribute('aria-pressed',String(kind===type))
+      for(const b of moveButtons)b.setAttribute('aria-pressed',String(kind==='move:'+b.dataset.moveLight))
     },message:text=>{message.value=text}})
+  function syncMovement(){
+    const port=lightChoices.hidden?null:lightMount.localLightMovement,items=port?.describe()??[]
+    const {revision,selected}=api.state,key=JSON.stringify([revision,selected,items])
+    if(key!==moveKey||port!==movePort){
+      moveKey=key;movePort=port
+      const available=id=>{
+        const now=placementOwner('move:'+id)
+        return !!(now&&now.port===port&&now.revision===revision&&now.selected===selected)
+      }
+      moveButtons=renderLightMoveChoices(moveList,items,{available,armed:placement.kind,choose:id=>{
+        if(available(id)&&placement.arm('move:'+id))lab('canvas').focus({preventScroll:true})
+      }})
+    }
+    $('wc-light-movement').hidden=!items.length
+    for(const b of moveButtons){
+      b.disabled=!movementAvailable(b.dataset.moveLight)
+      b.setAttribute('aria-pressed',String(placement.kind==='move:'+b.dataset.moveLight))
+    }
+  }
   const unavailable=id=>!canEdit()||pending||lab(id).matches(':disabled')
   function sync(){
     button.disabled=!canEdit()
@@ -221,7 +275,8 @@ export function mountWorldCanvas(root,api,ui){
     for(const b of card.querySelectorAll('[data-brush]'))b.disabled=!canEdit()||pending||$('ws-ecology').disabled||!$('eco-'+b.dataset.brush)
     for(const b of card.querySelectorAll('.wc-footer button'))b.disabled=pending||!canEdit()
     placement.check()
-    for(const type of ['point','spot'])$('wc-light-'+type).disabled=!placementOwner()
+    for(const type of ['point','spot'])$('wc-light-'+type).disabled=!placementOwner(type)
+    syncMovement()
     $('wc-light-exact').disabled=pending||!canEdit()
   }
   function close(focus=true){placement.cancel();setLightView(false);card.hidden=true;button.setAttribute('aria-expanded','false');if(focus&&!button.disabled)button.focus()}
@@ -282,7 +337,7 @@ export function mountWorldCanvas(root,api,ui){
   $('wc-terrain').onclick=()=>advanced('lab-world-size')
   $('wc-lights').onclick=()=>{
     placement.cancel();setLightView(lightChoices.hidden);sync()
-    if(!lightChoices.hidden&&!placementOwner())message.value=(lab('light-status')?.value??'')+' · Posicionamento indisponível nesta cena.'
+    if(!lightChoices.hidden&&!placementOwner('point'))message.value=(lab('light-status')?.value??'')+(moveButtons.some(b=>!b.disabled)?' · Escolha uma luz livre para mover.':' · Posicionamento indisponível nesta cena.')
   }
   for(const type of ['point','spot'])$('wc-light-'+type).onclick=()=>{
     placement.arm(type);lab('canvas').focus({preventScroll:true})

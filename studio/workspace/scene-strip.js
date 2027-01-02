@@ -140,6 +140,13 @@ export function sceneStrip({api,root,button,view,graph}){
     if(!open('surface','Material · '+importedTitle(slot),key))return false
     const ticket={};importedTicket=ticket
     Object.assign(panel.querySelector('header b').style,{overflowWrap:'anywhere',minWidth:'0'})
+    // A native slot can cover several mesh parts of this instance.
+    // Explain the affected scope before the swatches, without a new step.
+    if(Number.isSafeInteger(slot.meshCount)&&slot.meshCount>1){
+      const scope=node('small',panel,(slot.id.startsWith('material:')?'Este material é compartilhado por ':'Esta superfície é usada por ')+slot.meshCount+' partes deste objeto.')
+      scope.dataset.sharedSurface=String(slot.meshCount)
+      Object.assign(scope.style,{fontSize:'11px',lineHeight:'1.3'})
+    }
     const feedback=node('output',panel);feedback.setAttribute('role','alert')
     Object.assign(feedback.style,{display:'block',fontSize:'12px',lineHeight:'1.35',minHeight:'1.35em'})
     let applying=false

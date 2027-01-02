@@ -51,7 +51,7 @@ export function succession(out,pioneer,canopy,moss,litter,moisture,temperature,e
 
 // Only the cropped core escapes. Frames own their arrays, so pausing and
 // revisiting a stage never consume or mutate a generator's scratch state.
-function capture(src,stride,pad,cells,step,x0,z0,stage,year,age,protectedAt){
+function capture(src,stride,pad,cells,step,x0,z0,stage,year,age,protectedAt,unknownCover=null){
   const n=cells+1,grid={}
   for(const name of names){
     const row=grid[name]=new Float32Array(n*n)
@@ -79,11 +79,32 @@ function capture(src,stride,pad,cells,step,x0,z0,stage,year,age,protectedAt){
     }
     return out
   }
-  return {grid,cells,step,x0,z0,stage,year,age,sampleAt}
+  const frame={grid,cells,step,x0,z0,stage,year,age,sampleAt}
+  if(unknownCover){
+    // A separate optional diagnostic, not another terrain or sediment grid.
+    // Upper model-equivalent cover thickness has no species/mass authority.
+    const maximumUnknownDepthM=new Float64Array(n*n)
+    for(let j=0;j<n;j++){
+      const first=(pad+j)*stride+pad
+      maximumUnknownDepthM.set(unknownCover.subarray(first,first+n),j*n)
+    }
+    frame.coverLedger={version:1,maximumUnknownDepthM}
+    frame.sampleUnknownCoverAt=(x,z)=>{
+      if(!Number.isFinite(x)||!Number.isFinite(z)||x<x0||z<z0||x>x0+cells*step||z>z0+cells*step)
+        throw RangeError('Outside known formation cover domain')
+      if(protectedAt(x,z))return 0
+      const u=Math.max(0,Math.min(cells,(x-x0)/step)),v=Math.max(0,Math.min(cells,(z-z0)/step))
+      const i=Math.min(cells-1,Math.floor(u)),j=Math.min(cells-1,Math.floor(v)),a=u-i,b=v-j,k=j*n+i
+      const f=maximumUnknownDepthM
+      return (1-b)*((1-a)*f[k]+a*f[k+1])+b*((1-a)*f[k+n]+a*f[k+n+1])
+    }
+  }
+  return frame
 }
 
 export function* genesisSteps({seed,recipe,step,cells,x0,z0,heightAt,climate=genesisClimate(seed),
-  solar=[-.35,.55,-1],windSeed=seed,waterAt=()=>0,protectedAt=()=>false,woodland=1,habitatAt=null,snapshots=true,sliced=false}){
+  solar=[-.35,.55,-1],windSeed=seed,waterAt=()=>0,protectedAt=()=>false,woodland=1,habitatAt=null,snapshots=true,sliced=false,coverLedger=false}){
+  if(typeof coverLedger!=='boolean')throw RangeError('Invalid formation cover ledger option')
   const {age,rain,erosion,fertility}=genesisRecipe(recipe)
   const {bearing}=atmosphericAxes(windSeed),wx=Math.cos(bearing),wz=Math.sin(bearing),wind={}
   const sunLength=Math.hypot(...solar)
@@ -99,10 +120,14 @@ export function* genesisSteps({seed,recipe,step,cells,x0,z0,heightAt,climate=gen
   const pad=2*passes+epochs+6,n=cells+1+2*pad,count=n*n
   const field=()=>new Float32Array(count)
   const g=Object.fromEntries(names.map(name=>[name,field()]))
+  const unknownCover=coverLedger?new Float64Array(count):null
+  // Directed conservative rounding only for the optional bound, never
+  // for the native geometry/transport. Preserve a genuine zero exactly.
+  const upper=v=>v===0?0:v+Math.max(Number.MIN_VALUE,v*Number.EPSILON)
   const humidity=field(),sun=field(),source=field(),marsh=field(),forest=field(),meadow=field(),bank=field()
   const bedrock=noise(seed^0x2eb17),cohort=noise(seed^0x182f1),profile={}
   const intent={}
-  const frame=(stage,year)=>!snapshots&&year!==age?undefined:capture(g,n,pad,cells,step,x0,z0,stage,year,age,protectedAt)
+  const frame=(stage,year)=>!snapshots&&year!==age?undefined:capture(g,n,pad,cells,step,x0,z0,stage,year,age,protectedAt,unknownCover)
   for(let j=0,k=0;j<n;j++)for(let i=0;i<n;i++,k++){
     if(sliced&&!i&&j&&j%8===0)yield
     const x=x0+(i-pad)*step,z=z0+(j-pad)*step,y=heightAt(x,z)
@@ -173,6 +198,11 @@ export function* genesisSteps({seed,recipe,step,cells,x0,z0,heightAt,climate=gen
       const trapped=g.reserve[k]?0:suspended*(1-unit(speed)*.92)
       g.rainWear[k]+=splash;g.riverWear[k]+=incision;g.windWear[k]+=scour
       g.wear[k]+=splash+incision+scour;g.sediment[k]+=settled+trapped;g.dust[k]+=trapped
+      // Erode the previous unknown cover before adding this sweep's
+      // settled/trapped load. Even local redeposition has no species
+      // provenance in the native transport; treat ALL returned load as
+      // unknown. Retention is an upper estimate, not prepared soil mass.
+      if(unknownCover)unknownCover[k]=upper(upper(Math.max(0,unknownCover[k]-(splash+incision+scour)))+(settled+trapped))
       change[k]=settled+trapped-splash-incision-scour
       air[downwind]+=suspended-trapped
       incoming[to]+=load-settled;flux[to]+=move*runoff*.83
@@ -284,6 +314,7 @@ export function regionalGenesis(options,{capacity=6}={}){
     if(job?.next().done)job=null
   }
   return {sampleAt:(x,z,out,channels)=>tileAt(x,z).sampleAt(x,z,out,channels),
+    ...(options.coverLedger===true?{sampleUnknownCoverAt:(x,z)=>tileAt(x,z).sampleUnknownCoverAt(x,z)}:{}),
     *prepareAt(x,z,{resume=false}={}){
       const steps=prepare(address(x),address(z),!resume)
       if(!resume)return yield* steps
@@ -302,24 +333,39 @@ export function regionalGenesis(options,{capacity=6}={}){
 export function genesisCheckpoint(frame,identity){
   if(frame?.stage!=='present'||!identity)throw RangeError('Gênese incompleta')
   const checks=names.map(name=>checkpointChecksum(new Uint8Array(frame.grid[name].buffer)))
-  return {identity,age:frame.age,cells:frame.cells,grid:frame.grid,checks}
+  const record={identity,age:frame.age,cells:frame.cells,grid:frame.grid,checks}
+  if(frame.coverLedger){
+    const {version,maximumUnknownDepthM}=frame.coverLedger
+    if(version!==1||!validCover(maximumUnknownDepthM,frame.cells))throw RangeError('Invalid formation cover ledger')
+    record.coverLedger={version,maximumUnknownDepthM,check:checkpointChecksum(new Uint8Array(maximumUnknownDepthM.buffer))}
+  }
+  return record
 }
-function restoreFrame(record,identity,cells,extent,age,protectedAt){
+function validCover(a,cells){
+  return a instanceof Float64Array&&a.length===(cells+1)**2&&!a.byteOffset&&a.byteLength===a.buffer.byteLength&&a.every(v=>Number.isFinite(v)&&v>=0)
+}
+function restoreFrame(record,identity,cells,extent,age,protectedAt,coverLedger=false){
   if(!identity||record?.identity!==identity||record.cells!==cells||record.age!==age)return null
   for(const [i,name] of names.entries()){
     const a=record.grid?.[name]
     if(!(a instanceof Float32Array)||a.length!==(cells+1)**2||a.byteOffset||a.byteLength!==a.buffer.byteLength||
        !a.every(Number.isFinite)||checkpointChecksum(new Uint8Array(a.buffer))!==record.checks?.[i])return null
   }
-  return capture(record.grid,cells+1,0,cells,2*extent/cells,-extent,-extent,'present',age,age,protectedAt)
+  const ledger=record.coverLedger
+  if(coverLedger){
+    if(ledger?.version!==1||Object.keys(ledger).sort().join(',')!=='check,maximumUnknownDepthM,version'||!validCover(ledger.maximumUnknownDepthM,cells)||
+      checkpointChecksum(new Uint8Array(ledger.maximumUnknownDepthM.buffer))!==ledger.check)return null
+  }else if(ledger!==undefined)return null
+  return capture(record.grid,cells+1,0,cells,2*extent/cells,-extent,-extent,'present',age,age,protectedAt,coverLedger?ledger.maximumUnknownDepthM:null)
 }
 
 // Run once before mesh/collision construction. Height, bed, foundations
 // and the walking queries of terrainGrid all read this same Float32Array.
 export function* formTerrainSteps(field,{protectedAt=()=>false,checkpoint,identity,...inputs}){
+  if(inputs.coverLedger!==undefined&&typeof inputs.coverLedger!=='boolean')throw RangeError('Invalid formation cover ledger option')
   const extent=field.step*field.resolution*.5
   const cells=Math.min(96,Math.max(32,Math.round(extent*1.4)))
-  let history=restoreFrame(checkpoint,identity,cells,extent,inputs.recipe?.age,protectedAt)
+  let history=restoreFrame(checkpoint,identity,cells,extent,inputs.recipe?.age,protectedAt,inputs.coverLedger===true)
   if(history)history.restored=true
   else history=yield* genesisSteps({seed:field.seed,climate:field.climatology,
     heightAt:field.bed??field.height,waterAt:(x,z)=>{

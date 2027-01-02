@@ -1,5 +1,6 @@
 import {chapterRun} from './story-beats.js'
 import {checkpointStorage,checkpointJSON,checkpointChecksum} from '@travessia/engine'
+import {validateAttributeCheckpoint} from '@travessia/engine/attributes'
 import {validateRigidResidenceState} from '@travessia/engine/rigid-bodies'
 import {terrainDocumentBounds} from './terrain-profile.js'
 import {campaignOrder,isGraph,graphCheckpoint} from './campaign-graph.js'
@@ -25,7 +26,8 @@ function compatible(scene,state){
     attributes(combat.authority,['player',...actors])):combat!=null)return false
   const profile=scene.studioRecipes?.performance
   if(profile?!(natural(actions?.edge)&&natural(actions.availableAt)&&
-    attributes(actions.service,profile.version===2?['player','entity-'+profile.tool]:['player'])):actions!=null)return false
+    attributes(actions.service,profile.version===2?['player','entity-'+profile.tool]:['player'])&&
+    validateAttributeCheckpoint(profile.attributes,'studio',actions.service)):actions!=null)return false
   const stationary=scene.studioRecipes?.links.filter(link=>scene.studioRecipes.items.some(i=>i.key===link.key&&i.kind==='behavior')).map(l=>l.target)??[]
   if(!indexMatches(observers,stationary)||!stationary.every(id=>observers[id].actor==='actor-'+id))return false
   const moving=scene.npcPatrols?.actors.map(a=>a.actorId)??[]
