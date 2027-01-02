@@ -3,56 +3,18 @@ import {createVfxHalo} from '@travessia/engine/vfx'
 import { waveTexture, volume, canvas, group, dynamic, instance } from '@travessia/engine/graphics'
 export { canvas, group, dispose } from '@travessia/engine/graphics'
 import { plants } from './flora.js'
-import { terrainTextureSources, terrainTextureFromImage } from '@travessia/engine/terrain-textures'
+import {surfaces} from './procedural-art.js'
 import { actors } from './corpo.js'
 import * as T from '@travessia/engine/three'
-import armorURI from '../assets/trajes.webp'
-import skyURI from '../assets/ceus.webp'
-import stoneURI from '../assets/pedra.webp'
-import { castURI } from '@travessia/engine/humans'
-const {forest:trail,moss,rocky:grass}=terrainTextureSources
-export { castURI, skyURI }
 export const PI = Math.PI,
   Y = new T.Vector3(0, 1, 0)
 export async function atlas() {
   const castData = actors(),
     forest = plants()
-  const [stone, armor, ...soil] = await Promise.all(
-    [stoneURI, armorURI, trail, moss, grass].map(async (src) => {
-      const img = new Image()
-      img.src = src
-      await img.decode()
-      return img
-    }),
-  )
-  const cut = (img, cols, rows, count, size) =>
-    Array.from({ length: count }, (_, i) =>
-      canvas(size, (ctx, n) => {
-        const w = img.width / cols,
-          h = img.height / rows
-        ctx.drawImage(
-          img,
-          (i % cols) * w + 3,
-          Math.floor(i / cols) * h + 3,
-          w - 6,
-          h - 6,
-          0,
-          0,
-          n,
-          n,
-        )
-      }),
-    )
-  const tiles = cut(stone, 2, 2, 4, 640)
-  for (const image of soil) {
-    tiles.push(terrainTextureFromImage(image))
-  }
-  for (const tile of tiles) tile.wrapS = tile.wrapT = T.MirroredRepeatWrapping
   return {
-    tiles,
+    ...surfaces(),
     actors: await castData,
     plants: await forest,
-    armor: cut(armor, 2, 2, 4, 512),
     sky: volume(),
     water: waveTexture(),
     light: canvas(128, (ctx, n) => {

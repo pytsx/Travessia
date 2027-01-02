@@ -1,11 +1,11 @@
 import { spatialAudio, createAudioCues } from '@travessia/engine'
 import { speechTrack } from '@travessia/engine/facial'
+import { speak, voiceMarkers, voiceSampleRate } from '@travessia/engine/procedural-voice'
 
-// A single listener cue on the existing mixer. No synthesis, microphone,
-// second player, timer events or copied recording in the exported recipe.
-export function previewVoice(builtGame) {
+// The audition uses the game's procedural voice on the existing mixer.
+export function previewVoice() {
   let context, mixer, cues, active, token = 0
-  const decoded = new Map()
+  const buffers = new Map()
   function stop() {
     ++token
     active = null
@@ -20,18 +20,15 @@ export function previewVoice(builtGame) {
     if (id !== token) return
     mixer ??= spatialAudio(context.destination,{limit:1})
     if (!mixer) throw Error('Mixagem indisponível neste navegador.')
-    if (!decoded.has(clip.id)) {
-      const html = await builtGame(clip.game)
-      if (id !== token) return
-      const bytes = Uint8Array.from(atob(html.slice(clip.start,clip.start+clip.length)),c=>c.charCodeAt(0))
-      const audio = await context.decodeAudioData(bytes.buffer)
-      if (id !== token) return
-      decoded.set(clip.id,audio)
+    if (!buffers.has(clip.id)) {
+      const pcm = speak(clip.caption,clip.speaker,clip.duration)
+      const buffer = context.createBuffer(1,pcm.length,voiceSampleRate)
+      buffer.copyToChannel(pcm,0)
+      buffers.set(clip.id,{buffer,track:speechTrack(buffer,{duration:clip.duration,markers:voiceMarkers(clip.caption,clip.duration)})})
     }
-    const buffer = decoded.get(clip.id)
-    const sample = speechTrack(buffer,clip)
+    const {buffer,track:sample} = buffers.get(clip.id)
     cues = createAudioCues(mixer,{speech:{category:'voice',anchor:'listener',priority:1,
-      asset:()=>buffer, options:{offset:clip.offset,duration:clip.duration,level:1.5}}},{limit:1})
+      asset:()=>buffer, options:{duration:clip.duration,level:1.5}}},{limit:1})
     const start = context.currentTime
     const event = cues.emit({id:'preview-'+id,emitter:'portrait',cue:'speech',at:start})
     if (event.status !== 'played') throw Error('Fala indisponível.')
@@ -51,7 +48,7 @@ export function previewVoice(builtGame) {
       mixer?.dispose()
       context?.close()
       context = mixer = null
-      decoded.clear()
+      buffers.clear()
     },
   }
 }

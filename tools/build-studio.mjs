@@ -98,7 +98,7 @@ const licenses = [
 ].map(path => readFileSync(path, 'utf8')).join('\n\n')
 const licenseNotice = '<script type="text/plain" id="studio-dependency-licenses">' +
   (licenses + '\n\n' + humanCredits).replace(/<\/script/gi, '<\\/script') + '</script>'
-const speech = JSON.stringify(previewSpeech(readFileSync(prefix+'index.html','utf8'))).replaceAll('<','\\u003c')
+const speech = JSON.stringify(previewSpeech()).replaceAll('<','\\u003c')
 const worker=await build({entryPoints:['studio/motor/worker.js'],bundle:true,minify:true,write:false,target:'es2022',
   define:{__TEST__:'false'},plugins:[actorMeshes],loader:{'.gz':'binary','.webp':'empty'}})
 const policies=['responsive','seed','candidate','late','plateau','recovery','rescue'].map(name=>JSON.parse(readFileSync('docs/articulated/neural/'+name+'.json')))

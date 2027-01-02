@@ -1,4 +1,4 @@
-// Required genuine embedded Piper/ONNX voice proof, isolated from the game
+// Actual offline procedural voice proof, isolated from the game
 // renderer and without the deterministic gameplay fixture.
 import assert from 'node:assert/strict'
 import {chromium} from 'playwright-core'
@@ -16,9 +16,9 @@ try{
  await page.waitForFunction(()=>window.lab)
  const pack=await page.evaluate(()=>{
   const data=JSON.parse(document.querySelector('#neural').textContent)
-  return {fixture:data.fixture??null,weights:typeof data.weights==='string'&&data.weights.length>1000,phon:typeof data.phon==='string'&&data.phon.length>1000,ort:typeof data.ort==='string'&&data.ort.length>1000}
+  return data
  })
- assert.deepEqual(pack,{fixture:null,weights:true,phon:true,ort:true})
+ assert.deepEqual(pack,{voice:'formants-v1'})
  // Actual user activation, no game level creation or GPU render. Native
  // AudioDirector start and recordings/inference are not mocked.
  await page.evaluate(()=>{
@@ -30,7 +30,7 @@ try{
  })
  await page.click('#voice-smoke-start')
  try{
-  await page.waitForFunction(()=>lab.audio.synthesis.worker==='ready'&&lab.audio.played.recorded>0,null,{polling:100})
+  await page.waitForFunction(()=>lab.audio.synthesis.worker==='ready'&&lab.audio.played.narration>0,null,{polling:100})
  }catch(error){
   console.error('Diagnóstico inicialização voz nativa',await page.evaluate(()=>({synthesis:lab.audio.synthesis,played:lab.audio.played,context:lab.audio.ctx?.state})).catch(()=>({unavailable:true})),errors.slice(0,8));throw error
  }
@@ -50,9 +50,9 @@ try{
   for(const v of values){if(!Number.isFinite(v))throw Error('Non-finite native PCM');power+=v*v}
   return {sampleRate:b.sampleRate,duration:b.duration,rms:Math.sqrt(power/values.length),native:a.current instanceof AudioBufferSourceNode,failed:a.synthesis.failed}
  })
- assert.equal(pcm.sampleRate,22050);assert.ok(pcm.duration>1&&pcm.rms>.001,'actual non-silent neural speech PCM');assert.equal(pcm.native,true);assert.equal(pcm.failed,0)
+ assert.equal(pcm.sampleRate,22050);assert.ok(pcm.duration>1&&pcm.rms>.001,'actual non-silent procedural speech PCM');assert.equal(pcm.native,true);assert.equal(pcm.failed,0)
  await checkNativeSilentAudio(page)
  assert.deepEqual(errors,[]);assert.deepEqual(network,[])
- console.log('Síntese neural real isolada + WebAudio nativo PASS',pcm)
+ console.log('Síntese procedural isolada + WebAudio nativo PASS',pcm)
  await page.close()
 }finally{await browser.close()}

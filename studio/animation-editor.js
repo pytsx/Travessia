@@ -180,7 +180,7 @@ export function animationEditor(type,dock,project,builtGame,playGame){
   ui.save.onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(edits.document,null,2)],{type:'application/json'}));a.download=type+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
   ui.store.onclick=()=>{try{project.save(type,ui.key.value,edits.document);baseline=JSON.stringify(edits.document);dock.change(id,{key:ui.key.value,title:ui.key.value,dirty:false});status('Salva no projeto · '+ui.key.value)}catch(e){status(e.message,true)}}
   ui.return.onclick=()=>document.getElementById('lab-panel').workspaceRoutes.scene()
-  if(!body&&builtGame){voice=previewVoice(builtGame);const select=make(ui.extra,'select'); // speech remains optional audition, not authored score
+  if(!body&&builtGame){voice=previewVoice();const select=make(ui.extra,'select'); // speech remains optional audition, not authored score
     // Add persistent controls beside the viewport, outside the per-clip inspector.
     const tools=screen.parentElement.querySelector('.hs-tools');if(tools){tools.append(select);for(const [i,c] of JSON.parse(document.getElementById('studio-speech').textContent).entries())select.add(new Option(c.caption,i));const b=make(tools,'button','Ouvir fala');b.onclick=async()=>{const clip=JSON.parse(document.getElementById('studio-speech').textContent)[+select.value];if(await voice.play(clip))clock.play()}}}
   function retain(){if(id)drafts.set(id,{edits,baseline,index,reference,compare,at:clock.elapsed,key:ui.key.value,model:ui.model.value})}

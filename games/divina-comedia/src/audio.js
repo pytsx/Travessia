@@ -2,12 +2,8 @@ import {production} from './adventure-content.js'
 import { gameSpec } from '../game.js'
 import { spatialAudio, footsteps, weatherAudio, createAudioCues } from '@travessia/engine'
 import { recordings } from './falas.js'
-import combat from '../assets/eco.mp3'
-import sky from '../assets/estrelas.mp3'
-import theme from '../assets/tema.mp3'
-import virgil from '../assets/virgilio.mp3'
-import beatrice from '../assets/beatriz.mp3'
-import fx from '../assets/efeitos.mp3'
+import {effects,soundscape} from './procedural-audio.js'
+import {speak,voiceSampleRate} from '@travessia/engine/procedural-voice'
 import workerSource from 'voz-local'
 
 const sounds = {
@@ -29,19 +25,14 @@ export class AudioDirector {
   constructor(settings) {
     this.settings = settings
     this.token = 0
-    this.clips = {}
     this.fxBuffer=null
     this.uiAudioSequence=0
     this.hidden=false
     this.paused=false
-    this.played = { dynamic: 0, recorded: 0 }
+    this.played = { dynamic: 0, narration: 0 }
     // Diagnostic metadata contains only lifecycle state and numeric request IDs.
     this.synthesis = { worker: 'idle', requested: 0, received: 0, stale: 0, failed: 0, lastRequest: null, lastResponse: null }
-    this.tracks = [theme, combat, sky].map((src) => {
-      const audio = new Audio(src)
-      audio.loop = true
-      return audio
-    })
+    this.tracks = [0,1,2].map(soundscape)
     this.gains = [1, 0, 0]
     this.track = 0
     this.volume()
@@ -61,13 +52,8 @@ export class AudioDirector {
       ]),{limit:gameSpec.budgets.voices})
       this.weather = weatherAudio(this.bus)
       this.volume()
-      for (const [id, data] of Object.entries({ fx, v: virgil, b: beatrice })) {
-        const raw = Uint8Array.from(atob(data.split(',')[1]), (v) => v.charCodeAt(0))
-        this.clips[id] = c.decodeAudioData(raw.buffer)
-        // Predecode the same authorized atlas; unavailable effects are
-        // consumed rather than played later in an unrelated scene/action.
-        if(id==='fx')this.clips[id].then(buffer=>{this.fxBuffer=buffer},()=>{this.fxBuffer=null})
-      }
+      for(const track of this.tracks)track.init(c)
+      queueMicrotask(()=>{this.fxBuffer=effects(c,sounds)})
       const url = URL.createObjectURL(new Blob([workerSource], { type: 'text/javascript' }))
       this.synthesis.worker = 'initializing'
       let objectURL = url
@@ -79,7 +65,7 @@ export class AudioDirector {
         releaseURL()
         this.synthesis.worker = stage
         this.synthesis.failed++
-        // An unavailable synthesizer must not stop an unrelated recording.
+        // An unavailable synthesizer must not stop independent narration.
         if (this.synthesis.lastRequest === this.token && !this.current) this.silence()
         console.error('Síntese · ' + stage, String(error ?? '').slice(0, 350))
       }
@@ -110,7 +96,7 @@ export class AudioDirector {
           try {
             if (data.error) throw Error(data.error)
             if (!(data.pcm instanceof Float32Array) || !data.pcm.length) throw Error('PCM inválido')
-            const buffer = c.createBuffer(1, data.pcm.length, 22050)
+            const buffer = c.createBuffer(1, data.pcm.length, voiceSampleRate)
             buffer.copyToChannel(data.pcm, 0)
             this.voice(buffer, 0, buffer.duration, true)
           } catch (error) {
@@ -129,7 +115,7 @@ export class AudioDirector {
     this.paused=false
     this.cues?.suspend(this.hidden)
     this.ctx.resume().catch(() => {})
-    this.tracks[this.track].play().catch(() => {})
+    this.tracks[this.track].play()
   }
   listen(game, cam) {
     if (this.world !== game) this.resetScene()
@@ -150,8 +136,7 @@ export class AudioDirector {
     if (index === this.track) return
     this.track = index
     const next = this.tracks[index]
-    if (index === 1) next.currentTime = 0
-    next.play().catch(() => {})
+    next.play()
     clearInterval(this.fade)
     this.fade = setInterval(() => {
       let active = false
@@ -212,7 +197,7 @@ export class AudioDirector {
     const cue={...event,...(production?{gain:(event.gain??1)*(production.mix[event.cue]??1)}:{}),rate:(event.rate??1)*pitch,cutoff}
     if(this.cues)return this.cues.emit(cue)
     // Compatibility only for browsers without the native spatial graph.
-    // Keep the prior basic local atlas playback; no deferred effects.
+    // Keep the prior generated local effects; no deferred effects.
     if(!this.fxBuffer||!this.settings.vol||this.hidden||this.paused||this.ctx.state==='suspended')return
     const [s,d,v]=sounds[event.cue==='ui-bell'?'bell':event.cue]
     return this.play(this.fxBuffer,s,d,v*(event.gain??1)*(production?.mix[event.cue]??1),cue.rate)
@@ -237,7 +222,7 @@ export class AudioDirector {
     )
     this.current.connect(this.meter)
     // Count only a real buffer source successfully started and connected.
-    this.played[dynamic ? 'dynamic' : 'recorded']++
+    this.played[dynamic ? 'dynamic' : 'narration']++
     this.speaking = true
     this.volume()
     this.current.onended = () => {
@@ -261,9 +246,13 @@ export class AudioDirector {
       clip = recordings[line]
     this.speaker = speaker
     if (clip) {
-      const [who, offset, duration] = clip
-      this.clips[who].then((buf) => {
-        if (id === this.token) this.voice(buf, offset, duration, false)
+      const [,,duration,text] = clip
+      queueMicrotask(()=>{
+        if(id!==this.token)return
+        const pcm=speak(text,speaker,duration)
+        const buffer=this.ctx.createBuffer(1,pcm.length,voiceSampleRate)
+        buffer.copyToChannel(pcm,0)
+        this.voice(buffer,0,duration,false)
       })
     } else {
       this.speaking = true

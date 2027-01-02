@@ -11,7 +11,7 @@ export async function checkNativeSilentAudio(page) {
     const audio=lab.audio,ctx=audio.ctx
     if(!(ctx instanceof AudioContext)||Object.getPrototypeOf(ctx)!==AudioContext.prototype||ctx.state!=='running'||ctx.sinkId?.type!=='none')throw Error('Expected the actual running native silent AudioContext')
     if(!(ctx.destination instanceof AudioDestinationNode)||!(audio.current instanceof AudioBufferSourceNode))throw Error('Expected native destination and voice source')
-    if(!audio.tracks.every(track=>track instanceof HTMLAudioElement))throw Error('Expected native HTML audio tracks')
+    if(!audio.tracks.every(track=>track.output instanceof GainNode&&track.output.context===ctx))throw Error('Expected native procedural audio tracks')
     const before=ctx.currentTime,source=ctx.createBufferSource(),meter=ctx.createAnalyser(),samples=new Float32Array(meter.fftSize)
     const buffer=ctx.createBuffer(1,22050,22050),signal=buffer.getChannelData(0)
     for(let i=0;i<signal.length;i++)signal[i]=i%50<25?.2:-.2
@@ -30,11 +30,11 @@ export async function checkNativeSilentAudio(page) {
       source.stop()
       const endDeadline=performance.now()+10000
       while(!ended&&performance.now()<endDeadline)await sleep()
-      return {sink:ctx.sinkId.type,state:ctx.state,clock,rms,ended,trackCount:audio.tracks.length,recorded:audio.played.recorded,dynamic:audio.played.dynamic}
+      return {sink:ctx.sinkId.type,state:ctx.state,clock,rms,ended,trackCount:audio.tracks.length,narration:audio.played.narration,dynamic:audio.played.dynamic}
     }finally{if(!ended)try{source.stop()}catch{};source.disconnect();meter.disconnect()}
   })
   assert.equal(result.sink,'none');assert.equal(result.state,'running')
   assert.ok(result.clock>=.05&&result.rms>=.05&&result.ended,'native callback/graph/ended event: '+JSON.stringify(result))
-  assert.ok(result.trackCount>0&&result.recorded>0&&result.dynamic>0,'original recorded and dynamic sources remain active')
+  assert.ok(result.trackCount>0&&result.narration>0&&result.dynamic>0,'synthesized narration and dynamic sources remain active')
   console.log('WebAudio nativo com saída silenciosa:',result)
 }
