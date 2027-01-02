@@ -1,3 +1,4 @@
+import { humanCredits } from '@travessia/engine/credits'
 import {pbrEmbedding} from '../../tools/pbr-embedding.mjs'
 export {pbrEmbedding}
 import { readFileSync as read } from 'node:fs'
@@ -14,8 +15,9 @@ export const embedsVoxelFarWorker=args=>args.includes('--voxel-selva-streamed-fa
 export function assertResearchReleaseFence(metafile){
   const retained=new Set(Object.values(metafile.outputs).flatMap(output=>Object.entries(output.inputs)
     .filter(([,value])=>value.bytesInOutput>0).map(([path])=>path)))
+  const legacyActors=new Set(['humano-m.gz','humano-f.gz','movimentos.gz','mocap.gz'].map(file=>'engine/assets/'+file))
   const forbidden=[...retained].filter(path=>
-    /\.(mp3|webp|woff2|gz|glb|png|jpg)$/.test(path)||path==='engine/src/stone-contact-mesh.js'||
+    /\.(mp3|webp|woff2|gz|glb|png|jpg)$/.test(path)&&!legacyActors.has(path)||path==='engine/src/stone-contact-mesh.js'||
     /^games\/divina-comedia\/src\/(research-runtime|dizimo-pilot|voxel-preview|voxel-streamed-preview|selva-voxel-[^/]+|material-playground)\.js$/.test(path)||
     /^engine\/src\/voxel-[^/]+\.js$/.test(path)||path==='voxel-far-embedded:worker'||path==='games/divina-comedia/src/motor-training-runtime.js'||path.startsWith('engine/src/articulation/research-v1/'))
   if(forbidden.length)throw Error('Pesquisa empacotada na Divina normal: '+forbidden.join(', '))
@@ -36,7 +38,7 @@ export async function configure({ bundle, root }) {
   const pbrWorker=await pbrEmbedding(bundle,!isolatedPreviewFlags.some(flag=>process.argv.includes(flag)))
   const farWorker=await voxelFarEmbedding(bundle,embedsVoxelFarWorker(process.argv))
   return {
-    notes: [read(root+'/docs/licencas/Three.txt','utf8'),read('engine/licenses/Rapier.txt','utf8')].join('\n\n'),
+    notes: [humanCredits,read(root+'/docs/licencas/Three.txt','utf8'),read('engine/licenses/Rapier.txt','utf8')].join('\n\n'),
     head: '<script id="neural" type="application/json">' + payload + '</script>',
     loader: { '.gz': 'binary', '.webp': 'dataurl' },
 

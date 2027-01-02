@@ -159,7 +159,7 @@ function humanoid(a, root, m, region) {
     a.glow(staff, '#ffb640', 0, 0.847, 0.013, 0.41)
   }
   const faceRoot = group(head, 0, -0.057, 0)
-  if (!enemy&&(!player||m.bodyRecipe?.outfit?.hood)) face(a, faceRoot, id, robe, trim, player)
+  if (!enemy&&(!player||!m.bodyRecipe||m.bodyRecipe.outfit?.hood)) face(a, faceRoot, id, robe, trim, player)
   head.scale.setScalar(enemy ? 0.79 : 0.734)
   if(m.witch){
     mesh(head,'rod','#273346',0,.19,0,.44,.045,.44)

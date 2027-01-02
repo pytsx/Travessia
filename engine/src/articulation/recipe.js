@@ -155,9 +155,10 @@ function soleHeight(mesh, names) {
   return height
 }
 export function humanoidBody(rig,{hands=false,contacts=humanoidContactProfile,mesh}={}) {
+  const anatomy=rig.source?.recipe?rig.source.physics:null
   const r=base('pelvis','spine_01')
   segment(r,'pelvis','neck_01',null,30,.16)
-  const neck=segment(r,'neck_01',up().multiplyScalar(.225).applyQuaternion(
+  const neck=segment(r,'neck_01',up().multiplyScalar(anatomy?anatomy.height-anatomy.landmarks.neck_01[1]:.225).applyQuaternion(
     new Quaternion().setFromRotationMatrix(bind(rig,'neck_01'))).toArray(),'pelvis',5,.105,[1,0,0],-.58,.58)
   neck.shape='ball'
   for(const side of ['l','r']) {
@@ -168,11 +169,13 @@ export function humanoidBody(rig,{hands=false,contacts=humanoidContactProfile,me
       const inverse=bind(rig,c)
       const origin=new Vector3().setFromMatrixPosition(inverse.clone().invert())
       const normal=arm?[0,0,1]:up().transformDirection(inverse).toArray()
-      const point=arm?[0,0,-.035]:origin.setY(soleHeight(mesh,[c,id('ball')])).setZ(0).applyMatrix4(inverse).toArray()
+      const sole=!arm&&anatomy?.soles?.[side]
+      const point=sole?origin.set(sole.x,sole.floor,(sole.toe+sole.heel)/2).applyMatrix4(inverse).toArray():arm?[0,0,-.035]:origin.setY(soleHeight(mesh,[c,id('ball')])).setZ(0).applyMatrix4(inverse).toArray()
       segment(r,a,b,r.root,arm?2.5:7,arm?.046:.076,[1,0,0],-2,2)
       segment(r,b,c,a,arm?1.7:4,arm?.04:.056,[sign,0,0],arm?-.4:.01,2.65)
       segment(r,c,arm?id('middle_01'):id('ball'),b,arm?.7:1.15,arm?.036:.044,[1,0,0],-.85,.85)
-      if (!arm || hands) patch(r,bones,point,normal,sign,arm?.035:.055)
+      if (!arm || hands) patch(r,bones,point,normal,sign,sole?sole.radius:arm?.035:.055)
+      if(sole)r.supports.at(-1).halfLength=(sole.toe-sole.heel)/2
       r.sockets.push({id:c,bone:c,point:[0,0,0]})
     }
   }
@@ -185,7 +188,7 @@ export function humanoidBody(rig,{hands=false,contacts=humanoidContactProfile,me
       if(s && d.radius!=null) s.radius=d.radius
     }
   }
-  const measured=rig.source?.physics?.segments
+  const measured=anatomy?.segments
   if(measured)for(const segment of r.segments){
     const m=measured[segment.from]
     if(m){segment.mass=m.mass;segment.radius=m.radius}

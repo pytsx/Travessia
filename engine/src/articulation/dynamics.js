@@ -50,6 +50,13 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
         const p=profile[s.id];return !p||Object.getPrototypeOf(p)!==Object.prototype||Object.keys(p).length!==2||
           !Number.isFinite(p.displacedVolume)||p.displacedVolume<=0||!Number.isFinite(p.dragCoefficient)||p.dragCoefficient<0||p.dragCoefficient>3
       })))throw RangeError('Invalid articulated fluid profile')
+    // Keep the explicit fluid lease and calibrated drag. For generated bodies
+    // displace the integrated skin volume, including after a trunk split.
+    const anatomy=rig.source?.recipe?rig.source.physics:null
+    if(profile&&anatomy){
+      const mass=r.segments.reduce((sum,s)=>sum+s.mass,0)
+      for(const s of r.segments)profile[s.id].displacedVolume=anatomy.volume*s.mass/mass
+    }
     if(typeof aquaticRecovery!=='boolean'||aquaticRecovery&&(!profile||!r.recovery?.contactTransfer))
       throw RangeError('Aquatic recovery requires opt-in fluid and native loaded-response witness')
     const aquaticGate=aquaticRecovery?createAquaticRecoveryEligibility():null

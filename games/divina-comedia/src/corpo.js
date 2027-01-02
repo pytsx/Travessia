@@ -12,7 +12,8 @@ import {
   humanCharacter,
   bodyMesh,
 } from '@travessia/engine/humans'
-export { actors } from './procedural-pilgrim.js'
+export { actors } from '@travessia/engine/humans'
+import { pilgrimClips } from './procedural-pilgrim.js'
 
 // Aim the mounted tip at the authored arc in model space. Coordinated
 // lunges own their complete pose and contact track and bypass this layer.
@@ -138,9 +139,10 @@ export function outfit(a, parent, m, id, robe, trim, region) {
   const woman = m.kind === 'player' ? (m.bodyRecipe?.model??gameSpec.character.model) === 'woman' : id === 1 || id === 3,
     enemy = id === 5
   const model=woman?'woman':'man'
-  const player=m.kind==='player'&&!!a.tex.actors[model]?.headGrid
-  const recipe=m.bodyRecipe??(player?{model}:undefined)
-  const rig=humanCharacter(parent,a.tex.actors,gameSpec,{model,recipe})
+  const recipe=m.bodyRecipe
+  const player=m.kind==='player'&&!!recipe
+  const library=recipe?{...a.tex.actors,clips:pilgrimClips()}:a.tex.actors
+  const rig=humanCharacter(parent,library,gameSpec,{model,recipe})
   const {source}=rig
   const look=source.recipe?.look, style=source.recipe?.outfit
   const cut=style?.cut??'pilgrim'

@@ -1,6 +1,5 @@
 import {hairMesh} from './human-hair.js'
 import { closeupSkin } from './closeup-skin.js'
-import { softenNativeSkin } from './skin-surface.js'
 import { createHumanBody, compileHumanBody } from './body-factory.js'
 import { resolveActionHands } from './spell-hands.js'
 import * as T from 'three'
@@ -74,9 +73,7 @@ async function decodeHumanActors(buffers) {
       : new T.QuaternionKeyframeTrack(name, t, v)),
   )
   const clips = Object.fromEntries(Object.entries({ ...tracks, ...captured }).map(([key,value]) => [key,makeClip(key,value)]))
-  softenNativeSkin(man)
-  softenNativeSkin(woman)
-  return { man: createHumanBody(man), woman: createHumanBody(woman), clips }
+  return { man, woman, clips }
 }
 export function skin(root, skeleton, points, joints, weights, indices, uv, material, colors, normals) {
   const geo = new T.BufferGeometry()
@@ -1253,9 +1250,10 @@ function solePoints({bones, skeleton},physics) {
       ['ball_', 0.097],
     ]) {
       const b = bones[name + side]
+      const pad=physics?.soles?.[side]
       sole.push([
         b,
-        new T.Vector3(physics?.landmarks['foot_'+side][0]??(side === 'l' ? 0.11 : -0.11), 0, z).applyMatrix4(
+        new T.Vector3(pad?.x??(side === 'l' ? 0.11 : -0.11), pad?.floor??0, pad?(name==='foot_'?pad.heel:pad.toe):z).applyMatrix4(
           // The skeleton captures these in model space before scene placement.
           skeleton.boneInverses[skeleton.bones.indexOf(b)],
         ),

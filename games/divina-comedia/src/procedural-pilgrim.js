@@ -76,8 +76,11 @@ function armBend(side,bend){
   const bind=rotation(0,0,-side*tau/4)
   return bind.clone().multiply(rotation(bend)).multiply(bind.invert())
 }
-export async function actors(){
+let clips
+export function pilgrimClips(){
   const bones=humanAnatomy()
-  return {man:createHumanBody(humanReference('man')),woman:createHumanBody(humanReference('woman')),
-    clips:Object.fromEntries(Object.entries(times).map(([id,duration])=>[id,motion(bones,id,duration)]))}
+  return clips??=Object.fromEntries(Object.entries(times).map(([id,duration])=>[id,motion(bones,id,duration)]))
+}
+export async function actors(){
+  return {man:createHumanBody(humanReference('man')),woman:createHumanBody(humanReference('woman')),clips:pilgrimClips()}
 }
