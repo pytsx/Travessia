@@ -37,6 +37,13 @@ export function* layoutSteps(i,seed=newSeed(),genesis=0,age,windSeed=seed,checkp
   }
   return {...map,items:map.items.map(o=>({...o})),star:{...map.star}}
 }
+export function wildProp(field,i,rng,x,z){
+  const tree=field.spec.tree&&rng()<.75
+  const kind=tree?field.spec.tree:i===3?'ice':'rock'
+  const r=tree?.25+rng()*.54:.45+rng()*1.55
+  const h=tree?6+rng()*13:(i===3?3.8:1.3)*r*(.5+rng())
+  return {kind,x,z,r,h}
+}
 function* generateSteps(i, seed,genesis,options) {
   const rng = random(seed ^ 0x37fa4123),
     field = yield* reliefSteps(i, seed)
@@ -160,7 +167,6 @@ function* generateSteps(i, seed,genesis,options) {
   }
   const habitat=random(seed^0x303e1a)
   if(genesis)yield* formChapter(field,i,anchors,scenery,options)
-  const forest = !!field.spec.tree
   for (let k = 0; k < field.spec.density; k++) {
     if(k>0&&k%64===0)yield
     const x = rng() * 120 - 60,
@@ -170,15 +176,13 @@ function* generateSteps(i, seed,genesis,options) {
       const brush=region.brushes.findLast(b=>Math.hypot(x-b.x,z-b.z)<=b.radius)
       if(brush?.kind==='clear')continue
     }
-    const tree = forest && rng() < 0.75
-    const kind = tree ? field.spec.tree : i === 3 ? 'ice' : 'rock'
-    const r = tree ? 0.25 + rng() * 0.54 : 0.45 + rng() * 1.55
+    const {kind,r,h}=wildProp(field,i,rng,x,z)
     place(
       kind,
       x,
       z,
       r,
-      tree ? 6 + rng() * 13 : (i === 3 ? 3.8 : 1.3) * r * (0.5 + rng()),
+      h,
       Math.abs(x) < limit + 2 && Math.abs(z) < limit + 2,
       true,
     )

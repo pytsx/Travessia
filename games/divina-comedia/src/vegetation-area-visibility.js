@@ -1,6 +1,6 @@
 import {nearby} from '@travessia/engine'
 import {sweepSolidContact,staticSolidContactCache} from '@travessia/engine/character-controller'
-import {rockVegetationContactOverhang} from '@travessia/engine/vegetation-contact'
+import {rockVegetationContactOverhang} from './open-stone.js'
 
 // Fixed authoritative source and obstacles for one paid cast. Static native
 // collision (including actual rock mesh) is reused, with the target excluded.

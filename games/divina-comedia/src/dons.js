@@ -9,6 +9,40 @@ export const gifts = gameSpec.abilities
 export const slots = ['sword', ...Object.keys(gifts)]
 import {starters,unlockChapters} from './adventure-content.js'
 export {starters,unlockChapters}
+// The engine issues a one-use receipt for a paid cast. Practice improves
+// efficiency inside the current form. Only a teacher can change its rank.
+class ApprenticeBook extends AbilityBook {
+  improve(){return false}
+  progress(id){
+    const rank=this.rank(id)
+    if(!rank)return {rank,sublevel:0,earned:0,need:0}
+    const need=gifts[id].practice[rank-1]??24
+    const earned=Math.min(need,Math.max(0,this.profile.practice[id]||0))
+    return {rank,earned,need,sublevel:earned===need?3:earned>=need/2?2:1}
+  }
+  sublevel(id){return this.progress(id).sublevel}
+  current(id){
+    const base=super.current(id)
+    return base&&{...base,cost:base.cost-this.sublevel(id)+1}
+  }
+  recordPractice(token){
+    const id=this.practices.get(token)
+    if(!id)return null
+    this.practices.delete(token)
+    const before=this.progress(id)
+    if(before.rank!==token.rank||before.earned===before.need)return null
+    this.profile.practice[id]=before.earned+1
+    const next=this.progress(id)
+    return {id,...next,advanced:next.sublevel!==before.sublevel}
+  }
+  teach(id){
+    const {rank,sublevel}=this.progress(id)
+    if(!rank||sublevel!==3||!gifts[id].ranks[rank])return null
+    this.profile.ranks[id]=rank+1
+    this.profile.practice[id]=0
+    return {id,advanced:true,from:rank,to:rank+1,...this.progress(id)}
+  }
+}
 export function progression(s, studio,defeatMastery=true) {
   if (!starters.includes(s.origin)) s.origin = 'fire'
   const order = [
@@ -20,6 +54,11 @@ export function progression(s, studio,defeatMastery=true) {
     'gust',
     'drain',
   ]
+  if(s.openWorld){
+    const book=new ApprenticeBook(gifts,(s.gifts??={}))
+    book.unlock(s.origin)
+    return {book,order}
+  }
   const book = new AbilityBook(gifts, (s.gifts ??= {}),{defeatMastery})
   const open = s.free || studio
   for (const [i, id] of order.entries()) if (open || s.chapter >= unlockChapters[i]) book.unlock(id)
@@ -232,6 +271,7 @@ function castGiftEffect(g,id,heavy){
   const p=g.p,book=g.book
   if(!book.rank(id)||(id==='fire'&&p.wait>0))return
   const rank=book.rank(id),sublevel=book.sublevel(id)
+  if(g.open&&heavy&&rank===1)return
   const presentation=giftPresentation(id,rank,sublevel,heavy,'paid')
   let outcome=null
   const action=book.castTracked(id,g.time,p.mana,base=>!!(outcome=applyGift(g,id,heavy,rank,base,{presentation})),

@@ -3,7 +3,7 @@ import {solveCrownGrowth} from '@travessia/engine/crown-growth'
 import {crownView,applyCrownGrowth} from '@travessia/engine/crown-view'
 import {materialInputs} from '@travessia/engine/material-relations'
 import {branchResponseMax,structuralBranchResponseMax} from '@travessia/engine/vegetation-branch-response'
-import {rockVegetationPose} from '@travessia/engine/vegetation-contact'
+import {rockVegetationPose} from '@travessia/engine/rock-contacts'
 import { worldStream } from '@travessia/engine'
 import {
   brushTransform,ownSceneLease,
@@ -14,9 +14,8 @@ import {
   inspectVegetationBend,createVegetationWindClock,createVegetationBranchView,createVegetationRootView,applyVegetationRootGrounding,defineVegetationWind,vegetationWindPadding,vegetationDescriptor,vegetationCellBounds,vegetationCells,packedVegetationCapacity,vegetationFogRange,vegetationPolicy,
 } from '@travessia/engine/graphics'
 import * as T from '@travessia/engine/three'
-import pack from '@travessia/engine/vegetation-pack'
 import {generateProceduralTree,proceduralTreeVariants,canopyLod,canopyMask} from '@travessia/engine/procedural-trees'
-import {decodeVegetationPack,vegetationPartGeometry,vegetationPartMaterial,vegetationParts,attachCanopyMaterial} from '@travessia/engine/vegetation-catalogue'
+import {vegetationPartGeometry,vegetationPartMaterial,vegetationParts,attachCanopyMaterial} from '@travessia/engine/vegetation-catalogue'
 import { random,chapterEdit } from './mundo.js'
 import {authorForestCover,campaignForestManifest} from './campaign-forest.js'
 import {campaignVegetationResponse,grassReactionId,reactionMatrix,vegetationTreeObstacles,reactionLocalHeight,bindReactionDescriptor} from './vegetation-response.js'
@@ -28,7 +27,7 @@ import {createSurfaceDetailSelector,createWoodUltraDetailView} from '@travessia/
 import {vegetationPoseSnapshot} from '@travessia/engine/graphics'
 import {campaignTreeVariant,campaignTreeMode,campaignTreeModel,campaignTreeScale,campaignTreeBounds,campaignCanopy,campaignWoodStyle,campaignLimbAmplitude,campaignTreeWindProfile,campaignApprovedBarkMaterial} from './campaign-tree-visual.js'
 
-export const plants=()=>decodeVegetationPack(pack)
+export {plants} from './procedural-art.js'
 
 const winds=Object.freeze(Object.fromEntries(Object.entries(vegetationParts).filter(([,part])=>part.amplitude!==undefined).map(([kind,part])=>[
   kind,defineVegetationWind({amplitude:part.amplitude,flutter:part.flutter,space:'batch'}),
@@ -36,7 +35,8 @@ const winds=Object.freeze(Object.fromEntries(Object.entries(vegetationParts).fil
 const structuralWinds=Object.freeze(Object.fromEntries(['wood','leaf'].map(kind=>[kind,defineVegetationWind({...winds[kind],limbAmplitude:campaignLimbAmplitude,limbResponseMax:structuralBranchResponseMax})])))
 const impactWinds=Object.freeze(Object.fromEntries(['wood','leaf'].map(kind=>[kind,defineVegetationWind({...winds[kind],limbAmplitude:campaignLimbAmplitude,limbResponseMax:branchResponseMax})])))
 const articulatedWinds=Object.freeze(Object.fromEntries(['wood','leaf'].map(kind=>[kind,defineVegetationWind({...winds[kind],limbAmplitude:campaignLimbAmplitude})])))
-export function flora(scene, assets, game, high, volumes, {placement, sampleTerrain,resident} = {}) {
+export function flora(scene, assets, game, high, volumes, {placement, sampleTerrain,resident,barkPool,forestAssets} = {}) {
+  const geometryFor=forestAssets?.geometry??vegetationPartGeometry
   if(resident&&(!Number.isFinite(resident.padding)||resident.padding<0||resident.padding>2||typeof resident.resolve!=='function'))throw TypeError('Invalid flora residency')
   const { field: f, i } = game,
     rand = random(game.seed ^ 927489)
@@ -86,7 +86,8 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
     const { x, y, z, r, h, kind, spin }=source
     if (kind === 'rock'){
       const pose=rockVegetationPose({x,y,z,r,h,spin})
-      plant('stone',pose.x,pose.y,pose.z,pose.sx,pose.sy,pose.sz,pose.yaw,Math.max(r,h)*1.6)
+      const stone=plant('stone',pose.x,pose.y,pose.z,pose.sx,pose.sy,pose.sz,pose.yaw,Math.max(r,h)*1.6)
+      if(stone&&source.material)stone.resource=source
     }
     if (kind === 'tree' || kind === 'cypress') {
       if(mode==='campaign'){
@@ -95,13 +96,14 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
         const batch=treeSets.get(id)
         let wood=owned?.descriptor
         if(!wood){
-          const [sx,sy,sz]=campaignTreeScale(model,{r,h})
+          const [sx,sy,sz]=campaignTreeScale(model,source.mature??source)
           wood=campaignTreeBounds(model,descriptor(x,y,z,sx,sy,sz,spin,h*.86))
           if(reactive){if(!modelHeights.has(id))modelHeights.set(id,reactionLocalHeight(model.wood,model.leaf,model.sectors));bindReactionDescriptor(wood,authored?.id??'t:'+sceneryIndex,'tree',modelHeights.get(id));const obstacle=authored?authored.obstacle:nativeTree(source);if(obstacle)reactiveTrees.push({source:obstacle,descriptor:wood})}
         }
         if(!wood.crown&&!placement&&!resident&&!chapterEdit(i)&&mode==='campaign')
           wood.crown=solveCrownGrowth(model,wood.m.elements,f)
         if(wood.crown)wood.bounds.radius+=wood.crown.padding
+        if(source.material)wood.resource=source
         batch.wood.push(wood)
         // Preserve the original RNG consumption, including bare trees and
         // every later shrub/grass placement in the native campaign.
@@ -116,13 +118,14 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
   }
   const gravel = random(game.seed ^ 24831)
   for (let j = 0; j < 125; j++) {
-    const cx = gravel() * 112 - 56,
+    const cx = f.cover?f.cover.cx+(gravel()-.5)*f.cover.size:gravel()*112-56,
       side = gravel() < 0.5 ? -1 : 1
     if (Math.abs(cx) < 4) continue
     for (let k = 0; k < 6; k++) {
       const x = cx + (gravel() - 0.5) * 3,
-        z = f.river(x) + side * (f.radius(x) + gravel() * 1.95 - 0.85)
+        z = (f.cover?f.row(f.cover.cz)+f.river(x,f.cover.cz):f.river(x)) + side * (f.radius(x) + gravel() * 1.95 - 0.85)
       const r = 0.056 + 0.38 * gravel() ** 3
+      if(f.cover&&Math.abs(z-f.cover.cz)>=f.cover.size/2)continue
       plant('stone', x, f.bed(x, z) - 0.13 * r, z, 10 * r, 4 * r, 7 * r, gravel() * 6.28, 1.42 * r)
     }
   }
@@ -130,7 +133,27 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
     if(visit)sets.bush.push(...visit.bushesForView(bushHeight))
     else for(const b of manifest.bushes)plant('bush',...b.args)
     for(const [key,data] of manifest.patches)patches.set(key,data)
+  }else if(f.cover){
+    for(const b of f.cover.bushes)plant('bush',...b.args)
+    for(const [key,data] of f.cover.patches)patches.set(key,data)
   }else authorForestCover(f,i,rand,plant)
+  if(f.cover)for(const [k,b] of sets.bush.entries())b.resource=f.cover.bushes[k]
+  const harvested=o=>o.resource&&!o.resource.fall&&!game.open.available(o.resource)
+  const fallen=new T.Matrix4(),axis=new T.Vector3(),growing=new T.Matrix4(),growth=new T.Vector3()
+  function treePose(o,m){
+    const scale=o.resource?.scale
+    return scale&&scale<1?growing.copy(m).scale(growth.setScalar(scale)):m
+  }
+  function fallingPose(o,m){
+    const fall=o.resource?.fall
+    if(!fall)return treePose(o,m)
+    const u=Math.min(1,1-(fall.end-game.open.state.time)/1.25)
+    // Pivot the whole woody plant, including every directional leaf sector,
+    // about its own foot. The axis is perpendicular to the last blow.
+    axis.set(-Math.cos(fall.yaw),0,-Math.sin(fall.yaw))
+    fallen.makeRotationAxis(axis,Math.PI*.49*u*u).multiply(m)
+    return fallen.setPosition(m.elements[12],m.elements[13],m.elements[14])
+  }
   // Enclose the same spheres used by the fine test, including streamed
   // grass. A rejected cell can skip every distance, LOD and light test.
   const radius=high?4:3
@@ -165,9 +188,10 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
   const barkResponse=relations?materialInputs():null
   let environment=game.environment
   const mossView=!mossOff&&[0,5].includes(i)&&ultraSelector?campaignTreeHabitat(game,treeSets):null
-  const ultraView=ultraSelector?createWoodUltraDetailView(ultraSelector,undefined,mossView?.texture??null):null
+  const borrowDetail=forestAssets&&!mossView
+  const ultraView=ultraSelector?(borrowDetail?forestAssets.detail(ultraSelector):createWoodUltraDetailView(ultraSelector,undefined,mossView?.texture??null)):null
   if(mossView)ownSceneLease(scene,[mossView.texture],()=>mossView.dispose())
-  else if(ultraView)ownSceneLease(scene,[ultraView.texture],()=>ultraView.dispose())
+  else if(ultraView&&!borrowDetail)ownSceneLease(scene,[ultraView.texture],()=>ultraView.dispose())
   const capacity=packedVegetationCapacity(patches,radius,7)
   const cover = patches.size
     ? worldStream({
@@ -221,14 +245,14 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
     // tree variants and all LODs. Original atlas geometry is untouched.
     const windProfile=campaignTreeWindProfile(articulated?(branchView?(reaction?.branchPose?.responseMax>branchResponseMax?structuralWinds[kind]:impactWinds[kind]):articulatedWinds[kind]):winds[kind],model),bark=wood&&!!id&&!barkOriginal,materialKey=(bark?'procedural-wood:'+JSON.stringify(barkProfile??{}):kind)+(articulated?(branchView?':articulated-impact':':articulated'):'')+(windProfile?.coherentTree?':coherent:'+id:'')
     if(!materials.has(materialKey)){
-      const source=bark?campaignBarkMaterial(scene,windClock,windProfile,barkProfile??{},woodStyle==='weathered',!!model?.wood[0][2]?.graftBlendEntries,ultraView,mossView,structural||(i===0&&campaignApprovedBarkMaterial(model)),barkResponse):vegetationPartMaterial(kind,asset.tex,windClock,{tint,space:'batch',windProfile})
+      const source=bark?campaignBarkMaterial(scene,windClock,windProfile,barkProfile??{},woodStyle==='weathered',!!model?.wood[0][2]?.graftBlendEntries,ultraView,mossView,structural||(i===0&&campaignApprovedBarkMaterial(model)),barkResponse,barkPool):vegetationPartMaterial(kind,asset.tex,windClock,{tint,space:'batch',windProfile})
       if(id&&crowns)applyCrownGrowth(source,crowns)
       materials.set(materialKey,sectors?attachCanopyMaterial(source,leafRanges):source)
     }
     const mat=materials.get(materialKey)
     let support
     const meshes = (lods??asset.lods).map((lod, k) => {
-      const geometry=vegetationPartGeometry(kind,lod,support)
+      const geometry=geometryFor(kind,lod,support)
       if(sectors&&k===0)support=geometry
       const mesh = new T.InstancedMesh(geometry, mat, grass ? capacity : objects.length)
       if(id){mesh.name=`Campaign tree ${id} ${kind} LOD${k}`;mesh.userData.campaignTree={id,kind,lod:k}}
@@ -244,7 +268,7 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
     // local lights, keep the stable support in reflections and static depth.
     const detail=sectors?.map((part,sector)=>{
       if(!part[1].length)return null
-      const mesh=new T.InstancedMesh(vegetationPartGeometry(kind,part),mat,objects.length)
+      const mesh=new T.InstancedMesh(geometryFor(kind,part),mat,objects.length)
       mesh.name=`Campaign tree ${id} foliage sector ${sector}`
       mesh.userData.campaignTree={id,kind,sector}
       mesh.userData.excludeReflection=true
@@ -289,9 +313,9 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
         caster.count = 0
         for (const { o, box } of shadowsByObject) {
           const live=resident?resident.resolve(o):o
-          if(!live)continue
+          if(!live||harvested(live)||live.resource?.fall)continue
           const shadowBox=resident?lod.geometry.boundingBox.clone().applyMatrix4(live.m).expandByScalar(.001):box
-          if (frustum.intersectsSphere(live.bounds) && frustum.intersectsBox(shadowBox)) shadows.push(live.m)
+          if (frustum.intersectsSphere(live.bounds) && frustum.intersectsBox(shadowBox)) shadows.push(live.m,treePose(live,live.m))
         }
         shadows.finish()
       }
@@ -329,6 +353,7 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
       streams.set(m, instanceStream(m))
     }
     batches.push({
+      foliage:kind==='leaf',
       flexible: grass || kind === 'bush',
       cells: grass ? cover : cells,
       groups,
@@ -365,17 +390,24 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
     last.copy(vp)
     frustum.setFromProjectionMatrix(vp)
     leafRanges.y=Math.max(near,Math.min(mid,fogRange))
-    for(const {flexible,cells,meshes,groups,all,policy,detail} of batches){
+    for(const {foliage,flexible,cells,meshes,groups,all,policy,detail} of batches){
       policy.fog(fogRange)
       for(const m of all)m.count=0
       for(const cell of cells.values()){
         if(!policy.cellVisible(cell,camera.position,frustum))continue
         for(const authored of cell.items){
           const o=resident?resident.resolve(authored):authored
-          if(!o)continue
+          if(!o||harvested(o))continue
+          // Cut away only overhanging crowns in the builder camera's
+          // foreground. Trunks, shadows, collision and the save stay intact.
+          if(foliage&&camera.userData.buildFocus){
+            const focus=camera.userData.buildFocus
+            if(Math.hypot(o.x-camera.position.x,o.z-camera.position.z)<9||
+               Math.hypot(o.x-focus.x,o.z-focus.z)<6)continue
+          }
           let lod=policy.lod(o,camera.position,frustum,meshes.length)
           if(lod<0)continue
-          const posed=reaction&&!reaction.state.disposed?reactionMatrix(o,reaction.state,reactionSample,bendMatrix):o.m
+          const posed=fallingPose(o,reaction&&!reaction.state.disposed?reactionMatrix(o,reaction.state,reactionSample,bendMatrix):o.m)
           if(detail){
             const d2=(o.x-camera.position.x)**2+(o.z-camera.position.z)**2
             lod=o.leafLod=canopyLod(lod,o.leafLod,d2,near,leafRanges.y)
@@ -394,6 +426,27 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
       }
     }
   }
+  const crownBatches=[...treeSets.values()].map(({model,leaf})=>[model.leaf[0][0],leaf])
+  if(sets.leaf.length)crownBatches.push([(variant?.leaf??assets.leaf.lods)[0][0],sets.leaf])
+  animate.rainCanopies=(camera,out)=>{
+    const eye=camera.position
+    for(const [vertices,objects] of crownBatches){
+      const {center,half}=rainCrownBounds(vertices)
+      for(const authored of objects){
+        const o=resident?resident.resolve(authored):authored
+        if(!o||harvested(o)||o.resource?.fall||
+          Math.abs(o.x-eye.x)>24||Math.abs(o.z-eye.z)>24)continue
+        const m=treePose(o,o.m).elements
+        const halfX=Math.abs(m[0])*half[0]+Math.abs(m[8])*half[2]
+        const halfZ=Math.abs(m[2])*half[0]+Math.abs(m[10])*half[2]
+        const x=m[12]+m[0]*center[0]+m[8]*center[2]
+        const y=m[13]+m[5]*center[1]
+        const z=m[14]+m[2]*center[0]+m[10]*center[2]
+        if(halfX>.1&&halfZ>.1&&y>eye.y-8&&Math.abs(x-eye.x)<12+halfX&&Math.abs(z-eye.z)<12+halfZ)
+          out.push({x,y,z,halfX,halfZ,foliage:true})
+      }
+    }
+  }
   if(typeof __TEST__!=='undefined'&&__TEST__&&ultraSelector)animate.ultraDetail=ultraSelector
   if(visit)animate.rebindForest=(next,nextEnvironment)=>{
     if(barkResponse&&!Number.isFinite(nextEnvironment?.wet))return false
@@ -406,4 +459,18 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
     return true
   }
   return animate
+}
+
+const foliageBounds=new WeakMap()
+function rainCrownBounds(vertices){
+  let bounds=foliageBounds.get(vertices)
+  if(bounds)return bounds
+  const low=[Infinity,Infinity,Infinity],high=[-Infinity,-Infinity,-Infinity]
+  for(let i=0;i<vertices.length;i+=5)for(let axis=0;axis<3;axis++){
+    low[axis]=Math.min(low[axis],vertices[i+axis])
+    high[axis]=Math.max(high[axis],vertices[i+axis])
+  }
+  bounds={center:low.map((v,i)=>(v+high[i])/2),half:low.map((v,i)=>(high[i]-v)/2)}
+  foliageBounds.set(vertices,bounds)
+  return bounds
 }

@@ -33,7 +33,7 @@ export function divinaInteractions(g, execute) {
   const candidate = (o, actionId, category, priority = 0) => ({
     id: identified(o, category), actionId, position: planar(o), priority, object: o,
   })
-  let scanned = []
+  let scanned = [], pointing = false
   const choices = () => {
     const b = g.mount?.vehicle
     if (g.mount?.rider) return [candidate(b, 'disembark', '0')]
@@ -45,7 +45,8 @@ export function divinaInteractions(g, execute) {
       ...g.friends.map(o => candidate(o, 'speak', '2', rank(o))),
       ...(g.star.taken ? [] : [candidate(g.star, 'rescue-star', '3', rank(g.star))]),
       ...g.items.filter(o => !o.taken).map(o => candidate(o, 'collect', '4', rank(o))),
-      ...(g.connection?.active ? [] : [candidate(exit, 'passage', '5', rank(exit))]),
+      ...(g.open ? g.open.interactions.map(o=>candidate(o,'collect','7',o.witch||o.kind==='pass'?150:o.material==='herb'?-20:o.material?-10:20)) :
+        g.connection?.active ? [] : [candidate(exit, 'passage', '5', rank(exit))]),
       ...(g.crate?.strength ? [candidate(g.crate, 'push', '6')] : []),
     ]
   }
@@ -57,13 +58,17 @@ export function divinaInteractions(g, execute) {
       const o = target.object
       if (rule.id === 'disembark') return g.mount?.rider === g.p
       if (dist(g.p, o) >= rule.range) return false
+      if (pointing && rule.id !== 'duel-device') {
+        const d = dist(g.p,o)
+        if (d > .2 && Math.abs(turn(g.p.yaw,angle(g.p,o))) > .22 + Math.atan2(o.r || .32,d)) return false
+      }
       if (rule.id === 'speak' || rule.id === 'push')
         return Math.abs(turn(g.p.yaw, angle(g.p, o))) < rule.halfAngle
       return true
     },
     // Duel nodes already use the game collision/LOS query (and first-node
     // order) in Duel.device. Other legacy E targets were not LOS-gated.
-    visible: (_, __, target) => target.actionId !== 'duel-device' || g.canSee(g.p, target.object),
+    visible: (_, __, target) => (target.actionId !== 'duel-device'&&!target.object.witch) || g.canSee(g.p, target.object),
     commit: event => {
       const selected = scanned.find(c => c.id === event.targetId && c.actionId === event.actionId)
       return !!selected && execute(g.interactionPrompt(selected.object)) === true
@@ -76,9 +81,17 @@ export function divinaInteractions(g, execute) {
   }
   return Object.freeze({
     visit: g.level,
-    prompt: () => resolve()?.prompt ?? null,
-    use() {
-      const choice = resolve()
+    prompt(aimed = false) {
+      pointing = aimed
+      try { return resolve()?.prompt ?? null }
+      finally { pointing = false }
+    },
+    use(expected) {
+      let choice
+      pointing = !!expected
+      try { choice = resolve() }
+      finally { pointing = false }
+      if (expected && choice?.prompt.o !== expected) return false
       const result = host.request(source, ++sequence, choice?.focus)
       if (!result.accepted) return false
       // One logical fixed command tick per existing E edge. No extra game

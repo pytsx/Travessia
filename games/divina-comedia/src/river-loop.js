@@ -8,6 +8,7 @@ import {chapterEdit} from './mundo.js'
 // verified walkable frozen Cócito share the default authored channel topology.
 const nativeRiver=game=>Number.isInteger(game.i)&&game.i>=0&&game.i<8&&!chapterEdit(game.i)&&game.field&&['river','radius','depth','height'].every(k=>typeof game.field[k]==='function')
 export function riverMode(game,search=globalThis.location?.search){
+ if(game.data?.openWorld)return 'legacy'
  if(!nativeRiver(game))return 'legacy'
  const params=new URLSearchParams(search)
  if(params.get('riverLoop')==='0')return 'legacy'
