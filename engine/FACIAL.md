@@ -31,6 +31,33 @@ Tempos em segundos, duração total de 0,05 a 120, intensidade e atenção de 0 
 
 ## Auditoria e limites
 
+### Fala com expressão na cabeça procedural
+
+O Studio usa o mesmo texto para gerar o áudio e os marcadores de visema. A
+faixa de fala amostra os canais orais no relógio do áudio e alcança a pose
+no instante do marcador. A transição começa até 18 ms antes e ocupa no
+máximo metade do intervalo anterior. O visema de P, B e M mantém a mandíbula
+fechada e aplica pressão labial enquanto o sorriso e as bochechas continuam
+ativos. A entrada sem marcadores mantém o controle por amplitude.
+
+O corretivo procedural da mandíbula concentra a abertura abaixo da linha
+da boca, com transição na direção do queixo e das bochechas. A aparência do
+interior acompanha essa abertura por sombreamento na superfície. A malha tem
+uma superfície contínua, sem cavidade oral ou bordas independentes para medir
+o contato físico dos lábios.
+
+A comparação entre forma de repouso e correção por pose segue a distinção
+descrita no SMPL (figura 3). O teste de influência local segue a questão
+levantada pelo STAR sobre deslocamentos distantes da articulação (figuras 1
+e 2). Os corretores faciais são definidos sobre a geometria da Travessia.
+
+O teste automatizado usa a mesma frase sintetizada em três receitas faciais,
+com e sem sorriso. Verifica cinco intervalos de fechamento, a chegada ao
+visema no instante do marcador, a independência em relação ao passo da
+animação, a abertura na vogal e o retorno ao repouso. O teste valida a
+sincronia com os marcadores do sintetizador. A avaliação fonética com voz
+humana anotada e a medição visual de oclusão exigem uma amostra própria.
+
 - Quaternius Superhero Standard, [CC0 e hashes](licenses/Quaternius.txt). Arquivos empacotados masculino e feminino com 65 ossos cada, 7.281 e 7.376 vértices antes da otimização, respectivamente. Nenhum osso de olhos, pálpebras, boca ou mandíbula e nenhum morph facial de autoria original no pacote.
 - Os olhos são anexos da engine. A pupila acompanha o olhar. Piscar e semicerrar reutilizam a redução vertical existente do olho (`legacy-scale`), sem pálpebras articuladas. O anexo de sobrancelhas inclui cílios. Apenas nos dois perfis auditados, dois desenhos adicionais separam triângulos rígidos, compartilhando as posições e normais intactas. Desative com `{brows:false}`.
 - Corpo com cabeça inteira, como no Titanic, não oferece mandíbula. No perfil recortado, combine `fittedOutfit(...,{...,fullHead:false})` e `rig.face({skin,hair})` para reutilizar o morph de deslocamento inferior da engine. A boca continua fechada, sem cavidade ou contorno articulado dos lábios. Sorriso, tristeza e outras expressões são parciais. Nenhuma bochecha ou lábio é criado. Um ativo que já possua morphs pode ligar `{morphs:{smile:{mesh,name:'Smile'}}}`, também para frown, cheek, press, round e stretch.

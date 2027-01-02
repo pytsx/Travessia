@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { build } from 'esbuild'
 import { createFacialPresentation, facialRecipe, facialCatalog, speechTrack } from '@travessia/engine/facial'
+import { speak, voiceMarkers, voiceSampleRate } from '@travessia/engine/procedural-voice'
 
 const {outputFiles:[out]} = await build({
   stdin:{resolveDir:process.cwd(),contents:`
@@ -13,8 +14,9 @@ const {actors,humanCharacter,fittedOutfit,Group,Color,Vector3} =
   await import('data:text/javascript;base64,'+Buffer.from(out.contents).toString('base64'))
 const data = await actors()
 const recipe = (...layers) => ({version:1,layers})
-function mannequin(model, jaw = true) {
-  const rig = humanCharacter(new Group(),data,{character:{model,motion:'actions'},actions:['guard','talk','attack']})
+function mannequin(model, jaw = true, bodyRecipe) {
+  const rig = humanCharacter(new Group(),data,{character:{model,motion:'actions'},actions:['guard','talk','attack']},
+    bodyRecipe ? {recipe:bodyRecipe} : undefined)
   const skin = new Color(0xc58b66)
   const body = fittedOutfit(rig,rig.source,{coat:skin,shoes:skin,trousers:skin,skin,fullHead:!jaw})
   const face = rig.face({skin:jaw ? skin : undefined})
@@ -153,6 +155,70 @@ test('audio clock seeks, silence, marker priority, visemes, missing morph and le
   assert.ok(mesh.morphTargetInfluences[0]>.8)
   b.dispose()
   assert.equal(mesh.morphTargetInfluences[0],.2)
+})
+
+test('the same Portuguese phrase closes MBP while smiling on three procedural heads',t=>{
+  const phrase = 'Mapa, bolo, pipa.'
+  const duration = 2
+  const pcm = speak(phrase,1,duration)
+  const markers = voiceMarkers(phrase,duration)
+  const track = speechTrack({duration:pcm.length/voiceSampleRate,sampleRate:voiceSampleRate,
+    getChannelData:()=>pcm},{duration,markers})
+  const recipes = [
+    {model:'man',body:{jaw:-.65}},
+    {model:'woman',body:{jaw:.65}},
+    {model:'woman',seed:37,body:{jaw:-.45}},
+  ]
+  for (const [index,bodyRecipe] of recipes.entries()) {
+    const {face,rig} = mannequin(bodyRecipe.model,true,bodyRecipe)
+    const player = createFacialPresentation(face,{autoBlink:false})
+    const mesh = face.jaw, targets = mesh.morphTargetDictionary
+    const positions = mesh.geometry.attributes.position
+    const jaw = mesh.geometry.morphAttributes.position[0]
+    assert.ok(jaw.array.some(value=>value<-.004))
+    for (let i=0;i<positions.count;i++) {
+      if (positions.getY(i) < rig.source.eyes[0][1]-.14)
+        assert.equal(Math.abs(jaw.getY(i)),0)
+    }
+    const utterance = [...markers.entries()].filter(([,cue])=>cue[1]==='MBP')
+    assert.ok(utterance.length>=3)
+    for (const [cue,[start]] of utterance) {
+      const lead=Math.min(.018,(start-(markers[cue-1]?.[0]??0))*.5)
+      assert.equal(track(start).articulation.press,1)
+      if (lead>0) {
+        assert.equal(track(start-lead-.00001).articulation.press,0)
+        assert.ok(Math.abs(track(start-lead*.5).articulation.press-.5)<1e-8)
+      }
+    }
+    for (const smiling of [false,true]) {
+      player.neutralize(true)
+      if (smiling) player.express('smile',undefined,4)
+      player.step(.3)
+      for (const [cue,[start]] of utterance) {
+        const end = markers[cue+1][0]
+        const seconds = (start+end)/2
+        const at = track(seconds)
+        player.step(1/30,{speech:at})
+        assert.equal(mesh.morphTargetInfluences[0],0)
+        assert.equal(mesh.morphTargetInfluences[targets.expression_press],1)
+        assert.ok(smiling ? mesh.morphTargetInfluences[targets.expression_smile]>.7 :
+          mesh.morphTargetInfluences[targets.expression_smile]===0)
+        for (const dt of [1/144,1/60,1/30]) {
+          player.step(dt,{speech:track(seconds)})
+          assert.equal(mesh.morphTargetInfluences[0],0)
+          assert.equal(mesh.morphTargetInfluences[targets.expression_press],1)
+        }
+      }
+    }
+    const opened = markers.findIndex(([,name])=>name==='AA')
+    const time = (markers[opened][0]+markers[opened+1][0])/2
+    player.step(1/60,{speech:track(time)})
+    assert.ok(mesh.morphTargetInfluences[0]>.1)
+    player.neutralize(true)
+    assert.ok(mesh.morphTargetInfluences.every(value=>value===0))
+    player.dispose()
+    t.diagnostic('Receita '+(index+1)+' · '+utterance.length+' intervalos MBP · neutro e sorriso · 30/60/144 Hz')
+  }
 })
 
 test('CPU · warm 8-layer near face, audio, world target and hidden LOD',t=>{
