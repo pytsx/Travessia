@@ -70,11 +70,11 @@ export function preview(stage,library,editor,world){
     else{
       const skin=new T.Color(recipe.look.skin),hair=recipe.look.hair
       mesh=bodyMesh(rig.root,rig.skeleton,rig.source,{fullHead:true,hair:new T.Color(hair),color:()=>skin})
-      face=rig.face({hair})
+      face=rig.face({hair,skin,mesh})
     }
     if((!actor||!['final','clothes'].includes(mode))&&!['skeleton','muscle','soft','physics','flexors'].includes(mode)){
       // Bind coordinates keep the sportswear on the same vertices for all proportions.
-      mesh.geometry.setAttribute('pattern',new T.BufferAttribute(rig.source.pattern,3))
+      mesh.geometry.setAttribute('pattern',mesh.geometry.attributes.complexion)
       const mat=mesh.material,shaderHook=mat.onBeforeCompile
       mat.customProgramCacheKey=()=>'travessia-preview-'+recipe.model
       mat.onBeforeCompile=shader=>{
@@ -103,7 +103,7 @@ export function preview(stage,library,editor,world){
       const low=new T.Color(0x29465b),high=new T.Color({muscle:0xfa6345,soft:0xffbf52,skeleton:0x7be4dc,physics:0x6096ac}[mode])
       const color=new T.Color()
       for(let i=0;i<colors.count;i++){
-        color.copy(low).lerp(high,1-Math.exp(-influence[i]/2))
+        color.copy(low).lerp(high,1-Math.exp(-influence[face.oral?.original(i)??i]/2))
         colors.setXYZ(i,color.r,color.g,color.b)
       }
       colors.needsUpdate=true
@@ -266,6 +266,7 @@ export function preview(stage,library,editor,world){
     const stroke={at,delta:delta.toArray(),radius,mirror,erase}
     const attr=mesh.geometry.attributes.position
     const changed=patch(attr.array,stroke)
+    face.oral?.syncLip()
     drag.stroke=changed?stroke:null
     attr.needsUpdate=true
     mesh.geometry.computeVertexNormals()
@@ -279,6 +280,7 @@ export function preview(stage,library,editor,world){
     if(mode!=='Girar'){
       const {position,normal}=mesh.geometry.attributes
       position.array.set(rig.source.points)
+      face.oral?.syncLip()
       normal.array.set(rig.source.normals)
       position.needsUpdate=normal.needsUpdate=true
       if(commit&&stroke)editor.stroke(stroke)

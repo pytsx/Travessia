@@ -115,7 +115,7 @@ export function characterFitting(view,beforePlay,settings,audio){
     const sword=group.getObjectByName('Espada do peregrino')
     if(sword)sword.visible=actor.equipped==='sword'
     if(inspect){
-      const keep=new Set([mesh])
+      const keep=new Set([mesh,face.oral?.interior])
       face.detail.traverse(o=>keep.add(o))
       group.traverse(o=>{
         if((o.isMesh||o.isSprite||o.isLine||o.isPoints)&&!keep.has(o))o.visible=false

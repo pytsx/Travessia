@@ -232,5 +232,11 @@ export function sculptHead({woman,head,points,indices,vertex,brows,pigment}){
       indices.push(...(sign>0?cap:cap.reverse()))
     }
   }
-  return {headGrid:{columns:n,latitude,meridians:angles,earColumns:64},collar:angles.map((_,i)=>first+i),scalp,mouthDrop:mouth*.001,eyes:[[eyeX*.001,eyeY,eyeZ*.001],[-eyeX*.001,eyeY,eyeZ*.001]]}
+  // Stable IDs on the rest grid. Retain the row immediately below the
+  // fissure to classify its triangles even after LOD simplification.
+  const row=latitude.findIndex(y=>y>=-mouth-.3)
+  const radius=woman?25:26
+  const lip=Array.from({length:2*radius+1},(_,i)=>first+row*n+(i-radius+n)%n)
+  const oral={lip,below:lip.map(i=>i-n),above:lip.map(i=>i+n)}
+  return {oral,headGrid:{columns:n,latitude,meridians:angles,earColumns:64},collar:angles.map((_,i)=>first+i),scalp,mouthDrop:mouth*.001,eyes:[[eyeX*.001,eyeY,eyeZ*.001],[-eyeX*.001,eyeY,eyeZ*.001]]}
 }

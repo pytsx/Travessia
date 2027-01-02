@@ -22,7 +22,10 @@ function bindMotion(source){
 // Retain the full surface for close-ups. Collapse triangles only after
 // measuring the closed skin, retaining each surviving vertex's weights.
 function compact(detail){
-  const [faces]=MeshoptSimplifier.simplify(Uint32Array.from(detail.indices),detail.points,3,48000,.01)
+  const lock=new Uint8Array(detail.points.length/3)
+  for(const row of Object.values(detail.oral))for(const i of row)lock[i]=1
+  const [faces]=MeshoptSimplifier.simplifyWithAttributes(Uint32Array.from(detail.indices),
+    detail.points,3,new Float32Array(0),0,[],lock,48000,.01)
   const result={...detail,detail,indices:[],bodyCount:0}
   const ids=new Set(faces),map=new Uint32Array(detail.points.length/3)
   let n=0
@@ -31,6 +34,7 @@ function compact(detail){
     if(i<detail.bodyCount)result.bodyCount++
   }
   for(const id of faces)result.indices.push(map[id])
+  result.oral=Object.fromEntries(Object.entries(detail.oral).map(([key,row])=>[key,row.map(i=>map[i])]))
   const fields={points:3,pattern:3,normals:3,weights:4,joints:4,scalp:1,lipTint:1,occlusion:1,pigment:3,pivots:4,beds:3,cells:3}
   for(const [key,stride] of Object.entries(fields)){
     const a=detail[key]
