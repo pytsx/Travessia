@@ -1,5 +1,7 @@
 # Fábrica de corpos da Travessia
 
+O [piloto de ombros e braços](anatomy/README.md) usa a base científica v0.2. Ative-o em **Receita → Ombros e braços**. Os [resultados A/B](anatomy/provas.md) incluem as diferenças físicas e o custo de geração.
+
 Na Divina, abra **Editar corpo** junto ao nome do perfil em Campanha, Modo livre ou Mundo aberto. Durante a partida use **Esc → Editar corpo**. Os dois caminhos usam o mesmo editor no canvas do jogo. Antes de entrar, ele monta a região do perfil, inicialmente a Selva. Na pausa, o mapa, a posição e o tempo da partida são preservados. O editor oculta o jogador enquanto usa um modelo temporário criado pela mesma fábrica, com o corpo, a roupa e o equipamento do jogador. As luzes de edição acompanham a câmera e são removidas ao sair. A edição fica em uma prévia até **Aplicar corpo**. Cancelar ou fechar com Esc descarta o rascunho. A edição inicial entra no salvamento quando o jogo começa. Durante a pausa, só o modelo do jogador e os efeitos ligados a ele são recriados. O salvamento usa o mecanismo normal do perfil.
 
 Para inspecionar fora da partida, execute `node tools/build-body-lab.mjs`, abra `output/fabrica-de-corpos.html` e edite diretamente no canvas. Para comparar com a superfície antiga dos jogos, feche o editor ou abra o arquivo com `?comparar`. Use o mouse para girar, a roda para aproximar e os atalhos de câmera para examinar corpo, rosto, mãos e pés. O laboratório isolado usa roupa esportiva para conferir a silhueta.

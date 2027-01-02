@@ -19,8 +19,9 @@ for(const model of ['man','woman']){
     ...[[1.48,-1,-1],[1.83,0,0],[2.12,1,1]].map(([height,fat,muscle])=>({model,body:{height,fat,muscle}})),
     ...[410267,518843,632149,785071].map(seed=>({model,seed})),
   ]
-  for(const input of recipes){
-    const label=input?.seed??input?.body?.height??'default'
+  const pilot=recipes.slice(1).map(r=>({...r,referenceProfile:'shoulder-v1'}))
+  for(const input of [...recipes,...pilot]){
+    const label=[input?.referenceProfile,input?.seed??input?.body?.height??'default'].filter(Boolean).join(' ')
     for(const sign of [-1,1])test(`physical recovery · ${model} ${label} direction ${sign}`,()=>{
       const world=rigidWorld(field)
       try{

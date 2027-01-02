@@ -1,3 +1,4 @@
+import {build} from 'esbuild'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {execFileSync} from 'node:child_process'
@@ -37,4 +38,12 @@ test('regenerate release from ZIP and directory', {skip:!process.env.ANATOMY_DAT
   execFileSync('python',['-B','tools/anatomy/test_snapshot.py',process.env.ANATOMY_DATASET])
   for(const path of [process.env.ANATOMY_DATASET,process.env.ANATOMY_DIRECTORY].filter(Boolean))
     execFileSync('python',['tools/anatomy/compile.py','--dataset',path,'--check'])
+})
+
+test('factory bundle consumes a single compiled profile without evidence files or tools',async()=>{
+  const {metafile}=await build({entryPoints:['engine/src/body-factory.js'],bundle:true,
+    external:['three'],write:false,metafile:true})
+  const inputs=Object.keys(metafile.inputs)
+  assert.deepEqual(inputs.filter(p=>/\/(shoulder-v\d+|dataset|coverage|sources|bone_inventory|evidence)\.json$/.test(p)),['engine/src/shoulder-v1.json'])
+  assert.ok(inputs.every(p=>p.startsWith('engine/')))
 })
