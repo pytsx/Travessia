@@ -97,6 +97,9 @@ export function preview(stage,library,editor,world){
       face.detail.visible=false
       const colors=mesh.geometry.getAttribute('color')
       const influence=tissueInfluence(rig.source,mode)
+      if(mode==='muscle')for(const {delta} of mesh.regions){
+        for(let i=0;i<influence.length;i++)influence[i]+=1000*Math.hypot(delta[3*i],delta[3*i+1],delta[3*i+2])
+      }
       const low=new T.Color(0x29465b),high=new T.Color({muscle:0xfa6345,soft:0xffbf52,skeleton:0x7be4dc,physics:0x6096ac}[mode])
       const color=new T.Color()
       for(let i=0;i<colors.count;i++){
@@ -126,7 +129,8 @@ export function preview(stage,library,editor,world){
     last=ms
     if(!world)rig.root.rotation.y=yaw
     if(pose!=='flex')mixer.setTime(clock)
-    face.animate(clock,0,0)
+    const cues=layer==='expression'?editor.expression:null
+    face.animate(clock,cues?.open??0,cues?.blink??0,cues??undefined)
     helper.visible=bones||layer==='skeleton'
     overlay?.update()
     const {width,height,cx,cy,span}=editor.layout()

@@ -11,11 +11,12 @@ const groups={
   Membros:{upperArmLength:'Comprimento do braço',upperArms:'Bíceps',forearmLength:'Comprimento do antebraço',forearms:'Antebraços',thighLength:'Comprimento da coxa',thighs:'Coxas',shinLength:'Comprimento da perna',calves:'Panturrilhas'},
   Rosto:{jaw:'Mandíbula',cheeks:'Maçãs do rosto',noseWidth:'Largura nasal',noseProjection:'Projeção nasal',lipWidth:'Largura da boca',upperLip:'Lábio superior',lowerLip:'Lábio inferior'},
 }
-const layers={final:'Personagem',skeleton:'Esqueleto',muscle:'Músculos',flexors:'Flexores',soft:'Gordura',skin:'Pele',hair:'Cabelo',physics:'Física'}
+const layers={final:'Personagem',skeleton:'Esqueleto',muscle:'Músculos',flexors:'Feixes',expression:'Expressões',soft:'Gordura',skin:'Pele',hair:'Cabelo',physics:'Física'}
 const controls={
   skeleton:['height','torso','shoulderSpan','hipSpan','upperArmLength','forearmLength','thighLength','shinLength'],
   muscle:['muscle','chest','upperArms','forearms','thighs','calves','glutes'],
-  flexors:['muscle','upperArms','thighs','fat'],
+  expression:[],
+  flexors:['muscle','chest','upperArms','forearms','thighs','calves','fat'],
   soft:['fat','mass','belly','waist','hips','cheeks'],
   physics:['height','mass','muscle','fat','shoulderSpan','hipSpan']
 }
@@ -63,6 +64,8 @@ export function openBodyEditor({library,initial={},onApply,world}){
   const ring=document.createElement('div')
   ring.className='paint';ring.hidden=true;dialog.append(ring)
   const past=[],future=[]
+  const cues={smile:'Sorriso',brow:'Sobrancelhas',purse:'Bico',blink:'Pálpebras',open:'Mandíbula',frown:'Franzir',cheek:'Bochechas',press:'Comprimir lábios',stretch:'Esticar lábios'}
+  const expression=Object.fromEntries(Object.keys(cues).map(k=>[k,0]))
   let angle=90
   let source,render,pending,notice='',timer,broken=false,tab='',view='Corpo',pose='idle',bones=false
   let tool='Volume',mirror=true,radius=78,force=.55,unit=.003,seed=draft.seed??'',held=false
@@ -156,7 +159,7 @@ export function openBodyEditor({library,initial={},onApply,world}){
     if(id==='Roupa'&&layer!=='final'&&layer!=='clothes'){layer='clothes';dialog.dataset.layer=layer;queue()}
 
     tab=groups[id]||id==='Aparência'||id==='Roupa'?id:''
-    view=controls[layer]&&id===layers[layer]?'Corpo':({Estrutura:'Corpo',Membros:'Corpo',Roupa:'Corpo',Traços:'Rosto',Aparência:'Rosto'})[id]??id
+    view=controls[layer]&&id===layers[layer]?(layer==='expression'?'Rosto':'Corpo'):({Estrutura:'Corpo',Membros:'Corpo',Roupa:'Corpo',Traços:'Rosto',Aparência:'Rosto'})[id]??id
     if(view!=='Corpo'&&view!=='Rosto')guides=false
     render.focus(view)
     radius=view==='Rosto'?21:view==='Mãos'||view==='Pés'?19:view==='Tronco'?53:78
@@ -170,7 +173,7 @@ export function openBodyEditor({library,initial={},onApply,world}){
   }
   try{
     render=preview(dialog.querySelector('.stage'),library,{
-      layout,frame,stroke,cursor,focus,radius:brushSize,ready:()=>!pending&&!broken,
+      layout,frame,stroke,cursor,focus,expression,radius:brushSize,ready:()=>!pending&&!broken,
       brush:()=>({tool:controls[layer]?'Girar':tool,mirror,radius:radius*.001,force,spacing})
     },world)
   }catch(error){world?.leave();dialog.close();dialog.remove();throw error}
@@ -209,6 +212,7 @@ export function openBodyEditor({library,initial={},onApply,world}){
   }
   function groupSliders({width:w,height:h,portrait,pw,rail}){
     const entries=Object.entries(groups[tab])
+    if(tab===layers.expression)entries.unshift(...Object.entries(cues))
     if(tab===layers.flexors)entries.unshift(['flexion','Flexão'])
     const cols=portrait?2:1
     const bw=portrait?w-24:rail-20
@@ -221,6 +225,15 @@ export function openBodyEditor({library,initial={},onApply,world}){
     for(const [i,[key,name]] of entries.entries()){
       const left=x+19+i%cols*bw/cols,top=y+58+Math.floor(i/cols)*dy
       const track=bw/cols-38
+      if(Object.hasOwn(cues,key)){
+        label(name,left,top,13,ink,580)
+        label(Math.round(expression[key]*100)+'%',left+track,top,12,teal,670,'right')
+        slider(key,name,expression[key],0,1,.01,left,top+Math.min(19,dy*.46),track,v=>{
+          expression[key]=v
+          redraw()
+        })
+        continue
+      }
       if(key==='flexion'){
         label(name,left,top,13,ink,580)
         label(pose==='flex'?angle+'°':'Manual',left+track,top,12,teal,670,'right')

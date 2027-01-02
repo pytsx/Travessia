@@ -18,7 +18,7 @@ function subject(source){
     action.time=degrees
     mixer.update(0)
     rig.root.updateMatrixWorld(true)
-    return mesh.morphTargetInfluences.slice()
+    return mesh.units.map(u=>mesh.morphTargetInfluences[mesh.morphTargetDictionary[u.id]])
   }
   return {rig,mesh,pose}
 }
@@ -52,12 +52,15 @@ test('local contractions are zero at rest, continuous and invariant to root moti
       previous=weights
     }
     assert(previous[0]>.5&&previous[2]>.5)
+    const local=mesh.morphTargetInfluences.slice()
     rig.root.position.set(100,30,-37)
     rig.root.rotation.set(.1,1,1)
     rig.root.scale.set(.9,1.1,1)
+    rig.root.updateMatrixWorld(true)
+    assert.deepEqual(mesh.morphTargetInfluences,local)
     rig.bones.upperarm_l.rotateZ(1)
     rig.root.updateMatrixWorld(true)
-    assert.deepEqual(mesh.morphTargetInfluences,previous)
+    assert.deepEqual(mesh.morphTargetInfluences.slice(0,4),previous)
     overlay.dispose()
     assert(!rig.root.getObjectByName('Flexores anatômicos'))
   }
@@ -70,7 +73,7 @@ test('cached skins retain independent pose coefficients and a local, finite surf
     const copy=humans.bindHumanMesh(other.root,other.skeleton,mesh)
     const folded=pose(100)
     other.root.updateMatrixWorld(true)
-    assert.deepEqual(copy.morphTargetInfluences,[0,0,0,0])
+    assert(copy.morphTargetInfluences.every(x=>x===0))
     assert.equal(copy.geometry,mesh.geometry)
     assert(folded[0]>0)
     for(const u of mesh.units){
@@ -110,7 +113,7 @@ test('jaw and limb channels compose on the same high detail skin, including norm
   const mesh=humans.bodyMesh(rig.root,rig.skeleton,rig.source,{fullHead:true,color:()=>({r:1,g:1,b:1})})
   const face=rig.face({skin:0xaa7755,mesh})
   const {position,normal}=mesh.geometry.morphAttributes
-  assert.equal(position.length,5)
+  assert.equal(position.length,5+14+9)
   assert.equal(normal.length,position.length)
   const mixer=new T.AnimationMixer(rig.root)
   mixer.clipAction(flexionClip(rig,mesh.units)).play()
@@ -177,5 +180,42 @@ test('isolated hinge motion keeps signed volume near rest across shape extremes'
     assert(drift<.003)
     assert(change<.0006)
     assert(peakMm>1&&peakMm<25)
+  }
+})
+
+test('regional pulls respond to their own joints at both detail levels',()=>{
+  for(const source of [data.man,data.woman.detail]){
+    const {rig,mesh}=subject(source)
+    assert.equal(mesh.regions.length,14)
+    for(const region of mesh.regions){
+      const joint=rig.list[region.joint]
+      joint.rotateX(.4)
+      rig.root.updateMatrixWorld(true)
+      const active=mesh.regions.filter(u=>mesh.morphTargetInfluences[mesh.morphTargetDictionary[u.id]]>0)
+      assert.deepEqual(active.map(u=>u.id),[region.id])
+      const d=peak(region.delta)
+      assert(d>.0001&&d<.012,region.id+' '+d)
+      joint.quaternion.copy(region.rest)
+    }
+  }
+})
+
+test('expression fields move the face without affecting the neck, trunk or resting jaw',()=>{
+  for(const closeup of [false,true]){
+    const rig=humans.humanCharacter(new T.Group(),data,{character:{model:'woman'},actions:[]},{closeup})
+    const mesh=humans.bodyMesh(rig.root,rig.skeleton,rig.source,{fullHead:true,color:()=>({r:1,g:1,b:1})})
+    const face=rig.face({skin:0xaa7755,mesh})
+    for(const id of ['smile','brow','purse','blink','cheek','press','frown','stretch']){
+      face.animate(0,0,id==='blink'?1:0,{[id]:1})
+      const index=mesh.morphTargetDictionary['expression_'+id]
+      assert.equal(mesh.morphTargetInfluences[index],1)
+      assert.equal(mesh.morphTargetInfluences[0],0)
+      const delta=mesh.geometry.morphAttributes.position[index].array
+      assert(peak(delta)>.0001,id)
+      for(let i=0;i<delta.length;i+=3)if(rig.source.pattern[i+1]<1.54)
+        assert(!delta[i]&&!delta[i+1]&&!delta[i+2])
+    }
+    face.animate(0,0,0)
+    assert(mesh.morphTargetInfluences.every(x=>x===0))
   }
 })

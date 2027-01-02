@@ -11,7 +11,8 @@ No editor da Divina, antes de entrar ou durante a pausa, abra **Camadas**. As vi
 | [Personagem](camadas/layer-final.jpg) | Composição final |
 | [Esqueleto](camadas/layer-skeleton.jpg) | Articulações e proporções |
 | [Músculos](camadas/layer-muscle.jpg) | Influência muscular na superfície |
-| [Flexores](camadas/layer-flexors.jpg) | Flexores dos cotovelos e joelhos com tendões, controle de 0° a 120° |
+| [Feixes](camadas/layer-flexors.jpg) | Volumes regionais sob a pele, controle de flexão de 0° a 120° |
+| [Expressões](camadas/layer-smile.jpg) | Nove controles faciais de prévia, inclusive boca e pálpebras |
 | [Gordura](camadas/layer-soft.jpg) | Distribuição do tecido adiposo |
 | [Pele](camadas/layer-skin.jpg) | Silhueta com roupa esportiva no lugar do figurino |
 | [Cabelo](camadas/layer-hair.jpg) | Cabelo sobre a cabeça |
@@ -22,11 +23,45 @@ Músculos e gordura são mapas de influência sobre uma superfície contínua. A
 
 A carga comum gera as duas variantes, mede a superfície densa e simplifica a malha para o jogo. Documentos com campos corporais anteriores passam pelo compositor. Permanecem os canais de animação e suas transformações de referência. Foram removidas as duas malhas comprimidas, a textura de rosto e o importador dessas malhas.
 
+### Ampliação regional e recuperação do NPC
+
+Em **Camadas → Feixes**, observe os volumes por baixo da pele. **Músculos** mostra onde os campos de relevo atuam. Em **Expressões** use os controles de prévia para combinar os movimentos. Eles não são gravados como características permanentes na receita.
+
+O rig alimenta quatro flexores com inserções duplas e mais 14 canais de deformação regionais. Seis pares seguem os dois lados do corpo e dois canais seguem a coluna e o pescoço. Os campos cobrem cintura escapular, deltoides, peitorais, dorsais, flexores e extensores dos braços e antebraços, mãos, glúteos, adutores, coxas, panturrilhas, canelas, pés, abdômen, oblíquos, extensores do tronco, trapézio e pescoço. Cada região usa a amplitude da rotação local em relação à pose de referência. A visualização das fibras usa os pesos de pele junto às inserções e uma aproximação da mudança de espessura. Os grupos são aproximações funcionais, sem resolver a força de cada músculo ou as trajetórias internas de todos os tendões.
+
+O rosto recebe campos para sorriso, franzimento, elevação das sobrancelhas, fechamento dos olhos, bochechas, compressão, arredondamento e estiramento dos lábios e movimento do masseter junto à mandíbula. A fala usa o canal original de mandíbula. A abertura da boca ainda desloca a superfície fechada, sem cavidade oral. O teste verifica que o resto do corpo não recebe esses deslocamentos.
+
+#### Comparação física
+
+A recuperação de costas, o impacto em marcha em uma encosta e a recuperação em degraus falhavam com o amortecimento de rotação do tronco anterior. Na bateria dedicada, a referência inicial passou em 13 de 16. O perfil ajustado passou nos três casos com os mesmos comandos, limite de torque, apoios exigidos, orçamento de oito segundos e validação de devolução ao controlador cinemático.
+
+A calibração foi feita nos próprios cenários. Ela usa 0,455 na base paralela e 0,465 na escalonada. Ao aplicar os novos valores globalmente, a bateria física passou em 137 de 142. Regrediram a aquisição molhada gravada, dois casos de entrega aquática, a câmara de margem e um impacto seco gravado. A calibração agora faz parte do documento gerado em `recovery.trunkDamping`. O controlador usa 0,35 quando o campo não existe para reproduzir documentos anteriores com seus parâmetros originais. O mesmo teste passou em 142 de 142. Nenhum limite foi relaxado. A compatibilidade das capturas antigas não comprova a aquisição aquática de toda anatomia nova.
+
+| Interseção | Evidência |
+|---|---|
+| FI × CO | Recuperações, apoios, resposta ao impacto, treino e contatos |
+| FI × GE | Impacto em marcha na encosta, transferências em degraus e terreno seco |
+| FI × AG | Câmara aquática, aquisição de 991 ticks e retorno nativo após drenagem |
+| FI × JO | Coleta do Veredas, apoio da mão e resgate do Titanic |
+| CO × ST | Documento do NPC atualizado, rejeição de parâmetros inválidos e edição de poses |
+
+Também comparamos 18 impactos de força 120 no tick 40, em repouso, com e sem o novo campo no mesmo documento. A primeira calibração perdeu a recuperação a 25° no plano. Em queda de frente, a componente lateral normalizada do impulso agora reduz gradualmente o amortecimento adicional entre 0,1 e 0,4 para permitir o giro sobre as palmas. É uma bateria exploratória usada no ajuste.
+
+| Terreno | Antes | Depois | Ângulos sem devolução em ambos |
+|---|---|---|---|
+| Plano | 5/6 | 6/6 | Nenhum |
+| Encosta | 3/6 | 3/6 | 25°, −125°, −60° |
+| Degraus | 4/6 | 4/6 | 25°, −60° |
+
+Ângulos de cada terreno em graus: 25, 75, 135, 165, −125 e −60. O teste adicional em `tests/npc-contact-response.test.mjs` exige a devolução em até oito segundos de recuperação nos 13 casos bem-sucedidos. O ganho no plano foi a 75°. O tempo varia mesmo quando o resultado é o mesmo. Na encosta a 165°, a recuperação passou de 206 para 242 ticks.
+
+Os resultados são regressões locais. A tabela de notas da main permanece como referência. Não há ensaio independente suficiente para aumentar essas notas.
+
 ### Estudo de contração em movimento
 
 Abra a [comparação interativa local](camadas/contracao.html) com os quatro JPEGs do diretório. Para ver no GitHub, compare [sem correção](camadas/skin-flex-off.jpg) com [correção ativa](camadas/skin-flex-on.jpg). O teste no Chrome fixa a flexão em 90°, usa o controle de musculatura no máximo e desliga apenas os quatro coeficientes no desenho de controle. Observe o contorno interno do braço. A [vista de 120°](camadas/layer-flexion.jpg) mostra os volumes de diagnóstico.
 
-Em **Camadas → Flexores**, arraste **Flexão** para variar os dois cotovelos e o joelho esquerdo com o direito em repouso. Gire para o perfil ou alterne para **Pele** mantendo o ângulo. A pose de inspeção não entra no JSON. Repouso, caminhada e corrida continuam disponíveis. O tom vermelho localiza o ventre muscular e as pontas claras localizam os tendões. São quatro volumes representativos, sem separação dos músculos individuais de cada grupo.
+Em **Camadas → Feixes**, arraste **Flexão** para variar os dois cotovelos e o joelho esquerdo com o direito em repouso. Gire para o perfil ou alterne para **Pele** mantendo o ângulo. A pose de inspeção não entra no JSON. Repouso, caminhada e corrida continuam disponíveis. O tom vermelho localiza o ventre muscular e as pontas claras localizam os tendões. Os quatro flexores de cotovelos e joelhos são volumes representativos, sem separação dos músculos individuais de cada grupo.
 
 #### Fundamentos adaptados
 
@@ -49,11 +84,11 @@ Execute `node --test tests/body-muscles.test.mjs`. A prova isola cotovelos e joe
 | Masculina, músculo −1 e gordura +1 | 0,270% | 0,0002% | 2,97 mm |
 | Feminina, 1,56 m, braço curto, músculo e gordura +1 | 0,230% | 0,0020% | 6,42 mm |
 
-A medida de volume global não exclui interpenetração local. São cinco receitas e quatro ângulos, sem validação contra escaneamentos. A bateria geral durante a implementação teve 3028 aprovações em 3032. Além das três falhas anteriores do NPC, a saída da postura agachada de um quadrúpede registrou um salto do punho de 0,277 rad. Limitar a velocidade da correção do plano de dobra durante a transição reduziu o pico de saída para menos de 0,18 rad nos oito cenários. O limite do teste continua em 0,24 rad. Na revalidação, os 163 testes focados passaram e a bateria específica de resposta do NPC passou em 13 de 16. A suíte geral ainda precisa ser repetida na versão final.
+A medida de volume global não exclui interpenetração local. São cinco receitas e quatro ângulos, sem validação contra escaneamentos. Antes da ampliação regional, a bateria geral teve 3028 aprovações em 3032. Além das três falhas anteriores do NPC, a saída da postura agachada de um quadrúpede registrou um salto do punho de 0,277 rad. Limitar a velocidade da correção do plano de dobra durante a transição reduziu o pico de saída para menos de 0,18 rad nos oito cenários. O limite do teste continua em 0,24 rad. Na revalidação, os 163 testes focados passaram e a bateria específica de resposta do NPC passou em 13 de 16. Na ampliação regional, a suíte geral passou em 3.036 de 3.036 antes do último ajuste de giro lateral.
 
-### Evidências locais e pendências da migração anterior
+### Histórico da migração anterior
 
-- FI × CO e FI × GE · 32 recuperações da bateria corporal passaram. No conjunto ampliado de 104 testes, 101 passaram. Permanecem três falhas do NPC, ao transferir o peso dos calcanhares deitado de costas, após impacto em movimento na encosta e na escada. Impedem a integração.
+- FI × CO e FI × GE · 32 recuperações da bateria corporal passaram. No conjunto ampliado de 104 testes, 101 passaram. Naquela rodada ocorreram três falhas do NPC, ao transferir o peso dos calcanhares deitado de costas, após impacto em movimento na encosta e na escada. Esses casos foram corrigidos na etapa descrita acima.
 - FI × AG · a reprodução dos 991 ticks usa os volumes medidos na captura original junto à pose gravada para conservar o controle determinístico. A calibração da malha atual é testada separadamente. Falta demonstrar aquisição, nado e saída nos extremos.
 - FI × JO · contato de espada e machado e coleta em encosta do Veredas no Chrome (seed 4174). Falta a bateria de coleta em extremos.
 - CO × ST · documento do NPC no Studio e edição na Divina no Chrome, incluindo cancelamento e persistência.

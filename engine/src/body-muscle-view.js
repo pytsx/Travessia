@@ -21,6 +21,61 @@ export function flexionClip(rig,units){
   return new T.AnimationClip('flex',120,tracks)
 }
 
+// Attach a reference point inside the body using the nearest surface
+// vertex's bone weights, not its position. Thus the two ends can follow
+// different bones and stay below the skin as the limb turns.
+function fastening(rig,mesh,point){
+  const p=new T.Vector3(...rig.source.fitPoint(...point))
+  const {position,skinIndex,skinWeight}=mesh.geometry.attributes
+  let best=Infinity,index=0
+  const v=new T.Vector3()
+  for(let i=0;i<rig.source.bodyCount;i++){
+    const d=v.fromBufferAttribute(position,i).distanceToSquared(p)
+    if(d<best){index=i;best=d}
+  }
+  const anchors=[]
+  for(let k=index*4;k<index*4+4;k++){
+    const w=skinWeight.array[k],id=skinIndex.array[k]
+    if(w)anchors.push({w,bone:rig.list[id],at:p.clone().applyMatrix4(rig.skeleton.boneInverses[id])})
+  }
+  return out=>{
+    out.set(0,0,0)
+    for(const {w,bone,at} of anchors)out.addScaledVector(v.copy(at).applyMatrix4(bone.matrixWorld),w)
+    return out
+  }
+}
+
+// Schematic bundles follow the same envelopes that deform the surface.
+// Transverse fibres span the chest and shoulder, longitudinal fibres
+// follow the limbs. Dimensions here are for inspection, not collisions.
+function regionalBundles(rig,skin,group,geometry,material){
+  const bundles=[]
+  const thickness=rig.source.physics.height/1.83*(.64+.42*rig.source.tissues.muscle)
+  for(const {id,side,regions} of skin.regions){
+    for(const [x,y,z,w,h,d] of regions)for(const sign of side?[side]:[1,-1]){
+      const transverse=w>h
+      const width=Math.min(w,h,d)*.00043*thickness
+      const span=(transverse?w:h)*.00079
+      // The field centres describe relief on the OUTER surface. Recess
+      // the inspection bundles toward the local shaft before fitting.
+      const torso=y>=1000&&x<190
+      const inset=torso?(y>1500?.58:y<1330?.66:.8):1
+      const lateral=y<900?114+.65*(x-114):x*inset
+      const centerZ=torso?-40+.58*(z+40):y<100?-12:y<500?-69:y<1000?-34:-65
+      const anchor=t=>fastening(rig,skin,[
+        sign*(lateral*.001+(transverse?t*span*inset:0)),
+        y*.001+(transverse?0:t*span),
+        (torso?centerZ:centerZ+.55*(z-centerZ))*.001
+      ])
+      const belly=new T.Mesh(geometry,material)
+      belly.name=id
+      group.add(belly)
+      bundles.push({belly,width,start:anchor(-1),end:anchor(1),id})
+    }
+  }
+  return bundles
+}
+
 // Lathed sections have a narrow tendon at each end and longitudinal fibres.
 // The points follow the same two markers as the skin correction.
 function bundle(){
@@ -76,12 +131,22 @@ export function muscleOverlay(rig,skin){
       start:u.origin.clone().applyMatrix4(rig.skeleton.boneInverses[u.parent]),
       end:u.insertion.clone().applyMatrix4(rig.skeleton.boneInverses[u.joint])}
   })
+  const regions=regionalBundles(rig,skin,group,geometry,material)
   const inverse=new T.Matrix4(),from=new T.Vector3(),to=new T.Vector3()
   const up=new T.Vector3(0,1,0),line=new T.Vector3()
   return {
     update(){
       rig.root.updateWorldMatrix(true,true)
       inverse.copy(rig.root.matrixWorld).invert()
+      for(const {belly,width,start,end,id} of regions){
+        start(from).applyMatrix4(inverse)
+        end(to).applyMatrix4(inverse)
+        const stretch=1-.12*skin.morphTargetInfluences[skin.morphTargetDictionary[id]]
+        const r=width/Math.sqrt(stretch)
+        belly.position.lerpVectors(from,to,.5)
+        belly.quaternion.setFromUnitVectors(up,line.subVectors(to,from).normalize())
+        belly.scale.set(r,from.distanceTo(to)*stretch,r)
+      }
       for(const {u,belly,start,end,a,b} of parts){
         const joint=rig.list[u.joint]
         from.copy(start).applyMatrix4(rig.list[u.parent].matrixWorld).applyMatrix4(inverse)

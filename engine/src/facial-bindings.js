@@ -81,7 +81,10 @@ export function bindFace(features = {}, { morphs, autoBlink = true, brows = true
   function apply(pose,time) {
     if (eyes.length) {
       const blink = autoBlink && time !== null ? blinkAt(time) : 0
-      animate(time,pose.jaw,Math.max(blink,pose.closure))
+      animate(time,pose.jaw,Math.max(blink,pose.closure),{
+        smile:pose.smile,cheek:pose.cheek,frown:pose.frown,stretch:pose.stretch,
+        press:pose.press,purse:pose.round,brow:pose.brow
+      })
       for (const pupil of pupils) {
         pupil.rotation.set(-pose.pitch,pose.yaw,0,'YXZ')
         pupil.position.set(0,0,.91).applyQuaternion(pupil.quaternion)

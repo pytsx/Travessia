@@ -1,3 +1,4 @@
+import {regionTargets,facialTargets} from './body-regions.js'
 import * as T from 'three'
 
 // A small analytical pose basis. All measurements are made once on the
@@ -157,15 +158,20 @@ function plan(source){
   for(const arm of [true,false])for(const side of ['l','r']){
     const u=flexor(source,side,arm,bind,positions)
     u.delta=field(source,u)
+    units.push(u)
+  }
+  const regions=regionTargets(source)
+  const targets=[...units,...regions,...facialTargets(source)]
+  for(const u of targets){
     for(let i=0;i<points.length;i++)posed[i]=points[i]+u.delta[i]
     sample.computeVertexNormals()
     u.normal=sample.attributes.normal.array.slice()
     for(let i=0;i<points.length;i++)u.normal[i]-=normals[i]
-    units.push(u)
   }
   sample.dispose()
-  plans.set(source,units)
-  return units
+  const profile={targets,units,regions}
+  plans.set(source,profile)
+  return profile
 }
 
 // Native relative targets apply before skinning, including depth/shadow
@@ -173,6 +179,11 @@ function plan(source){
 class MuscleSkin extends T.SkinnedMesh{
   syncMuscles(){
     if(!this.skeleton||!this.units)return
+    for(const u of this.regions){
+      const q=this.skeleton.bones[u.joint].quaternion
+      const t=smoothstep(q.angleTo(u.rest),1e-6,u.range)
+      this.morphTargetInfluences[this.morphTargetDictionary[u.id]]=t
+    }
     for(let i=0;i<this.units.length;i++){
       const u=this.units[i]
       const strain=shortening(u,this.skeleton.bones[u.joint].quaternion)
@@ -190,15 +201,16 @@ class MuscleSkin extends T.SkinnedMesh{
   copy(other,recursive){
     super.copy(other,recursive)
     this.units=other.units
+    this.regions=other.regions
     return this
   }
 }
 
 export function articulatedSkin(geometry,material,source){
   if(source?.tissues&&source.physics){
-    const units=plan(source)
+    const profile=plan(source)
     const size=3*geometry.attributes.position.count
-    const target=key=>units.map(u=>{
+    const target=key=>profile.targets.filter(u=>size===source.points.length||!u.id.startsWith('expression_')).map(u=>{
       const attr=new T.BufferAttribute(u[key].subarray(0,size),3)
       attr.name=u.id
       return attr
@@ -206,11 +218,12 @@ export function articulatedSkin(geometry,material,source){
     geometry.morphTargetsRelative=true
     geometry.morphAttributes.position=target('delta')
     geometry.morphAttributes.normal=target('normal')
-    bindings.set(geometry,units)
+    bindings.set(geometry,profile)
   }
-  const units=bindings.get(geometry)
-  if(!units)return new T.SkinnedMesh(geometry,material)
+  const profile=bindings.get(geometry)
+  if(!profile)return new T.SkinnedMesh(geometry,material)
   const mesh=new MuscleSkin(geometry,material)
-  mesh.units=units
+  mesh.units=profile.units
+  mesh.regions=profile.regions
   return mesh
 }

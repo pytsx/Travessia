@@ -1,3 +1,4 @@
+import {facialTargets} from './body-regions.js'
 import {articulatedSkin} from './body-muscles.js'
 import {hairMesh} from './human-hair.js'
 import { generatedCast, generatedVariant } from './body-cast.js'
@@ -1311,6 +1312,13 @@ function articulatedFace({ root, skeleton }, source, features, hair, tone, mesh)
   // The speaking channel stays at index zero. A full-body mesh also has
   // independent limb targets, with a matching normal for each position.
   const morphs=face.geometry.morphAttributes
+  if(!mesh&&source.headGrid){
+    morphs.position=facialTargets(faceSection(source)).map(u=>{
+      const a=new T.BufferAttribute(u.delta,3)
+      a.name=u.id
+      return a
+    })
+  }
   const jaw=new T.BufferAttribute(delta,3)
   jaw.name='jaw'
   if(morphs.position?.[0]?.name==='jaw')morphs.position[0]=jaw
@@ -1321,8 +1329,15 @@ function articulatedFace({ root, skeleton }, source, features, hair, tone, mesh)
   face.updateMorphTargets()
   const blink=features.animate
   features.jaw=face
-  features.animate=(time,jaw=0,closure)=>{
+  features.animate=(time,jaw=0,closure,expression={})=>{
     blink(time,jaw,closure)
     face.morphTargetInfluences[0]=clamp(jaw,0,1)
+    for(const key of ['jaw','blink','smile','purse','brow','frown','press','stretch','cheek']){
+      const i=face.morphTargetDictionary['expression_'+key]
+      if(i===undefined)continue
+      const value=key==='jaw'?jaw:key==='blink'?(closure??features.blinkAt(time)):expression[key]??0
+      face.morphTargetInfluences[i]=clamp(value,0,1)
+    }
+    features.brows.position.y=.003*clamp(expression.brow??0,0,1)*(source.headScale??1)
   }
 }

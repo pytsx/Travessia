@@ -47,6 +47,17 @@ try{
   await layer('muscle')
   await page.locator('input[name=muscle]').press('ArrowLeft')
   await click('Desfazer')
+  await layer('expression')
+  for(const [id,value] of Object.entries({smile:'0.9',brow:'0.5',open:'0.25'}))
+    await page.locator('input[name='+id+']').fill(value)
+  const cues=await page.evaluate(async()=>{
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())))
+    let skin
+    lab.view.scene.getObjectByName('Peregrino · edição').traverse(o=>{if(o.units)skin=o})
+    return ['expression_smile','expression_brow','jaw'].map(k=>skin.morphTargetInfluences[skin.morphTargetDictionary[k]])
+  })
+  assert.deepEqual(cues,[.9,.5,.25])
+  await page.screenshot({path:'dist/layer-smile.jpg',quality:92})
   await layer('flexors')
   const flexion=page.locator('input[name=flexion]')
   const response=()=>page.evaluate(async()=>{
