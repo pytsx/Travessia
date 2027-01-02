@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { actor,data } from './body-rig.mjs'
+import { Group } from 'three'
+import { actor,data,humans } from './body-rig.mjs'
 import { humanoidBody,validateBody } from '@travessia/engine/articulated-body'
 import { npcDocument,fitNpcProfile,compileNpc } from '../studio/body-npc.js'
 import { previewHost,previewRecipe } from '../studio/body-preview.js'
@@ -53,4 +54,26 @@ test('reject mixed hosts and invalid anatomical or impulse settings before the l
     assert.equal(host.solids.length,2)
     assert.deepEqual([0,.8,2].map(z=>host.floor(0,z)),[0,.1,.2])
   }finally{host.dispose()}
+})
+
+test('Studio preserves calibrated shoulder segment masses and radii through NPC export',()=>{
+  for(const model of ['man','woman']){
+    const recipe={model,referenceProfile:'shoulder-v1',body:{muscle:.5,height:1.72}}
+    const rig=humans.humanCharacter(new Group(),data,{character:{model},actions:[]},{recipe})
+    try{
+      const profile=fitNpcProfile(humanoidBody(rig),rig,rig.source)
+      const project=blank()
+      saveRecipe(project,'body','calibrated',npcDocument(profile,{model}))
+      const reopened=JSON.parse(JSON.stringify(project))
+      validate(reopened)
+      const {articulation}=compileLibrary(reopened).byKey.get('calibrated').plan
+      validateBody(articulation,rig)
+      for(const side of ['l','r']){
+        const name='upperarm_'+side
+        const arm=articulation.segments.find(s=>s.from===name)
+        assert.equal(arm.mass,rig.source.physics.segments[name].mass)
+        assert.equal(arm.radius,rig.source.physics.segments[name].radius)
+      }
+    }finally{rig.skeleton.dispose()}
+  }
 })

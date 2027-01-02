@@ -73,7 +73,7 @@ function sample(v,i,x,y,z,eye){
   v[i+2]=mx*side; v[i+3]=my; v[i+4]=mz
   v[i+5]=fx*side; v[i+6]=fz
 }
-export function tissueLayers(base,shape,fat){
+export function tissueLayers(base,shape,fat,shoulder){
   const eye=base.eyes[0][1]
   let map=fields.get(base)
   if(!map){
@@ -85,7 +85,10 @@ export function tissueLayers(base,shape,fat){
   const soft=Math.max(0,Math.min(1,.36+.43*fat+.22*shape.mass))
   const skeleton=1-.48*soft
   const muscle=(.77+.64*shape.muscle)*(1-.69*soft)
-  const mix=Object.freeze({skeleton,muscle,soft})
+  // Keep the large baseline field shared. Reuse one scratch row for the
+  // regional correction, including when the layer inspector is opened.
+  const mix=Object.freeze({skeleton,muscle,soft,...(shoulder?{relief:shoulder.relief}:{})})
+  const scratch=new Float64Array(7)
   function displace(a,i,v,j){
     a[i]+=.001*(v[j]*skeleton+v[j+2]*muscle+v[j+5]*soft)
     a[i+1]+=.001*v[j+3]*muscle
@@ -93,10 +96,18 @@ export function tissueLayers(base,shape,fat){
   }
   return {
     mix,
-    skin(a,i){displace(a,i,map,i/3*7)},
+    skin(a,i){
+      displace(a,i,map,i/3*7)
+      if(shoulder&&base.points[i+1]>1.22&&base.points[i+1]<1.56){
+        scratch.fill(0)
+        shoulder.relief(scratch,0,base.points[i],base.points[i+1],base.points[i+2])
+        displace(a,i,scratch,0)
+      }
+    },
     fit(a,x,y,z){
       const v=[]
       sample(v,0,x,y,z,eye)
+      shoulder?.relief(v,0,x,y,z)
       displace(a,0,v,0)
     }
   }
@@ -105,7 +116,12 @@ export function tissueLayers(base,shape,fat){
 // Strength in millimetres of the exact displacement field used by the compositor.
 export function tissueInfluence(source,layer){
   const {reference:base,tissues}=source
-  const field=fields.get(base)
+  let field=fields.get(base)
+  if(tissues.relief){
+    field=field.slice()
+    for(let i=0,j=0;i<base.points.length;i+=3,j+=7)
+      tissues.relief(field,j,base.points[i],base.points[i+1],base.points[i+2])
+  }
   const strength=new Float32Array(base.points.length/3)
   for(let i=0,j=0;i<strength.length;i++,j+=7){
     strength[i]=layer==='muscle'?tissues.muscle*Math.hypot(field[j+2],field[j+3],field[j+4]):

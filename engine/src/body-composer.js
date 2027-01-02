@@ -10,7 +10,7 @@ import { measureBody,bodyFault,validateTopology } from './body-physics.js'
 const variants=new WeakMap()
 const {smoothstep:smooth}=T.MathUtils
 const bell=(d,r)=>Math.exp(-((d/r)**2))
-function anatomy(base,p,strength,look){
+function anatomy(base,p,strength,look,recipe){
   const eye=base.eyes[0][1]
   const age=(p.age-30)/55, fat=p.fat*strength
   const bulk=Math.max(0,p.muscle*strength,fat,p.mass*strength)
@@ -30,8 +30,8 @@ function anatomy(base,p,strength,look){
   // controls combined. Reduce tissue definition, not bone length.
   shape.belly=Math.max(shape.belly,-.53-.64*shape.mass)
   shape.waist=Math.max(shape.waist,-.74-.77*shape.mass)
-  const frame=bodyFrame(base,p,shape,strength)
-  const layers=tissueLayers(base,shape,fat)
+  const frame=bodyFrame(base,p,shape,strength,recipe)
+  const layers=tissueLayers(base,shape,fat,frame.shoulder)
   function warp(a,i,x,y,z){
     const u=Math.abs(x)
     if(y>1.56 && u<.126){
@@ -63,18 +63,21 @@ function anatomy(base,p,strength,look){
   return {shape,point,warp,fat,frame,layers}
 }
 
-function compose(base,p,strength,sculpt,strokes,look,sculptGain){
+function compose(base,recipe,strength,sculpt,sculptGain){
+  const {body:p,sculpt:strokes}=recipe
+  let {look}=recipe
   if(strength<1){
     look={...look}
     for(const key in look)if(typeof look[key]==='number')look[key]*=strength
   }
-  const {shape,point,warp,fat,frame,layers}=anatomy(base,p,strength,look)
+  const {shape,point,warp,fat,frame,layers}=anatomy(base,p,strength,look,recipe)
   const frames=[],landmarks={}
   const rig=base.rig.map(([name,parent,local,rotation])=>{
     const prev=frames[parent],q=new T.Quaternion(...rotation)
     const rest=new T.Vector3(...local)
     if(prev){rest.applyQuaternion(prev.q).add(prev.rest);q.premultiply(prev.q)}
     const pos=point(rest.x,rest.y,rest.z)
+    if(frame.shoulder&&name.startsWith('clavicle_'))frame.shoulder.clavicle(pos,frame.half)
     landmarks[name]=pos
     const origin=new T.Vector3(...pos)
     frames.push({origin,rest,q})
@@ -103,6 +106,13 @@ function compose(base,p,strength,sculpt,strokes,look,sculptGain){
     if(weights[j+1]<=0||weights[j]<=0)continue
     const a=base.joints[j],b=base.joints[j+1]
     if(a===b)continue
+    if(frame.shoulder&&rig[a][0]==='spine_03'&&rig[b][0].startsWith('upperarm_')){
+      const delta=Math.abs(points[i])-frame.half
+      const width=.069*frame.scale*(1+.12*shape.mass+.10*shape.muscle)
+      const blend=smooth(delta,-width,width)*smooth(base.points[i+1],1.26,1.39)
+      weights[j+1]=T.MathUtils.lerp(weights[j+1],blend,.35*strength*4*weights[j]*weights[j+1])
+      weights[j]=1-weights[j+1]
+    }
     const id=hinges[a]?.startsWith('calf')?hinges[a]:hinges[b]??hinges[a]
     if(!id)continue
     const arm=id.startsWith('lowerarm'),hip=id.startsWith('thigh')
@@ -186,7 +196,7 @@ export function composeRecipe(library,input,sculpt){
   if(recipe.sculpt?.length)attempts.push([1,.65],[1,.32],[1,0])
   for(const strength of [.72,.4,0])attempts.push([strength,strength])
   for(const [strength,sculptGain] of attempts){
-    const result=compose(base,recipe.body,strength,sculpt,recipe.sculpt,recipe.look,sculptGain)
+    const result=compose(base,recipe,strength,sculpt,sculptGain)
     fault=bodyFault(result.physics)
     if(fault){repairs.push(fault);continue}
     result.correction=Math.max(1-strength,1-sculptGain,...result.adjustments.values())

@@ -146,6 +146,11 @@ try{
   await click('Acabamento 4')
   await click('Manto')
   await click('Receita')
+  if(process.env.ANATOMY_PILOT){
+    await click('Calibrar ombros e braços')
+    await page.locator('.tr-body .shoulder-profile[aria-pressed=true]').waitFor()
+    await page.screenshot({path:'dist/body-editor-shoulder.jpg',quality:91})
+  }
   await page.fill('.tr-body .seed','817')
   await click('Gerar')
   await click('Fechar receita')
@@ -195,6 +200,7 @@ try{
   assert(await page.evaluate(()=>lab.view.scene===lab.view.cast.scene&&lab.view.game===lab.game))
   await page.screenshot({path:'dist/body-editor-world.jpg',quality:90})
   const saved=await page.evaluate(()=>lab.view.cast.hero.run.articulated.source.recipe)
+  assert.equal(saved.referenceProfile,process.env.ANATOMY_PILOT?'shoulder-v1':undefined)
   assert.deepEqual(saved.outfit,{cut:'travel',hood:false,cape:false,fabric:'#274e74',lining:'#322541',trim:'#d4d8dd'})
   assert.equal(saved.look.style,'fringe')
   assert.equal(saved.look.hair,'#bd9055')

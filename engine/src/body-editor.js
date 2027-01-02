@@ -1,3 +1,4 @@
+import {shoulderProfile} from './body-shoulder.js'
 import {drawGuides} from './body-guides.js'
 import {bodyRecipe,controlRange,hairStyles,features,swatches} from './body-recipe.js'
 import {strokeLimit} from './body-sculpt.js'
@@ -227,7 +228,7 @@ export function openBodyEditor({library,initial={},onApply,world}){
   function generate(random){
     const n=random?crypto.getRandomValues(new Uint32Array(1))[0]:Number(seed)
     if(!Number.isInteger(n)||n<0||n>4294967295){message('Use uma semente inteira de 0 a 4294967295.');return}
-    replace({model:draft.model,seed:n,outfit:draft.outfit})
+    replace({model:draft.model,referenceProfile:draft.referenceProfile,seed:n,outfit:draft.outfit})
   }
   function hide(){tab='';redraw()}
   function symmetry(){mirror=!mirror;redraw()}
@@ -317,7 +318,7 @@ export function openBodyEditor({library,initial={},onApply,world}){
   }
   function recipePanel(w,h){
     const bw=Math.min(288,w-24),x=w-bw-15,y=h<500?58:83
-    box(x,y,bw,232,19,'#effbfb','#fff',24)
+    box(x,y,bw,278,19,'#effbfb','#fff',24)
     label('Receita corporal',x+17,y+24,17,ink,650)
     iconButton('close-recipe','Fechar receita',x+bw-25,y+24,29,hide,'x')
     label('Semente',x+18,y+56,13,muted)
@@ -329,7 +330,11 @@ export function openBodyEditor({library,initial={},onApply,world}){
     button('draw','Gerar',x+bw-89,y+70,72,35,()=>generate(false),{caption:'Gerar',active:true})
     button('load','Importar',x+17,y+121,bw/2-21,36,()=>file.click(),{caption:'Importar'})
     button('save','Salvar JSON',x+bw/2+4,y+121,bw/2-21,36,save,{caption:'Salvar JSON'})
-    button('reset','Restaurar base',x+17,y+170,bw-34,40,()=>replace({model:draft.model,outfit:draft.outfit}),{caption:'Restaurar base',symbol:'reset'})
+    const pilot=draft.referenceProfile===shoulderProfile
+    button('shoulder-profile','Calibrar ombros e braços',x+17,y+170,bw-34,36,
+      ()=>replace({...draft,referenceProfile:pilot?undefined:shoulderProfile}),
+      {caption:'Ombros e braços · '+(pilot?'Perfil v1':'Padrão'),active:pilot,pressed:pilot})
+    button('reset','Restaurar base',x+17,y+216,bw-34,40,()=>replace({model:draft.model,outfit:draft.outfit}),{caption:'Restaurar base',symbol:'reset'})
   }
 
   function brushPanel(x,y,bw,compact){
@@ -413,7 +418,8 @@ export function openBodyEditor({library,initial={},onApply,world}){
       const x=cx+orbit-dx*dx*(compact?1.5:3.2),y=arcCenter+dx*gap+lift
       const active=tab===name||!card&&name===view
       const key='region-'+i
-      if(tab==='recipe'&&x>w-320&&y<344)continue
+      const byPanel=tab==='recipe'&&y-d/2<(h<500?58:83)+278
+      if(byPanel&&x+d/2>w-310)continue
       if(active)box(x-d/2-5,y-d/2-5,d+10,d+10,d,'#ffffff45','#fff')
       const go=()=>{
         if(active&&card){hide();return}
@@ -422,7 +428,7 @@ export function openBodyEditor({library,initial={},onApply,world}){
       }
       button(key,name,x-d/2,y-d/2,d,d,go,{symbol,active,sz:d*.53,pressed:active})
       if(!compact&&!card||!portrait&&ui.hover(key)){
-        const left=x+d/2+11,flip=left+85>page
+        const left=x+d/2+11,flip=left+85>(byPanel?w-310:page)
         if(!flip||ui.hover(key)){
           const px=flip?x-d/2-12:left
           if(world||ui.hover(key))box(flip?px-80:px-5,y-13,84,26,10,'#effffc',null)
