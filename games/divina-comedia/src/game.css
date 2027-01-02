@@ -1,17 +1,9 @@
-@font-face {
-  font-family: Cinzel;
-  src: url('@fontsource/cinzel/files/cinzel-latin-600-normal.woff2');
-}
-@font-face {
-  font-family: Inter;
-  src: url('@fontsource/inter/files/inter-latin-500-normal.woff2');
-}
 :root {
   --gold: #e7bf81;
   --cream: #fff2d7;
   --line: #cba76b66;
   --bg: #0c0e12;
-  --title: Cinzel, Georgia, serif;
+  --title: Georgia, 'Times New Roman', serif;
   --small: clamp(10px, 1.36vh, 14px);
 }
 * {
@@ -24,7 +16,7 @@ body {
   background: var(--bg);
   color: var(--cream);
   font:
-    clamp(14px, 1.83vh, 19px) / 1.5 Inter,
+    clamp(14px, 1.83vh, 19px) / 1.5 system-ui,
     Arial,
     sans-serif;
   user-select: none;
@@ -1016,6 +1008,7 @@ pre {
   color: #ffdf90;
   font-weight: bold;
 }
+.btn:disabled {opacity:.55;cursor:default;background:transparent;border-color:#e3cfac3d}
 #help {
   bottom: 1vh;
 }
@@ -1157,3 +1150,71 @@ pre {
   }
   #home main:has(#menu > button:nth-child(8)) #menu button { font-size: max(10px, 4vw); }
 }
+
+#workshop {position:absolute; inset:0; width:100%; height:100%; z-index:9; pointer-events:none}
+#workshop-catalogue {
+  --slot: clamp(48px, 6.1vw, 78px);
+  position:absolute;
+  right:16px;
+  top:50%;
+  transform:translateY(-50%);
+  z-index:10;
+  padding:12px;
+  border:1px solid #97794d;
+  border-radius:8px;
+  background:#13161bec;
+  color:#fff2d9;
+  user-select:none;
+  touch-action:none;
+}
+#workshop-catalogue[hidden] {display:none}
+#workshop-catalogue h2 {
+  margin:0 0 9px;
+  font:600 14px system-ui,sans-serif;
+  color:#ffe4ad;
+}
+.construction-slots {
+  display:grid;
+  grid-template-columns:repeat(2,var(--slot));
+  gap:6px;
+}
+.construction-slots button {
+  position:relative;
+  width:var(--slot);
+  aspect-ratio:1;
+  padding:0;
+  border:1px solid #8d755182;
+  border-radius:5px;
+  background:#20242a;
+  color:inherit;
+  cursor:grab;
+}
+.construction-slots button[aria-pressed="true"] {
+  border-color:#f4c87f;
+  background:#583d2b;
+  box-shadow:inset 0 0 0 1px #f4c87655;
+}
+.construction-slots button:hover,
+.construction-slots button:focus-visible {outline:1px solid #ffdc9e;outline-offset:1px}
+#workshop-catalogue.dragging .construction-slots button {cursor:grabbing}
+.construction-slots img {
+  display:block;
+  width:88%;
+  margin:auto;
+  transform:translateY(-8%);
+  pointer-events:none;
+}
+.construction-slots span {
+  position:absolute;
+  inset:auto 0 4px;
+  font:500 clamp(9px, 1.15vw, 11px) system-ui,sans-serif;
+  text-shadow:0 1px 3px #000;
+  text-align:center;
+  pointer-events:none;
+}
+@media (max-height:480px) {
+  #workshop-catalogue {--slot:clamp(34px, 13vh, 58px);right:8px;padding:7px}
+}
+#game-context {position:absolute; inset:0; width:100%; height:100%; z-index:9; pointer-events:none}
+#game-context.capturing {pointer-events:auto; touch-action:none}
+#game-context.placing {cursor:crosshair}

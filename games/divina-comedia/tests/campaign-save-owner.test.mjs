@@ -147,7 +147,7 @@ test('unverified readback blocks stale retries and corrupt admission cannot repl
 })
 test('production admission, explicit restart, free atlas and error presentation use the owner without changing research fences',()=>{
  const source=readFileSync(new URL('../src/main.js',import.meta.url),'utf8').replace(/\r\n/g,'\n')
- assert.match(source,/profile = openCampaignSlot\(name, free\),\s+slot = profile\.value/)
+ assert.match(source,/profile = openCampaignSlot\(name, free, openWorld\),\s+slot = profile\.value/)
  assert.match(source,/const start = \(data\) => \{\s+profile\.admit\(data\)/)
  assert.match(source,/button\('Recomeçar', \(\) => begin\(profile\.admit\(s\)\), true\)/)
  assert.match(source,/openCampaignSlot\(s\.name, true\)[\s\S]*?atlasMenu\(profile\.admit\(profile\.value \|\| fresh\(s\.name, true\)\), home\)/)

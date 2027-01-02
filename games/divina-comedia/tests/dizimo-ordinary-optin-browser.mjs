@@ -25,7 +25,7 @@ for(const optIn of [true,false]){
    for(const type of ['pointerdown','mousedown','keydown','keyup'])document.addEventListener(type,e=>{if(e.isTrusted&&window.ordinaryInputs.length<128)window.ordinaryInputs.push({type,key:e.code??null,button:e.button??null,target:e.target?.id??null,at:e.timeStamp})},true)})
   const url=pathToFileURL(optIn?research:production);url.searchParams.set('dizimo-body','1')
   await page.goto(url.href,{waitUntil:'domcontentloaded'})
-  assert.deepEqual(await page.locator('#menu button').allTextContents(),optIn?['Campanha','Modo livre','Selva voxel (experimental)','Selva voxel · 24 m (experimental)','Guardas Dízimos (Max · experimental)','Opções','Créditos']:['Campanha','Modo livre','Opções','Créditos'])
+  assert.deepEqual(await page.locator('#menu button').allTextContents(),optIn?['Mundo aberto','Campanha','Modo livre','Selva voxel (experimental)','Selva voxel · 24 m (experimental)','Guardas Dízimos (Max · experimental)','Opções','Créditos']:['Mundo aberto','Campanha','Modo livre','Opções','Créditos'])
   assert.equal(await page.evaluate(()=>typeof window.lab),'undefined')
   stage='ordinary actual Mode Livre and Atlas'
   await page.getByRole('button',{name:'Modo livre',exact:true}).click()

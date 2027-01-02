@@ -1,4 +1,6 @@
 import {saveVisit,resumeVisit} from './campaign-player-state.js'
+import {openField} from './open-field.js'
+import {OpenWorld} from './open-world.js'
 import {production} from './adventure-content.js'
 import {initialLithologicExposureRecipe} from '@travessia/engine/geology-surface'
 import {createCampaignMossEvolution,mossCell} from './campaign-moss-evolution.js'
@@ -6,7 +8,7 @@ import {prepareCampaignWoodContact,campaignWoodContactPass} from './campaign-woo
 import {campaignHeightfieldVisit} from './campaign-heightfield-visit.js'
 import {createCampaignForestVisit} from './campaign-forest-visit.js'
 import {campaignMaterialState,campaignMaterialRegion,campaignEnvironmentInitialWet,campaignEnvironmentSnapshot} from './campaign-material-state.js'
-import {rockVegetationContact,rockVegetationContactOverhang} from '@travessia/engine/vegetation-contact'
+import {rockVegetationContact,rockVegetationContactOverhang} from './open-stone.js'
 import { acceptedImpactEvent } from '@travessia/engine/camera-effects'
 import { gameSpec } from '../game.js'
 import {gameRiverLoop,resolveGameRiverLoop} from './river-loop.js'
@@ -67,10 +69,10 @@ import {
 import { dialogue, memory, style } from './memoria.js'
 
 import {profile} from './adventure-content.js'
-function actor(kind, x, z, r = 0.39) {
+function actor(kind, x, z, r = 0.39, bodyRecipe) {
   return {
     kind,
-    ...spawnCharacter(gameSpec, { x, z, r, yaw: Math.PI }),
+    ...spawnCharacter(gameSpec, { x, z, r, yaw: Math.PI, bodyRecipe }),
     cycle: 0,
     hurt: 0,
     swing: 0,
@@ -98,7 +100,7 @@ export class Game {
     if(motorSession!==null){if(dizimoBodyEnabled!==true)throw Error('Sessão neural exige corpo experimental');this.motorSession=motorSession}
     this.dizimoPreview=dizimoPreview===true
     this.dizimoBodyEnabled=this.dizimoPreview||dizimoBodyEnabled===true
-    this.forestOwnership=forestOwnership===true&&!this.dizimoBodyEnabled
+    this.forestOwnership=forestOwnership===true&&!this.dizimoBodyEnabled&&!data.openWorld
     this.mossEvolutionEnabled=mossEvolutionEnabled===true
     this.heightfieldMutationAllowed=heightfieldMutationAllowed===true&&!geologyStudy
     this.heightfieldImpactRequested=this.heightfieldMutationAllowed&&heightfieldImpact===true
@@ -166,7 +168,8 @@ export class Game {
     this.createMotion()
   }
   createMotion({preparedTerrain=null}={}) {
-    this.character = characterController(gameSpec, this.field, { resolution: gameSpec.rules.collisionResolution,preparedTerrain, ...(this.voxelMode?{streamedTerrain:true,terrainOcclusion:true}:{}) })
+    this.character = characterController(gameSpec, this.field, { resolution: gameSpec.rules.collisionResolution,preparedTerrain, ...(this.voxelMode||this.open?{streamedTerrain:true,terrainOcclusion:true}:{}) })
+    this.open?.refresh()
     this.syncMotion()
   }
   disposeMotion() {
@@ -177,6 +180,7 @@ export class Game {
     this.character = this.motionSolids = undefined
   }
   motionSolid(o) {
+    if(o.kind==='building')return {...o.native,id:o}
     const bottom=this.voxelSelva?o.y:this.field.height(o.x,o.z)
     return {id:o,x:o.x,z:o.z,r:o.r,bottom,top:bottom+(o.stepHeight||o.h||1.2)}
   }
@@ -186,7 +190,8 @@ export class Game {
   syncMotion() {
     if(this.materialPlayground&&this.voxelPreview?.syncMotion){this.voxelPreview.syncMotion();return}
     if (this.motionSolids === this.obstacles) return
-    this.character.sync(this.obstacles.map(o=>this.motionSolid(o)))
+    const solids=this.open?this.obstacles.filter(o=>o.kind!=='building').concat(this.open.blocks):this.obstacles
+    this.character.sync(solids.map(o=>this.motionSolid(o)))
     this.motionSolids = this.obstacles
   }
   // The material/mark receiver owns regional-local coordinates even while
@@ -227,13 +232,14 @@ export class Game {
     this.creaturePoison=createCreaturePoison(this)
     this.npcScheduler=createPerceptionScheduler({budget:64})
     const s = this.data
+    this.open=null
     this.i = s.chapter = i
     s.stars ??= []
     s.seeds ??= {}
     const edit = chapterEdit(i)
     if (edit) s.seeds[i] = edit.terrain.seed
     s.seeds[i] ??= newSeed()
-    const maxHealth = (s.blessing === 2 ? 135 : 100) + s.stars.length * 4
+    const maxHealth = (s.blessing === 2 ? 135 : 100) + s.stars.length * 4 + (s.journey?.seals.length??0)*6
     this.region = edit
       ? {
           ...regions[i],
@@ -246,13 +252,16 @@ export class Game {
     const level = (this.level = s.levels[i] ??= { taken: [], dead: [], heard: false })
     const map = layout(i, s.seeds[i],s.genesis,s.genesisAge,s.genesisWindSeed,this.geologyFormation)
     Object.assign(this, map)
-    this.riverLoop=gameRiverLoop(this)
+    if(s.openWorld){
+      this.field=openField(map.field,this.seed,i)
+    }
+    this.riverLoop=s.openWorld?null:gameRiverLoop(this)
     this.canSee = (a, b) => !blocked(this.obstacles, a, b)
     this.obstructed = (a, b, r) => blocked(this.obstacles, a, b, r)
     this.view = new PlayerView()
     this.mount = null
     if (i === 1) {
-      this.obstacles = map.obstacles.map((o) => (o.kind === 'boat' ? { ...o } : o))
+      this.obstacles = this.obstacles.map((o) => (o.kind === 'boat' ? { ...o } : o))
       this.mount = new Mount(this.obstacles.find((o) => o.kind === 'boat'))
       indexObstacles(this.obstacles)
     }
@@ -261,11 +270,12 @@ export class Game {
     const regional=!edit&&!s.free&&this.field.genesis
     const weatherSpec=regional?{...this.field.spec,climatology:this.field.climatology.recipe}:this.field.spec
     const savedWeather=!edit&&!s.free&&!this.climate&&s.weatherFieldCheckpoint?.chapter===i&&s.weatherFieldCheckpoint?.seed===s.seeds[0]?s.weatherFieldCheckpoint.value:null
-    this.climate = worldClimate(weatherSpec, !edit&&!s.free ? {
+    this.climate = s.openWorld?worldClimate({...weatherSpec,hour:9}):worldClimate(weatherSpec, !edit&&!s.free ? {
       spatial:{terrainHistory:regional||undefined,seed:s.seeds[0]??s.seeds[i],originZ:-260*i,cell:26,frontProfile:"air-mass-v2",sky:true,phaseTime:this.weatherEpoch+this.time,x:0,z:start,
         checkpoint:savedWeather},
     } : {})
     this.climate.fieldChapter=i
+    if(s.openWorld)this.climate.update(s.journey?.time??0)
     if (edit) this.climate.set(edit.terrain.weather)
     else if(production&&this.region.weather!=='auto'){
       // Authored weather initializes a visit, not a manual G transition
@@ -313,7 +323,7 @@ export class Game {
     this.arrival = this.time
     this.star.taken = s.stars.includes(i)
     this.items.forEach((it) => (it.taken = level.taken.includes(it.id)))
-    this.p = Object.assign(actor('player', 0, start, gameSpec.character.radius), {
+    this.p = Object.assign(actor('player', 0, start, gameSpec.character.radius, s.bodyRecipe), {
       id: -1,
       face: gameSpec.assets[gameSpec.character.outfit].face,
       fall: 1.12,
@@ -361,6 +371,11 @@ export class Game {
     this.order = order
     this.mission = new Mission(this)
     this.trial = s.free || edit ? null : new Trial(this)
+    if(s.openWorld){
+      this.open=new OpenWorld(this,actor,id=>this.#equip(id))
+      if(this.trial?.memory)this.trial.follow()
+      this.open.refresh()
+    }
     this.mobs = s.free
       ? this.spawns
           .map(([type, x, z], id) => this.enemy(type, x, z, id))
@@ -371,10 +386,10 @@ export class Game {
     this.shots = []
     this.projectileMotion=projectileRuntime(gameSpec.projectiles,{event:e=>this.onProjectileEvent?.(e)})
     this.warnings = []
-    this.mode = s.free ? 'play' : 'intro'
+    this.mode = s.free||s.openWorld ? 'play' : 'intro'
     this.quiet = 0
     this.entered = 0
-    if(production)resumeVisit(this,id=>this.#equip(id))
+    if(production&&!s.openWorld)resumeVisit(this,id=>this.#equip(id))
     this.send('level', i)
   }
   enemy(type, x, z, id) {
@@ -425,9 +440,11 @@ export class Game {
     return this.mission.itemsDone && !this.mission.duel
   }
   get target() {
+    if(this.open)return this.open.target
     return this.connection?.active ? this.connection.target : this.data.free ? null : this.mission.target
   }
   get goal() {
+    if(this.open)return this.open.goal
     return this.connection?.active ? this.connection.goal : this.connectionMouth===-1 && this.mission.finished ? 'Atravesse o arco · '+regions[this.i+1].name : this.data.free ? (this.materialPlayground?'Compare o atrito dos materiais':this.voxelMode?'Explore e modifique o terreno':'Exploração livre') : this.mission.label
   }
   improve(id) {
@@ -603,6 +620,13 @@ export class Game {
   progress() {
     this.mission.refresh()
     this.waves?.progress(this)
+    if(this.open&&this.mission.finished){
+      this.level.storyComplete=true
+      if(!this.data.journey.epilogue&&regions.every((_,i)=>this.data.levels[i]?.storyComplete)){
+        this.data.journey.epilogue=true
+        this.send('toast','Seu nome voltou · Leia o desfecho no atlas com M')
+      }
+    }
     this.save()
   }
   nearest(arr, a = this.p) {
@@ -675,7 +699,8 @@ export class Game {
     this.saveMossEvolution()
     saveStormHazard(this)
     this.connection?.recordCheckpoint()
-    if(production)saveVisit(this)
+    this.open?.save()
+    if(production&&!this.open)saveVisit(this)
     this.storeProps()
     this.send('save', this.data)
   }
@@ -687,8 +712,9 @@ export class Game {
     }
     return this.#interactions
   }
-  interact() { return this.voxelMode?null:this.#interactionHost().prompt() }
+  interact(aimed = false) { return this.voxelMode?null:this.#interactionHost().prompt(aimed) }
   interactionPrompt(o) {
+    if(this.open&&(o.material||['pass','altar'].includes(o.kind)||o.witch))return {o,text:this.open.prompt(o)}
     const t = this.target
     if (this.mount?.rider) return { o, text: 'Desembarcar' }
     if (o.kind === 'device') return { o, text: this.boss.duel.frost ? 'Fechar o grilhão' : 'Inverter espelho' }
@@ -714,8 +740,19 @@ export class Game {
             : this.region.action,
     }
   }
-  use() { this.#interactionHost().use() }
+  use(expected) {
+    if(expected&&this.mode!=='play')return false
+    const committed=this.#interactionHost().use(expected)
+    // The selector owns the interaction until step() drains its receipt.
+    // Only then may load() dispose this visit and its physics world.
+    if(committed&&this.open?.destination!=null){
+      this.load(this.open.destination)
+      this.save()
+    }
+    return committed
+  }
   #commitInteraction(it) {
+    if(this.open&&(it.o.material||['pass','altar'].includes(it.o.kind)||it.o.witch))return this.open.use(it.o)
     if (it.o.kind === 'device') {
       const b = this.boss
       b.duel.use(this, b, it.o)
@@ -848,7 +885,7 @@ export class Game {
     this.data.choices[this.i] = choice
     if (this.i === 5) {
       this.data.blessing = choice
-      if (choice === 2) this.p.max = this.p.hp = 135 + this.data.stars.length * 4
+      if (choice === 2) this.p.max = this.p.hp = 135 + this.data.stars.length * 4 + (this.data.journey?.seals.length??0)*6
     }
     if (this.i === 2 && choice === 2) this.book.reward('wind', 2)
     this.level.heard = true
@@ -856,6 +893,7 @@ export class Game {
     this.progress()
   }
   advance() {
+    if(this.open)return false
     if(this.geologyStudy){this.mode='play';this.send('toast','Estudo da Selva sem travessia para outro capítulo.');return false}
     if (this.i === 7) {
       this.data.done = true
@@ -953,6 +991,7 @@ export class Game {
     if(!pending.ritualAttempted&&this.time-pending.start+1e-9>=gameSpec.combat.actions.sword.window[0]){
       pending.ritualAttempted=true
       this.trial?.strike()
+      this.open?.strike()
     }
     const active=pending.sweep.sample(this.time,(target,time,crate,physical)=>{
       if(crate)this.changeCrate('hit')
@@ -987,7 +1026,7 @@ export class Game {
       (e.y || 0) +
       (e.support || 0) +
       (e.deck || 0) +
-      (e === this.p ? gameSpec.character.eye : e.boss ? 2.16 : e.beast ? 0.72 : 1.36)
+      (e === this.p ? (e.bodyPhysics?.eye??gameSpec.character.eye) : e.boss ? 2.16 : e.beast ? 0.72 : 1.36)
     )
   }
   damage(m, amount, kind, combo, contact, cause) {
@@ -1071,6 +1110,7 @@ export class Game {
   }
   hurt(source, amount, area = false, origin = source, contact = null) {
     const p = this.p
+    if(this.open?.sheltered&&!source?.boss)return false
     if (p.dash > 0 || p.hurt > 0.16 || this.mode !== 'play') return
     const warded = area && p.wardUntil > this.time && amount > 0
     if (warded) amount *= 0.2
@@ -1178,13 +1218,14 @@ export class Game {
       // Pilot only in the normal, unedited Selva outside bridge geometry.
       // Where eligible the resident native heightfield is authoritative;
       // there is no below-height endpoint fallback.
-      const nativeGround=typeof this.character?.sweepHeightfieldContact==='function'&&!this.voxelMode&&!this.data.free&&this.i===0&&!chapterEdit(this.i)&&!this.connection&&!this.field.bridge(b.x,b.z)&&!this.field.bridge(end.x,end.z)
+      const nativeGround=!this.open&&typeof this.character?.sweepHeightfieldContact==='function'&&!this.voxelMode&&!this.data.free&&this.i===0&&!chapterEdit(this.i)&&!this.connection&&!this.field.bridge(b.x,b.z)&&!this.field.bridge(end.x,end.z)
       const range=radius+Math.max(Math.abs(end.x-b.x),Math.abs(end.z-b.z))
-      const base=nearby(this.obstacles,b,range+(this.projectileRockMargin||0))
+      let base=nearby(this.obstacles,b,range+(this.projectileRockMargin||0))
+      if(this.open)base=base.filter(o=>o.kind!=='building').concat(this.open.blocks)
       const {hits:{wall,actor},hit}=runtime.sweep(frame,{
         wall:{targets:wood?wood.targets(base,b,end,radius):base,query:(from,to,targets,radius)=>{
           const solid=sweepSolidContact(from,to,targets,radius,(o,q)=>wood?.describes(o)?wood.describe(o,q):this.projectileSolid(o),this.projectileContactCache)
-          const terrain=voxel?this.character.sweepTerrainContact(from,to,radius):nativeGround?this.character.sweepHeightfieldContact(from,to,radius,{
+          const terrain=voxel||this.open&&this.character?this.character.sweepTerrainContact(from,to,radius):nativeGround?this.character.sweepHeightfieldContact(from,to,radius,{
             // Only authored deposit identity or existing normal Selva
             // base material. Optical blend is not a mechanical palette.
             materialAt:p=>this.field.surfaceMaterialAt?.(p.x,p.z)??'soil'
@@ -1310,7 +1351,7 @@ export class Game {
     // committed edit must never change a later projectile's contact.
     if(contacts.length)voxel.resolveContacts(contacts)
     if(heightfieldContacts.length)this.heightfieldVisit.resolve(heightfieldContacts)
-    if (this.waves && this.mission.finished) this.shots.length = 0
+    if (this.waves && this.mission.finished && !this.open) this.shots.length = 0
     this.warnings = this.warnings.filter((w) => {
       if (w.from.hp <= 0) return false
       w.life -= dt
@@ -1340,17 +1381,18 @@ export class Game {
     if (!this.character) this.createMotion()
     this.syncMotion()
     this.dizimoPilot?.before()
-    const agents = this.friends.concat(this.mobs)
+    const agents = this.friends.concat(this.mobs,this.open?.witches??[])
     for (const a of agents) {
       a.startX = a.x
       a.startZ = a.z
     }
-    this.intentions(dt)
+    this.intentions(dt,agents)
     for (const a of agents) {
       if (a.hp <= 0) {
         this.dizimoPilot?.step(a,0,0,dt)
         continue
       }
+      if(this.open&&a.still&&dist(a,this.p)>64)continue
       const dx = a.x - a.startX, dz = a.z - a.startZ
       // A guide recalled across the map teleports, never sweeps through walls.
       const recall = a.kind === 'friend' && Math.hypot(dx,dz)>8
@@ -1363,12 +1405,11 @@ export class Game {
     this.dizimoPilot?.after?.()
     stepGuide(this)
   }
-  intentions(dt) {
+  intentions(dt,agents=this.friends.concat(this.mobs)) {
     const p = this.p,
       g = this.guide
     const sample=this.npcScheduler.select(this.time,this.mobs.filter(a=>a.brain&&a.hp>0&&a.stun<=dt&&!a.push?.impact).map(a=>({id:npcKey(a),dueAt:a.brain.next,urgent:a.alerted===true||(a.awake&&a.senses.until===-Infinity)})))
-    for (let j = 0; j < this.friends.length + this.mobs.length; j++) {
-      const a = j < this.friends.length ? this.friends[j] : this.mobs[j - this.friends.length]
+    for (const a of agents) {
 
       a.moving = 0
       a.age += dt
@@ -1376,6 +1417,7 @@ export class Game {
       a.hurt -= dt
       a.stun -= dt
       a.swing -= dt
+      if(a.witch){this.open.intent(a,dt);continue}
       if (a.hp <= 0) {
         a.fall -= dt
         continue
@@ -1559,7 +1601,8 @@ export class Game {
     this.hitFocus.update(dt)
     this.creaturePoison?.tick(this.time)
     if(this.mode!=='play')return
-    this.climate.update(this.time - this.arrival,this.p.x,this.p.z,this.weatherEpoch+this.time)
+    this.open?.tick(dt)
+    this.climate.update(this.open?.state.time??this.time - this.arrival,this.p.x,this.p.z,this.weatherEpoch+this.time)
     if(dt===1/60&&!this.voxelMode&&this.materialRegion)this.materialState.step()
     const burning = this.crate?.heat
     if(this.materialRegion&&this.connection?.active)this.connection.updateMaterialEnvironment(dt,this.climate.state.rain)
@@ -1576,8 +1619,10 @@ export class Game {
     monitor.mark('reforços')
     if (this.entered - dt < 0.22 && this.entered >= 0.22) {
       const topic = 'arrival'
-      this.say(memory(this.data, topic))
-      if (this.trial) {
+      this.say(this.open&&!this.i&&this.open.track==='witch'
+        ?'Procure uma cabana entre as árvores. As bruxas conhecem o fogo e a geada. Antes do anoitecer, junte madeira para um abrigo.'
+        :memory(this.data, topic))
+      if (this.trial&&!this.open) {
         const acquired = unlockChapters.indexOf(this.i)
         if (acquired >= 0) {
           const gift = gifts[this.order[acquired]]
@@ -1596,7 +1641,7 @@ export class Game {
       dt,
       input.secondaryHeld ?? input.secondary,
       0.85,
-      input.secondary && !!spec && !this.mount?.rider && (!this.voxelMode||this.voxelPreview?.tool?.spell===p.equipped) &&
+      input.secondary && !!spec && (!this.open||this.book.rank(p.equipped)>=2) && !this.mount?.rider && (!this.voxelMode||this.voxelPreview?.tool?.spell===p.equipped) &&
         !this.book.remaining(p.equipped, this.time) &&
         p.mana >= Math.ceil(spec.cost * 1.6) &&
         p.wait <= 0,
@@ -1625,7 +1670,7 @@ export class Game {
     const guarding = block && p.energy > 3 && p.swing <= 0
     p.guard = guarding ? p.guard + dt : 0
     p.shield = !!guarding
-    const weight = this.i === 4 && !this.data.free ? 0.6 + this.level.taken.length * 0.057 : 1
+    const weight = this.open ? sprint&&this.open.sealed?2.4:1 : this.i === 4 && !this.data.free ? 0.6 + this.level.taken.length * 0.057 : 1
     const speed =
       (p.y > 0 ? 1 : this.field.pace(p.x, p.z)) * (sprint ? gameSpec.rules.sprint : guarding ? gameSpec.rules.guard : gameSpec.rules.walk) * weight
     const pace = p.y > 0 ? 1 : terrainPace(p, this.field, x, z)
@@ -1640,7 +1685,7 @@ export class Game {
         slippery: this.i === 3,
       },
     )
-    p.energy = clamp(p.energy + dt * (sprint ? -10 : guarding ? 2 : 21), 0, 100)
+    p.energy = clamp(p.energy + dt * (sprint ? this.open?.sealed?-1:-10 : guarding ? 2 : 21), 0, 100)
     p.mana = Math.min(100, p.mana + dt * 6.7)
     if (!this.character) this.createMotion()
     const dx = p.dash > 0 ? p.dx * 23 : p.vx,
@@ -1664,6 +1709,7 @@ export class Game {
       onSupport:this.cameraSlopeEnabled?normal=>{this.cameraSupport=normal}:undefined,
       onContact:this.connection?undefined:vegetation?.wall })
     if(this.riverLoop)resolveGameRiverLoop(this,{x:startX,z:startZ},mx+fromX-startX+advance.dx)
+    this.open?.move()
     p.cycle += Math.min(p.moving, 7) * dt * 2.36
     const contact = this.footfall(p, dt, sprint, (x, z) =>
       (this.voxelMode?p.y+(p.support||0):ground(this.field, x, z)) + this.field.submerged({ x, z }, this.time, this.climate.state.swell))

@@ -37,7 +37,7 @@ for(const mode of (process.env.DIZIMO_MENU_MODES??'desktop,mobile').split(',')){
   page.on('request',r=>{if(/^https?:/.test(r.url()))network.push(r.url())})
   await page.addInitScript(()=>{window.menuProofInputs=[];for(const type of ['pointerdown','pointermove','pointercancel','keydown','keyup'])document.addEventListener(type,e=>{if(e.isTrusted&&window.menuProofInputs.length<256)window.menuProofInputs.push({type,key:e.code??null,pointer:e.pointerType??null,pad:e.target?.closest?.('[data-pad]')?.dataset.pad??null,at:e.timeStamp})},true)})
   await page.goto(pathToFileURL(file).href,{waitUntil:'domcontentloaded'})
-  const menu=['Campanha','Modo livre','Selva voxel (experimental)','Selva voxel · 24 m (experimental)','Guardas Dízimos (Max · experimental)','Opções','Créditos']
+  const menu=['Mundo aberto','Campanha','Modo livre','Selva voxel (experimental)','Selva voxel · 24 m (experimental)','Guardas Dízimos (Max · experimental)','Opções','Créditos']
   assert.deepEqual(await page.locator('#menu button').allTextContents(),menu)
   assert(await page.evaluate(()=>!location.search&&typeof window.lab==='undefined'))
   stage='actual ordinary experimental Aqueronte entry'

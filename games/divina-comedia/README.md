@@ -1,11 +1,42 @@
 # Divina Comédia
 ### O nome que voltou
 
-![Peregrino diante da cidade de Dite](assets/capa.webp)
-
 Você acorda perdido numa selva. Na margem do Aqueronte, o barqueiro escuta duas pessoas responderem pelo seu nome. A outra voz vem aprendendo a lutar como você.
 
-Jogo curto de fantasia em primeira pessoa para teclado e mouse. A travessia condensa o poema de Dante Alighieri em oito capítulos. O [estudo literário e roteiro](docs/campanha.md) indica os cantos que inspiraram cada região e as liberdades da adaptação.
+Jogo de fantasia em primeira pessoa para teclado e mouse. A travessia condensa o poema de Dante Alighieri em oito capítulos. O [estudo literário e roteiro](docs/campanha.md) indica os cantos que inspiraram cada região e as liberdades da adaptação.
+
+## Mundo aberto
+
+Ao escolher **Mundo aberto**, você começa em uma clareira da Selva Escura. Seu progresso fica em um perfil separado da campanha e do modo livre. Cada dimensão mede 11,2 km de lado. Ao cruzar uma borda a pé, você reaparece no lado oposto da mesma dimensão.
+
+- **Espada ou E** dão golpes na árvore ou na rocha à sua frente. Três golpes derrubam uma árvore e rendem duas lenhas e uma muda. Dois golpes em uma rocha rendem uma unidade do material local. Use **E** diante de um arbusto para colher uma erva. O recurso entra direto na mochila. O jogo guarda os golpes e as coletas de cada dimensão. Árvores, rochas e arbustos removidos permanecem ausentes.
+- **R** abre a mochila. Clique com o esquerdo para selecionar um item e com o direito para abrir suas ações. No toque, mantenha o dedo sobre o item. Pelo teclado, use as setas e Enter. **B** entra na construção em terceira pessoa. Seis lenhas bastam para um cômodo de 2,5 m de lado com porta, janela e telhado. À noite, aponte para o chão dentro do abrigo e abra a roda para dormir.
+- Para plantar, arraste a muda do slot sobre o solo ou selecione o slot e clique no local. A prévia indica se o terreno aceita a muda. Uma tentativa inválida preserva o estoque. A árvore atinge a maturidade em um dia do jogo, equivalente a 30 minutos de simulação. Descansar e viajar por outras dimensões contam para o crescimento. A carta local indica os plantios com ♧.
+- O esquerdo usa, golpeia ou posiciona. Corte árvores e quebre rochas golpeando com a espada. O direito prepara a intenção secundária que aparecer na mira, como examinar uma árvore ou acompanhar o crescimento de uma muda. O próximo clique esquerdo executa essa intenção. **E** continua disponível como atalho direto.
+- **Tab** abre a carta local ou a visão da dimensão. Escolha uma rota para a cabana mais próxima, seu abrigo, os marcos da história ou a ponte. A região original da campanha fica no norte, junto ao guardião da passagem.
+- **U** mostra a prática de cada dom, sua professora e o material necessário. Usos que fazem efeito reduzem o custo de mana. Ao chegar ao terceiro grau de uma forma, procure a bruxa da escola correspondente e fale com ela usando **E**. A nova forma e sua vinheta só aparecem depois da aula. A partir da segunda forma, segure o botão direito para carregar o feitiço.
+
+Forje o selo com quatro unidades do material da dimensão e derrote o guardião. No Aqueronte, no Cócito e nas Esferas, ative primeiro o altar das ruínas. Sobre a ponte norte, use **E** para atravessar. A ponte leste permite voltar sem gastar recursos. As provas da campanha são opcionais e você pode continuar explorando depois do desfecho.
+
+O jogo mantém nove setores ativos de terreno e vegetação ao redor do jogador. Ao se aproximar de uma divisa, começa a preparar o terreno e as árvores seguintes em etapas. O chão, o rio e a floresta usam a geração e os materiais do Divina. As bruxas só entram em atividade quando o jogador se aproxima.
+
+### Construção no mundo aberto
+
+- Arraste um slot do catálogo lateral até a grade e solte, ou selecione a peça no catálogo e clique no local. Você também pode arrastar sobre a grade para colocar várias peças. Cada peça custa uma lenha. A prévia mostra o encaixe e o custo antes de confirmar.
+- A prévia orienta paredes, portas e janelas pela borda da grade. Escadas procuram um vão válido e telhados acompanham a extensão do cômodo ou a cobertura vizinha. Use **R** para girar manualmente e selecione o slot novamente para voltar à rotação automática.
+- O editor usa luz de preenchimento e exibe o mundo sem chuva, neblina ou desfoque. O clima da partida volta à vista quando você sai da construção.
+- Clique com o direito em uma peça para mudar o material, remover ou trocar uma parede por janela ou porta. Remover devolve a lenha. Trocar uma abertura ou acabamento é gratuito. A construção precisa de apoio. Retire a cobertura antes de desmontar as últimas paredes.
+- Arraste o botão direito para orbitar e use a roda para aproximar. **WASD** desloca a câmera. **R** gira a peça, **T** oculta o telhado, **V** alterna a vista superior e **Page Up/Down** troca de pavimento. No toque, pressione e segure para abrir a roda.
+- **Ctrl+Z** desfaz e **Ctrl+Y** refaz. **B** fecha o editor e restaura a câmera. **Esc** fecha a roda ou sai da construção. O jogo salva as peças e os materiais por dimensão. O histórico dura a visita.
+- Um cômodo fechado com entrada e cobertura serve de abrigo. Retirar o telhado ou abrir o perímetro suspende a proteção. Os abrigos anteriores à grade permanecem no mundo.
+
+Para testar a simulação e o percurso no navegador, execute na raiz do repositório com o Chrome configurado em `CHROME_BIN`.
+
+```sh
+node --import ./tools/test-physics.mjs --test games/divina-comedia/tests/open-world.test.mjs
+node tools/build.mjs --test --voice-fixture divina-comedia
+node games/divina-comedia/tests/open-world-browser.mjs
+```
 
 ## A campanha na versão 1.19
 
@@ -52,7 +83,7 @@ O Eco guarda o último dom lançado com sucesso quando começa a preparar o ataq
 
 Mova o mouse para olhar em todas as direções, sem pressionar botões. Se o navegador não capturar o cursor, use as setas para continuar girando ao chegar à borda da janela. Parar o cursor interrompe o giro. No menu de opções, o perfil Leve reduz a resolução interna, Equilibrado é o padrão e Alto habilita sombras dinâmicas. Há opções de sensibilidade, campo de visão, movimento da câmera, som e dicas.
 
-O pós-processamento HDR fica ligado por padrão na Divina Comédia em dispositivos compatíveis. Use **B** durante a partida ou a opção **Pós-processamento HDR** para desligar ou religar. A escolha fica salva entre sessões. Configurações antigas não guardavam esta escolha, por isso herdam o novo padrão; preferências explícitas não são sobrescritas. Se o dispositivo não oferecer o recurso WebGL necessário, o motor usa a apresentação direta automaticamente, sem alterar sua preferência.
+O pós-processamento HDR fica ligado por padrão na Divina Comédia em dispositivos compatíveis. Use **Shift+B** no mundo aberto, **B** na campanha ou a opção **Pós-processamento HDR** para desligar ou religar. A escolha fica salva entre sessões. Configurações antigas não guardavam esta escolha, por isso herdam o novo padrão; preferências explícitas não são sobrescritas. Se o dispositivo não oferecer o recurso WebGL necessário, o motor usa a apresentação direta automaticamente, sem alterar sua preferência.
 
 ## Câmera e horizonte
 
@@ -74,7 +105,7 @@ A geração combina ruído em várias escalas, cristas, encostas, margens e perf
 
 ## Vegetação e desempenho
 
-A Selva Escura e o Éden usam árvores com tronco e galhos em 3D e grupos de folhas texturizados. Capim e arbustos também aparecem no Purgatório. As rochas e os seixos acompanham as encostas e margens. Os [modelos da Poly Haven](docs/licencas/PolyHaven.txt) foram adaptados para o jogo e ficam no arquivo offline.
+A Selva Escura e o Éden usam árvores com tronco e galhos em 3D e grupos de folhas texturizados. Capim e arbustos também aparecem no Purgatório. As rochas e os seixos acompanham as encostas e margens. A geração usa galhos, folhas e lâminas de capim procedurais. O relevo de cada rocha define a malha usada pelos projéteis.
 
 A câmera seleciona três níveis de detalhe das árvores e arbustos e dois para rochas. O desenho em instâncias agrupa cópias do mesmo modelo. As rajadas percorrem a vegetação em ondas calculadas na GPU, com movimento reduzido junto à raiz. O perfil Alto amplia a distância da grama e das malhas detalhadas.
 
@@ -126,13 +157,13 @@ Experimente Laço e Raio para conduzir a descarga, Geada e Vendaval para estilha
 
 ## Voz, arte e execução
 
-Virgílio e Beatriz têm falas pré-gravadas em português brasileiro. Nos diálogos personalizados, regras locais selecionam as frases a partir do nome, vitórias individuais e dos guias, mortes, estilo de combate, estrelas e decisões. Um Web Worker sintetiza as falas com Piper Faber em português brasileiro, ONNX Runtime e WebAssembly. Os personagens compartilham um modelo com variações de velocidade e altura. A primeira fala pode demorar alguns segundos. O timbre sintético difere da dublagem. As conversas têm opções escritas. Não há chat aberto, reconhecimento de voz nem envio do nome para serviços externos.
+A narração e os diálogos usam síntese local por formantes. As falas têm timbre sintético e as legendas continuam disponíveis. O áudio de ambiente, a trilha e os efeitos são calculados com Web Audio. Nenhuma fala é enviada a serviços externos.
 
-O jogo usa Three.js e WebGL 2. A simulação dá passos fixos de 1/60 s, com gravidade, inércia, colisões por volumes circulares, deslizamento e projéteis. Os personagens humanos usam dois corpos da coleção Universal Base Characters e dez animações da Universal Animation Library, de Quaternius (CC0). O sistema combina as poses por estado, ajusta o ritmo dos passos à distância e aplica cinemática inversa nas pernas em terreno inclinado. Capas, vestes, armas e acessórios são adaptações do jogo. As feras mantêm animações procedurais. Veja [fontes e conversão](../../engine/licenses/Quaternius.txt). Os modelos são estilizados. Os cinco rostos usam malhas anatômicas com 468 vértices, pálpebras móveis e mandíbula animada pela intensidade da voz. Geometrias repetidas são desenhadas em instâncias. As três trilhas instrumentais variam conforme a região e o combate. Os efeitos, a dublagem, os retratos, parte dos materiais e os panoramas foram produzidos para este projeto com ferramentas de IA. O solo e as rochas usam também [texturas CC0 da Poly Haven](docs/licencas/PolyHaven.txt). Não há serviços remotos em tempo de jogo.
+O jogo usa Three.js, WebGL 2 e Rapier. O código gera as malhas dos personagens, o esqueleto e os movimentos, combinando a passada com o relevo e a cinemática inversa da engine. Os golpes físicos compartilham curvas de contato geradas a partir do esqueleto. Para recalibrá-las, rode `node --import ./tools/test-physics.mjs tools/sword-lunge-author.mjs` na raiz.
 
 ## Compilar e testar
 
-Use Node.js 24 e npm na raiz do repositório. A instalação inicial de dependências e o primeiro build requerem rede. O build usa curl para obter o modelo Faber, valida seu SHA-256 e reutiliza .cache/faber.onnx. A distribuição guarda pesos em blocos de 8 bits, expandidos para float32 no worker.
+Use Node.js 24 e npm na raiz do repositório. Após instalar as dependências é possível compilar offline.
 
 ```sh
 npm ci
@@ -140,7 +171,7 @@ npm test
 npm run build -- divina-comedia
 ```
 
-O build cria **dist/index.html**, com JavaScript, CSS, áudios, imagens, fontes e sintetizador integrados. Não é necessário um servidor. A rotina de teste do navegador usa uma variante instrumentada separada em **dist/test.html**. Para executá-la em PowerShell com Chrome instalado no caminho padrão, use
+O build cria **dist/index.html**, com os geradores de imagem, malha e áudio incorporados. Não é necessário um servidor. A rotina de teste do navegador usa uma variante instrumentada separada em **dist/test-index.html**. Para executá-la em PowerShell com Chrome instalado no caminho padrão, use
 
 ```powershell
 $env:CHROME_BIN = Join-Path $env:ProgramFiles 'Google/Chrome/Application/chrome.exe'
@@ -160,7 +191,7 @@ A suíte de lógica percorre os oito capítulos a pé, simula combates, testa os
 | src/main.js · src/index.html · src/game.css | Interface, entradas e cenas |
 | build.mjs · ../../tools/build.mjs | Empacotamento do HTML autônomo |
 
-Os avisos de terceiros estão em [docs/licencas](docs/licencas), nas [licenças do motor](../../engine/licenses) e no menu Créditos. Three.js é distribuído sob MIT. As fontes Cinzel e Inter usam a SIL Open Font License. A malha base do MediaPipe usa Apache 2.0. O worker integra Piper WASM, eSpeak NG (GPL v3 ou posterior) e ONNX Runtime. Veja as [fontes e atribuições](docs/licencas/Componentes.txt). A licença do meSpeak se aplica à versão 1.0.
+Consulte [as licenças da engine](../../engine/licenses) e o menu Créditos. Os arquivos de referência das versões antigas ainda são usados por ferramentas e testes do repositório. A publicação do Divina verifica que o pacote executável não incorpora arquivos de mídia, fontes ou modelos externos.
 
 
 ## Medir o custo da simulação

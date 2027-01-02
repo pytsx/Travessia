@@ -51,10 +51,10 @@ try {
   const playing = () =>
     wait(() => !document.querySelector('#hud').hidden && lab.game.mode === 'play')
   await page.goto(pathToFileURL('dist/test-index.html').href + '?fps=1')
-  assert.deepEqual(await page.evaluate(()=>JSON.parse(document.querySelector('#neural').textContent)),{fixture:'deterministic-voice-v1'},'gameplay journey uses the explicit deterministic voice fixture; authentic neural test is separate')
+  assert.deepEqual(await page.evaluate(()=>JSON.parse(document.querySelector('#neural').textContent)),{fixture:'deterministic-voice-v1'},'gameplay journey uses the explicit deterministic voice fixture')
   const credits = await page.locator('template').evaluate((t) => t.content.textContent)
-  assert.match(credits, /Copyright The MediaPipe Authors/)
-  assert.match(credits, /Quaternius/)
+  assert.match(credits, /three\.js authors/)
+  assert.doesNotMatch(credits, /Copyright The MediaPipe Authors|Quaternius/)
   await page.getByRole('button', { name: 'Campanha', exact: true }).click()
   await page.locator('#name').fill('Lívia')
   await page.evaluate(() => (lab.settings.quality = 0))
@@ -79,8 +79,8 @@ try {
     }})
   },42)
   await click('Iniciar campanha')
-  phase='recorded voice'
-  await wait(() => lab.audio.played.recorded > 0 && document.querySelector('#loading').hidden)
+  phase='procedural narration'
+  await wait(() => lab.audio.played.narration > 0 && document.querySelector('#loading').hidden)
   await key('Space')
   await playing()
   assert.deepEqual(await page.evaluate(()=>[lab.game.seed,window.__campaignFixtureSeedConsumed]),[42,true],'native UI campaign fixture seed')
@@ -93,7 +93,7 @@ try {
     // without dumping the voice payload, raw audio or player text.
     const state = await page.evaluate(() => ({
       mode: lab.game?.mode, entered: lab.game?.entered, time: lab.game?.time,
-      recorded: lab.audio.played.recorded, dynamic: lab.audio.played.dynamic,
+      narration: lab.audio.played.narration, dynamic: lab.audio.played.dynamic,
       speaking: lab.audio.speaking, token: lab.audio.token,
       context: lab.audio.ctx?.state, synthesis: lab.audio.synthesis,
       captionVisible: !document.querySelector('#sub').hidden,
@@ -164,15 +164,11 @@ try {
       observer.disconnect()
       window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyW' }))
     })
-    observer.observe(document.querySelector('#interact'), {
-      attributes: true,
-      subtree: true,
-      childList: true,
-    })
+    observer.observe(document.querySelector('#game-context'), {attributes:true,attributeFilter:['data-focus']})
   })
   await page.keyboard.down('w')
   await wait(
-    () => lab.game.interact()?.o === lab.game.guide && !document.querySelector('#interact').hidden,
+    () => lab.game.interact()?.o === lab.game.guide && !!document.querySelector('#game-context').dataset.focus,
   )
   await page.keyboard.up('w')
   assert.ok(await page.evaluate(() => lab.game.p.z < 43))
@@ -186,9 +182,10 @@ try {
     })
     return {played:a.played.dynamic,requested:a.synthesis.requested}
   })
-  await click('Quantas sombras derrotei?')
+  await page.locator('#game-context[data-panel=dialogue]').waitFor()
+  await key('Enter');await key('ArrowRight');await key('Enter')
   const request=await page.evaluate(()=>({id:lab.audio.synthesis.lastRequest,token:lab.audio.token,requested:lab.audio.synthesis.requested,
-    text:document.querySelector('.dialog p').textContent}))
+    text:document.querySelector('#game-context').dataset.message}))
   assert.equal(request.requested,before.requested+1,'dialogue answer requests exactly one dynamic utterance')
   assert.equal(request.id,request.token)
   assert.match(request.text,/nenhuma sombra/)
@@ -202,8 +199,8 @@ try {
     const state=await page.evaluate(()=>({token:lab.audio.token,played:lab.audio.played.dynamic,synthesis:lab.audio.synthesis,context:lab.audio.ctx?.state})).catch(()=>({unavailable:true}))
     console.error('Diagnóstico da resposta dinâmica de diálogo (fixture):',state,issues.slice(0,8));throw error
   }
-  assert.match(await page.locator('.dialog p').textContent(), /nenhuma sombra/)
-  await click('Encerrar conversa')
+  assert.match(await page.locator('#game-context').getAttribute('data-message'), /nenhuma sombra/)
+  await key('Escape')
   const seed = await page.evaluate(() => lab.game.seed)
   await checkGL(page, 'view', 'Voz local')
   console.log('Diálogo e protocolo Worker/PCM de teste verificados; síntese real em etapa separada')
