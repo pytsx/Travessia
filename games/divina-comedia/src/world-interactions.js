@@ -59,6 +59,9 @@ export function divinaInteractions(g, execute) {
       if (rule.id === 'disembark') return g.mount?.rider === g.p
       if (dist(g.p, o) >= rule.range) return false
       if (pointing && rule.id !== 'duel-device') {
+        // A nearby guide must not consume a combat click. Explicit
+        // interaction (E) still opens dialogue during an encounter.
+        if(rule.id==='speak'&&g.alive.some(m=>dist(g.p,m)<rule.range+m.r&&g.canSee(g.p,m)))return false
         const d = dist(g.p,o)
         if (d > .2 && Math.abs(turn(g.p.yaw,angle(g.p,o))) > .22 + Math.atan2(o.r || .32,d)) return false
       }

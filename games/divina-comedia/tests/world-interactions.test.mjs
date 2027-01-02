@@ -82,3 +82,17 @@ test('boat E mount and leave keep native collider authority, blocked disembark d
   assert.equal(g.mount.rider,null)
   assert.equal(g.mount.vehicle.x,-14)
 })
+
+test('a nearby visible opponent keeps primary combat available without removing explicit dialogue',()=>{
+  const g=new Game(seeded(2,true))
+  const guide=g.friends[0],enemy=g.alive[0]
+  Object.assign(g.p,{x:0,z:43,yaw:0})
+  Object.assign(guide,{x:0,z:42})
+  Object.assign(enemy,{x:0,z:41})
+  g.mobs=[enemy]
+  assert.equal(g.interact()?.o,guide)
+  assert.equal(g.canSee(g.p,enemy),true)
+  assert.notEqual(g.interact(true)?.o,guide)
+  enemy.hp=0
+  assert.equal(g.interact(true)?.o,guide)
+})

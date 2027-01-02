@@ -31,7 +31,38 @@ O rig alimenta quatro flexores com inserções duplas e mais 14 canais de deform
 
 O rosto recebe campos para sorriso, franzimento, elevação das sobrancelhas, fechamento dos olhos, bochechas, compressão, arredondamento e estiramento dos lábios e movimento do masseter junto à mandíbula. A fala usa o canal original de mandíbula. A abertura da boca ainda desloca a superfície fechada, sem cavidade oral. O teste verifica que o resto do corpo não recebe esses deslocamentos.
 
-#### Comparação física
+#### Homologação local dos impactos oblíquos
+
+Referência da engine em `f2ddfea3` (main), revisão anterior em `46834dd1` e correção em `187b7153`. As medições usam o NPC padrão de cada revisão, em repouso, com entrada de força 120 no tick 40 a 60 Hz. A referência foi executada em uma árvore isolada com as próprias dependências. As receitas procedurais e os corpos da main têm geometrias diferentes. A comparação mede o resultado funcional do conjunto, sem atribuir toda a diferença ao amortecimento.
+
+| Terreno | main | Anterior | Corrigido | Ticks na main | Ticks após correção |
+|---|---:|---:|---:|---|---|
+| Plano | 5/6 | 6/6 | 6/6 | 180, 264, 251, 228, —, 177 | 225, 254, 222, 219, 301, 202 |
+| Encosta | 5/6 | 3/6 | 6/6 | 204, 272, 255, 239, —, 222 | 320, 270, 200, 241, 418, 420 |
+| Degraus | 4/6 | 4/6 | 6/6 | —, 259, 252, 228, —, 184 | 373, 256, 222, 219, 404, 184 |
+
+A ordem dos ângulos é 25°, 75°, 135°, 165°, −125° e −60°. Os ticks contam da primeira amostra em recuperação até a devolução ao KCC. Um traço indica ausência de devolução. O teste agora exige as 18 devoluções em até 480 ticks, seguidas de mais 30 ticks com exatamente uma devolução, o KCC no comando e nenhum corpo articulado alugado. Em alguns casos o tempo aumentou, sobretudo na encosta. Estes 18 cenários orientaram a calibração.
+
+- FI × CO e FI × GE · A calibração de queda oblíqua ajusta a abertura do ombro e o amortecimento conforme a base. Se o tronco volta a apoiar depois de uma tentativa completa de replantar os pés, a postura é medida novamente dentro do mesmo prazo. Na escada, revalidamos a trajetória até a última base durante a descarga dos pés. O KCC pode consultar o mesmo percurso em trechos menores, exigindo apoio em cada trecho e o mesmo erro final máximo de 12 mm. No caso de 25°, o erro caiu de 26,47 para 7,87 mm.
+- FI × AG e CO × ST · A calibração é serializada em `obliqueRecovery`. Aplicá-la implicitamente a uma gravação antiga mudou a flutuação final. O perfil sem esse campo preserva os parâmetros da captura de 991 ticks. A bateria física fechou em 143/143 e a bateria adicional de contato, adoção e criaturas em 36/36, com sobreposição.
+- FI × JO · No Chrome com a onça da Divina, sete dos 360 quadros ultrapassavam o limite de 15 mm. A busca de postura considera também dois apoios e deixa a pata livre afastar-se do tronco. Os máximos ficaram em 14,10 mm na encosta, 1,65 mm na margem e 0,013 mm na clareira. O maior erro de pele foi 1,91 mm, sob o limite de 3 mm. Os dois modos de `tools/articulated-browser.mjs` passaram.
+- O teste de créditos preserva as atribuições da main. A presença de um nome nos créditos não identifica os arquivos embutidos. O build passa a recusar diretamente as duas malhas e a textura antiga pelo inventário de entradas do empacotador.
+
+A jornada da Divina entrou em diálogo em vez de lançar o segundo feitiço quando havia um guia e inimigos próximos. O clique agora preserva o combate na presença de um oponente visível no alcance de conversa, e E mantém a conversa disponível. A seleção do guia volta ao clique quando o confronto termina. A prova específica também verifica a prioridade original de E nos oito capítulos.
+
+#### RE × CO · custo dos músculos em multidões
+
+Execute `node tools/body-muscle-crowd.mjs` com `CHROME_BIN` apontando para o Chrome. Medianas de três execuções isoladas em Intel Arc 140T, ANGLE D3D11, 640 × 480, com 12 quadros de aquecimento e 100 amostras por configuração em ordem alternada. Cada quadro inclui atualização das poses, desenho e leitura de um pixel para aguardar a GPU.
+
+| Corpos | Mediana sem → com | P95 sem → com |
+|---|---|---|
+| 1 | 1,3 → 1,3 ms | 1,6 → 1,7 ms |
+| 8 | 2,0 → 2,2 ms | 2,5 → 2,7 ms |
+| 32 | 3,5 → 3,9 ms | 4,3 → 5,1 ms |
+
+Os 18 canais do corpo compacto usam 2.919.024 bytes de atributos de posição e normal para 6.757 vértices, compartilhados entre instâncias da mesma geometria. Esse número mede o conteúdo dos atributos, sem contar a alocação de texturas da GPU. Cada personagem tem seu próprio esqueleto e coeficientes. O ensaio isola a pele corporal, sem rosto detalhado, roupas, IA, sombras ou cenário. Receitas diferentes podem exigir geometrias separadas. Os resultados não estabelecem um orçamento para o jogo completo.
+
+#### Histórico da primeira comparação física
 
 A recuperação de costas, o impacto em marcha em uma encosta e a recuperação em degraus falhavam com o amortecimento de rotação do tronco anterior. Na bateria dedicada, a referência inicial passou em 13 de 16. O perfil ajustado passou nos três casos com os mesmos comandos, limite de torque, apoios exigidos, orçamento de oito segundos e validação de devolução ao controlador cinemático.
 
@@ -55,7 +86,7 @@ Também comparamos 18 impactos de força 120 no tick 40, em repouso, com e sem o
 
 Ângulos de cada terreno em graus: 25, 75, 135, 165, −125 e −60. O teste adicional em `tests/npc-contact-response.test.mjs` exige a devolução em até oito segundos de recuperação nos 13 casos bem-sucedidos. O ganho no plano foi a 75°. O tempo varia mesmo quando o resultado é o mesmo. Na encosta a 165°, a recuperação passou de 206 para 242 ticks.
 
-Após o ajuste lateral, passaram os 143 testes da bateria física abaixo e nove de malha e integração com o host. No Chrome, passaram a edição de camadas na Divina, a coleta em encosta no Veredas e o documento corporal no Studio. O Studio foi repetido após o ajuste lateral. Os alvos adicionais de posição e normal aumentam o consumo de memória. O custo de multidões ainda precisa ser medido.
+Após o ajuste lateral, passaram os 143 testes da bateria física abaixo e nove de malha e integração com o host. No Chrome, passaram a edição de camadas na Divina, a coleta em encosta no Veredas e o documento corporal no Studio. O Studio foi repetido após o ajuste lateral. Os alvos adicionais de posição e normal aumentam o consumo de memória. A medição posterior está acima.
 
 ```sh
 node --import ./tools/test-physics.mjs --test --test-concurrency=3 tests/npc-contact-response.test.mjs tests/motor-trainer-exchange.test.mjs tests/articulated*.test.mjs tests/aquatic*.test.mjs tests/body-physical*.test.mjs tests/studio-body*.test.mjs games/veredas/tests/*pickup*.test.mjs games/veredas/tests/palm-support.test.mjs games/titanic/tests/fi-co-rescue.test.mjs
