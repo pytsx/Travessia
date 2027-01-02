@@ -15,7 +15,10 @@ const pairs={161:['AA','I'],162:['AA','U'],163:['O','I'],164:['E','I'],165:['O',
 // and devoice initial stops in short enumerations. Use a full pause in
 // those contexts, preserving lexical content and terminal intonation.
 export function faberPhrasing(text){
-  if(/^\p{L}+(?:,\s+\p{L}+){2,}[.!?]?$/u.test(text))return text.replaceAll(',','.')
+  if(/^\p{L}+(?:,\s+\p{L}+){2,}[.!?]?$/u.test(text)){
+    // eSpeak interprets a period before a lowercase word as an abbreviation.
+    return text.replace(/,\s+(\p{L})/gu,(_,first)=>'. '+first.toLocaleUpperCase('pt-BR'))
+  }
   return text.replace(/!(?=\s+\p{Lu})/gu,'.')
 }
 

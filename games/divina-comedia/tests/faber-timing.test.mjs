@@ -22,7 +22,7 @@ test('a short bilabial anticipates the next vowel within the previous phone',()=
 })
 
 test('pt-BR separates list items and exclamations without splitting normal sentences',()=>{
-  assert.equal(faberPhrasing('Mapa, bolo, pipa.'),'Mapa. bolo. pipa.')
+  assert.equal(faberPhrasing('Mapa, bolo, pipa.'),'Mapa. Bolo. Pipa.')
   assert.equal(faberPhrasing('Cuidado! À sua esquerda!'),'Cuidado. À sua esquerda!')
   assert.equal(faberPhrasing('Lívia, siga o farol.'),'Lívia, siga o farol.')
 })
