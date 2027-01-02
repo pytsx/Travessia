@@ -490,6 +490,20 @@ export function characterWorld(field, {
     if(disposed||dirty||!(dt>0)||![dt,dx,dz,descent].every(Number.isFinite))return null
     const next={...body}
     resolveMovement(adoption,next,dt,{dx,dz,descent,ramp})
+    // A single diagonal sweep can slide along a riser instead of
+    // stepping up. Retry the same path with bounded native sweeps on
+    // scratch state. Every intermediate landing needs ground contact.
+    const radius=adoption.probe.radius()
+    if(next.grounded&&descent===0&&Math.hypot(dx,dz)>radius&&Math.hypot(next.x-body.x-dx,next.z-body.z-dz)>.012){
+      const count=Math.ceil(Math.hypot(dx,dz)/radius)
+      if(count>16)return null
+      const step={...body}
+      for(let i=1;i<=count;i++){
+        resolveMovement(adoption,step,dt/count,{dx:body.x+dx*i/count-step.x,dz:body.z+dz*i/count-step.z,descent,ramp})
+        if(!step.grounded)return null
+      }
+      Object.assign(next,step)
+    }
     return next.grounded&&Math.hypot(next.x-body.x-dx,next.z-body.z-dz)<=.012?next:null
   }
   // Query the same static native colliders used for character movement. Only

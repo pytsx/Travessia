@@ -533,6 +533,7 @@
               "seconds": 8,
               "slope": 0.8,
               "ramp": 0.75,
+              "obliqueRecovery": true,
               "trunkDamping": {
                 "parallel": 0.455,
                 "staggered": 0.465

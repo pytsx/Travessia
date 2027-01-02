@@ -495,11 +495,7 @@ test('on stairs, press through loaded hands, transfer and descend with one KCC h
 })
 
 test('oblique impacts retain successful recoveries across flat ground, banks and steps',()=>{
-  for(const [terrain,angles] of [
-    ['flat',[25,75,135,165,-125,-60]],
-    ['slope',[75,135,165]],
-    ['steps',[75,135,165,-125]]
-  ])for(const angle of angles){
+  for(const terrain of ['flat','slope','steps'])for(const angle of [25,75,135,165,-125,-60]){
     const f=fixture({action:'free',terrain},null,[{tick:40,move:0,turn:0,angle,force:120}])
     try{
       let entry
@@ -510,6 +506,12 @@ test('oblique impacts retain successful recoveries across flat ground, banks and
       const label=terrain+' '+angle
       assert.equal(f.model.state.returns,1,label)
       assert.ok(f.sim.ticks-entry<=8/dt,label)
+      for(let i=0;i<30;i++){
+        f.advance()
+        assert.equal(f.model.state.owner,'kcc',label)
+        assert.equal(f.model.state.returns,1,label)
+        assert.equal(f.sim.physics.articulatedCount,0,label)
+      }
     }finally{f.close()}
   }
 })

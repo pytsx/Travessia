@@ -181,18 +181,37 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
       p.target=0
     }
     let rising=0, floorY=0, height=0, boosted=false, prone
+    let landing
     function clearance(){
       // The COM can still be over a riser while both feet are on
       // another tread. Test the entire swept envelope at the loaded
       // base as well, without moving any body or skipping obstacles.
       if(standingAt(frame.center))return true
       if(!response)return false
+      // Feet can unload while pushing on the palms. Revalidate the
+      // entire path to the last reachable base with current obstacles.
+      if(landing){
+        landing.y=frame.center.y
+        if(landing.distanceTo(frame.center)<height&&standingAt(landing))return true
+        landing=null
+      }
       const feet=parts.filter(p=>p.pad&&frame.reactions.some(a=>a.id===p.s.id)&&frame.contacts.some(c=>c.id===p.s.id&&c.signed<=.002))
-      if(!feet.length)return false
+      if(!feet.length){
+        if(!rising||!r.recovery.obliqueRecovery)return false
+        for(const p of parts){
+          if(!p.loaded)continue
+          const over=position(p.body).setY(frame.center.y)
+          if(over.distanceTo(frame.center)<height&&standingAt(over)){landing=over;return true}
+        }
+        return false
+      }
       const mid=V()
       for(const p of feet)mid.addScaledVector(p.body.translation(),1/feet.length)
       mid.y=frame.center.y
-      if(mid.distanceTo(frame.center)<height&&standingAt(mid))return true
+      if(mid.distanceTo(frame.center)<height&&standingAt(mid)){
+        if(r.recovery.obliqueRecovery)landing=mid
+        return true
+      }
       return feet.length>1&&feet.some(p=>{
         const over=position(p.body).setY(frame.center.y)
         return over.distanceTo(frame.center)<height&&standingAt(over)
@@ -254,6 +273,7 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
       // before ordinary clearance, just like existing intent's attempt edge.
       const eligibility=aquaticGate?.current
       if(eligibility&&eligibility.decision!=='legacy'&&!aquaticGate.reserve(eligibility.generation))return false
+      landing=null
       if(!clearance())return false
       stable=missed=phase=rising=0
       state='rising'

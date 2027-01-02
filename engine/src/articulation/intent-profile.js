@@ -39,7 +39,7 @@ export function fitHumanoidIntentProfile(profile,rig,source){
     if(s.from.startsWith('calf_'))s.joint.gather=1.25
     if(s.from.startsWith('foot_'))s.joint.gather=-.44
   }
-  profile.recovery={strength:1,seconds:8,slope:.8,ramp:.75,trunkDamping:{parallel:.455,staggered:.465}}
+  profile.recovery={strength:1,seconds:8,slope:.8,ramp:.75,obliqueRecovery:true,trunkDamping:{parallel:.455,staggered:.465}}
   return profile
 }
 
