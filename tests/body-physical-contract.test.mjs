@@ -34,9 +34,10 @@ for(const model of ['man','woman']){
     assert.equal(rig.clips,data.clips)
     assert.equal(humanoidBody(rig).segments[0].mass,rig.source.physics.segments.pelvis.mass)
   })
+  for(const referenceProfile of [undefined,'shoulder-v1'])
   for(const [height,fat,muscle] of [[1.48,-1,-1],[1.83,0,0],[2.12,1,1]]){
-    test(model+' · measured contact and full immersion at '+height+' m',()=>{
-      const recipe={model,body:{height,fat,muscle}}
+    test(model+(referenceProfile?' '+referenceProfile:'')+' · measured contact and full immersion at '+height+' m',()=>{
+      const recipe={model,referenceProfile,body:{height,fat,muscle}}
       const rig=humans.humanCharacter(new Group(),data,gameSpec,{recipe})
       const anatomy=rig.source.physics
       const body=humanoidBody(rig)

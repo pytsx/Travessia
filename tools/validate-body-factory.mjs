@@ -3,6 +3,7 @@ import {Matrix4,Vector3,Quaternion} from 'three'
 import {compileHumanBody,recipeAttributes,proportionLimits} from '@travessia/engine/body-factory'
 import {actors} from '../games/divina-comedia/src/procedural-pilgrim.js'
 
+const referenceProfile=process.argv[3]
 const library=await actors(), count=Number(process.argv[2]??2000)
 assert(Number.isSafeInteger(count)&&count>0)
 assert.deepEqual(library.man.indices,library.woman.indices)
@@ -57,7 +58,7 @@ function verifyPose(body,clip,k,samples){
 }
 for(let seed=0;seed<count;seed++){
   const model=seed%2?'woman':'man'
-  const body=compileHumanBody(library,{seed,model})
+  const body=compileHumanBody(library,{seed,model,referenceProfile})
   if(body.correction)corrected++
   const {mass,segments,proportions}=body.physics
   for(const [key,[lo,hi]] of Object.entries(proportionLimits)){
@@ -92,4 +93,4 @@ for(let seed=0;seed<count;seed++){
   if(seed%250===249)console.log(seed+1,poses)
 }
 console.table(limits)
-console.log({count,poses,controls:recipeAttributes.length,corrected,min,max})
+console.log({referenceProfile,count,poses,controls:recipeAttributes.length,corrected,min,max})

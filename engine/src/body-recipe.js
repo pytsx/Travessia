@@ -1,3 +1,4 @@
+import { shoulderProfile, shoulderDraws } from './body-shoulder.js'
 import { sculptStrokes } from './body-sculpt.js'
 import { bodyAttributes } from './body-attributes.js'
 
@@ -61,17 +62,19 @@ function clothing(input){
 }
 export function bodyRecipe(input={}){
   if(!input || Object.getPrototypeOf(input)!==Object.prototype ||
-    Object.keys(input).some(k=>!['version','seed','model','body','sculpt','look','outfit'].includes(k)))throw TypeError('Invalid body recipe')
-  const {version=1,seed=null,model='man',body={}}=input
-  if(version!==1 || !['man','woman'].includes(model) ||
+    Object.keys(input).some(k=>!['version','seed','model','referenceProfile','body','sculpt','look','outfit'].includes(k)))throw TypeError('Invalid body recipe')
+  const {version=1,seed=null,model='man',referenceProfile,body={}}=input
+  if(version!==1 || (referenceProfile!==undefined && referenceProfile!==shoulderProfile) || !['man','woman'].includes(model) ||
     seed!==null && (!Number.isInteger(seed)||seed<0||seed>4294967295) ||
     !body || Object.getPrototypeOf(body)!==Object.prototype ||
     Object.keys(body).some(k=>!recipeAttributes.includes(k)))throw RangeError('Invalid body recipe')
+  const residuals=referenceProfile&&seed!==null?shoulderDraws(model,key=>draw(seed,key)):{}
   const params={}
   for(const key of recipeAttributes){
     const [min,max,neutral]=controlRange(key)
     let v=neutral
     if(Object.hasOwn(body,key))v=body[key]
+    else if(Object.hasOwn(residuals,key))v=residuals[key]
     else if(seed!==null){
       v=min+(max-min)*(.08+.84*draw(seed,key))
       v=key==='age'?Math.round(v):Math.round(v*100)/100
@@ -80,6 +83,6 @@ export function bodyRecipe(input={}){
     params[key]=v
   }
   const sculpt=input.sculpt===undefined?[]:sculptStrokes(input.sculpt)
-  return Object.freeze({version,model,seed,body:Object.freeze(params),look:appearance(input.look,seed,model),
+  return Object.freeze({version,model,seed,...(referenceProfile?{referenceProfile}:{}),body:Object.freeze(params),look:appearance(input.look,seed,model),
     ...(input.outfit===undefined?{}:{outfit:clothing(input.outfit)}),...(sculpt.length?{sculpt}:{})})
 }

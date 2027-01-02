@@ -1,0 +1,279 @@
+{
+  "archiveSha256": "41840d74061f740708a318398c33eefde4fe75ed30695042d698cf2eef94390a",
+  "compiler": 1,
+  "coverage": {
+    "by_front": {
+      "antropometria": 4940,
+      "extremidades": 352,
+      "juntas": 820,
+      "musculos-inferiores": 2542,
+      "musculos-superiores": 1752,
+      "ossos": 12243,
+      "piloto-song": 22
+    },
+    "distinct_source_urls": 23,
+    "numeric_observations": 22400,
+    "observations": 22671,
+    "profiles_source_specific": 50,
+    "sources": 25,
+    "structure_keys_source_specific": 754
+  },
+  "dataset": "0.2",
+  "limitations": [
+    "Military cohorts only",
+    "External landmarks, no internal centers or complete contours",
+    "OpenSim ranges are model settings",
+    "No oral or facial reconstruction",
+    "No cadaveric case as a population prior",
+    "DTI lower limb only, n=10"
+  ],
+  "manifestSha256": "6a7b0342f6ed9d1dfa29dc75e5a8d85b1aaaa780cfff35fb73ca147e822e824c",
+  "nominalBones": 206,
+  "outputs": {
+    "docs/anatomy/evidence.json": {
+      "bytes": 64377,
+      "sha256": "438a7ec32ab1506cae919e1cbc54d1d2c2da0248a848e5118c74ddf7b4b5ba89"
+    },
+    "engine/src/shoulder-v1.json": {
+      "bytes": 1959,
+      "sha256": "74676bc7947fb6e797718e925112350cf42feafc9e8730c358d3e95ca09623f2"
+    }
+  },
+  "policy": "Regional allowlist v1. No individual pooling, imputation or mesh redistribution. Native evidence subset; runtime SI conversion, rounding and matrix projection.",
+  "schema": 1,
+  "selectedRowsBySource": {
+    "BERTSATOS2025_CSG": 16,
+    "CHARLES2019_DTI": 4,
+    "KUDZIA_2022_BSP": 48,
+    "RUESCAS2025_LANDMARKS": 8,
+    "opensim-arm26": 24,
+    "palmieri2023_cervical_ROM": 4,
+    "seth2019-table1": 16
+  },
+  "sources": [
+    {
+      "license": "CC BY (versão não indicada no PDF)",
+      "selected": false,
+      "source_id": "SONG2018",
+      "source_key": "src_01ea5eeabe7fccb4",
+      "source_title": "A New Skeleton Model and the Motion Rhythm Analysis for Human Shoulder Complex Oriented to Rehabilitation Robotics",
+      "source_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC6008631/"
+    },
+    {
+      "credit": "Andreas Bertsatos",
+      "license": "CC BY 4.0",
+      "selected": true,
+      "source_id": "BERTSATOS2025_CSG",
+      "source_key": "src_d7f51aad194bd9c9",
+      "source_title": "A large dataset of diaphyseal cross sectional geometric properties and relevant measurements from human long bones",
+      "source_url": "https://doi.org/10.5281/zenodo.15460970",
+      "terms": "https://creativecommons.org/licenses/by/4.0/"
+    },
+    {
+      "license": "CC BY 4.0",
+      "selected": false,
+      "source_id": "HOLCOMBE2023_RIBS",
+      "source_key": "src_e1acb2d07768f106",
+      "source_title": "Cross-sectional properties of rib geometry from an adult population",
+      "source_url": "https://doi.org/10.3389/fbioe.2023.1158242"
+    },
+    {
+      "license": "CC BY 4.0",
+      "selected": false,
+      "source_id": "LUMBAR_PMC10660310",
+      "source_key": "src_6c79b19c8fa42155",
+      "source_title": "Morphometric study of the lumbar vertebrae in dried anatomical collections",
+      "source_url": "https://doi.org/10.12688/f1000research.126879.4"
+    },
+    {
+      "credit": "Ana Ruescas; Helios De Rosario Martínez",
+      "license": "CC BY 4.0",
+      "selected": true,
+      "source_id": "RUESCAS2025_LANDMARKS",
+      "source_key": "src_695b42f6db7772f5",
+      "source_title": "Anatomical landmark positions and associated vertices data in 3D homologous human meshes",
+      "source_url": "https://doi.org/10.17632/7pyvnnmrfn.1",
+      "terms": "https://creativecommons.org/licenses/by/4.0/"
+    },
+    {
+      "license": "CC-BY-3.0",
+      "selected": false,
+      "source_id": "opensim_gait2392",
+      "source_key": "src_df4b3e40fa967128",
+      "source_title": "Gait2392 Thelen2003",
+      "source_url": "https://github.com/opensim-org/opensim-models/blob/master/Models/Gait2392_Simbody/gait2392_thelen2003muscle.osim"
+    },
+    {
+      "blob": "2ff458149668bb2f0de24572f80658f8dd9db1d9",
+      "credit": "Reinbolt, Seth, Habib, Hamner; adapted from Holzbaur",
+      "license": "CC-BY-3.0",
+      "selected": true,
+      "source_id": "opensim_arm26",
+      "source_key": "src_87a5c5b8c1982bf6",
+      "source_title": "Arm26",
+      "source_url": "https://github.com/opensim-org/opensim-models/blob/master/Models/Arm26/arm26.osim",
+      "terms": "https://creativecommons.org/licenses/by/3.0/"
+    },
+    {
+      "license": "CC-BY-3.0",
+      "selected": false,
+      "source_id": "opensim_wrist",
+      "source_key": "src_158809334f7fea9b",
+      "source_title": "Wrist model",
+      "source_url": "https://github.com/opensim-org/opensim-models/blob/master/Models/WristModel/wrist.osim"
+    },
+    {
+      "credit": "Palmieri M., Donno L., Cimolin V., Galli M. (2023), Sensors 23(13), 6013",
+      "license": "CC-BY-4.0",
+      "selected": true,
+      "source_id": "palmieri2023_cervical_ROM",
+      "source_key": "src_b88917dc172e835d",
+      "source_title": "Cervical Range of Motion Assessment through Inertial Technology: A Validity and Reliability Study",
+      "source_url": "https://doi.org/10.3390/s23136013",
+      "terms": "https://creativecommons.org/licenses/by/4.0/"
+    },
+    {
+      "license": "CC-BY-3.0",
+      "selected": false,
+      "source_id": "OS_GAIT2392_THELEN_4_D9B05D4",
+      "source_key": "src_310abf0f6aec4921",
+      "source_title": "OpenSim Gait2392 Thelen2003 muscle model",
+      "source_url": "https://github.com/opensim-org/opensim-models/blob/d9b05d470b1a481c222372c85b75772faf8f7792/Models/Gait2392_Simbody/gait2392_thelen2003muscle.osim"
+    },
+    {
+      "credit": "Charles JP; Suntaxi F; Anderst WJ",
+      "license": "CC-BY-4.0",
+      "selected": true,
+      "source_id": "CHARLES2019_DTI",
+      "source_key": "src_63a4a976eb16fd2b",
+      "source_title": "In vivo human lower limb muscle architecture dataset obtained using diffusion tensor imaging",
+      "source_url": "https://doi.org/10.1371/journal.pone.0223531",
+      "terms": "https://creativecommons.org/licenses/by/4.0/"
+    },
+    {
+      "license": "CC-BY-4.0",
+      "selected": false,
+      "source_id": "RUGGIERO2016_CADAVER",
+      "source_key": "src_74b42a3f01b80e1a",
+      "source_title": "Upper and Lower Limb Muscle Architecture of a 104 Year-Old Cadaver",
+      "source_url": "https://doi.org/10.1371/journal.pone.0162963"
+    },
+    {
+      "license": "CC BY 3.0",
+      "selected": false,
+      "source_id": "opensim-wrist",
+      "source_key": "src_c15bfad849098fcf",
+      "source_title": "OpenSim Wrist Model (Gonzalez, Buchanan, Delp)",
+      "source_url": "https://github.com/opensim-org/opensim-models/blob/master/Models/WristModel/wrist.osim"
+    },
+    {
+      "blob": "2ff458149668bb2f0de24572f80658f8dd9db1d9",
+      "credit": "OpenSim Arm26 model (Reinbolt, Seth, Habib, Hamner; adapted from Holzbaur)",
+      "license": "CC BY 3.0",
+      "selected": true,
+      "source_id": "opensim-arm26",
+      "source_key": "src_f7cd2be44e67e636",
+      "source_title": "OpenSim Arm26 model (Reinbolt, Seth, Habib, Hamner; adapted from Holzbaur)",
+      "source_url": "https://github.com/opensim-org/opensim-models/blob/master/Models/Arm26/arm26.osim",
+      "terms": "https://creativecommons.org/licenses/by/3.0/"
+    },
+    {
+      "credit": "Seth, Dong, Matias, Delp (2019): Muscle Contributions to Upper-Extremity Movement and Work From a Musculoskeletal Model of the Human Shoulder",
+      "license": "CC BY 4.0",
+      "selected": true,
+      "source_id": "seth2019-table1",
+      "source_key": "src_34505d5701e94396",
+      "source_title": "Seth, Dong, Matias, Delp (2019): Muscle Contributions to Upper-Extremity Movement and Work From a Musculoskeletal Model of the Human Shoulder",
+      "source_url": "https://www.frontiersin.org/journals/neurorobotics/articles/10.3389/fnbot.2019.00090/full",
+      "terms": "https://creativecommons.org/licenses/by/4.0/"
+    },
+    {
+      "license": "CC BY 4.0",
+      "selected": false,
+      "source_id": "mortensen2018-table2",
+      "source_key": "src_71e9a0e7864d9415",
+      "source_title": "Mortensen, Vasavada, Merryweather (2018): The inclusion of hyoid muscles improve moment generating capacity and dynamic simulations in musculoskeletal models of the head and neck",
+      "source_url": "https://doi.org/10.1371/journal.pone.0199912.t002"
+    },
+    {
+      "license": "CC BY 4.0",
+      "selected": false,
+      "source_id": "ruggiero2016-table2",
+      "source_key": "src_1a2ffd939f5943e5",
+      "source_title": "Ruggiero, Cless, Infantolino (2016): Upper and Lower Limb Muscle Architecture of a 104 Year-Old Cadaver",
+      "source_url": "https://doi.org/10.1371/journal.pone.0162963.t002"
+    },
+    {
+      "license": "CC BY 4.0",
+      "selected": false,
+      "source_id": "li2022-table2",
+      "source_key": "src_e48d9f4eb80608f6",
+      "source_title": "Li et al. (2022): A computational method for estimating trunk muscle activations during gait using lower extremity muscle synergies",
+      "source_url": "https://www.frontiersin.org/journals/bioengineering-and-biotechnology/articles/10.3389/fbioe.2022.964359/full"
+    },
+    {
+      "license": "CC0-1.0 (data); CC-BY-4.0 (article)",
+      "selected": false,
+      "source_id": "menendez2019",
+      "source_key": "src_86b991a21e29472f",
+      "source_title": "Three-dimensional photographic analysis of the face in European adults from southern Spain with normal occlusion: reference anthropometric measurements",
+      "source_url": "https://doi.org/10.1186/s12903-019-0898-y"
+    },
+    {
+      "license": "CC BY (publisher does not specify version)",
+      "selected": false,
+      "source_id": "goker2017",
+      "source_key": "src_67de41afa60caa5c",
+      "source_title": "Determination of hand and palm surface areas as a percentage of body surface area in Turkish young adults",
+      "source_url": "https://doi.org/10.15761/TEC.1000135"
+    },
+    {
+      "license": "CC-BY-4.0",
+      "selected": false,
+      "source_id": "ibeabuchi2018",
+      "source_key": "src_aa42800d915efc4f",
+      "source_title": "Predictive equations and multiplication factors for stature estimation using foot dimensions of an adult Nigerian population",
+      "source_url": "https://doi.org/10.1186/s41935-018-0094-2"
+    },
+    {
+      "license": "CC BY (PLOS ONE article)",
+      "selected": false,
+      "source_id": "lee2015",
+      "source_key": "src_468107fbdb4c7ac5",
+      "source_title": "Finger Muscle Attachments for an OpenSim Upper-Extremity Model",
+      "source_url": "https://doi.org/10.1371/journal.pone.0121712"
+    },
+    {
+      "credit": "US Army, ANSUR II (2012)",
+      "license": "US government dataset; unlimited public release (distribution unlimited)",
+      "selected": true,
+      "source_id": "USARMY_ANSURII_2012",
+      "source_key": "src_a1e4aef02218142f",
+      "source_title": "2010-2012 Anthropometric Survey of U.S. Army Personnel (ANSUR II), Working Databases",
+      "source_url": "https://ph.health.mil/topics/workplacehealth/ergo/Pages/Anthropometric-Database.aspx",
+      "terms": "https://tools.openlab.psu.edu/publicData/ANSURII-MFR.pdf"
+    },
+    {
+      "credit": [
+        "Pawel Kudzia",
+        "Erika Jackson",
+        "Genevieve Dumas"
+      ],
+      "license": "CC BY 4.0",
+      "selected": true,
+      "source_id": "KUDZIA_2022_BSP",
+      "source_key": "src_2bd7e77b61087ea5",
+      "source_title": "Estimating body segment parameters from three-dimensional human body scans",
+      "source_url": "https://doi.org/10.1371/journal.pone.0262296",
+      "terms": "https://creativecommons.org/licenses/by/4.0/"
+    },
+    {
+      "license": "CC BY 4.0 (PLOS article supplementary material)",
+      "selected": false,
+      "source_id": "KUDZIA_2022_BSP_S2",
+      "source_key": "src_ae7ed6cd52021f7f",
+      "source_title": "Density and Regression Equations, S2 supplement to Kudzia et al. (2022)",
+      "source_url": "https://doi.org/10.1371/journal.pone.0262296.s002"
+    }
+  ]
+}

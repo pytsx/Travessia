@@ -1,0 +1,2025 @@
+{
+  "aggregate": [
+    {
+      "coordinate_frame": null,
+      "locator": "csg-properties.mat / Max Distance",
+      "n": 448,
+      "observation_id": "obs_0cdbef23998c9faceebadd27",
+      "profile_id": "BERTSATOS2025_humerus_left",
+      "quantity": "Max Distance",
+      "source_id": "BERTSATOS2025_CSG",
+      "stat_type": "mean",
+      "structure_id": "humerus_left",
+      "unit": "mm",
+      "value": 307.597839821675
+    },
+    {
+      "coordinate_frame": null,
+      "locator": "csg-properties.mat / Max Distance",
+      "n": 448,
+      "observation_id": "obs_9f406207781486586c0ba70e",
+      "profile_id": "BERTSATOS2025_humerus_left",
+      "quantity": "Max Distance",
+      "source_id": "BERTSATOS2025_CSG",
+      "stat_type": "sd_sample",
+      "structure_id": "humerus_left",
+      "unit": "mm",
+      "value": 21.621573837681886
+    },
+    {
+      "coordinate_frame": "CSG_toolkit_diaphyseal_local",
+      "locator": "csg-properties.mat / Area 50%",
+      "n": 448,
+      "observation_id": "obs_76189ad74dd5d0657e782c21",
+      "profile_id": "BERTSATOS2025_humerus_left",
+      "quantity": "Area 50%",
+      "source_id": "BERTSATOS2025_CSG",
+      "stat_type": "mean",
+      "structure_id": "humerus_left",
+      "unit": "mm²",
+      "value": 276.1426315356633
+    },
+    {
+      "coordinate_frame": "CSG_toolkit_diaphyseal_local",
+      "locator": "csg-properties.mat / Area 50%",
+      "n": 448,
+      "observation_id": "obs_79e32b2a2a3d47dd4195f20c",
+      "profile_id": "BERTSATOS2025_humerus_left",
+      "quantity": "Area 50%",
+      "source_id": "BERTSATOS2025_CSG",
+      "stat_type": "sd_sample",
+      "structure_id": "humerus_left",
+      "unit": "mm²",
+      "value": 54.63994652904381
+    },
+    {
+      "coordinate_frame": null,
+      "locator": "csg-properties.mat / Max Distance",
+      "n": 464,
+      "observation_id": "obs_4978bd13f0782ac07fdd2624",
+      "profile_id": "BERTSATOS2025_humerus_right",
+      "quantity": "Max Distance",
+      "source_id": "BERTSATOS2025_CSG",
+      "stat_type": "mean",
+      "structure_id": "humerus_right",
+      "unit": "mm",
+      "value": 310.2217923757896
+    },
+    {
+      "coordinate_frame": null,
+      "locator": "csg-properties.mat / Max Distance",
+      "n": 464,
+      "observation_id": "obs_de7a26ec684167c6c1450fc8",
+      "profile_id": "BERTSATOS2025_humerus_right",
+      "quantity": "Max Distance",
+      "source_id": "BERTSATOS2025_CSG",
+      "stat_type": "sd_sample",
+      "structure_id": "humerus_right",
+      "unit": "mm",
+      "value": 21.201317411345723
+    },
+    {
+      "coordinate_frame": "CSG_toolkit_diaphyseal_local",
+      "locator": "csg-properties.mat / Area 50%",
+      "n": 464,
+      "observation_id": "obs_c07135c310b9130701c441cf",
+      "profile_id": "BERTSATOS2025_humerus_right",
+      "quantity": "Area 50%",
+      "source_id": "BERTSATOS2025_CSG",
+      "stat_type": "mean",
+      "structure_id": "humerus_right",
+      "unit": "mm²",
+      "value": 289.9926584132317
+    },
+    {
+      "coordinate_frame": "CSG_toolkit_diaphyseal_local",
+      "locator": "csg-properties.mat / Area 50%",
+      "n": 464,
+      "observation_id": "obs_52bdac470d710e5c8818bfdf",
+      "profile_id": "BERTSATOS2025_humerus_right",
+      "quantity": "Area 50%",
+      "source_id": "BERTSATOS2025_CSG",
+      "stat_type": "sd_sample",
+      "structure_id": "humerus_right",
+      "unit": "mm²",
+      "value": 57.890479496841195
+    },
+    {
+      "coordinate_frame": null,
+      "locator": "csg-properties.mat / Max Distance",
+      "n": 434,
+      "observation_id": "obs_96b7d3fec35affd54eebb55b",
+      "profile_id": "BERTSATOS2025_ulna_left",
+      "quantity": "Max Distance",
+      "source_id": "BERTSATOS2025_CSG",
+      "stat_type": "mean",
+      "structure_id": "ulna_left",
+      "unit": "mm",
+      "value": 244.73337188033486
+    },
+    {
+      "coordinate_frame": null,
+      "locator": "csg-properties.mat / Max Distance",
+      "n": 434,
+      "observation_id": "obs_b5d206b47e9484378b17329b",
+      "profile_id": "BERTSATOS2025_ulna_left",
+      "quantity": "Max Distance",
+      "source_id": "BERTSATOS2025_CSG",
+      "stat_type": "sd_sample",
+      "structure_id": "ulna_left",
+      "unit": "mm",
+      "value": 18.235062762051815
+    },
+    {
+      "coordinate_frame": "CSG_toolkit_diaphyseal_local",
+      "locator": "csg-properties.mat / Area 50%",
+      "n": 434,
+      "observation_id": "obs_4215015eb845df93d85d698d",
+      "profile_id": "BERTSATOS2025_ulna_left",
+      "quantity": "Area 50%",
+      "source_id": "BERTSATOS2025_CSG",
+      "stat_type": "mean",
+      "structure_id": "ulna_left",
+      "unit": "mm²",
+      "value": 119.34705228959052
+    },
+    {
+      "coordinate_frame": "CSG_toolkit_diaphyseal_local",
+      "locator": "csg-properties.mat / Area 50%",
+      "n": 434,
+      "observation_id": "obs_29ef7d25d6f74d396e824e47",
+      "profile_id": "BERTSATOS2025_ulna_left",
+      "quantity": "Area 50%",
+      "source_id": "BERTSATOS2025_CSG",
+      "stat_type": "sd_sample",
+      "structure_id": "ulna_left",
+      "unit": "mm²",
+      "value": 26.919178056529248
+    },
+    {
+      "coordinate_frame": null,
+      "locator": "csg-properties.mat / Max Distance",
+      "n": 427,
+      "observation_id": "obs_5e244cf603377f8b4b764c92",
+      "profile_id": "BERTSATOS2025_ulna_right",
+      "quantity": "Max Distance",
+      "source_id": "BERTSATOS2025_CSG",
+      "stat_type": "mean",
+      "structure_id": "ulna_right",
+      "unit": "mm",
+      "value": 247.20195655083313
+    },
+    {
+      "coordinate_frame": null,
+      "locator": "csg-properties.mat / Max Distance",
+      "n": 427,
+      "observation_id": "obs_38a9f0e60d80af5cd3ac07bd",
+      "profile_id": "BERTSATOS2025_ulna_right",
+      "quantity": "Max Distance",
+      "source_id": "BERTSATOS2025_CSG",
+      "stat_type": "sd_sample",
+      "structure_id": "ulna_right",
+      "unit": "mm",
+      "value": 18.116073434024027
+    },
+    {
+      "coordinate_frame": "CSG_toolkit_diaphyseal_local",
+      "locator": "csg-properties.mat / Area 50%",
+      "n": 427,
+      "observation_id": "obs_f076c52823556fce401ad84d",
+      "profile_id": "BERTSATOS2025_ulna_right",
+      "quantity": "Area 50%",
+      "source_id": "BERTSATOS2025_CSG",
+      "stat_type": "mean",
+      "structure_id": "ulna_right",
+      "unit": "mm²",
+      "value": 123.80394944897742
+    },
+    {
+      "coordinate_frame": "CSG_toolkit_diaphyseal_local",
+      "locator": "csg-properties.mat / Area 50%",
+      "n": 427,
+      "observation_id": "obs_3cbc65b6a67e2e6cbfa4beda",
+      "profile_id": "BERTSATOS2025_ulna_right",
+      "quantity": "Area 50%",
+      "source_id": "BERTSATOS2025_CSG",
+      "stat_type": "sd_sample",
+      "structure_id": "ulna_right",
+      "unit": "mm²",
+      "value": 27.741535792876167
+    },
+    {
+      "coordinate_frame": "PEL_ASIS_PSIS_Suprasternale_right_up_anterior",
+      "locator": "Lt_Acromion.csv / Xlab,Ylab,Zlab",
+      "n": 3148,
+      "observation_id": "obs_4ad3cae1ae9c9d99a42bb555",
+      "profile_id": "RUESCAS2025_pelvis_anchored",
+      "quantity": "position_xyz",
+      "source_id": "RUESCAS2025_LANDMARKS",
+      "stat_type": "mean_xyz",
+      "structure_id": "surface_lt_acromion",
+      "unit": "mm",
+      "value": [
+        -193.2511184545758,
+        410.81676022417116,
+        -196.83622424413264
+      ]
+    },
+    {
+      "coordinate_frame": "PEL_ASIS_PSIS_Suprasternale_right_up_anterior",
+      "locator": "Lt_Axilla_Ant.csv / Xlab,Ylab,Zlab",
+      "n": 3150,
+      "observation_id": "obs_97f55885aece8bad87b35b9a",
+      "profile_id": "RUESCAS2025_pelvis_anchored",
+      "quantity": "position_xyz",
+      "source_id": "RUESCAS2025_LANDMARKS",
+      "stat_type": "mean_xyz",
+      "structure_id": "surface_lt_axilla_ant",
+      "unit": "mm",
+      "value": [
+        -191.35001195099625,
+        303.7436171510307,
+        -117.68251574830037
+      ]
+    },
+    {
+      "coordinate_frame": "PEL_ASIS_PSIS_Suprasternale_right_up_anterior",
+      "locator": "Lt_Axilla_Post.csv / Xlab,Ylab,Zlab",
+      "n": 3150,
+      "observation_id": "obs_38b645d9ad3b867f4236ef31",
+      "profile_id": "RUESCAS2025_pelvis_anchored",
+      "quantity": "position_xyz",
+      "source_id": "RUESCAS2025_LANDMARKS",
+      "stat_type": "mean_xyz",
+      "structure_id": "surface_lt_axilla_post",
+      "unit": "mm",
+      "value": [
+        -187.33968161199073,
+        275.194203594764,
+        -229.80666160368926
+      ]
+    },
+    {
+      "coordinate_frame": "PEL_ASIS_PSIS_Suprasternale_right_up_anterior",
+      "locator": "Lt_Clavicale.csv / Xlab,Ylab,Zlab",
+      "n": 3150,
+      "observation_id": "obs_4560649aa7dc00e4e53a1311",
+      "profile_id": "RUESCAS2025_pelvis_anchored",
+      "quantity": "position_xyz",
+      "source_id": "RUESCAS2025_LANDMARKS",
+      "stat_type": "mean_xyz",
+      "structure_id": "surface_lt_clavicale",
+      "unit": "mm",
+      "value": [
+        -25.315818425573838,
+        419.256593537525,
+        -126.630904722387
+      ]
+    },
+    {
+      "coordinate_frame": "PEL_ASIS_PSIS_Suprasternale_right_up_anterior",
+      "locator": "Rt_Acromion.csv / Xlab,Ylab,Zlab",
+      "n": 3149,
+      "observation_id": "obs_5e6d83e7b5843877f413dc51",
+      "profile_id": "RUESCAS2025_pelvis_anchored",
+      "quantity": "position_xyz",
+      "source_id": "RUESCAS2025_LANDMARKS",
+      "stat_type": "mean_xyz",
+      "structure_id": "surface_rt_acromion",
+      "unit": "mm",
+      "value": [
+        198.17412059848797,
+        402.7948191234471,
+        -195.8765081462145
+      ]
+    },
+    {
+      "coordinate_frame": "PEL_ASIS_PSIS_Suprasternale_right_up_anterior",
+      "locator": "Rt_Axilla_Ant.csv / Xlab,Ylab,Zlab",
+      "n": 3150,
+      "observation_id": "obs_48f6f64aff9aaa15568cb70a",
+      "profile_id": "RUESCAS2025_pelvis_anchored",
+      "quantity": "position_xyz",
+      "source_id": "RUESCAS2025_LANDMARKS",
+      "stat_type": "mean_xyz",
+      "structure_id": "surface_rt_axilla_ant",
+      "unit": "mm",
+      "value": [
+        189.70023066343987,
+        299.57627401020545,
+        -115.78000647170089
+      ]
+    },
+    {
+      "coordinate_frame": "PEL_ASIS_PSIS_Suprasternale_right_up_anterior",
+      "locator": "Rt_Axilla_Post.csv / Xlab,Ylab,Zlab",
+      "n": 3142,
+      "observation_id": "obs_176ddd53ce25c8b52376697c",
+      "profile_id": "RUESCAS2025_pelvis_anchored",
+      "quantity": "position_xyz",
+      "source_id": "RUESCAS2025_LANDMARKS",
+      "stat_type": "mean_xyz",
+      "structure_id": "surface_rt_axilla_post",
+      "unit": "mm",
+      "value": [
+        188.56503593024192,
+        270.15773989452777,
+        -229.5584073467961
+      ]
+    },
+    {
+      "coordinate_frame": "PEL_ASIS_PSIS_Suprasternale_right_up_anterior",
+      "locator": "Rt_Clavicale.csv / Xlab,Ylab,Zlab",
+      "n": 3150,
+      "observation_id": "obs_b6a57974584bbb73c3f9e7c9",
+      "profile_id": "RUESCAS2025_pelvis_anchored",
+      "quantity": "position_xyz",
+      "source_id": "RUESCAS2025_LANDMARKS",
+      "stat_type": "mean_xyz",
+      "structure_id": "surface_rt_clavicale",
+      "unit": "mm",
+      "value": [
+        23.086713003859067,
+        418.6842902602476,
+        -125.92514465167422
+      ]
+    },
+    {
+      "coordinate_frame": "head relative to trunk; x anterior-posterior, y proximal-distal, z medial-lateral",
+      "locator": "Table 1, optoelectronic system column",
+      "n": 20,
+      "observation_id": "obs_8b553971a6c4efdbbecc1c18",
+      "profile_id": "palmieri2023_cervical_ROM:healthy_young_adults",
+      "quantity": "active_rom_right_rotation",
+      "source_id": "palmieri2023_cervical_ROM",
+      "stat_type": "mean",
+      "structure_id": "cervical_global",
+      "unit": "deg",
+      "value": 60.4
+    },
+    {
+      "coordinate_frame": "head relative to trunk; x anterior-posterior, y proximal-distal, z medial-lateral",
+      "locator": "Table 1, optoelectronic system column",
+      "n": 20,
+      "observation_id": "obs_eb95821884687666d9a42c82",
+      "profile_id": "palmieri2023_cervical_ROM:healthy_young_adults",
+      "quantity": "active_rom_right_rotation",
+      "source_id": "palmieri2023_cervical_ROM",
+      "stat_type": "sd",
+      "structure_id": "cervical_global",
+      "unit": "deg",
+      "value": 11.6
+    },
+    {
+      "coordinate_frame": "head relative to trunk; x anterior-posterior, y proximal-distal, z medial-lateral",
+      "locator": "Table 1, optoelectronic system column",
+      "n": 20,
+      "observation_id": "obs_28b718d91b01405c5455f15b",
+      "profile_id": "palmieri2023_cervical_ROM:healthy_young_adults",
+      "quantity": "active_rom_left_rotation",
+      "source_id": "palmieri2023_cervical_ROM",
+      "stat_type": "mean",
+      "structure_id": "cervical_global",
+      "unit": "deg",
+      "value": 66
+    },
+    {
+      "coordinate_frame": "head relative to trunk; x anterior-posterior, y proximal-distal, z medial-lateral",
+      "locator": "Table 1, optoelectronic system column",
+      "n": 20,
+      "observation_id": "obs_0f9451f92350c05b5359ee21",
+      "profile_id": "palmieri2023_cervical_ROM:healthy_young_adults",
+      "quantity": "active_rom_left_rotation",
+      "source_id": "palmieri2023_cervical_ROM",
+      "stat_type": "sd",
+      "structure_id": "cervical_global",
+      "unit": "deg",
+      "value": 10
+    },
+    {
+      "coordinate_frame": null,
+      "locator": "Table 3; row Rectus femoris; column 2 (muscle_volume)",
+      "n": 10,
+      "observation_id": "obs_cac62a959c31ceaf6352398e",
+      "profile_id": "charles2019_healthy_adults_right_aggregate",
+      "quantity": "muscle_volume",
+      "source_id": "CHARLES2019_DTI",
+      "stat_type": "mean",
+      "structure_id": "muscle:rectus_femoris",
+      "unit": "cm^3",
+      "value": 249.0
+    },
+    {
+      "coordinate_frame": null,
+      "locator": "Table 3; row Rectus femoris; column 2 (muscle_volume)",
+      "n": 10,
+      "observation_id": "obs_0ef09529edd2feda9ee7a318",
+      "profile_id": "charles2019_healthy_adults_right_aggregate",
+      "quantity": "muscle_volume",
+      "source_id": "CHARLES2019_DTI",
+      "stat_type": "sd",
+      "structure_id": "muscle:rectus_femoris",
+      "unit": "cm^3",
+      "value": 65.0
+    },
+    {
+      "coordinate_frame": null,
+      "locator": "Table 3; row Rectus femoris; column 3 (muscle_length)",
+      "n": 10,
+      "observation_id": "obs_9de9dbda95d03611b2963319",
+      "profile_id": "charles2019_healthy_adults_right_aggregate",
+      "quantity": "muscle_length",
+      "source_id": "CHARLES2019_DTI",
+      "stat_type": "mean",
+      "structure_id": "muscle:rectus_femoris",
+      "unit": "mm",
+      "value": 323.0
+    },
+    {
+      "coordinate_frame": null,
+      "locator": "Table 3; row Rectus femoris; column 3 (muscle_length)",
+      "n": 10,
+      "observation_id": "obs_9b5048679563b33951e9c1b5",
+      "profile_id": "charles2019_healthy_adults_right_aggregate",
+      "quantity": "muscle_length",
+      "source_id": "CHARLES2019_DTI",
+      "stat_type": "sd",
+      "structure_id": "muscle:rectus_femoris",
+      "unit": "mm",
+      "value": 28.0
+    },
+    {
+      "coordinate_frame": null,
+      "locator": "Table 3 Arm proposed",
+      "n": 10,
+      "observation_id": "obs_a67ed481934101db78a6a25c",
+      "profile_id": "KUDZIA_2022_male_proposed",
+      "quantity": "segment_mass",
+      "source_id": "KUDZIA_2022_BSP",
+      "stat_type": "aggregate_mean",
+      "structure_id": "segment:upper_arm_r",
+      "unit": "kg",
+      "value": 2.1
+    },
+    {
+      "coordinate_frame": null,
+      "locator": "Table 3 Arm proposed",
+      "n": 10,
+      "observation_id": "obs_ec9afdecbc371466bd392a6a",
+      "profile_id": "KUDZIA_2022_male_proposed",
+      "quantity": "segment_mass",
+      "source_id": "KUDZIA_2022_BSP",
+      "stat_type": "aggregate_sd",
+      "structure_id": "segment:upper_arm_r",
+      "unit": "kg",
+      "value": 0.2
+    },
+    {
+      "coordinate_frame": null,
+      "locator": "Table 3 Arm proposed",
+      "n": 11,
+      "observation_id": "obs_9d480603e5015a6c2df4df0b",
+      "profile_id": "KUDZIA_2022_female_proposed",
+      "quantity": "segment_mass",
+      "source_id": "KUDZIA_2022_BSP",
+      "stat_type": "aggregate_mean",
+      "structure_id": "segment:upper_arm_r",
+      "unit": "kg",
+      "value": 1.9
+    },
+    {
+      "coordinate_frame": null,
+      "locator": "Table 3 Arm proposed",
+      "n": 11,
+      "observation_id": "obs_f9cdc0e6226365b2d429ef64",
+      "profile_id": "KUDZIA_2022_female_proposed",
+      "quantity": "segment_mass",
+      "source_id": "KUDZIA_2022_BSP",
+      "stat_type": "aggregate_sd",
+      "structure_id": "segment:upper_arm_r",
+      "unit": "kg",
+      "value": 0.2
+    },
+    {
+      "coordinate_frame": null,
+      "locator": "Table 3 Forearm proposed",
+      "n": 10,
+      "observation_id": "obs_74d644676ef21a3390e09ed6",
+      "profile_id": "KUDZIA_2022_male_proposed",
+      "quantity": "segment_mass",
+      "source_id": "KUDZIA_2022_BSP",
+      "stat_type": "aggregate_mean",
+      "structure_id": "segment:forearm_r",
+      "unit": "kg",
+      "value": 1.1
+    },
+    {
+      "coordinate_frame": null,
+      "locator": "Table 3 Forearm proposed",
+      "n": 10,
+      "observation_id": "obs_96496babeacd7118d53be834",
+      "profile_id": "KUDZIA_2022_male_proposed",
+      "quantity": "segment_mass",
+      "source_id": "KUDZIA_2022_BSP",
+      "stat_type": "aggregate_sd",
+      "structure_id": "segment:forearm_r",
+      "unit": "kg",
+      "value": 0.1
+    },
+    {
+      "coordinate_frame": null,
+      "locator": "Table 3 Forearm proposed",
+      "n": 11,
+      "observation_id": "obs_cab6030c17768aea9e0ee3f4",
+      "profile_id": "KUDZIA_2022_female_proposed",
+      "quantity": "segment_mass",
+      "source_id": "KUDZIA_2022_BSP",
+      "stat_type": "aggregate_mean",
+      "structure_id": "segment:forearm_r",
+      "unit": "kg",
+      "value": 0.9
+    },
+    {
+      "coordinate_frame": null,
+      "locator": "Table 3 Forearm proposed",
+      "n": 11,
+      "observation_id": "obs_ebf7b488707b851753ba9621",
+      "profile_id": "KUDZIA_2022_female_proposed",
+      "quantity": "segment_mass",
+      "source_id": "KUDZIA_2022_BSP",
+      "stat_type": "aggregate_sd",
+      "structure_id": "segment:forearm_r",
+      "unit": "kg",
+      "value": 0.2
+    },
+    {
+      "coordinate_frame": "local_segment_com_I_ap",
+      "locator": "Table 4 Arm proposed",
+      "n": 10,
+      "observation_id": "obs_ed89d5f5e4bf5ca3e7039dd8",
+      "profile_id": "KUDZIA_2022_male_proposed",
+      "quantity": "moment_of_inertia_I_ap",
+      "source_id": "KUDZIA_2022_BSP",
+      "stat_type": "aggregate_mean",
+      "structure_id": "segment:upper_arm_r",
+      "unit": "kg*m^2",
+      "value": 0.0156
+    },
+    {
+      "coordinate_frame": "local_segment_com_I_ap",
+      "locator": "Table 4 Arm proposed",
+      "n": 10,
+      "observation_id": "obs_d4971a0aed77e4502a4a5838",
+      "profile_id": "KUDZIA_2022_male_proposed",
+      "quantity": "moment_of_inertia_I_ap",
+      "source_id": "KUDZIA_2022_BSP",
+      "stat_type": "aggregate_sd",
+      "structure_id": "segment:upper_arm_r",
+      "unit": "kg*m^2",
+      "value": 0.0035
+    },
+    {
+      "coordinate_frame": "local_segment_com_I_ap",
+      "locator": "Table 4 Arm proposed",
+      "n": 11,
+      "observation_id": "obs_502ce0e12d40d8870d978817",
+      "profile_id": "KUDZIA_2022_female_proposed",
+      "quantity": "moment_of_inertia_I_ap",
+      "source_id": "KUDZIA_2022_BSP",
+      "stat_type": "aggregate_mean",
+      "structure_id": "segment:upper_arm_r",
+      "unit": "kg*m^2",
+      "value": 0.0138
+    },
+    {
+      "coordinate_frame": "local_segment_com_I_ap",
+      "locator": "Table 4 Arm proposed",
+      "n": 11,
+      "observation_id": "obs_76d44c15c9f415b3194c7c61",
+      "profile_id": "KUDZIA_2022_female_proposed",
+      "quantity": "moment_of_inertia_I_ap",
+      "source_id": "KUDZIA_2022_BSP",
+      "stat_type": "aggregate_sd",
+      "structure_id": "segment:upper_arm_r",
+      "unit": "kg*m^2",
+      "value": 0.0032
+    },
+    {
+      "coordinate_frame": "local_segment_com_I_ap",
+      "locator": "Table 4 Forearm proposed",
+      "n": 10,
+      "observation_id": "obs_dea07a9b52493a6875413200",
+      "profile_id": "KUDZIA_2022_male_proposed",
+      "quantity": "moment_of_inertia_I_ap",
+      "source_id": "KUDZIA_2022_BSP",
+      "stat_type": "aggregate_mean",
+      "structure_id": "segment:forearm_r",
+      "unit": "kg*m^2",
+      "value": 0.0055
+    },
+    {
+      "coordinate_frame": "local_segment_com_I_ap",
+      "locator": "Table 4 Forearm proposed",
+      "n": 10,
+      "observation_id": "obs_5f2f06047854f688c4f93b63",
+      "profile_id": "KUDZIA_2022_male_proposed",
+      "quantity": "moment_of_inertia_I_ap",
+      "source_id": "KUDZIA_2022_BSP",
+      "stat_type": "aggregate_sd",
+      "structure_id": "segment:forearm_r",
+      "unit": "kg*m^2",
+      "value": 0.0012
+    },
+    {
+      "coordinate_frame": "local_segment_com_I_ap",
+      "locator": "Table 4 Forearm proposed",
+      "n": 11,
+      "observation_id": "obs_8438c7834e54fe3f0947dbfd",
+      "profile_id": "KUDZIA_2022_female_proposed",
+      "quantity": "moment_of_inertia_I_ap",
+      "source_id": "KUDZIA_2022_BSP",
+      "stat_type": "aggregate_mean",
+      "structure_id": "segment:forearm_r",
+      "unit": "kg*m^2",
+      "value": 0.0043
+    },
+    {
+      "coordinate_frame": "local_segment_com_I_ap",
+      "locator": "Table 4 Forearm proposed",
+      "n": 11,
+      "observation_id": "obs_1704894c9b53590ea1c058ea",
+      "profile_id": "KUDZIA_2022_female_proposed",
+      "quantity": "moment_of_inertia_I_ap",
+      "source_id": "KUDZIA_2022_BSP",
+      "stat_type": "aggregate_sd",
+      "structure_id": "segment:forearm_r",
+      "unit": "kg*m^2",
+      "value": 0.0015
+    },
+    {
+      "coordinate_frame": "local_segment_com_I_ml",
+      "locator": "Table 4 Arm proposed",
+      "n": 10,
+      "observation_id": "obs_bc1e0404edf1387da1d5b2d9",
+      "profile_id": "KUDZIA_2022_male_proposed",
+      "quantity": "moment_of_inertia_I_ml",
+      "source_id": "KUDZIA_2022_BSP",
+      "stat_type": "aggregate_mean",
+      "structure_id": "segment:upper_arm_r",
+      "unit": "kg*m^2",
+      "value": 0.0148
+    },
+    {
+      "coordinate_frame": "local_segment_com_I_ml",
+      "locator": "Table 4 Arm proposed",
+      "n": 10,
+      "observation_id": "obs_a6f7925605ce6e4d21a6efca",
+      "profile_id": "KUDZIA_2022_male_proposed",
+      "quantity": "moment_of_inertia_I_ml",
+      "source_id": "KUDZIA_2022_BSP",
+      "stat_type": "aggregate_sd",
+      "structure_id": "segment:upper_arm_r",
+      "unit": "kg*m^2",
+      "value": 0.0037
+    },
+    {
+      "coordinate_frame": "local_segment_com_I_ml",
+      "locator": "Table 4 Arm proposed",
+      "n": 11,
+      "observation_id": "obs_3fe499e229eadc0e149dba51",
+      "profile_id": "KUDZIA_2022_female_proposed",
+      "quantity": "moment_of_inertia_I_ml",
+      "source_id": "KUDZIA_2022_BSP",
+      "stat_type": "aggregate_mean",
+      "structure_id": "segment:upper_arm_r",
+      "unit": "kg*m^2",
+      "value": 0.0129
+    },
+    {
+      "coordinate_frame": "local_segment_com_I_ml",
+      "locator": "Table 4 Arm proposed",
+      "n": 11,
+      "observation_id": "obs_ed54f65083230e5ca318a79f",
+      "profile_id": "KUDZIA_2022_female_proposed",
+      "quantity": "moment_of_inertia_I_ml",
+      "source_id": "KUDZIA_2022_BSP",
+      "stat_type": "aggregate_sd",
+      "structure_id": "segment:upper_arm_r",
+      "unit": "kg*m^2",
+      "value": 0.0028
+    },
+    {
+      "coordinate_frame": "local_segment_com_I_ml",
+      "locator": "Table 4 Forearm proposed",
+      "n": 10,
+      "observation_id": "obs_30b21408da0a4880ae347c61",
+      "profile_id": "KUDZIA_2022_male_proposed",
+      "quantity": "moment_of_inertia_I_ml",
+      "source_id": "KUDZIA_2022_BSP",
+      "stat_type": "aggregate_mean",
+      "structure_id": "segment:forearm_r",
+      "unit": "kg*m^2",
+      "value": 0.0055
+    },
+    {
+      "coordinate_frame": "local_segment_com_I_ml",
+      "locator": "Table 4 Forearm proposed",
+      "n": 10,
+      "observation_id": "obs_fd50debd83cb3043c93092de",
+      "profile_id": "KUDZIA_2022_male_proposed",
+      "quantity": "moment_of_inertia_I_ml",
+      "source_id": "KUDZIA_2022_BSP",
+      "stat_type": "aggregate_sd",
+      "structure_id": "segment:forearm_r",
+      "unit": "kg*m^2",
+      "value": 0.0013
+    },
+    {
+      "coordinate_frame": "local_segment_com_I_ml",
+      "locator": "Table 4 Forearm proposed",
+      "n": 11,
+      "observation_id": "obs_a1730a2b123ee15cb5ce7cb8",
+      "profile_id": "KUDZIA_2022_female_proposed",
+      "quantity": "moment_of_inertia_I_ml",
+      "source_id": "KUDZIA_2022_BSP",
+      "stat_type": "aggregate_mean",
+      "structure_id": "segment:forearm_r",
+      "unit": "kg*m^2",
+      "value": 0.0042
+    },
+    {
+      "coordinate_frame": "local_segment_com_I_ml",
+      "locator": "Table 4 Forearm proposed",
+      "n": 11,
+      "observation_id": "obs_9a594b3cd48f3fddf2253b6c",
+      "profile_id": "KUDZIA_2022_female_proposed",
+      "quantity": "moment_of_inertia_I_ml",
+      "source_id": "KUDZIA_2022_BSP",
+      "stat_type": "aggregate_sd",
+      "structure_id": "segment:forearm_r",
+      "unit": "kg*m^2",
+      "value": 0.0015
+    },
+    {
+      "coordinate_frame": "local_segment_com_I_long",
+      "locator": "Table 4 Arm proposed",
+      "n": 10,
+      "observation_id": "obs_4d6cb99b3e84533ec510e462",
+      "profile_id": "KUDZIA_2022_male_proposed",
+      "quantity": "moment_of_inertia_I_long",
+      "source_id": "KUDZIA_2022_BSP",
+      "stat_type": "aggregate_mean",
+      "structure_id": "segment:upper_arm_r",
+      "unit": "kg*m^2",
+      "value": 0.0032
+    },
+    {
+      "coordinate_frame": "local_segment_com_I_long",
+      "locator": "Table 4 Arm proposed",
+      "n": 10,
+      "observation_id": "obs_caeb4c1e3611b4961465c9f3",
+      "profile_id": "KUDZIA_2022_male_proposed",
+      "quantity": "moment_of_inertia_I_long",
+      "source_id": "KUDZIA_2022_BSP",
+      "stat_type": "aggregate_sd",
+      "structure_id": "segment:upper_arm_r",
+      "unit": "kg*m^2",
+      "value": 0.0007
+    },
+    {
+      "coordinate_frame": "local_segment_com_I_long",
+      "locator": "Table 4 Arm proposed",
+      "n": 11,
+      "observation_id": "obs_eddadeb20e7449729826cbd3",
+      "profile_id": "KUDZIA_2022_female_proposed",
+      "quantity": "moment_of_inertia_I_long",
+      "source_id": "KUDZIA_2022_BSP",
+      "stat_type": "aggregate_mean",
+      "structure_id": "segment:upper_arm_r",
+      "unit": "kg*m^2",
+      "value": 0.003
+    },
+    {
+      "coordinate_frame": "local_segment_com_I_long",
+      "locator": "Table 4 Arm proposed",
+      "n": 11,
+      "observation_id": "obs_f49f3c727dd73cd3fbc9f3c6",
+      "profile_id": "KUDZIA_2022_female_proposed",
+      "quantity": "moment_of_inertia_I_long",
+      "source_id": "KUDZIA_2022_BSP",
+      "stat_type": "aggregate_sd",
+      "structure_id": "segment:upper_arm_r",
+      "unit": "kg*m^2",
+      "value": 0.0008
+    },
+    {
+      "coordinate_frame": "local_segment_com_I_long",
+      "locator": "Table 4 Forearm proposed",
+      "n": 10,
+      "observation_id": "obs_3850826b505cf2b6cecdb431",
+      "profile_id": "KUDZIA_2022_male_proposed",
+      "quantity": "moment_of_inertia_I_long",
+      "source_id": "KUDZIA_2022_BSP",
+      "stat_type": "aggregate_mean",
+      "structure_id": "segment:forearm_r",
+      "unit": "kg*m^2",
+      "value": 0.0008
+    },
+    {
+      "coordinate_frame": "local_segment_com_I_long",
+      "locator": "Table 4 Forearm proposed",
+      "n": 10,
+      "observation_id": "obs_f0d8985e3304f83eb620b2b8",
+      "profile_id": "KUDZIA_2022_male_proposed",
+      "quantity": "moment_of_inertia_I_long",
+      "source_id": "KUDZIA_2022_BSP",
+      "stat_type": "aggregate_sd",
+      "structure_id": "segment:forearm_r",
+      "unit": "kg*m^2",
+      "value": 0.0003
+    },
+    {
+      "coordinate_frame": "local_segment_com_I_long",
+      "locator": "Table 4 Forearm proposed",
+      "n": 11,
+      "observation_id": "obs_e3d98df0ee72fb7e55222f3f",
+      "profile_id": "KUDZIA_2022_female_proposed",
+      "quantity": "moment_of_inertia_I_long",
+      "source_id": "KUDZIA_2022_BSP",
+      "stat_type": "aggregate_mean",
+      "structure_id": "segment:forearm_r",
+      "unit": "kg*m^2",
+      "value": 0.0006
+    },
+    {
+      "coordinate_frame": "local_segment_com_I_long",
+      "locator": "Table 4 Forearm proposed",
+      "n": 11,
+      "observation_id": "obs_35494346f1e5af5f32f6b9cb",
+      "profile_id": "KUDZIA_2022_female_proposed",
+      "quantity": "moment_of_inertia_I_long",
+      "source_id": "KUDZIA_2022_BSP",
+      "stat_type": "aggregate_sd",
+      "structure_id": "segment:forearm_r",
+      "unit": "kg*m^2",
+      "value": 0.0002
+    },
+    {
+      "coordinate_frame": "local_segment_longitudinal_proximal_to_distal",
+      "locator": "Table 5 Arm proposed",
+      "n": 10,
+      "observation_id": "obs_e8b8e3b76808a76153d4bec5",
+      "profile_id": "KUDZIA_2022_male_proposed",
+      "quantity": "segment_longitudinal_length",
+      "source_id": "KUDZIA_2022_BSP",
+      "stat_type": "aggregate_mean",
+      "structure_id": "segment:upper_arm_r",
+      "unit": "m",
+      "value": 0.281
+    },
+    {
+      "coordinate_frame": "local_segment_longitudinal_proximal_to_distal",
+      "locator": "Table 5 Arm proposed",
+      "n": 10,
+      "observation_id": "obs_c1c680376c6b8d5d65fb9c06",
+      "profile_id": "KUDZIA_2022_male_proposed",
+      "quantity": "segment_longitudinal_length",
+      "source_id": "KUDZIA_2022_BSP",
+      "stat_type": "aggregate_sd",
+      "structure_id": "segment:upper_arm_r",
+      "unit": "m",
+      "value": 0.02
+    },
+    {
+      "coordinate_frame": "local_segment_longitudinal_proximal_to_distal",
+      "locator": "Table 5 Arm proposed",
+      "n": 11,
+      "observation_id": "obs_3e4715b0753cbfc4384458a7",
+      "profile_id": "KUDZIA_2022_female_proposed",
+      "quantity": "segment_longitudinal_length",
+      "source_id": "KUDZIA_2022_BSP",
+      "stat_type": "aggregate_mean",
+      "structure_id": "segment:upper_arm_r",
+      "unit": "m",
+      "value": 0.29
+    },
+    {
+      "coordinate_frame": "local_segment_longitudinal_proximal_to_distal",
+      "locator": "Table 5 Arm proposed",
+      "n": 11,
+      "observation_id": "obs_fd2ef03f11728a39372b292c",
+      "profile_id": "KUDZIA_2022_female_proposed",
+      "quantity": "segment_longitudinal_length",
+      "source_id": "KUDZIA_2022_BSP",
+      "stat_type": "aggregate_sd",
+      "structure_id": "segment:upper_arm_r",
+      "unit": "m",
+      "value": 0.023
+    },
+    {
+      "coordinate_frame": "local_segment_longitudinal_proximal_to_distal",
+      "locator": "Table 5 Forearm proposed",
+      "n": 10,
+      "observation_id": "obs_75b8eee3ae80998616ddd2b2",
+      "profile_id": "KUDZIA_2022_male_proposed",
+      "quantity": "segment_longitudinal_length",
+      "source_id": "KUDZIA_2022_BSP",
+      "stat_type": "aggregate_mean",
+      "structure_id": "segment:forearm_r",
+      "unit": "m",
+      "value": 0.257
+    },
+    {
+      "coordinate_frame": "local_segment_longitudinal_proximal_to_distal",
+      "locator": "Table 5 Forearm proposed",
+      "n": 10,
+      "observation_id": "obs_b336a83aebc38015a3b6c8cd",
+      "profile_id": "KUDZIA_2022_male_proposed",
+      "quantity": "segment_longitudinal_length",
+      "source_id": "KUDZIA_2022_BSP",
+      "stat_type": "aggregate_sd",
+      "structure_id": "segment:forearm_r",
+      "unit": "m",
+      "value": 0.009
+    },
+    {
+      "coordinate_frame": "local_segment_longitudinal_proximal_to_distal",
+      "locator": "Table 5 Forearm proposed",
+      "n": 11,
+      "observation_id": "obs_4b2ca784086a8c5d4bb27f02",
+      "profile_id": "KUDZIA_2022_female_proposed",
+      "quantity": "segment_longitudinal_length",
+      "source_id": "KUDZIA_2022_BSP",
+      "stat_type": "aggregate_mean",
+      "structure_id": "segment:forearm_r",
+      "unit": "m",
+      "value": 0.248
+    },
+    {
+      "coordinate_frame": "local_segment_longitudinal_proximal_to_distal",
+      "locator": "Table 5 Forearm proposed",
+      "n": 11,
+      "observation_id": "obs_848eae35fe33991f2a37bb43",
+      "profile_id": "KUDZIA_2022_female_proposed",
+      "quantity": "segment_longitudinal_length",
+      "source_id": "KUDZIA_2022_BSP",
+      "stat_type": "aggregate_sd",
+      "structure_id": "segment:forearm_r",
+      "unit": "m",
+      "value": 0.025
+    },
+    {
+      "coordinate_frame": "local_segment_longitudinal_proximal_to_distal",
+      "locator": "Table 6 Arm proposed",
+      "n": 10,
+      "observation_id": "obs_76eb96fdc1eaa6ab6240530e",
+      "profile_id": "KUDZIA_2022_male_proposed",
+      "quantity": "proximal_com_fraction",
+      "source_id": "KUDZIA_2022_BSP",
+      "stat_type": "aggregate_mean",
+      "structure_id": "segment:upper_arm_r",
+      "unit": "1",
+      "value": 0.419
+    },
+    {
+      "coordinate_frame": "local_segment_longitudinal_proximal_to_distal",
+      "locator": "Table 6 Arm proposed",
+      "n": 10,
+      "observation_id": "obs_8df7d0a7ab1f0ca9ea90be41",
+      "profile_id": "KUDZIA_2022_male_proposed",
+      "quantity": "proximal_com_fraction",
+      "source_id": "KUDZIA_2022_BSP",
+      "stat_type": "aggregate_sd",
+      "structure_id": "segment:upper_arm_r",
+      "unit": "1",
+      "value": 0.014
+    },
+    {
+      "coordinate_frame": "local_segment_longitudinal_proximal_to_distal",
+      "locator": "Table 6 Arm proposed",
+      "n": 11,
+      "observation_id": "obs_ec458c840602778cf6a32f58",
+      "profile_id": "KUDZIA_2022_female_proposed",
+      "quantity": "proximal_com_fraction",
+      "source_id": "KUDZIA_2022_BSP",
+      "stat_type": "aggregate_mean",
+      "structure_id": "segment:upper_arm_r",
+      "unit": "1",
+      "value": 0.409
+    },
+    {
+      "coordinate_frame": "local_segment_longitudinal_proximal_to_distal",
+      "locator": "Table 6 Arm proposed",
+      "n": 11,
+      "observation_id": "obs_e203eb2cccef89e8dc59c260",
+      "profile_id": "KUDZIA_2022_female_proposed",
+      "quantity": "proximal_com_fraction",
+      "source_id": "KUDZIA_2022_BSP",
+      "stat_type": "aggregate_sd",
+      "structure_id": "segment:upper_arm_r",
+      "unit": "1",
+      "value": 0.01
+    },
+    {
+      "coordinate_frame": "local_segment_longitudinal_proximal_to_distal",
+      "locator": "Table 6 Forearm proposed",
+      "n": 10,
+      "observation_id": "obs_ccc70805c639957848390833",
+      "profile_id": "KUDZIA_2022_male_proposed",
+      "quantity": "proximal_com_fraction",
+      "source_id": "KUDZIA_2022_BSP",
+      "stat_type": "aggregate_mean",
+      "structure_id": "segment:forearm_r",
+      "unit": "1",
+      "value": 0.412
+    },
+    {
+      "coordinate_frame": "local_segment_longitudinal_proximal_to_distal",
+      "locator": "Table 6 Forearm proposed",
+      "n": 10,
+      "observation_id": "obs_5479198241920ef6789af527",
+      "profile_id": "KUDZIA_2022_male_proposed",
+      "quantity": "proximal_com_fraction",
+      "source_id": "KUDZIA_2022_BSP",
+      "stat_type": "aggregate_sd",
+      "structure_id": "segment:forearm_r",
+      "unit": "1",
+      "value": 0.016
+    },
+    {
+      "coordinate_frame": "local_segment_longitudinal_proximal_to_distal",
+      "locator": "Table 6 Forearm proposed",
+      "n": 11,
+      "observation_id": "obs_6c74d5647d3777a96d0e015b",
+      "profile_id": "KUDZIA_2022_female_proposed",
+      "quantity": "proximal_com_fraction",
+      "source_id": "KUDZIA_2022_BSP",
+      "stat_type": "aggregate_mean",
+      "structure_id": "segment:forearm_r",
+      "unit": "1",
+      "value": 0.427
+    },
+    {
+      "coordinate_frame": "local_segment_longitudinal_proximal_to_distal",
+      "locator": "Table 6 Forearm proposed",
+      "n": 11,
+      "observation_id": "obs_415ee77330df4c38964adf6e",
+      "profile_id": "KUDZIA_2022_female_proposed",
+      "quantity": "proximal_com_fraction",
+      "source_id": "KUDZIA_2022_BSP",
+      "stat_type": "aggregate_sd",
+      "structure_id": "segment:forearm_r",
+      "unit": "1",
+      "value": 0.015
+    }
+  ],
+  "boneCorrelations": [
+    {
+      "n": 448,
+      "pearson_r": 0.6438840845001889,
+      "profile_id": "BERTSATOS2025_humerus_left",
+      "quantity_a": "Max Distance",
+      "quantity_b": "Area 50%",
+      "source_id": "BERTSATOS2025_CSG",
+      "structure_id": "humerus_left"
+    },
+    {
+      "n": 464,
+      "pearson_r": 0.6647776900844108,
+      "profile_id": "BERTSATOS2025_humerus_right",
+      "quantity_a": "Max Distance",
+      "quantity_b": "Area 50%",
+      "source_id": "BERTSATOS2025_CSG",
+      "structure_id": "humerus_right"
+    },
+    {
+      "n": 434,
+      "pearson_r": 0.7361072969583208,
+      "profile_id": "BERTSATOS2025_ulna_left",
+      "quantity_a": "Max Distance",
+      "quantity_b": "Area 50%",
+      "source_id": "BERTSATOS2025_CSG",
+      "structure_id": "ulna_left"
+    },
+    {
+      "n": 427,
+      "pearson_r": 0.7234461907630639,
+      "profile_id": "BERTSATOS2025_ulna_right",
+      "quantity_a": "Max Distance",
+      "quantity_b": "Area 50%",
+      "source_id": "BERTSATOS2025_CSG",
+      "structure_id": "ulna_right"
+    }
+  ],
+  "derived": {
+    "female": {
+      "dimensions": [
+        "stature",
+        "span",
+        "biacromialbreadth",
+        "bideltoidbreadth",
+        "acromionradialelength",
+        "radialestylionlength"
+      ],
+      "heightQuantiles": [
+        "obs_e233727de987cdccac0adf0d",
+        "obs_d1c3733eefe8d7596f325256"
+      ],
+      "profile": "ANSURII_female",
+      "source": "USARMY_ANSURII_2012",
+      "table": "frentes/antropometria/joint_distributions.json#absolute",
+      "transform": "subset; mm / 1000; Pearson unchanged"
+    },
+    "male": {
+      "dimensions": [
+        "stature",
+        "span",
+        "biacromialbreadth",
+        "bideltoidbreadth",
+        "acromionradialelength",
+        "radialestylionlength"
+      ],
+      "heightQuantiles": [
+        "obs_2b927e53a1bc1c3c4af859f5",
+        "obs_501f3805322dc166f287b6e2"
+      ],
+      "profile": "ANSURII_male",
+      "source": "USARMY_ANSURII_2012",
+      "table": "frentes/antropometria/joint_distributions.json#absolute",
+      "transform": "subset; mm / 1000; Pearson unchanged"
+    }
+  },
+  "individualMeasurements": [],
+  "model": [
+    {
+      "coordinate_frame": "",
+      "locator": "blob 2ff458149668bb2f0de24572f80658f8dd9db1d9, Thelen2003Muscle[@name='TRIlong']/max_isometric_force",
+      "n": null,
+      "observation_id": "obs_e339bb80e21dd832f8f9a9a5",
+      "profile_id": "arm26-model",
+      "quantity": "max_isometric_force",
+      "source_id": "opensim-arm26",
+      "stat_type": "model_config",
+      "structure_id": "trilong",
+      "unit": "N",
+      "value": 798.52
+    },
+    {
+      "coordinate_frame": "",
+      "locator": "blob 2ff458149668bb2f0de24572f80658f8dd9db1d9, Thelen2003Muscle[@name='TRIlong']/optimal_fiber_length",
+      "n": null,
+      "observation_id": "obs_078811d458f87160c0b65ebb",
+      "profile_id": "arm26-model",
+      "quantity": "optimal_fiber_length",
+      "source_id": "opensim-arm26",
+      "stat_type": "model_config",
+      "structure_id": "trilong",
+      "unit": "m",
+      "value": 0.134
+    },
+    {
+      "coordinate_frame": "",
+      "locator": "blob 2ff458149668bb2f0de24572f80658f8dd9db1d9, Thelen2003Muscle[@name='TRIlong']/tendon_slack_length",
+      "n": null,
+      "observation_id": "obs_c27338ee9654cac8b047f19f",
+      "profile_id": "arm26-model",
+      "quantity": "tendon_slack_length",
+      "source_id": "opensim-arm26",
+      "stat_type": "model_config",
+      "structure_id": "trilong",
+      "unit": "m",
+      "value": 0.143
+    },
+    {
+      "coordinate_frame": "",
+      "locator": "blob 2ff458149668bb2f0de24572f80658f8dd9db1d9, Thelen2003Muscle[@name='TRIlong']/pennation_angle_at_optimal",
+      "n": null,
+      "observation_id": "obs_0f12a2019134d20c61e3e46e",
+      "profile_id": "arm26-model",
+      "quantity": "pennation_angle_at_optimal",
+      "source_id": "opensim-arm26",
+      "stat_type": "model_config",
+      "structure_id": "trilong",
+      "unit": "rad",
+      "value": 0.20943951
+    },
+    {
+      "coordinate_frame": "",
+      "locator": "blob 2ff458149668bb2f0de24572f80658f8dd9db1d9, Thelen2003Muscle[@name='TRIlong']/max_contraction_velocity",
+      "n": null,
+      "observation_id": "obs_3c6a2ff25a22b20d6c206de0",
+      "profile_id": "arm26-model",
+      "quantity": "max_contraction_velocity",
+      "source_id": "opensim-arm26",
+      "stat_type": "model_config",
+      "structure_id": "trilong",
+      "unit": "optimal_fiber_length/s",
+      "value": 10
+    },
+    {
+      "coordinate_frame": "arm26-model:/bodyset/base",
+      "locator": "blob 2ff458149668bb2f0de24572f80658f8dd9db1d9, Thelen2003Muscle[@name='TRIlong']/GeometryPath/PathPointSet/PathPoint[@name='TRIlong-P1']/location",
+      "n": null,
+      "observation_id": "obs_41bd09fc1ee642b9545bc8d9",
+      "profile_id": "arm26-model",
+      "quantity": "model_path_origin_xyz",
+      "source_id": "opensim-arm26",
+      "stat_type": "model_config",
+      "structure_id": "trilong",
+      "unit": "m",
+      "value": [
+        -0.05365,
+        -0.01373,
+        0.14723
+      ]
+    },
+    {
+      "coordinate_frame": "arm26-model:/bodyset/r_humerus",
+      "locator": "blob 2ff458149668bb2f0de24572f80658f8dd9db1d9, Thelen2003Muscle[@name='TRIlong']/GeometryPath/PathPointSet/PathPoint[@name='TRIlong-P2']/location",
+      "n": null,
+      "observation_id": "obs_ec004f434c93d1301326da48",
+      "profile_id": "arm26-model",
+      "quantity": "model_path_via_xyz",
+      "source_id": "opensim-arm26",
+      "stat_type": "model_config",
+      "structure_id": "trilong",
+      "unit": "m",
+      "value": [
+        -0.02714,
+        -0.11441,
+        -0.00664
+      ]
+    },
+    {
+      "coordinate_frame": "arm26-model:/bodyset/r_humerus",
+      "locator": "blob 2ff458149668bb2f0de24572f80658f8dd9db1d9, Thelen2003Muscle[@name='TRIlong']/GeometryPath/PathPointSet/PathPoint[@name='TRIlong-P3']/location",
+      "n": null,
+      "observation_id": "obs_88e7ff34ed5bda38914565cc",
+      "profile_id": "arm26-model",
+      "quantity": "model_path_via_xyz",
+      "source_id": "opensim-arm26",
+      "stat_type": "model_config",
+      "structure_id": "trilong",
+      "unit": "m",
+      "value": [
+        -0.03184,
+        -0.22637,
+        -0.01217
+      ]
+    },
+    {
+      "coordinate_frame": "arm26-model:/bodyset/r_humerus",
+      "locator": "blob 2ff458149668bb2f0de24572f80658f8dd9db1d9, Thelen2003Muscle[@name='TRIlong']/GeometryPath/PathPointSet/PathPoint[@name='TRIlong-P4']/location",
+      "n": null,
+      "observation_id": "obs_c238200b2e346c159239438d",
+      "profile_id": "arm26-model",
+      "quantity": "model_path_via_xyz",
+      "source_id": "opensim-arm26",
+      "stat_type": "model_config",
+      "structure_id": "trilong",
+      "unit": "m",
+      "value": [
+        -0.01743,
+        -0.26757,
+        -0.01208
+      ]
+    },
+    {
+      "coordinate_frame": "arm26-model:/bodyset/r_ulna_radius_hand",
+      "locator": "blob 2ff458149668bb2f0de24572f80658f8dd9db1d9, Thelen2003Muscle[@name='TRIlong']/GeometryPath/PathPointSet/PathPoint[@name='TRIlong-P5']/location",
+      "n": null,
+      "observation_id": "obs_75b458fd5cab5fda01482785",
+      "profile_id": "arm26-model",
+      "quantity": "model_path_insertion_xyz",
+      "source_id": "opensim-arm26",
+      "stat_type": "model_config",
+      "structure_id": "trilong",
+      "unit": "m",
+      "value": [
+        -0.0219,
+        0.01046,
+        -0.00078
+      ]
+    },
+    {
+      "coordinate_frame": "",
+      "locator": "blob 2ff458149668bb2f0de24572f80658f8dd9db1d9, Thelen2003Muscle[@name='BIClong']/max_isometric_force",
+      "n": null,
+      "observation_id": "obs_55872176bcfe98019fccec7b",
+      "profile_id": "arm26-model",
+      "quantity": "max_isometric_force",
+      "source_id": "opensim-arm26",
+      "stat_type": "model_config",
+      "structure_id": "biclong",
+      "unit": "N",
+      "value": 624.3
+    },
+    {
+      "coordinate_frame": "",
+      "locator": "blob 2ff458149668bb2f0de24572f80658f8dd9db1d9, Thelen2003Muscle[@name='BIClong']/optimal_fiber_length",
+      "n": null,
+      "observation_id": "obs_805189993280b528977e6d53",
+      "profile_id": "arm26-model",
+      "quantity": "optimal_fiber_length",
+      "source_id": "opensim-arm26",
+      "stat_type": "model_config",
+      "structure_id": "biclong",
+      "unit": "m",
+      "value": 0.1157
+    },
+    {
+      "coordinate_frame": "",
+      "locator": "blob 2ff458149668bb2f0de24572f80658f8dd9db1d9, Thelen2003Muscle[@name='BIClong']/tendon_slack_length",
+      "n": null,
+      "observation_id": "obs_252990e53ee2cea6651696db",
+      "profile_id": "arm26-model",
+      "quantity": "tendon_slack_length",
+      "source_id": "opensim-arm26",
+      "stat_type": "model_config",
+      "structure_id": "biclong",
+      "unit": "m",
+      "value": 0.2723
+    },
+    {
+      "coordinate_frame": "",
+      "locator": "blob 2ff458149668bb2f0de24572f80658f8dd9db1d9, Thelen2003Muscle[@name='BIClong']/pennation_angle_at_optimal",
+      "n": null,
+      "observation_id": "obs_86152bc142d7acaa5f14c550",
+      "profile_id": "arm26-model",
+      "quantity": "pennation_angle_at_optimal",
+      "source_id": "opensim-arm26",
+      "stat_type": "model_config",
+      "structure_id": "biclong",
+      "unit": "rad",
+      "value": 0
+    },
+    {
+      "coordinate_frame": "",
+      "locator": "blob 2ff458149668bb2f0de24572f80658f8dd9db1d9, Thelen2003Muscle[@name='BIClong']/max_contraction_velocity",
+      "n": null,
+      "observation_id": "obs_1e1bc594c95bec560fc69b3e",
+      "profile_id": "arm26-model",
+      "quantity": "max_contraction_velocity",
+      "source_id": "opensim-arm26",
+      "stat_type": "model_config",
+      "structure_id": "biclong",
+      "unit": "optimal_fiber_length/s",
+      "value": 10
+    },
+    {
+      "coordinate_frame": "arm26-model:/bodyset/base",
+      "locator": "blob 2ff458149668bb2f0de24572f80658f8dd9db1d9, Thelen2003Muscle[@name='BIClong']/GeometryPath/PathPointSet/PathPoint[@name='BIClong-P1']/location",
+      "n": null,
+      "observation_id": "obs_1d5f2612d9a3abc337820187",
+      "profile_id": "arm26-model",
+      "quantity": "model_path_origin_xyz",
+      "source_id": "opensim-arm26",
+      "stat_type": "model_config",
+      "structure_id": "biclong",
+      "unit": "m",
+      "value": [
+        -0.039235,
+        0.00347,
+        0.14795
+      ]
+    },
+    {
+      "coordinate_frame": "arm26-model:/bodyset/base",
+      "locator": "blob 2ff458149668bb2f0de24572f80658f8dd9db1d9, Thelen2003Muscle[@name='BIClong']/GeometryPath/PathPointSet/PathPoint[@name='BIClong-P2']/location",
+      "n": null,
+      "observation_id": "obs_21cddf0ebfdb07b09dc7f63c",
+      "profile_id": "arm26-model",
+      "quantity": "model_path_via_xyz",
+      "source_id": "opensim-arm26",
+      "stat_type": "model_config",
+      "structure_id": "biclong",
+      "unit": "m",
+      "value": [
+        -0.028945,
+        0.01391,
+        0.15639
+      ]
+    },
+    {
+      "coordinate_frame": "arm26-model:/bodyset/r_humerus",
+      "locator": "blob 2ff458149668bb2f0de24572f80658f8dd9db1d9, Thelen2003Muscle[@name='BIClong']/GeometryPath/PathPointSet/PathPoint[@name='BIClong-P3']/location",
+      "n": null,
+      "observation_id": "obs_28f0d4bd670a898538e99b0f",
+      "profile_id": "arm26-model",
+      "quantity": "model_path_via_xyz",
+      "source_id": "opensim-arm26",
+      "stat_type": "model_config",
+      "structure_id": "biclong",
+      "unit": "m",
+      "value": [
+        0.02131,
+        0.01793,
+        0.01028
+      ]
+    },
+    {
+      "coordinate_frame": "arm26-model:/bodyset/r_humerus",
+      "locator": "blob 2ff458149668bb2f0de24572f80658f8dd9db1d9, Thelen2003Muscle[@name='BIClong']/GeometryPath/PathPointSet/PathPoint[@name='BIClong-P4']/location",
+      "n": null,
+      "observation_id": "obs_4a880d5af993ac8a64667db6",
+      "profile_id": "arm26-model",
+      "quantity": "model_path_via_xyz",
+      "source_id": "opensim-arm26",
+      "stat_type": "model_config",
+      "structure_id": "biclong",
+      "unit": "m",
+      "value": [
+        0.02378,
+        -0.00511,
+        0.01201
+      ]
+    },
+    {
+      "coordinate_frame": "arm26-model:/bodyset/r_humerus",
+      "locator": "blob 2ff458149668bb2f0de24572f80658f8dd9db1d9, Thelen2003Muscle[@name='BIClong']/GeometryPath/PathPointSet/PathPoint[@name='BIClong-P5']/location",
+      "n": null,
+      "observation_id": "obs_abf607c9449c77293e35a5b3",
+      "profile_id": "arm26-model",
+      "quantity": "model_path_via_xyz",
+      "source_id": "opensim-arm26",
+      "stat_type": "model_config",
+      "structure_id": "biclong",
+      "unit": "m",
+      "value": [
+        0.01345,
+        -0.02827,
+        0.00136
+      ]
+    },
+    {
+      "coordinate_frame": "arm26-model:/bodyset/r_humerus",
+      "locator": "blob 2ff458149668bb2f0de24572f80658f8dd9db1d9, Thelen2003Muscle[@name='BIClong']/GeometryPath/PathPointSet/PathPoint[@name='BIClong-P6']/location",
+      "n": null,
+      "observation_id": "obs_3634aefa00176dff86aa4d3b",
+      "profile_id": "arm26-model",
+      "quantity": "model_path_via_xyz",
+      "source_id": "opensim-arm26",
+      "stat_type": "model_config",
+      "structure_id": "biclong",
+      "unit": "m",
+      "value": [
+        0.01068,
+        -0.07736,
+        -0.00165
+      ]
+    },
+    {
+      "coordinate_frame": "arm26-model:/bodyset/r_humerus",
+      "locator": "blob 2ff458149668bb2f0de24572f80658f8dd9db1d9, Thelen2003Muscle[@name='BIClong']/GeometryPath/PathPointSet/PathPoint[@name='BIClong-P7']/location",
+      "n": null,
+      "observation_id": "obs_aa13f9d0eb6a3bd0fce60754",
+      "profile_id": "arm26-model",
+      "quantity": "model_path_via_xyz",
+      "source_id": "opensim-arm26",
+      "stat_type": "model_config",
+      "structure_id": "biclong",
+      "unit": "m",
+      "value": [
+        0.01703,
+        -0.12125,
+        0.00024
+      ]
+    },
+    {
+      "coordinate_frame": "arm26-model:/bodyset/r_humerus",
+      "locator": "blob 2ff458149668bb2f0de24572f80658f8dd9db1d9, Thelen2003Muscle[@name='BIClong']/GeometryPath/PathPointSet/PathPoint[@name='BIClong-P8']/location",
+      "n": null,
+      "observation_id": "obs_a485ecd36c02289b3ed6be7d",
+      "profile_id": "arm26-model",
+      "quantity": "model_path_via_xyz",
+      "source_id": "opensim-arm26",
+      "stat_type": "model_config",
+      "structure_id": "biclong",
+      "unit": "m",
+      "value": [
+        0.0228,
+        -0.1754,
+        -0.0063
+      ]
+    },
+    {
+      "coordinate_frame": "arm26-model:/bodyset/r_ulna_radius_hand",
+      "locator": "blob 2ff458149668bb2f0de24572f80658f8dd9db1d9, Thelen2003Muscle[@name='BIClong']/GeometryPath/PathPointSet/PathPoint[@name='BIClong-P9']/location",
+      "n": null,
+      "observation_id": "obs_edaa1e0526ab66568a588485",
+      "profile_id": "arm26-model",
+      "quantity": "model_path_insertion_xyz",
+      "source_id": "opensim-arm26",
+      "stat_type": "model_config",
+      "structure_id": "biclong",
+      "unit": "m",
+      "value": [
+        0.00751,
+        -0.04839,
+        0.02179
+      ]
+    },
+    {
+      "coordinate_frame": "",
+      "locator": "Table 1, Deltoideus anterior, column 2",
+      "n": null,
+      "observation_id": "obs_eea3a17b8d33bfb89205e059",
+      "profile_id": "seth2019-shoulder-model",
+      "quantity": "max_isometric_force",
+      "source_id": "seth2019-table1",
+      "stat_type": "model_config",
+      "structure_id": "deltoideus_anterior",
+      "unit": "N",
+      "value": 707.7
+    },
+    {
+      "coordinate_frame": "",
+      "locator": "Table 1, Deltoideus anterior, column 3",
+      "n": null,
+      "observation_id": "obs_2697aa499462d11a83e6c9a8",
+      "profile_id": "seth2019-shoulder-model",
+      "quantity": "optimal_fiber_length",
+      "source_id": "seth2019-table1",
+      "stat_type": "model_config",
+      "structure_id": "deltoideus_anterior",
+      "unit": "m",
+      "value": 0.094
+    },
+    {
+      "coordinate_frame": "",
+      "locator": "Table 1, Deltoideus anterior, column 4",
+      "n": null,
+      "observation_id": "obs_6e3ccc900d87199a677134ac",
+      "profile_id": "seth2019-shoulder-model",
+      "quantity": "tendon_slack_length",
+      "source_id": "seth2019-table1",
+      "stat_type": "model_config",
+      "structure_id": "deltoideus_anterior",
+      "unit": "m",
+      "value": 0.088
+    },
+    {
+      "coordinate_frame": "",
+      "locator": "Table 1, Deltoideus anterior, column 5",
+      "n": null,
+      "observation_id": "obs_36fe74e6070e531807615a6c",
+      "profile_id": "seth2019-shoulder-model",
+      "quantity": "pennation_angle_at_optimal",
+      "source_id": "seth2019-table1",
+      "stat_type": "model_config",
+      "structure_id": "deltoideus_anterior",
+      "unit": "deg",
+      "value": 5
+    },
+    {
+      "coordinate_frame": "",
+      "locator": "Table 1, Deltoideus middle, column 2",
+      "n": null,
+      "observation_id": "obs_de0dad9785bd1e69f91eb81c",
+      "profile_id": "seth2019-shoulder-model",
+      "quantity": "max_isometric_force",
+      "source_id": "seth2019-table1",
+      "stat_type": "model_config",
+      "structure_id": "deltoideus_middle",
+      "unit": "N",
+      "value": 2597.8
+    },
+    {
+      "coordinate_frame": "",
+      "locator": "Table 1, Deltoideus middle, column 3",
+      "n": null,
+      "observation_id": "obs_ac735f54890e7c9e9f7825ad",
+      "profile_id": "seth2019-shoulder-model",
+      "quantity": "optimal_fiber_length",
+      "source_id": "seth2019-table1",
+      "stat_type": "model_config",
+      "structure_id": "deltoideus_middle",
+      "unit": "m",
+      "value": 0.0748
+    },
+    {
+      "coordinate_frame": "",
+      "locator": "Table 1, Deltoideus middle, column 4",
+      "n": null,
+      "observation_id": "obs_66eb182967f216cbaeefe5fc",
+      "profile_id": "seth2019-shoulder-model",
+      "quantity": "tendon_slack_length",
+      "source_id": "seth2019-table1",
+      "stat_type": "model_config",
+      "structure_id": "deltoideus_middle",
+      "unit": "m",
+      "value": 0.064
+    },
+    {
+      "coordinate_frame": "",
+      "locator": "Table 1, Deltoideus middle, column 5",
+      "n": null,
+      "observation_id": "obs_e089e7dd10a9fb038b073d6e",
+      "profile_id": "seth2019-shoulder-model",
+      "quantity": "pennation_angle_at_optimal",
+      "source_id": "seth2019-table1",
+      "stat_type": "model_config",
+      "structure_id": "deltoideus_middle",
+      "unit": "deg",
+      "value": 5
+    },
+    {
+      "coordinate_frame": "",
+      "locator": "Table 1, Deltoideus posterior, column 2",
+      "n": null,
+      "observation_id": "obs_3b3aa37e0046910fb0689ed0",
+      "profile_id": "seth2019-shoulder-model",
+      "quantity": "max_isometric_force",
+      "source_id": "seth2019-table1",
+      "stat_type": "model_config",
+      "structure_id": "deltoideus_posterior",
+      "unit": "N",
+      "value": 1324.4
+    },
+    {
+      "coordinate_frame": "",
+      "locator": "Table 1, Deltoideus posterior, column 3",
+      "n": null,
+      "observation_id": "obs_e8dbfcab12d945bd3458b06c",
+      "profile_id": "seth2019-shoulder-model",
+      "quantity": "optimal_fiber_length",
+      "source_id": "seth2019-table1",
+      "stat_type": "model_config",
+      "structure_id": "deltoideus_posterior",
+      "unit": "m",
+      "value": 0.0949
+    },
+    {
+      "coordinate_frame": "",
+      "locator": "Table 1, Deltoideus posterior, column 4",
+      "n": null,
+      "observation_id": "obs_115727842de9d0aab8bb3d04",
+      "profile_id": "seth2019-shoulder-model",
+      "quantity": "tendon_slack_length",
+      "source_id": "seth2019-table1",
+      "stat_type": "model_config",
+      "structure_id": "deltoideus_posterior",
+      "unit": "m",
+      "value": 0.076
+    },
+    {
+      "coordinate_frame": "",
+      "locator": "Table 1, Deltoideus posterior, column 5",
+      "n": null,
+      "observation_id": "obs_e2afb838c79766f8813df9f5",
+      "profile_id": "seth2019-shoulder-model",
+      "quantity": "pennation_angle_at_optimal",
+      "source_id": "seth2019-table1",
+      "stat_type": "model_config",
+      "structure_id": "deltoideus_posterior",
+      "unit": "deg",
+      "value": 5
+    },
+    {
+      "coordinate_frame": "",
+      "locator": "Table 1, Pectoralis Major clavicle, column 2",
+      "n": null,
+      "observation_id": "obs_0de5201aa583d9f54fbb3e93",
+      "profile_id": "seth2019-shoulder-model",
+      "quantity": "max_isometric_force",
+      "source_id": "seth2019-table1",
+      "stat_type": "model_config",
+      "structure_id": "pectoralis_major_clavicle",
+      "unit": "N",
+      "value": 408.8
+    },
+    {
+      "coordinate_frame": "",
+      "locator": "Table 1, Pectoralis Major clavicle, column 3",
+      "n": null,
+      "observation_id": "obs_a64b31f84aabc9f4c2755349",
+      "profile_id": "seth2019-shoulder-model",
+      "quantity": "optimal_fiber_length",
+      "source_id": "seth2019-table1",
+      "stat_type": "model_config",
+      "structure_id": "pectoralis_major_clavicle",
+      "unit": "m",
+      "value": 0.1087
+    },
+    {
+      "coordinate_frame": "",
+      "locator": "Table 1, Pectoralis Major clavicle, column 4",
+      "n": null,
+      "observation_id": "obs_5f7f51303b1d43ea34eb19be",
+      "profile_id": "seth2019-shoulder-model",
+      "quantity": "tendon_slack_length",
+      "source_id": "seth2019-table1",
+      "stat_type": "model_config",
+      "structure_id": "pectoralis_major_clavicle",
+      "unit": "m",
+      "value": 0.014
+    },
+    {
+      "coordinate_frame": "",
+      "locator": "Table 1, Pectoralis Major clavicle, column 5",
+      "n": null,
+      "observation_id": "obs_c9255e3c8b06f5501b0824aa",
+      "profile_id": "seth2019-shoulder-model",
+      "quantity": "pennation_angle_at_optimal",
+      "source_id": "seth2019-table1",
+      "stat_type": "model_config",
+      "structure_id": "pectoralis_major_clavicle",
+      "unit": "deg",
+      "value": 0
+    }
+  ],
+  "modelJoints": [
+    {
+      "axes": [
+        {
+          "axis": [
+            -0.05889802,
+            0.0023,
+            0.99826136
+          ],
+          "coordinates": [
+            "r_shoulder_elev"
+          ],
+          "mapping": {
+            "coefficients": [
+              1.0,
+              0.0
+            ],
+            "type": "LinearFunction"
+          },
+          "name": "rotation1",
+          "output_unit": "rad"
+        },
+        {
+          "axis": [
+            0.0,
+            1.0,
+            0.0
+          ],
+          "coordinates": [],
+          "mapping": {
+            "type": "Constant",
+            "value": 0.0
+          },
+          "name": "rotation2",
+          "output_unit": "rad"
+        },
+        {
+          "axis": [
+            0.99826136,
+            -0.0,
+            0.05889802
+          ],
+          "coordinates": [],
+          "mapping": {
+            "type": "Constant",
+            "value": 0.0
+          },
+          "name": "rotation3",
+          "output_unit": "rad"
+        },
+        {
+          "axis": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "coordinates": [],
+          "mapping": {
+            "type": "Constant",
+            "value": 0.0
+          },
+          "name": "translation1",
+          "output_unit": "m"
+        },
+        {
+          "axis": [
+            0.0,
+            1.0,
+            0.0
+          ],
+          "coordinates": [],
+          "mapping": {
+            "type": "Constant",
+            "value": 0.0
+          },
+          "name": "translation2",
+          "output_unit": "m"
+        },
+        {
+          "axis": [
+            0.0,
+            0.0,
+            1.0
+          ],
+          "coordinates": [],
+          "mapping": {
+            "type": "Constant",
+            "value": 0.0
+          },
+          "name": "translation3",
+          "output_unit": "m"
+        }
+      ],
+      "child_frame": "r_humerus_offset",
+      "coordinates": [
+        {
+          "clamped": false,
+          "coordinate": "r_shoulder_elev",
+          "default_speed_value": 0.0,
+          "default_value": 0.0,
+          "dependent": false,
+          "locked": false,
+          "motion": [
+            "rad"
+          ],
+          "range": [
+            -1.57079633,
+            3.14159265
+          ],
+          "unit": "rad"
+        }
+      ],
+      "frames": {
+        "base_offset": {
+          "orientation_bodyfixed_XYZ_rad": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "socket_parent": "/bodyset/base",
+          "translation_m": [
+            -0.017545,
+            -0.007,
+            0.17
+          ]
+        },
+        "r_humerus_offset": {
+          "orientation_bodyfixed_XYZ_rad": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "socket_parent": "/bodyset/r_humerus",
+          "translation_m": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      },
+      "joint_id": "opensim_arm26:r_shoulder",
+      "joint_type": "CustomJoint",
+      "name": "r_shoulder",
+      "parent_frame": "base_offset",
+      "profile_id": "opensim_arm26",
+      "region": "shoulder"
+    },
+    {
+      "axes": [
+        {
+          "axis": [
+            0.04940001,
+            0.03660001,
+            0.99810825
+          ],
+          "coordinates": [
+            "r_elbow_flex"
+          ],
+          "mapping": {
+            "coefficients": [
+              1.0,
+              0.0
+            ],
+            "type": "LinearFunction"
+          },
+          "name": "rotation1",
+          "output_unit": "rad"
+        },
+        {
+          "axis": [
+            0.0,
+            1.0,
+            0.0
+          ],
+          "coordinates": [],
+          "mapping": {
+            "type": "Constant",
+            "value": 0.0
+          },
+          "name": "rotation2",
+          "output_unit": "rad"
+        },
+        {
+          "axis": [
+            0.99810825,
+            0.0,
+            -0.04940001
+          ],
+          "coordinates": [],
+          "mapping": {
+            "type": "Constant",
+            "value": 0.0
+          },
+          "name": "rotation3",
+          "output_unit": "rad"
+        },
+        {
+          "axis": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "coordinates": [],
+          "mapping": {
+            "type": "Constant",
+            "value": 0.0
+          },
+          "name": "translation1",
+          "output_unit": "m"
+        },
+        {
+          "axis": [
+            0.0,
+            1.0,
+            0.0
+          ],
+          "coordinates": [],
+          "mapping": {
+            "type": "Constant",
+            "value": 0.0
+          },
+          "name": "translation2",
+          "output_unit": "m"
+        },
+        {
+          "axis": [
+            0.0,
+            0.0,
+            1.0
+          ],
+          "coordinates": [],
+          "mapping": {
+            "type": "Constant",
+            "value": 0.0
+          },
+          "name": "translation3",
+          "output_unit": "m"
+        }
+      ],
+      "child_frame": "r_ulna_radius_hand_offset",
+      "coordinates": [
+        {
+          "clamped": false,
+          "coordinate": "r_elbow_flex",
+          "default_speed_value": 0.0,
+          "default_value": 0.0,
+          "dependent": false,
+          "locked": false,
+          "motion": [
+            "rad"
+          ],
+          "range": [
+            0.0,
+            2.26892803
+          ],
+          "unit": "rad"
+        }
+      ],
+      "frames": {
+        "r_humerus_offset": {
+          "orientation_bodyfixed_XYZ_rad": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "socket_parent": "/bodyset/r_humerus",
+          "translation_m": [
+            0.0061,
+            -0.2904,
+            -0.0123
+          ]
+        },
+        "r_ulna_radius_hand_offset": {
+          "orientation_bodyfixed_XYZ_rad": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "socket_parent": "/bodyset/r_ulna_radius_hand",
+          "translation_m": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      },
+      "joint_id": "opensim_arm26:r_elbow",
+      "joint_type": "CustomJoint",
+      "name": "r_elbow",
+      "parent_frame": "r_humerus_offset",
+      "profile_id": "opensim_arm26",
+      "region": "elbow"
+    }
+  ]
+}

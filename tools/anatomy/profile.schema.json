@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Travessia shoulder calibration, SI, bind pose",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema","id","units","dimensions","anthropometry","surface","fibers"],
+  "properties": {
+    "schema": {"const": 1},
+    "id": {"const": "shoulder-v1"},
+    "units": {"const": "m"},
+    "dimensions": {"const": ["stature","span","biacromialbreadth","bideltoidbreadth","acromionradialelength","radialestylionlength"]},
+    "anthropometry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["male","female"],
+      "properties": {
+        "male": {"$ref":"#/$defs/cohort"},
+        "female": {"$ref":"#/$defs/cohort"}
+      }
+    },
+    "surface": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["frame","lt","rt"],
+      "properties": {
+        "frame": {"const":"PEL_ASIS_PSIS_Suprasternale_right_up_anterior"},
+        "lt": {"$ref":"#/$defs/side"},
+        "rt": {"$ref":"#/$defs/side"}
+      }
+    },
+    "fibers": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["deltoideus_anterior","deltoideus_middle","deltoideus_posterior","pectoralis_major_clavicle"],
+      "properties": {
+        "deltoideus_anterior": {"$ref":"#/$defs/length"},
+        "deltoideus_middle": {"$ref":"#/$defs/length"},
+        "deltoideus_posterior": {"$ref":"#/$defs/length"},
+        "pectoralis_major_clavicle": {"$ref":"#/$defs/length"}
+      }
+    }
+  },
+  "$defs": {
+    "length": {"type":"number","exclusiveMinimum":0,"maximum":3},
+    "xyz": {"type":"array","minItems":3,"maxItems":3,"items":{"type":"number","minimum":-1,"maximum":1}},
+    "side": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["clavicale","acromion","axilla_ant","axilla_post"],
+      "properties": {
+        "clavicale": {"$ref":"#/$defs/xyz"},
+        "acromion": {"$ref":"#/$defs/xyz"},
+        "axilla_ant": {"$ref":"#/$defs/xyz"},
+        "axilla_post": {"$ref":"#/$defs/xyz"}
+      }
+    },
+    "vector": {"type":"array","minItems":6,"maxItems":6,"items":{"$ref":"#/$defs/length"}},
+    "row": {"type":"array","minItems":6,"maxItems":6,"items":{"type":"number","minimum":-1,"maximum":1}},
+    "cohort": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mean","sd","r","n","heightP01P99"],
+      "properties": {
+        "mean": {"$ref":"#/$defs/vector"},
+        "sd": {"$ref":"#/$defs/vector"},
+        "r": {"type":"array","minItems":6,"maxItems":6,"items":{"$ref":"#/$defs/row"}},
+        "n": {"type":"integer","minimum":2},
+        "heightP01P99": {"type":"array","minItems":2,"maxItems":2,"items":{"$ref":"#/$defs/length"}}
+      }
+    }
+  }
+}
