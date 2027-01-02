@@ -1,0 +1,110 @@
+[
+  {
+    "browser": "159.0.8154.113",
+    "condition": "inicial",
+    "clips": [
+      {
+        "key": "fabio",
+        "text": "Fábio viu a lua.",
+        "latencyMs": 334.30000000447035,
+        "expected": 1.4384042763324527,
+        "cacheMs": 0.10000000149011612,
+        "ended": 1.4400000000000004
+      },
+      {
+        "key": "v0",
+        "text": "Não suba a colina. Há três feras entre você e o sol.",
+        "latencyMs": 945,
+        "expected": 4.040272108843538,
+        "cacheMs": 1.1000000014901161,
+        "ended": 4.042666666666666
+      },
+      {
+        "key": "b6",
+        "text": "Respire. Agora você pode voltar.",
+        "latencyMs": 715.2000000029802,
+        "expected": 2.8676643990929707,
+        "cacheMs": 0.29999999701976776,
+        "ended": 2.8693333333333353
+      },
+      {
+        "key": "v1",
+        "text": "Beatriz me pediu que viesse. Para sair da selva, teremos de descer.",
+        "latencyMs": 1177.1999999955297,
+        "expected": 4.818140589569161,
+        "cacheMs": 0.3999999985098839,
+        "ended": 4.821333333333332
+      },
+      {
+        "key": "nomes",
+        "text": "Lívia, siga o farol. Virgílio e Beatriz esperam por você.",
+        "latencyMs": 1012,
+        "expected": 4.1293217100308315,
+        "cacheMs": 0.30000000447034836,
+        "ended": 4.1306666666666665
+      },
+      {
+        "key": "longa",
+        "text": "Leve os nomes, Lívia. Há coisas que sobrevivem porque alguém se lembra. Diga o seu nome. Quero ouvir a sua voz.",
+        "latencyMs": 1996.2000000029802,
+        "expected": 7.171472749143229,
+        "cacheMs": 0.20000000298023224,
+        "ended": 7.173333333333339
+      }
+    ]
+  },
+  {
+    "browser": "159.0.8154.113",
+    "condition": "concorrente",
+    "clips": [
+      {
+        "key": "fabio",
+        "text": "Fábio viu a lua.",
+        "latencyMs": 1243,
+        "expected": 1.4589529088514877,
+        "cacheMs": 0.20000000298023224,
+        "ended": 1.458666666666666
+      },
+      {
+        "key": "v0",
+        "text": "Não suba a colina. Há três feras entre você e o sol.",
+        "latencyMs": 1818.6000000089407,
+        "expected": 4.040272108843538,
+        "cacheMs": 0.5999999940395355,
+        "ended": 4.040000000000003
+      },
+      {
+        "key": "b6",
+        "text": "Respire. Agora você pode voltar.",
+        "latencyMs": 1399.2000000029802,
+        "expected": 2.995374149659864,
+        "cacheMs": 0.4000000059604645,
+        "ended": 3
+      },
+      {
+        "key": "v1",
+        "text": "Beatriz me pediu que viesse. Para sair da selva, teremos de descer.",
+        "latencyMs": 3311.8999999910593,
+        "expected": 4.783310657596372,
+        "cacheMs": 0.30000001192092896,
+        "ended": 4.783999999999999
+      },
+      {
+        "key": "nomes",
+        "text": "Lívia, siga o farol. Virgílio e Beatriz esperam por você.",
+        "latencyMs": 3270,
+        "expected": 4.141290758465703,
+        "cacheMs": 0.29999999701976776,
+        "ended": 4.1413333333333355
+      },
+      {
+        "key": "longa",
+        "text": "Leve os nomes, Lívia. Há coisas que sobrevivem porque alguém se lembra. Diga o seu nome. Quero ouvir a sua voz.",
+        "latencyMs": 11516.39999999106,
+        "expected": 7.140649800364675,
+        "cacheMs": 0.19999998807907104,
+        "ended": 7.1413333333333355
+      }
+    ]
+  }
+]

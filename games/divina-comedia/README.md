@@ -157,7 +157,7 @@ Experimente Laço e Raio para conduzir a descarga, Geada e Vendaval para estilha
 
 ## Voz, arte e execução
 
-A narração e os diálogos usam síntese local por formantes. As falas têm timbre sintético e as legendas continuam disponíveis. O áudio de ambiente, a trilha e os efeitos são calculados com Web Audio. Nenhuma fala é enviada a serviços externos.
+A narração e os diálogos usam o Piper Faber pt-BR, com fonemização e inferência locais em Web Worker. A boca segue as durações da síntese no relógio de áudio. As legendas continuam disponíveis. [Ouça a comparação e confira as medições](../../docs/voz-neural/README.md). O áudio de ambiente, a trilha e os efeitos são calculados com Web Audio. Nenhuma fala é enviada a serviços externos.
 
 O jogo usa Three.js, WebGL 2 e Rapier. O código gera as malhas dos personagens, o esqueleto e os movimentos, combinando a passada com o relevo e a cinemática inversa da engine. Os golpes físicos compartilham curvas de contato geradas a partir do esqueleto. Para recalibrá-las, rode `node --import ./tools/test-physics.mjs tools/sword-lunge-author.mjs` na raiz.
 
