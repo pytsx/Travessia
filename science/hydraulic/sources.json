@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "dataset": "ambiente-v1",
+  "sources": {
+    "rosetta": {
+      "license": "US-PD",
+      "citation": "USDA ARS, ROSETTA Class Average Hydraulic Parameters. Numeric transcription.",
+      "population": "USDA texture classes, published class averages and standard deviations, not a site measurement.",
+      "url": "https://www.ars.usda.gov/pacific-west-area/riverside-ca/agricultural-water-efficiency-and-salinity-research-unit/docs/model/rosetta-class-average-hydraulic-parameters/",
+      "evidence": "https://www.copyright.gov/title17/92chap1.html#105",
+      "path": "ambiente-v1/rosetta.json",
+      "sha256": "f25c6e167b02a90e5d73e085968f1b5a13c7f9a18d4359f37fcb394b4fbb2c7c"
+    }
+  }
+}

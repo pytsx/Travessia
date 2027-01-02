@@ -1,5 +1,6 @@
 import {production} from './adventure-content.js'
 import {formChapter,formationId} from './campaign-genesis.js'
+import {sampleOak} from '@travessia/engine/natural-oaks'
 import {initialLithologicExposureRecipe} from '@travessia/engine/geology-surface'
 import { embedded } from '@travessia/engine/scene'
 import { schema } from '../schema.js'
@@ -135,6 +136,10 @@ function* generateSteps(i, seed,genesis,options) {
       const site=field.genesis.sampleAt(x,z)
       const chance=kind==='tree'||kind==='cypress' ? .26+.93*site.canopy:.48+.66*(site.rock+site.wear)
       if(habitat()>chance)return
+      if(generated&&kind==='tree'){
+        const oak=sampleOak(seed,x,z,site)
+        if(oak)object.oak=oak
+      }
     }
     if(generated&&kind==='rock'&&field.geologyExposure?.intersectsFootprint(x,z,r)){
       if(solid)replacedRockFootprints.push(object)

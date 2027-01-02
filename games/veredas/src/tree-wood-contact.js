@@ -9,6 +9,10 @@ import {sweepSolidContact} from '@travessia/engine/character-controller'
 const ids=['forest_oak_young','forest_oak_crooked','forest_oak_mature'],cache=new Map(),ports=new WeakMap(),I=Array.from(new T.Matrix4().elements,Math.fround),profile=Object.freeze({...vegetationParts.wood,space:'world'})
 export const veredasTreeKey=q=>ids[q.variant]
 export const veredasTreeScale=q=>.72+q.variant*.042
+export function veredasTreeAxes(q,out){
+ const s=veredasTreeScale(q)
+ return out.set(s,s*(q.oak?.stretch??1),s)
+}
 export const veredasTreeBaseY=q=>q.y-.11
 export const veredasTreeLod=1
 function canonical(q){
@@ -30,7 +34,7 @@ export function bindVeredasWoodContact(world,windAtTick){
   if(revision!==world.changed){
    rows=new Map();exclude=new Set();revision=world.changed;frames=new Map()
    for(const q of world.entities())if(q.kind==='tree'){
-    const c=canonical(q),s=veredasTreeScale(q),m=new T.Matrix4().compose(new T.Vector3(q.x,veredasTreeBaseY(q),q.z),new T.Quaternion().setFromEuler(new T.Euler(0,q.yaw,0)),new T.Vector3(s,s,s))
+    const c=canonical(q),m=new T.Matrix4().compose(new T.Vector3(q.x,veredasTreeBaseY(q),q.z),new T.Quaternion().setFromEuler(new T.Euler(0,q.yaw,0)),veredasTreeAxes(q,new T.Vector3()))
     const matrix=Array.from(m.elements,Math.fround),box=c.box.clone().applyMatrix4(m).expandByScalar(c.pad)
     rows.set(q.id,{q,c,matrix,box});exclude.add(q.id)
    }

@@ -1,0 +1,14 @@
+{
+  "bytes": 436,
+  "domain": "climate",
+  "records": {
+    "Hamon": {
+      "coefficientUncertainty": null,
+      "maxMidpointErrorMmDay": 0.0038469
+    }
+  },
+  "schemaSha256": "edc3679b40872633f71baf98f54894a6844f64ce5609c2972e7a1450f57ca1a8",
+  "sha256": "2e83dff5669107dbe4c8bf9deaef28ffb9969f94ac93900826f2322bf775001c",
+  "sourcesSha256": "ddff96dbe4c84b5b81d5cef402544c13f62ac09cc92d9d8f503b4963406d8d68",
+  "version": 1
+}

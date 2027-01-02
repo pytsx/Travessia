@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "domain": "climate",
+  "fields": {
+    "petMmDay": [
+      "mm/day",
+      "model lookup per 12h daylight, at 0 through 40 degC in 1 degC steps",
+      41,
+      0,
+      20
+    ]
+  },
+  "ordered": [
+    "petMmDay"
+  ]
+}

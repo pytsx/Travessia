@@ -52,13 +52,21 @@ export function growthSignal(history,x,z,radius){
 
 // Solve a crown ONCE, against the real triangular surface. Never change
 // an authored origin, trunk diameter, terrain vertex or tree count.
-export function solveCrownGrowth(model,m,field){
+export function solveCrownGrowth(model,m,field,oak=null){
  const sx=Math.hypot(m[0],m[2]),sy=m[5],x=m[12],y=m[13],z=m[14]
  if(!(sx>0&&sy>0&&model.baseRadius>0))throw RangeError('Invalid crown scale')
  const {dx,dz,wear}=growthSignal(field.genesis,x,z,Math.max(2,sx*model.radial*.6))
  const data=new Float32Array(12)
  data[0]=(dx*m[0]+dz*m[2])/sx;data[1]=(dx*m[8]+dz*m[10])/sx
  data[2]=model.baseRadius*.82;data[3]=sx/sy
+ // Translate the reference crown ratio into the existing eight buds.
+ // A radial envelope is wider than a mean crown. Only lift excess
+ // spread, with a tip rise budget relative to the host's trunk height.
+ if(oak){
+   const radius=model.radial*sx,height=model.box.max.y*sy
+   const excess=unit(1-oak.aspect*height/(2*radius*.75))
+   data.fill(Math.min(.62,.32*height/radius)*excess,4)
+ }
  const samples=envelope(model),next=new Float32Array(8)
  let passes=0,deficit=0
  const height=field.height
@@ -89,6 +97,39 @@ export function solveCrownGrowth(model,m,field){
  const radius=Math.max(0,model.radial-data[2])*sx
  const padding=radius*Math.hypot(peak,steer+pull(peak,0,data[2]))
  return {data,wear,padding,passes,deficit}
+}
+
+// The campaign already encloses a cylinder in a sphere. Growth contracts
+// laterally as it lifts the crown, so adding the entire displacement to this
+// sphere overdraws neighbouring cells. Bound the largest radius and rise
+// together per vertical band, once per shared tree. Keep full displacement
+// padding for the contact AABBs, light volumes and mirror passes.
+const bandsByModel=new WeakMap()
+export function crownSpherePadding(model,m,crown){
+ const {min,max}=model.box,half=(max.y-min.y)/2
+ let bands=bandsByModel.get(model)
+ if(!bands){
+   bands=new Float64Array(16)
+   // Directional LODs are index prefixes over one shared leaf buffer.
+   for(const [v] of [...model.wood,model.leaf[0],...model.sectors])
+     for(let k=0;k<v.length;k+=5){
+       const i=Math.min(15,Math.floor(8*(v[k+1]-min.y)/half))
+       bands[i]=Math.max(bands[i],Math.hypot(v[k],v[k+2]))
+     }
+   bandsByModel.set(model,bands)
+ }
+ const sx=Math.hypot(m[0],m[2]),sy=m[5],a=crown.data
+ const peak=Math.max(...a.subarray(4)),steer=Math.hypot(a[0],a[1])
+ const original=Math.hypot(model.radial*sx,half*sy)
+ let radius=original
+ for(let i=0;i<bands.length;i++){
+   // q is nonnegative and bounded by radial distance beyond the stem.
+   // Radial pull is always contractive. Ignore that saving for safety.
+   const r=bands[i]*sx,q=Math.max(0,bands[i]-a[2])*sx
+   const low=(i-8)*half*sy/8,high=(i-7)*half*sy/8+q*peak
+   radius=Math.max(radius,Math.hypot(r+q*steer,Math.max(-low,high)))
+ }
+ return Math.min(crown.padding,radius-original+.001)
 }
 
 // Canonical CPU deformation. These local coordinates are fed to the

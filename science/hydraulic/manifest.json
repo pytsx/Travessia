@@ -1,0 +1,40 @@
+{
+  "bytes": 359,
+  "domain": "hydraulic",
+  "records": {
+    "Clay": {
+      "samples": 84,
+      "standardDeviations": {
+        "log10AlphaPerCm": 0.68,
+        "log10KsCmDay": 0.92,
+        "log10N": 0.07,
+        "residualVol": 0.107,
+        "saturatedVol": 0.079
+      }
+    },
+    "Loam": {
+      "samples": 242,
+      "standardDeviations": {
+        "log10AlphaPerCm": 0.73,
+        "log10KsCmDay": 0.92,
+        "log10N": 0.13,
+        "residualVol": 0.073,
+        "saturatedVol": 0.098
+      }
+    },
+    "Sand": {
+      "samples": 308,
+      "standardDeviations": {
+        "log10AlphaPerCm": 0.25,
+        "log10KsCmDay": 0.59,
+        "log10N": 0.18,
+        "residualVol": 0.029,
+        "saturatedVol": 0.055
+      }
+    }
+  },
+  "schemaSha256": "70c841604a1fdb9411575fa04601364de09b1d651871b8389924258310316ef7",
+  "sha256": "ee061a9c8554b3d8e7b05569d54944ad0e2efc2f109e7f372789aefb73e9a6bd",
+  "sourcesSha256": "a163f28b80e1ef931293a2729dfb233a90b4343effd4fb118a9ddc1cd5696710",
+  "version": 1
+}
