@@ -10,7 +10,7 @@ import {fresh} from '../games/divina-comedia/src/memoria.js'
 import {prepareCampaignLink} from '../games/divina-comedia/src/campaign-bridge-state.js'
 
 const seed=234890,age=100000
-const g=new Game({...fresh('Perfis'),genesis:1,genesisAge:age,genesisWindSeed:seed,seeds:{0:seed,1:seed+1}})
+const g=new Game({...fresh('Perfis'),genesis:1,oakProfileVersion:1,genesisAge:age,genesisWindSeed:seed,seeds:{0:seed,1:seed+1}})
 const plan=prepareCampaignLink(g),visit=g.prepareForestVisit()
 const rows=visit.manifest.trees.map(r=>visit.tree(r.index))
 // The placement loop already owns these samples on both sides.

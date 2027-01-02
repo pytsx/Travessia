@@ -7,6 +7,8 @@ import {generateGenesis,genesisRecipe,regionalGenesis} from '@travessia/engine/w
 import {livingEnvironment,territory} from '@travessia/engine/living-environment'
 import {terrainGrid} from '../engine/src/terrain.js'
 import {layout} from '../games/divina-comedia/src/mundo.js'
+import {campaignFormation,formationId} from '../games/divina-comedia/src/campaign-genesis.js'
+import {generate,openWorld} from '../games/veredas/src/world.js'
 import {landscape} from '../games/veredas/src/land.js'
 import {veredasTreeAxes,veredasTreeScale} from '../games/veredas/src/tree-wood-contact.js'
 import {Vector3} from '@travessia/engine/three'
@@ -93,7 +95,7 @@ test('the same spatial address reproduces across tile borders and eviction',()=>
 })
 test('only generated oak owners borrow local profiles, never legacy worlds or reserved trees',()=>{
   const seed=234890
-  const campaign=layout(0,seed,1,100000),legacy=layout(0,seed)
+  const campaign=layout(0,seed,1,100000,seed,undefined,1),legacy=layout(0,seed,1,100000)
   const trees=campaign.scenery.filter(o=>o.oak)
   assert(trees.length>60&&!legacy.scenery.some(o=>o.oak))
   for(const o of trees){
@@ -101,7 +103,7 @@ test('only generated oak owners borrow local profiles, never legacy worlds or re
     assert.deepEqual(o.oak,sampleOak(seed,o.x,o.z,campaign.field.genesis.sampleAt(o.x,o.z)))
   }
   const field=terrainGrid(32,128,()=>0)
-  const recipe={...territory(seed),genesis:genesisRecipe(),strokes:[
+  const recipe={...territory(seed),genesis:genesisRecipe({...genesisRecipe(),oakProfileVersion:1}),strokes:[
     {kind:'forest',points:[[0,0]],radius:21,strength:1,softness:.4,erase:false}]}
   const env=livingEnvironment({field,extent:32,recipe})
   const studio=env.points.filter(o=>o.oak)
@@ -110,7 +112,7 @@ test('only generated oak owners borrow local profiles, never legacy worlds or re
     assert(o.layer===0&&o.kind!=='riparian')
     assert.deepEqual(o.oak,sampleOak(seed,o.x,o.z,field.genesis.sampleAt(o.x,o.z)))
   }
-  const valley=landscape(seed,'regional-v1',true)
+  const valley=landscape(seed,'regional-v1',true,1)
   assert(!valley.entities(0,0).some(o=>o.oak))
   const valleyTrees=Array.from({length:16},(_,i)=>valley.entities(i-8,-2)).flat().filter(q=>q.oak)
   assert(valleyTrees.length>0)
@@ -119,4 +121,44 @@ test('only generated oak owners borrow local profiles, never legacy worlds or re
     const axes=veredasTreeAxes(q,new Vector3()),s=veredasTreeScale(q)
     assert.deepEqual(axes.toArray(),[s,s*q.oak.stretch,s])
   }
+})
+
+test('legacy formation identity and physical tree geometry remain pinned across new scientific profiles',async()=>{
+  const seed=234890,age=100000
+  const before=layout(0,seed,1,age)
+  const newer=layout(0,seed,1,age,seed,undefined,1)
+  const after=layout(0,seed,1,age)
+  assert.equal(before.formation,['divina/2',0,seed,age,seed].join('/'))
+  assert.equal(newer.formation,formationId(0,seed,age,seed,undefined,1))
+  assert.notEqual(before.formation,newer.formation)
+  assert.deepEqual(before.scenery,after.scenery)
+  assert(!after.scenery.some(o=>o.oak)&&newer.scenery.some(o=>o.oak))
+  assert.deepEqual(before.scenery,newer.scenery.map(({oak,...o})=>o))
+  assert.equal(campaignFormation(seed,age).oakProfileVersion,1)
+  assert.throws(()=>layout(0,seed,1,age,seed,undefined,2))
+  assert.throws(()=>genesisRecipe({...genesisRecipe(),oakProfileVersion:2}))
+  const oldLand=landscape(seed,'regional-v1',true),newLand=landscape(seed,'regional-v1',true,1)
+  for(const [x,z] of [[0,0],[-8,-2],[1,-2],[4,-2]]){
+    assert.deepEqual(oldLand.entities(x,z),newLand.entities(x,z).map(({oak,...q})=>q))
+  }
+  const newSave=generate(seed,{genesis:true}),oldSave=structuredClone(newSave)
+  assert.equal(newSave.oakProfileVersion,1)
+  let parts=JSON.parse(oldSave.recipe);assert.equal(parts.pop(),1)
+  oldSave.recipe=JSON.stringify(parts);delete oldSave.oakProfileVersion
+  for(const saved of [oldSave,newSave]){
+    const world=await openWorld(saved)
+    try{
+      assert.equal(world.snapshot().oakProfileVersion,saved.oakProfileVersion)
+      assert.equal(world.snapshot().recipe,saved.recipe)
+      assert.deepEqual(world.land.entities(1,-2),(saved.oakProfileVersion?newLand:oldLand).entities(1,-2))
+    }finally{world.dispose()}
+  }
+  await assert.rejects(openWorld({...newSave,oakProfileVersion:2}))
+  const recipe={...territory(seed),genesis:genesisRecipe(),strokes:[
+    {kind:'forest',points:[[0,0]],radius:21,strength:1,softness:.4,erase:false}]}
+  const make=genesis=>livingEnvironment({field:terrainGrid(32,128,()=>0),extent:32,recipe:{...recipe,genesis}})
+  const first=make(recipe.genesis),v1=make(genesisRecipe({...recipe.genesis,oakProfileVersion:1})),again=make(recipe.genesis)
+  assert.deepEqual(first.points,again.points)
+  assert(!first.points.some(o=>o.oak)&&v1.points.some(o=>o.oak))
+  assert.deepEqual(first.points,v1.points.map(({oak,...o})=>o))
 })

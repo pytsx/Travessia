@@ -15,35 +15,37 @@ export const uint = n => Number.isSafeInteger(n) && n>=0
 // Identity includes authored entities, prices and generator contract. Keep
 // v1 files intact in their original browser slot when migration is needed.
 const recipe=JSON.stringify([gameSpec.rules.generator,edition??null,recipes])
-function climateSaveRecipe(seed,key,genesis=false){
+function climateSaveRecipe(seed,key,genesis=false,oakProfileVersion=0){
+  check((oakProfileVersion===0||oakProfileVersion===1)&&(genesis||oakProfileVersion===0),'Unsupported oak profile version')
   check(!edition,'Climatologia regional não altera mapas autorais existentes')
   const climatology=veredasClimatology(seed,key)
   if(genesis){
     check(key===regionalClimatologyKey,'Gênese requer climatologia regional')
     return {version:4,generator:3,climatologyKey:key,climatology,genesis:veredasGenesis,
-      recipe:JSON.stringify([recipe,3,key,climatology,veredasGenesis])}
+      ...(oakProfileVersion?{oakProfileVersion}:{}),recipe:JSON.stringify([recipe,3,key,climatology,veredasGenesis,...(oakProfileVersion?[oakProfileVersion]:[])])}
   }
   return {version:3,generator:2,climatologyKey:key,climatology,recipe:JSON.stringify([recipe,2,key,climatology])}
 }
 export function generate(seed=gameSpec.world.seed,{genesis=false,climatologyKey=genesis?regionalClimatologyKey:null}={}) {
   check(!genesis||climatologyKey===regionalClimatologyKey)
-  return {...(climatologyKey===null?{version:2,recipe,generator:gameSpec.rules.generator}:climateSaveRecipe(seed,climatologyKey,genesis)),seed,tick:0,player:null,
+  return {...(climatologyKey===null?{version:2,recipe,generator:gameSpec.rules.generator}:climateSaveRecipe(seed,climatologyKey,genesis,genesis?1:0)),seed,tick:0,player:null,
     removed:[],bag:{},buildings:[],beds:[],matter:null}
 }
 export async function openWorld(save=generate(),options={}) {
   const {mesher='dual',presentGenesis}=options
   const data=structuredClone(save)
   check(uint(data.seed)&&data.seed<=0xffffffff&&uint(data.tick)&&data.tick<2**40)
-  const genesis=data.version===4
+  const genesis=data.version===4,oakProfileVersion=data.oakProfileVersion??0
+  check((oakProfileVersion===0||oakProfileVersion===1)&&(genesis||oakProfileVersion===0),'Unsupported oak profile version')
   check(genesis?JSON.stringify(data.genesis)===JSON.stringify(veredasGenesis):!Object.hasOwn(data,'genesis'),'Gênese incompatível')
   if(data.version===2){
     check(data.recipe===recipe&&data.generator===gameSpec.rules.generator&&!Object.hasOwn(data,'climatology')&&!Object.hasOwn(data,'climatologyKey'))
   }else{
     check((data.version===3||genesis)&&typeof data.climatologyKey==='string')
-    const expected=climateSaveRecipe(data.seed,data.climatologyKey,genesis)
+    const expected=climateSaveRecipe(data.seed,data.climatologyKey,genesis,oakProfileVersion)
     check(data.recipe===expected.recipe&&data.generator===expected.generator&&JSON.stringify(data.climatology)===JSON.stringify(expected.climatology),'Climatologia do save incompatível')
   }
-  const land=landscape(data.seed,data.climatologyKey??null,genesis)
+  const land=landscape(data.seed,data.climatologyKey??null,genesis,oakProfileVersion)
   if(genesis&&presentGenesis){
     const {x,z}=data.player??gameSpec.rules.start
     check([x,z].every(v=>Number.isFinite(v)&&Math.abs(v)<=50000))

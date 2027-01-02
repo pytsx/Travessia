@@ -1424,10 +1424,10 @@ async function begin(data,voxelEntry='surface',dizimoEntry=null,geologyVisit=nul
       const i=data.chapter
       data.seeds??={}
       const seed=data.seeds[i]??=newSeed()
-      const id=formationId(i,seed,data.genesisAge,data.genesisWindSeed,geologyVisit?.formation)
+      const id=formationId(i,seed,data.genesisAge,data.genesisWindSeed,geologyVisit?.formation,data.oakProfileVersion??0)
       const returning=geologyVisit===null&&data.formed?.[i]===id
       const saved=returning?await loadFormation(id):null
-      const steps=layoutSteps(i,seed,1,data.genesisAge,data.genesisWindSeed,saved,geologyVisit?.formation)
+      const steps=layoutSteps(i,seed,1,data.genesisAge,data.genesisWindSeed,saved,geologyVisit?.formation,data.oakProfileVersion??0)
       if(returning){
         // Restore a completed history. A cache miss rederives the immutable
         // grid, while clocks, positions and edits still come from the save.

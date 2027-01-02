@@ -68,7 +68,7 @@ async function measure(name,path){
       window.start=performance.now()
       void lab.begin(data)
     },{...fresh('Bosque'),origin:'fire',seeds:{0:seed,1:(seed+0x9e3779b9)>>>0},
-      genesis:1,genesisWindSeed:seed,genesisAge:age})
+      genesis:1,oakProfileVersion:1,genesisWindSeed:seed,genesisAge:age})
     await page.waitForFunction(()=>window.ready,undefined,{polling:200})
     const result=await page.evaluate(async({warmups,count})=>{
       const g=lab.game,v=lab.view,d=v.display,r=d.gl,cam=v.cam,gl=r.getContext()

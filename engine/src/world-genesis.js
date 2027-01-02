@@ -18,7 +18,7 @@ const names=['height','delta','rock','rain','temperature','exposure','flow','wat
 const protectedChannels=new Set(['height','reserve','delta','wear','rainWear','riverWear','windWear','sediment','dust','pioneer','canopy','moss','litter'])
 const defaults={version:1,age:240,rain:1,erosion:1,fertility:1}
 export function genesisRecipe(raw=defaults){
-  if(!fields(raw,Object.keys(defaults))||raw.version!==1||!Number.isInteger(raw.age)||!range(raw.age,0,200000)||
+  if(!fields(raw,[...Object.keys(defaults),'oakProfileVersion'])||(raw.oakProfileVersion!==undefined&&raw.oakProfileVersion!==0&&raw.oakProfileVersion!==1)||raw.version!==1||!Number.isInteger(raw.age)||!range(raw.age,0,200000)||
      !range(raw.rain,0,2)||!range(raw.erosion,0,2)||!range(raw.fertility,0,2))throw RangeError('Receita de gênese inválida')
   return Object.freeze({...raw})
 }

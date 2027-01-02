@@ -23,7 +23,8 @@ export const region = (x,z) => Math.floor(x/size)+','+Math.floor(z/size)
 export const names = {'dry-loam':'Terra','river-sand':'Areia','fractured-scree':'Rocha'}
 export const distance = (p,q) => Math.hypot(p.x-q.x,p.z-q.z)
 
-export function landscape(seed,climatologyKey=null,genesis=false) {
+export function landscape(seed,climatologyKey=null,genesis=false,oakProfileVersion=0) {
+  if((oakProfileVersion!==0&&oakProfileVersion!==1)||(!genesis&&oakProfileVersion))throw RangeError('Unsupported oak profile version')
   const climatology=landClimatology(seed,climatologyKey)
   const relief = noise(seed), bank = noise(seed^711), stone = noise(seed^8193)
   const river = z => 8.7 + 4*(bank(0,z/21)-bank(0,0)) + 1.8*Math.sin(z/13)
@@ -86,7 +87,7 @@ export function landscape(seed,climatologyKey=null,genesis=false) {
       if(history){
         const site=history.sampleAt(q.x,q.z)
         if(habitatRoll()>=Math.min(1,site.canopy*1.32+.08*site.soil))return false
-        const oak=sampleOak(seed,q.x,q.z,site)
+        const oak=oakProfileVersion===1?sampleOak(seed,q.x,q.z,site):null
         if(oak)q.oak=oak
         return true
       }

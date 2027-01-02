@@ -262,7 +262,7 @@ export class Game {
         }
       : regions[i]
     const level = (this.level = s.levels[i] ??= { taken: [], dead: [], heard: false })
-    const map = layout(i, s.seeds[i],s.genesis,s.genesisAge,s.genesisWindSeed,this.geologyFormation)
+    const map = layout(i, s.seeds[i],s.genesis,s.genesisAge,s.genesisWindSeed,this.geologyFormation,s.oakProfileVersion??0)
     Object.assign(this, map)
     if(s.openWorld){
       this.field=openField(map.field,this.seed,i)

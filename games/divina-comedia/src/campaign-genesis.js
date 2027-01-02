@@ -20,16 +20,18 @@ export function campaignFormation(root,age){
   if(!Number.isInteger(root)||root<0||root>0xffffffff)throw RangeError('Semente inválida')
   if(age!==undefined)formationAge(0,age)
   const seeds=Object.fromEntries(history.map((_,j)=>[j,(root+Math.imul(j,0x9e3779b9))>>>0]))
-  return {genesis:1,genesisWindSeed:root,seeds,...(age!==undefined?{genesisAge:age}:{})}
+  return {genesis:1,oakProfileVersion:1,genesisWindSeed:root,seeds,...(age!==undefined?{genesisAge:age}:{})}
 }
-export const formationId=(i,seed,age,windSeed=seed,geology)=>{
-  const legacy=['divina/2',i,seed,formationAge(i,age),windSeed].join('/')
+export const formationId=(i,seed,age,windSeed=seed,geology,oakProfileVersion=0)=>{
+  if(oakProfileVersion!==0&&oakProfileVersion!==1)throw RangeError('Unsupported oak profile version')
+  const suffix=oakProfileVersion?'/oak-1':''
+  const legacy=['divina/2',i,seed,formationAge(i,age),windSeed].join('/')+suffix
   if(geology===undefined)return legacy
   if(i!==0)throw RangeError('Formação geológica experimental apenas na Selva')
   const declared=initialLithologicExposureRecipe(geology)
-  return ['divina/geology/'+declared.version,i,seed,formationAge(i,age),windSeed,encodeURIComponent(JSON.stringify(declared))].join('/')
+  return ['divina/geology/'+declared.version,i,seed,formationAge(i,age),windSeed,encodeURIComponent(JSON.stringify(declared))].join('/')+suffix
 }
-export function* formChapter(field,i,anchors,landmarks,{age:requested,windSeed=field.seed,solar,checkpoint,geology}){
+export function* formChapter(field,i,anchors,landmarks,{age:requested,windSeed=field.seed,solar,checkpoint,geology,oakProfileVersion=0}){
   const age=formationAge(i,requested)
   const [,rain,humidity,temperature,woodland]=history[i]
   const climate=createRegionalClimatology({version:1,seed:field.seed,scaleM:84,originZ:-260*i,
@@ -38,7 +40,7 @@ export function* formChapter(field,i,anchors,landmarks,{age:requested,windSeed=f
   const fixed=[...anchors,...landmarks]
   const protectedAt=(x,z)=>Math.abs(x)<6||Math.abs(x-field.path(z))<4||
     Math.max(Math.abs(x),Math.abs(z))>51||fixed.some(p=>Math.hypot(x-p.x,z-p.z)<4+(p.r??0))
-  const identity=formationId(i,field.seed,requested,windSeed,geology)
+  const identity=formationId(i,field.seed,requested,windSeed,geology,oakProfileVersion)
   if(checkpoint!=null&&geology!==undefined&&checkpoint.identity!==identity)throw RangeError('Histórico de outra formação geológica')
   const locked=(x,z)=>protectedAt(x,z)||field.bank(x,z)<1.9
   const exposure=geology===undefined?null:stageInitialLithologicExposure(field,geology,locked,geology.version>=2?materialCatalogue[geology.material.key]?.recipe:undefined)

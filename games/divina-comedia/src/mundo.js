@@ -23,17 +23,18 @@ export const start = 43
 // Only the latest generation of each chapter stays resident. Dynamic state
 // (items, star and actors) belongs to the new visit, never to the cache.
 const maps = []
-export function layout(i, seed = newSeed(),genesis=0,age,windSeed=seed,geology) {return finishSteps(layoutSteps(i,seed,genesis,age,windSeed,undefined,geology))}
-export function* layoutSteps(i,seed=newSeed(),genesis=0,age,windSeed=seed,checkpoint,geology){
+export function layout(i, seed = newSeed(),genesis=0,age,windSeed=seed,geology,oakProfileVersion=0) {return finishSteps(layoutSteps(i,seed,genesis,age,windSeed,undefined,geology,oakProfileVersion))}
+export function* layoutSteps(i,seed=newSeed(),genesis=0,age,windSeed=seed,checkpoint,geology,oakProfileVersion=0){
+  if((oakProfileVersion!==0&&oakProfileVersion!==1)||(!genesis&&oakProfileVersion))throw RangeError('Unsupported oak profile version')
   if(genesis!==0&&genesis!==1)throw RangeError('Versão de gênese incompatível')
   if(geology!==undefined&&(genesis!==1||i!==0||chapterEdit(i)))throw RangeError('Formação geológica experimental incompatível')
   if(geology!==undefined)geology=initialLithologicExposureRecipe(geology)
-  const identity=genesis?formationId(i,seed,age,windSeed,geology):null
+  const identity=genesis?formationId(i,seed,age,windSeed,geology,oakProfileVersion):null
   if((geology!==undefined&&checkpoint!=null&&checkpoint.identity!==identity)||(geology===undefined&&typeof checkpoint?.identity==='string'&&checkpoint.identity.startsWith('divina/geology/')))throw RangeError('Histórico de outra formação geológica')
   const matches=m=>m?.seed===seed&&m.formation===identity
   let map=maps[i]
   if(!matches(map)||geology!==undefined&&checkpoint!=null){
-    const generated=yield* generateSteps(i,seed,genesis,{age,windSeed,checkpoint,geology,solar:regions[i].sky})
+    const generated=yield* generateSteps(i,seed,genesis,{age,windSeed,checkpoint,geology,oakProfileVersion,solar:regions[i].sky})
     generated.formation=identity
     map=geology!==undefined&&checkpoint!=null?generated:matches(maps[i])?maps[i]:maps[i]=generated
   }
@@ -137,7 +138,7 @@ function* generateSteps(i, seed,genesis,options) {
       const site=field.genesis.sampleAt(x,z)
       const chance=kind==='tree'||kind==='cypress' ? .26+.93*site.canopy:.48+.66*(site.rock+site.wear)
       if(habitat()>chance)return
-      if(generated&&kind==='tree'){
+      if(options.oakProfileVersion===1&&generated&&kind==='tree'){
         const oak=sampleOak(seed,x,z,site)
         if(oak)object.oak=oak
       }
