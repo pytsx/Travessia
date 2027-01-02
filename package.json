@@ -6,6 +6,8 @@
     "games/*"
   ],
   "scripts": {
+    "anatomy:compile": "python tools/anatomy/compile.py",
+    "anatomy:verify": "node tools/anatomy/verify.mjs",
     "build": "node tools/build.mjs",
     "build:divina": "node tools/build.mjs divina-comedia",
     "build:research": "node tools/build.mjs --research-preview divina-comedia",
