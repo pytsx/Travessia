@@ -36,7 +36,7 @@ try{
  }
  const request=await page.evaluate(()=>{
   const a=lab.audio,before=a.played.dynamic,beforeRequested=a.synthesis.requested
-  a.say('Lívia, siga o farol.',0)
+  a.say('Mapa, bolo, pipa. Lívia, siga o farol.',0)
   return {before,beforeRequested,id:a.synthesis.lastRequest,token:a.token,requested:a.synthesis.requested,worker:a.worker instanceof Worker,idle:!lab.game}
  })
  assert.equal(request.worker,true);assert.equal(request.idle,true);assert.equal(request.id,request.token);assert.equal(request.requested,request.beforeRequested+1)
@@ -51,7 +51,15 @@ try{
   return {sampleRate:b.sampleRate,duration:b.duration,rms:Math.sqrt(power/values.length),native:a.current instanceof AudioBufferSourceNode,failed:a.synthesis.failed}
  })
  assert.equal(pcm.sampleRate,22050);assert.ok(pcm.duration>1&&pcm.rms>.001,'actual non-silent procedural speech PCM');assert.equal(pcm.native,true);assert.equal(pcm.failed,0)
+ await page.waitForFunction(()=>{
+  const audio=lab.audio
+  const frame=audio.speech()
+  return audio.current.playbackRate.value<1&&frame?.viseme==='MBP'&&
+    frame.articulation.jaw===0&&frame.articulation.press===1
+ })
  await checkNativeSilentAudio(page)
+ await page.evaluate(()=>lab.audio.silence())
+ assert.equal(await page.evaluate(()=>lab.audio.speech()),null)
  assert.deepEqual(errors,[]);assert.deepEqual(network,[])
  console.log('Síntese procedural isolada + WebAudio nativo PASS',pcm)
  await page.close()

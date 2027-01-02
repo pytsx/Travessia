@@ -33,12 +33,21 @@ Tempos em segundos, duração total de 0,05 a 120, intensidade e atenção de 0 
 
 ### Fala com expressão na cabeça procedural
 
-O Studio usa o mesmo texto para gerar o áudio e os marcadores de visema. A
+O Studio e a Divina Comédia usam o mesmo texto para gerar o áudio e os marcadores de visema. A
 faixa de fala amostra os canais orais no relógio do áudio e alcança a pose
 no instante do marcador. A transição começa até 18 ms antes e ocupa no
 máximo metade do intervalo anterior. O visema de P, B e M mantém a mandíbula
 fechada e aplica pressão labial enquanto o sorriso e as bochechas continuam
 ativos. A entrada sem marcadores mantém o controle por amplitude.
+
+Na Divina, falas da campanha e falas sintetizadas sob demanda usam o
+instante de início e a taxa de reprodução da fonte de áudio. O personagem
+que está falando pode manter um sorriso, atenção ou dor durante a fala.
+Na fábrica de corpos da Divina, três segundos de inatividade liberam a pose
+de repouso animada. A prévia alterna expressões, uma risada sintetizada e
+uma frase curta. A interação interrompe o som imediatamente e suspende a
+animação automática. As poses selecionadas e os controles manuais de
+expressão continuam disponíveis.
 
 O corretivo procedural da mandíbula concentra a abertura abaixo da linha
 da boca, com transição na direção do queixo e das bochechas. A aparência do
@@ -61,6 +70,6 @@ humana anotada e a medição visual de oclusão exigem uma amostra própria.
 - Quaternius Superhero Standard, [CC0 e hashes](licenses/Quaternius.txt). Arquivos empacotados masculino e feminino com 65 ossos cada, 7.281 e 7.376 vértices antes da otimização, respectivamente. Nenhum osso de olhos, pálpebras, boca ou mandíbula e nenhum morph facial de autoria original no pacote.
 - Os olhos são anexos da engine. A pupila acompanha o olhar. Piscar e semicerrar reutilizam a redução vertical existente do olho (`legacy-scale`), sem pálpebras articuladas. O anexo de sobrancelhas inclui cílios. Apenas nos dois perfis auditados, dois desenhos adicionais separam triângulos rígidos, compartilhando as posições e normais intactas. Desative com `{brows:false}`.
 - Corpo com cabeça inteira, como no Titanic, não oferece mandíbula. No perfil recortado, combine `fittedOutfit(...,{...,fullHead:false})` e `rig.face({skin,hair})` para reutilizar o morph de deslocamento inferior da engine. A boca continua fechada, sem cavidade ou contorno articulado dos lábios. Sorriso, tristeza e outras expressões são parciais. Nenhuma bochecha ou lábio é criado. Um ativo que já possua morphs pode ligar `{morphs:{smile:{mesh,name:'Smile'}}}`, também para frown, cheek, press, round e stretch.
-- `speechTrack(buffer,{offset,duration,markers})` recebe áudio já decodificado e pares [segundo relativo, visema]. Consulte a função retornada com o relógio do áudio e passe o resultado em `step(dt,{speech})`. A energia do primeiro canal modula a abertura e os marcadores selecionam a forma. Sem marcadores há só amplitude. Outra fonte pode fornecer `{level,viseme}` ou apenas `{level}` diretamente do medidor existente. A fala tem precedência oral e a pausa pertence ao chamador. Nenhuma inferência de fonemas ou emoções. A Divina conserva `AudioDirector.jaw()` e sua apresentação anterior.
+- `speechTrack(buffer,{offset,duration,markers})` recebe áudio já decodificado e pares [segundo relativo, visema]. Consulte a função retornada com o relógio do áudio e passe o resultado em `step(dt,{speech})`. A energia do primeiro canal modula a abertura e os marcadores selecionam a forma. Sem marcadores há só amplitude. Outra fonte pode fornecer `{level,viseme}` ou apenas `{level}` diretamente do medidor existente. A fala tem precedência oral e a pausa pertence ao chamador. O chamador fornece os marcadores e as expressões.
 - `lod:'far'` restringe a saída a fechamento e mandíbula após a transição. `'hidden'` e `reducedMotion:true` restauram repouso uma vez, avançam expiração e ignoram fala. Para evitar o piscar automático, passe `{autoBlink:false}` na criação.
 - `node --test tests/facial.test.mjs` mede CPU em lotes após aquecimento, sem renderização. Limites locais de mediana por ator de 0,25 ms próximo com oito camadas e 0,05 ms oculto. Não mede GPU nem garante FPS.
