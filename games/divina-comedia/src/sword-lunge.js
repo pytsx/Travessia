@@ -66,7 +66,7 @@ export function beginSwordLunge(g,duration,window,yaw,variant){
      const entries=targets.map(m=>hurtbox(g,m)),byId=new Map(targets.map(m=>[m.id,m]))
      const crate=g.crate?.strength&&Math.hypot(g.crate.x-g.p.x,g.crate.z-g.p.z)<4?g.crate:null
      if(crate){const origin=bladeOrigin(g.field,crate);entries.push({id:'crate',x:crate.x,z:crate.z,min:origin.y,max:origin.y+(crate.h||1.2),r:crate.r});byId.set('crate',crate)}
-     const query=cylinderToolQuery(entries,(a,b,r)=>g.character.toolOcclusion(a,b,r,crate))
+     const query=cylinderToolQuery(entries,(a,b,r)=>g.character.toolOcclusion(a,b,r,crate),{recoverRim:true})
      const result=track.advance(now,phase,bladeOrigin(g.field,g.p),g.p.swordFrame?.yaw??yaw,query)
      for(const event of result.contacts){const target=byId.get(event.id);if(target)contact(target,event.at,event.id==='crate',event)}
      return result.active

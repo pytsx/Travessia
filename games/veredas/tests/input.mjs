@@ -187,7 +187,15 @@ export async function walkPosition(page,x,z,tolerance=.30,accept=null){
   const moved=Math.hypot(p.x-before.x,p.z-before.z)
   console.log('Work route pulse',JSON.stringify({keys,delay,moved,player:[p.x,p.z],target:[x,z]}))
   if(moved<.015){stuck++;delay=Math.min(420,80+stuck*70)}
-  else{stuck=0;delay=Math.max(30,delay*.7);step=Math.min(.70,moved)}
+  else{
+   // Aim for one lattice step while approaching, then shorten the key press
+   // for precision. Frame cadence varies between Chrome and SwiftShader.
+   const distance=Math.hypot(x-p.x,z-p.z)
+   const target=Math.min(.35,distance)
+   delay=Math.max(30,Math.min(120,delay*Math.min(1.5,Math.max(.6,target/moved))))
+   step=Math.min(.70,moved)
+   stuck=0
+  }
  }
  assert(reached(p),'trusted route did not reach work stance '+JSON.stringify({x,z,p}))
  return p

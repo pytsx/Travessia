@@ -91,7 +91,7 @@ export function beginToolSweep({window,radius=.04}={},start,initialPose){
 // Native cylinder hurtbox queries for hosts whose logical actors are not
 // registered in the scenery world. Uses the same initialized Rapier/WASM
 // shape operations; no extra world, body, transform or integrator.
-export function cylinderToolQuery(targets,occlusion=()=>null){
+export function cylinderToolQuery(targets,occlusion=()=>null,{recoverRim=false}={}){
   if(!Array.isArray(targets)||targets.length>120||typeof occlusion!=='function')
     throw new TypeError('Invalid tool target registry')
   const ids=new Set(),entries=targets.map(t=>{
@@ -118,7 +118,7 @@ export function cylinderToolQuery(targets,occlusion=()=>null){
         // At a cylinder rim the cast can return an inaccurate witness. Ask
         // Rapier for the world-space surface at the same TOI, preserving
         // ordering, the radius tolerance and the start-overlap exclusion.
-        if(!witness&&hit.time_of_impact>1e-7){
+        if(recoverRim&&!witness&&hit.time_of_impact>1e-7){
           const contact=entry.shape.contactShape(entry.position,IDENTITY,sphere,center,IDENTITY,tolerance)
           if(contact&&Math.abs(contact.distance)<=tolerance&&validSurface(contact.point1,contact.normal1)){
             contactPoint=contact.point1;n=contact.normal1;witness=true
