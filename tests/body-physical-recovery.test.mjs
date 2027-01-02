@@ -20,7 +20,7 @@ for(const model of ['man','woman']){
     ...[410267,518843,632149,785071].map(seed=>({model,seed})),
   ]
   for(const input of recipes){
-    const label=input?.seed??input?.body?.height??'legacy'
+    const label=input?.seed??input?.body?.height??'default'
     for(const sign of [-1,1])test(`physical recovery · ${model} ${label} direction ${sign}`,()=>{
       const world=rigidWorld(field)
       try{

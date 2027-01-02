@@ -26,12 +26,13 @@ function traverse(anatomy){
 }
 
 for(const model of ['man','woman']){
-  test(model+' · native actor remains unchanged without an anatomical recipe',()=>{
+  test(model+' · implicit and explicit base actors both derive from the procedural reference',()=>{
     const rig=humans.humanCharacter(new Group(),data,gameSpec,{model})
     assert.equal(rig.source,data[model])
-    assert.equal(rig.source.recipe,undefined)
+    assert.equal(rig.source.recipe.model,model)
+    assert.equal(rig.source.detail.reference,rig.source.reference)
     assert.equal(rig.clips,data.clips)
-    assert.equal(humanoidBody(rig).segments[0].mass,30)
+    assert.equal(humanoidBody(rig).segments[0].mass,rig.source.physics.segments.pelvis.mass)
   })
   for(const [height,fat,muscle] of [[1.48,-1,-1],[1.83,0,0],[2.12,1,1]]){
     test(model+' · measured contact and full immersion at '+height+' m',()=>{

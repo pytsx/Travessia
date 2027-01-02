@@ -2,7 +2,36 @@
 
 Referência local `f2ddfea3` da main. Candidata original `e7b249e3`. As notas abaixo pertencem ao [Mapa de sistemas e Interseções](https://docs.google.com/spreadsheets/d/1PVmf_XCV0IfhYPKIVe18U_9oQfwX0mLrun5NGRD8-2E/edit). A validação local cobre um subconjunto das capacidades. Não autoriza recalcular as notas ou integrar a candidata.
 
-## Experimento de isolamento
+## Estado atual · geração procedural para todos os humanos
+
+No editor da Divina, antes de entrar ou durante a pausa, abra **Camadas**. As vistas usam a mesma receita no mapa. A seleção de camada é temporária. Voltar a Personagem restaura o figurino com as edições feitas.
+
+| Vista no Chrome | O que observar |
+|---|---|
+| [Personagem](camadas/layer-final.jpg) | Composição final |
+| [Esqueleto](camadas/layer-skeleton.jpg) | Articulações e proporções |
+| [Músculos](camadas/layer-muscle.jpg) | Influência muscular na superfície |
+| [Gordura](camadas/layer-soft.jpg) | Distribuição do tecido adiposo |
+| [Pele](camadas/layer-skin.jpg) | Silhueta com roupa esportiva no lugar do figurino |
+| [Cabelo](camadas/layer-hair.jpg) | Cabelo sobre a cabeça |
+| [Física](camadas/layer-physics.jpg) | Colisores derivados das medidas. Alterar a anatomia recalcula os descritores |
+| [Roupa](camadas/layer-clothes.jpg) | Peças e cores no corpo final |
+
+Músculos e gordura são mapas de influência sobre uma superfície contínua. As cores indicam onde os parâmetros atuam. Os ossos e colisores seguem a anatomia e não têm edição livre independente.
+
+A carga comum gera as duas variantes, mede a superfície densa e simplifica a malha para o jogo. Documentos com campos corporais anteriores passam pelo compositor. Permanecem os canais de animação e suas transformações de referência. Foram removidas as duas malhas comprimidas, a textura de rosto e o importador dessas malhas.
+
+### Evidências locais e pendências
+
+- FI × CO e FI × GE · 32 recuperações da bateria corporal passaram. No conjunto ampliado de 104 testes, 101 passaram. Permanecem três falhas do NPC, ao transferir o peso dos calcanhares deitado de costas, após impacto em movimento na encosta e na escada. Impedem a integração.
+- FI × AG · a reprodução dos 991 ticks usa os volumes medidos na captura original junto à pose gravada para conservar o controle determinístico. A calibração da malha atual é testada separadamente. Falta demonstrar aquisição, nado e saída nos extremos.
+- FI × JO · contato de espada e machado e coleta em encosta do Veredas no Chrome (seed 4174). Falta a bateria de coleta em extremos.
+- CO × ST · documento do NPC no Studio e edição na Divina no Chrome, incluindo cancelamento e persistência.
+- Treino experimental · a seed 100000 já retoma a marcha sem intervenção. O teste verifica paridade nesse caso e exercício ativo na 100002. Isso não demonstra superioridade do experimental.
+
+A execução geral intermediária teve 3002 de 3028 testes aprovados. O recorte posterior inclui os arquivos com falha e testes aquáticos. Ainda falta repetir a suíte completa na versão final. As notas oficiais permanecem inalteradas.
+
+## Histórico anterior à migração · experimento de isolamento
 
 Mesmo comando nos quatro estados, sem mudar os testes de contrato.
 

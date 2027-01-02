@@ -2,12 +2,11 @@ import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {readFileSync} from 'node:fs'
 import {createHash} from 'node:crypto'
-import {actor,data} from './body-rig.mjs'
+import {actor} from './body-rig.mjs'
 import {rigidWorld} from '../engine/src/rigid-bodies.js'
 import {fieldFluidSampler} from '../engine/src/articulation/fluid.js'
 import {relief} from '../games/divina-comedia/src/relevo.js'
 import {createAquaticHostEdges} from '../engine/src/articulation/aquatic-host-edges.js'
-import {calibrateFluidMesh} from './calibrate-fluid-mesh.mjs'
 const read=n=>JSON.parse(readFileSync(new URL('./fixtures/'+n,import.meta.url),'utf8'))
 const {extent,resolution,recipe,loadShapes,bones}=read('impact-stance.json'),take=read('impact-stance-wet.json')
 const field=relief(1,take.seed),nativeField={resolution,step:2*extent/resolution,height:field.height},sampleWater=fieldFluidSampler(field)
@@ -46,7 +45,8 @@ function run(mode,profile){
  }finally{lease?.dispose();assert.equal(physics.articulatedCount+physics.articulatedJoints,0);physics.dispose();rig.skeleton.dispose()}
 }
 test('actual 991-tick wet acquisition: native baseline digest, exact fluid gate A/B, only one witnessed supported request and no unsupported handoff',()=>{
- const {rig}=actor(),cal=calibrateFluidMesh({source:data.man,rig,recipe,cell:.0025});rig.skeleton.dispose()
+ // The capture fixes both initial pose and displaced volumes at recording time.
+ const cal=read('impact-fluid-profile.json')
  assert.ok(Math.abs(cal.total-take.sourceVolume)<1e-10)
  const profile={version:1,scale:1,segments:Object.fromEntries(recipe.segments.map(s=>[s.id,{displacedVolume:cal.volume[s.id],dragCoefficient:.8}]))}
  const base=run('baseline',profile),control=run('fluid',profile),gated=run('gated',profile),shore=run('shore',profile)

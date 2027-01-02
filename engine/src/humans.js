@@ -1,15 +1,13 @@
 import {hairMesh} from './human-hair.js'
-import { closeupSkin } from './closeup-skin.js'
-import { createHumanBody, compileHumanBody } from './body-factory.js'
+import { generatedCast, generatedVariant } from './body-cast.js'
+import { validateBody } from './body-attributes.js'
+import { compileHumanBody } from './body-factory.js'
 import { resolveActionHands } from './spell-hands.js'
 import * as T from 'three'
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js'
-import male from '../assets/humano-m.gz'
-import female from '../assets/humano-f.gz'
 import land from '../assets/movimentos.gz'
 import mocap from '../assets/mocap.gz'
 import water from '../assets/water-motion.gz'
-import castURI from '../assets/rostos.webp'
 import { group, dynamic } from './meshes.js'
 import { clamp } from './physics.js'
 import { MotionMatcher, strides, stridePhase, matchActionEntry } from './motion-matching.js'
@@ -20,8 +18,8 @@ import { playerGestures } from './gestures.js'
 import { viewmodelLocomotion } from './viewmodel-locomotion.js'
 import { createArmCarry, createArmEntryBlend } from './arm-carry.js'
 import { poseLayer } from './pose-layer.js'
-export { castURI, playerGestures }
-export const aquaticActors = () => decodeHumanActors([male, female, water])
+export { playerGestures }
+export const aquaticActors = () => decodeHumanActors([water])
 async function decodeActors(buffers) {
   return Promise.all(
     buffers.map((data) =>
@@ -60,12 +58,12 @@ async function loadActors(buffers) {
   return decodeActors(buffers)
 }
 export function actors(library = land) {
-  return decodeHumanActors(library === land ? [male, female, library, mocap] : [male, female, library])
+  return decodeHumanActors(library === land ? [library, mocap] : [library])
 }
 // Keep the aquatic entry separate so offline Titanic never embeds the
 // growing terrestrial action library just to decode its three own clips.
 async function decodeHumanActors(buffers) {
-  const [man, woman, tracks, captured] = await loadActors(buffers)
+  const [[tracks,captured],{man,woman}]=await Promise.all([loadActors(buffers),generatedCast()])
   const makeClip = (key, [length, curves]) => new T.AnimationClip(
     key, length,
     curves.map(([name, t, v]) => name.endsWith('position')
@@ -187,7 +185,7 @@ export function bodyMesh(root, skeleton, source, { map = null, omit, color, hair
       const a = faces[k],
         b = faces[k + 1],
         c = faces[k + 2]
-      if (!(hidden(a) && hidden(b) && hidden(c))) indices.push(a, b, c)
+      if (a<count && b<count && c<count && !(hidden(a) && hidden(b) && hidden(c))) indices.push(a, b, c)
     }
   }
   for (let k = 0; k < points.length; k += 3) {
@@ -1157,6 +1155,7 @@ export function humanFeatures(rig, source, owned, hairColor = 0x33251e) {
         diffuseColor.rgb*=.91+.22*fiber;`)
     }
   }
+  brows.userData.proceduralBrows=!!source.headGrid
   brows.setIndex(source.brows.indices)
   brows.computeVertexNormals()
   detail.add(new T.Mesh(brows, hairMaterial))
@@ -1164,7 +1163,7 @@ export function humanFeatures(rig, source, owned, hairColor = 0x33251e) {
   for (const p of source.eyes) {
     const eye = new T.Mesh(eyeGeometry, white)
     eye.position.fromArray(p)
-    eye.scale.setScalar(.015*(source.headScale??1))
+    eye.scale.setScalar(.015*(source.detail?1:source.headScale??1))
     detail.add(eye)
     const pupil = new T.Mesh(eyeGeometry, iris)
     pupil.position.set(0, 0, 0.91)
@@ -1183,8 +1182,8 @@ export function humanHead(rig, source, hair, owned=[], showHair=true) {
   const head=rig.mount('Head',0,y-0.015,0)
   const eyes=detail.children.slice(1)
   if(source.headGrid&&showHair){
-    const style=hairMesh(source,hair,owned)
-    if(style)detail.add(style)
+    const style=hairMesh(source.detail??source,hair,owned)
+    if(style)rig.mount('Head',0,0,0).add(style)
   }
   const blinkAt = time => Math.max(0,1-Math.abs((time+Math.abs(x)*20)%4.1-2)/0.09)
   function animate(time, jaw, closure) {
@@ -1202,8 +1201,9 @@ export { createArmCarry }
 // All visual components share a bind pose. Attach clothing and equipment before
 // creating the perspective mask. One motion controller lives for the whole actor.
 export function humanCharacter(parent, library, spec, { model = spec.character.model, scale = 1, body = spec.character.body, recipe = spec.character.bodyRecipe, closeup = false } = {}) {
-  const base = recipe!==undefined ? compileHumanBody(library,recipe) : body === undefined || !library[model] ? library[model] : createHumanBody(library[model], body)
-  const source = closeup && base && !base.recipe ? closeupSkin(base) : base
+  if(recipe===undefined&&body!==undefined)validateBody(body)
+  const base = recipe!==undefined ? compileHumanBody(library,recipe) : body === undefined || !library[model] ? library[model] : generatedVariant(model,body)
+  const source = closeup ? base?.detail??base : base
   if (!source || !Number.isFinite(scale) || scale <= 0) throw new RangeError('Invalid humanoid')
   const clips = source.pelvisDelta?retargetClips(library.clips,source):library.clips
   for (const name of spec.actions) if (!clips[name]) throw new RangeError('Missing action: ' + name)

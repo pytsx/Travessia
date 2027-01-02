@@ -34,6 +34,11 @@ function originalPanel(rig) {
     }
   }
   const center=xyz.length/3,[y,,,z]=rows.at(-1);xyz.push(0,y-.035-.031,z);uv.push(.5,(y-.3)*.7);ji.push(joint('spine_03'),0,0,0);wt.push(1,0,0,0);for(let i=center-N-1;i<center-1;i++)idx.push(i,i+1,center)
+  // Authored contours pass through the same bind-space deformation as the skin.
+  for(let i=0;i<xyz.length;i+=3){
+    const p=rig.source.fitPoint(...xyz.slice(i,i+3))
+    xyz.splice(i,3,...p)
+  }
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(xyz,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setAttribute('skinIndex',new T.Uint16BufferAttribute(ji,4));g.setAttribute('skinWeight',new T.Float32BufferAttribute(wt,4));g.setIndex(idx);g.computeVertexNormals();new T.SkinnedMesh(g).normalizeSkinWeights();return g
 }
 
@@ -78,7 +83,7 @@ function makeArt(){const tex=new T.Texture();return new runtime.Art({sky:tex,act
 function divina(a,id,player){const scene=new T.Group(),body=new T.Group();scene.add(body);const m={kind:player?'player':id===5?'guarda':'friend',x:0,z:0,hp:90,face:id,moving:0,wind:0,swing:0};const motion=runtime.outfit(a,body,m,id,'#243e56','@#e3aa53',{i:0,height:()=>0});scene.updateMatrixWorld(true);return {scene,body,m,motion,meshes:body.getObjectByName('Humano').children.filter(o=>o.isSkinnedMesh)}}
 
 test('real Divina tunic and cached enemy preserve authored mesh counts, motion, and scene rebuild',()=>{
-  const a=makeArt(),actors=[[0,true,[154,27204,68808]],[1,false,[32,20331,57048]],[5,false,[26,11376,42324]],[5,false,[26,11376,42324]]].map(([id,p,expected])=>{const actor=divina(a,id,p);assert.deepEqual(counts(actor.body),expected);actor.m.moving=2;for(let i=0;i<60;i++){actor.m.z-=2/60;actor.motion.run(1/60,false)}actor.scene.updateMatrixWorld(true);assert.deepEqual(counts(actor.body),expected);assert.ok(actor.meshes.every(mesh=>mesh.getVertexPosition(0,new T.Vector3()).toArray().every(Number.isFinite)));return actor})
+  const a=makeArt(),actors=[[0,true,[154,21554,81672]],[1,false,[32,14222,66717]],[5,false,[26,10852,51255]],[5,false,[26,10852,51255]]].map(([id,p,expected])=>{const actor=divina(a,id,p);assert.deepEqual(counts(actor.body),expected);actor.m.moving=2;for(let i=0;i<60;i++){actor.m.z-=2/60;actor.motion.run(1/60,false)}actor.scene.updateMatrixWorld(true);assert.deepEqual(counts(actor.body),expected);assert.ok(actor.meshes.every(mesh=>mesh.getVertexPosition(0,new T.Vector3()).toArray().every(Number.isFinite)));return actor})
   for(const [i,mesh] of actors[2].meshes.entries()){assert.equal(mesh.geometry,actors[3].meshes[i].geometry);assert.notEqual(mesh.skeleton,actors[3].meshes[i].skeleton)}
   // A reopened scene builds the same appearance from its original app-owned
   // recipe; no wardrobe state or generated buffers enter the save schema.
@@ -88,9 +93,9 @@ test('real Divina tunic and cached enemy preserve authored mesh counts, motion, 
 
 test('real Titanic vest remains a native rig socket and instanced panels through swimming and rescue',async()=>{
   const scene=new T.Group(),yard={glow(p,c,x,y,z,size,opacity){const o=new T.Sprite(new T.SpriteMaterial({color:c,opacity}));p.add(o);o.position.set(x,y,z);o.scale.setScalar(size);return o}},game={survivors:[{id:0,x:0,z:0,yaw:.1,seat:-1},{id:1,x:3,z:2,yaw:.3,seat:-1}],boat:{x:0,z:9,rudder:.2},target:null,transfer:0,climate:{state:{swell:1}}},boat=new T.Group();boat.updateMatrixWorld(true)
-  const update=await runtime.passengers(scene,yard,game);scene.updateMatrixWorld(true);assert.deepEqual(counts(scene),[28,19949,99450]);const sockets=scene.children.map(person=>person.getObjectByName('spine_03').children.find(o=>o.isGroup&&o.children.some(p=>p.isInstancedMesh&&p.count===5)))
+  const update=await runtime.passengers(scene,yard,game);scene.updateMatrixWorld(true);assert.deepEqual(counts(scene),[28,22742,127668]);const sockets=scene.children.map(person=>person.getObjectByName('spine_03').children.find(o=>o.isGroup&&o.children.some(p=>p.isInstancedMesh&&p.count===5)))
   assert.ok(sockets.every(Boolean));const states=sockets.map(s=>({world:s.matrixWorld.clone(),pieces:s.children.map(p=>[p.matrix.clone(),p.isInstancedMesh?p.instanceMatrix.array.slice():null])}));assert.ok(sockets.every(s=>s.children.some(p=>p.isInstancedMesh&&p.count===2)))
-  for(let i=0;i<60;i++)update(game,i/60,boat,false);scene.updateMatrixWorld(true);assert.deepEqual(counts(scene),[28,19949,99450]);game.survivors[0].seat=0;game.survivors[0].boarded=1;for(let i=60;i<120;i++)update(game,i/60,boat,false);scene.updateMatrixWorld(true)
+  for(let i=0;i<60;i++)update(game,i/60,boat,false);scene.updateMatrixWorld(true);assert.deepEqual(counts(scene),[28,22742,127668]);game.survivors[0].seat=0;game.survivors[0].boarded=1;for(let i=60;i<120;i++)update(game,i/60,boat,false);scene.updateMatrixWorld(true)
   for(const [i,socket] of sockets.entries()){assert.notDeepEqual(socket.matrixWorld.elements,states[i].world.elements);for(const [j,piece] of socket.children.entries()){assert.deepEqual(piece.matrix.elements,states[i].pieces[j][0].elements);if(piece.isInstancedMesh)assert.deepEqual(piece.instanceMatrix.array,states[i].pieces[j][1])}}
-  assert.deepEqual(counts(scene),[28,19949,99450]);dispose(scene)
+  assert.deepEqual(counts(scene),[28,22742,127668]);dispose(scene)
 })

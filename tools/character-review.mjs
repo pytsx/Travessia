@@ -1,11 +1,10 @@
 import { build } from 'esbuild'
 import { chromium } from 'playwright-core'
-import { actorMeshes } from './optimize-actors.mjs'
 import { mkdirSync } from 'node:fs'
 
 const { outputFiles } = await build({
   entryPoints:['tools/character-review.js'], bundle:true, write:false,
-  loader:{'.gz':'binary','.webp':'dataurl'}, plugins:[actorMeshes],
+  loader:{'.gz':'binary','.webp':'dataurl'},
 })
 const browser = await chromium.launch({executablePath:process.env.CHROME_BIN})
 try {

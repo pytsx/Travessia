@@ -178,7 +178,7 @@ export function createArticulatedContacts({rig,mesh,profile=humanoidContactProfi
   function reset(){history=false;for(const c of chains)c.previous=c.lastSwing=0}
   function resolve({maxChange=null,freeTips,preview=false,poleLimits,releaseAxes}={}){
     if(maxChange!==null&&!finite(maxChange,0,Math.PI))throw new RangeError('Invalid contact correction rate')
-    read();const before=scan(),bounded=maxChange!==null&&history,margin=maxChange===null?.002:0
+    read();const before=scan(),bounded=maxChange!==null&&history,margin=maxChange===null ? .006 : poleLimits?.size ? .0005 : 0
     if(before.active===0&&(!bounded||chains.every(c=>Math.abs(c.previous)+Math.abs(c.lastSwing??0)<1e-8))){
       if(!preview&&maxChange!==null){history=true;for(const c of chains)c.previous=c.lastSwing=0}
       return {before,after:before,changed:0}

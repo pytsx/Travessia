@@ -104,37 +104,3 @@ export function fairSkin(points,indices,amount,passes){
     }
   }
 }
-// Native skins keep their original vertex and index buffers. Weld only for
-// this smoothing pass, so UV duplicates move together. Preserve the eye
-// sockets and the authored cuts at the hair, clothing, mouth and soles.
-export function softenNativeSkin(source){
-  const {points,indices,eyes,headCut}=source
-  const ids=new Map(),remap=[],positions=[],amount=[]
-  const eye=eyes[0][1]
-  const pads=source.rig.map(([name])=>/^(thumb|index|middle|ring|pinky)_03_/.test(name))
-  for(let i=0;i<points.length;i+=3){
-    const x=points[i],y=points[i+1],z=points[i+2],u=Math.abs(x)
-    const key=x+','+y+','+z
-    if(!ids.has(key)){
-      ids.set(key,positions.length/3)
-      positions.push(x,y,z)
-      const face=y>headCut
-      const socket=face && z>.03 && Math.abs(y-eye)<.017 && u<.055
-      const lips=face && z>.068 && u<.035 && Math.abs(eye-y-.071)<.016
-      const cut=Math.abs(y-headCut)<.009
-      amount.push(socket || lips || cut || y<.006 ? 0 : face?.18:y<.112 || u>.65?.19:.25)
-    }
-    const id=ids.get(key)
-    // Do not shrink the authored contact surfaces for pinch and grasp.
-    for(let j=i/3*4;j<i/3*4+4;j++){
-      if(pads[source.joints[j]] && source.weights[j]>.05)amount[id]=0
-    }
-    remap.push(id)
-  }
-  fairSkin(positions,indices.map(i=>remap[i]),amount,2)
-  for(let i=0;i<remap.length;i++){
-    // Garment masks and contact anchors use the original height.
-    points[3*i]=positions[3*remap[i]]
-    points[3*i+2]=positions[3*remap[i]+2]
-  }
-}

@@ -1,5 +1,4 @@
 import { defineGame } from '@travessia/engine'
-import { actorMeshes } from './optimize-actors.mjs'
 import { build } from 'esbuild'
 import { readFileSync as read, writeFileSync as write, mkdirSync, readdirSync } from 'node:fs'
 import { boundaries } from './boundaries.mjs'
@@ -45,7 +44,7 @@ for (const id of wanted.length ? wanted : games) {
       legalComments: 'inline',
       ...options,
       metafile: true,
-      plugins: [...plugins, actorMeshes, boundaries(id)],
+      plugins: [...plugins, boundaries(id)],
     })
     if (file === root + '/src/main.js' && !Object.hasOwn(res.metafile.inputs, root + '/game.js'))
       throw Error(id + ' must consume its versioned game contract')

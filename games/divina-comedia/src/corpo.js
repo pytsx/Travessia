@@ -110,7 +110,7 @@ function motion(rig, m, region, shadows) {
     })
     const sample=()=>{
       basePose()
-      if(player&&!m.swordFrame&&m.swing>0&&m.equipped==='sword')guideBlade(rig,1-m.swing/(m.swingDuration||gameSpec.strike.duration))
+      if(player&&m.bodyRecipe&&!m.swordFrame&&m.swing>0&&m.equipped==='sword')guideBlade(rig,1-m.swing/(m.swingDuration||gameSpec.strike.duration))
     }
     if(pilot && surfaces!==region.surfaces){
       controller?.dispose()

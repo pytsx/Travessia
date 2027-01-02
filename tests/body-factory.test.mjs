@@ -112,11 +112,12 @@ test('speaking face uses a compact skin and preserves the neck seam under motion
   }
 })
 
-test('native close-up preserves the original bind pose and normalized influences',()=>{
+test('procedural close-up preserves the original bind pose and normalized influences',()=>{
   for(const model of ['man','woman']){
     const rig=humans.humanCharacter(new Group(),data,{character:{model},actions:[]},{closeup:true})
     const {indices,points,weights,rig:bind}=rig.source
-    assert.equal(indices.length,4*data[model].indices.length)
+    assert.equal(indices.length,source.indices.length)
+    assert.ok(indices.length>=4*data[model].indices.length)
     assert.equal(bind,data[model].rig)
     assert.ok(points.every(Number.isFinite))
     assert.ok(indices.every(i=>i<points.length/3))

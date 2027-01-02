@@ -24,7 +24,7 @@ const smooth = T.MathUtils.smoothstep
 // identities remain stable across variants, including the animated jaw cut.
 export function createHumanBody(source, shape={}) {
   validateBody(shape)
-  const base = source.reference ?? source
+  const base = source.detail ? source : source.reference ?? source
   const values = bodyAttributes.map(key=>shape[key]??0)
   const key = values.join(',')
   let cache = variants.get(base)

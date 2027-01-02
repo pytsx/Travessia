@@ -329,7 +329,8 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
       const push=V().copy(frame.velocity).setY(0).multiplyScalar(-3).clampLength(0,g*.35)
       // During extension the feet may land behind the mass center. Use
       // only the measured loaded patch, never the original world origin.
-      if(transfer && frame.margin!==null){
+      const outside=anatomy && frame.tilt<.25 && frame.velocity.length()<.16 && frame.margin<0
+      if((transfer||outside) && frame.margin!==null){
         const aim=frame.base.pressure.clone()
         if(frame.tilt<.35){
           const stance=V()
@@ -568,6 +569,22 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
         if(response&&state==='rising'&&(!reactions.some(a=>a.id===p.s.id)||
           !contacts.some(c=>c.id===p.s.id&&c.signed<=.002)))continue
         const point=position(p.body).addScaledVector(up,-p.s.radius*scale)
+        if(anatomy&&p.pad.halfLength){
+          // The rectangular sole can bear load along its length. Use only
+          // the range witnessed by the solver, inset by the patch radius.
+          const axis=V().set(0,0,1).applyQuaternion(p.body.collider(0).rotation())
+          let lo=Infinity,hi=-Infinity
+          for(const c of contacts)if(c.id===p.s.id&&c.signed<=.002){
+            const d=c.point.clone().sub(point).dot(axis)
+            lo=Math.min(lo,d);hi=Math.max(hi,d)
+          }
+          const radius=p.pad.radius*scale
+          if(hi-lo>2*radius){
+            feet.push({point:point.clone().addScaledVector(axis,lo+radius),radius},
+              {point:point.addScaledVector(axis,hi-radius),radius})
+            continue
+          }
+        }
         feet.push({point,radius:p.pad.radius*scale})
       }
       const base=supportBase(center,feet)

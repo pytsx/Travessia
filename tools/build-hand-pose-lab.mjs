@@ -1,11 +1,10 @@
 import {build} from 'esbuild'
 import {mkdirSync,readFileSync,writeFileSync} from 'node:fs'
-import {actorMeshes} from './optimize-actors.mjs'
 const {outputFiles:[script]}=await build({
  entryPoints:['tools/hand-pose-lab.js'],bundle:true,write:false,minify:true,target:'es2022',format:'iife',
  // Wrap the async entry without relying on ESM file: origin or a network.
  supported:{'top-level-await':false},
- loader:{'.gz':'binary','.webp':'dataurl'},plugins:[actorMeshes]
+ loader:{'.gz':'binary','.webp':'dataurl'}
 })
 const license=['engine/licenses/Quaternius.txt','node_modules/three/LICENSE','engine/licenses/Meshoptimizer.txt'].map(p=>readFileSync(p,'utf8')).join('\n\n')
 const html=`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Travessia · Laboratório de gestos</title><style>

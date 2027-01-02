@@ -91,7 +91,7 @@ export function beginToolSweep({window,radius=.04}={},start,initialPose){
 // Native cylinder hurtbox queries for hosts whose logical actors are not
 // registered in the scenery world. Uses the same initialized Rapier/WASM
 // shape operations; no extra world, body, transform or integrator.
-export function cylinderToolQuery(targets,occlusion=()=>null,{recoverRim=false}={}){
+export function cylinderToolQuery(targets,occlusion=()=>null,{recoverRim=true}={}){
   if(!Array.isArray(targets)||targets.length>120||typeof occlusion!=='function')
     throw new TypeError('Invalid tool target registry')
   const ids=new Set(),entries=targets.map(t=>{

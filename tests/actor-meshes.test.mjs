@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { gunzipSync, gzipSync } from 'node:zlib'
+import {generatedCast} from '../engine/src/body-cast.js'
+import { gzipSync } from 'node:zlib'
 import { optimizeBody } from '../tools/optimize-actors.mjs'
 
 // Compare the multiset of oriented faces, including all joint influences.
@@ -41,10 +41,11 @@ function misses(indices, size) {
   return count
 }
 
-for (const name of ['humano-m', 'humano-f']) {
+for (const name of ['man', 'woman']) {
   test('Meshoptimizer mantém faces, ossos e pesos de ' + name, async () => {
-    const raw = readFileSync('engine/assets/' + name + '.gz')
-    const original = JSON.parse(gunzipSync(raw))
+    const skin=(await generatedCast())[name]
+    const original=Object.fromEntries(['rig','eyes','brows','headCut','indices','points','weights','joints','normals'].map(key=>[key,ArrayBuffer.isView(skin[key])?Array.from(skin[key]):structuredClone(skin[key])]))
+    const raw=gzipSync(JSON.stringify(original),{level:9})
     const optimized = await optimizeBody(original)
     assert.deepEqual(optimized.rig, original.rig)
     assert.equal(optimized.points.length, original.points.length)

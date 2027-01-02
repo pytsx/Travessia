@@ -1,5 +1,4 @@
 import {build} from 'esbuild'
-import {actorMeshes} from '../optimize-actors.mjs'
 import {mkdirSync} from 'node:fs'
 import {Worker} from 'node:worker_threads'
 import {createInterface} from 'node:readline'
@@ -12,7 +11,7 @@ import {parentPort} from 'node:worker_threads'
 import {prepare,episode} from './studio/motor/episode.js'
 const lib=await prepare()
 parentPort.on('message',({c,p,trace,diagnose})=>parentPort.postMessage(episode(lib,c,p,{trace,diagnose})))`,resolveDir:process.cwd()},
-  platform:'node',bundle:true,format:'esm',define:{__TEST__:'false'},plugins:[actorMeshes],
+  platform:'node',bundle:true,format:'esm',define:{__TEST__:'false'},
   loader:{'.gz':'binary','.webp':'empty'},outfile:dir+'/episode.mjs'})
 const pool=Array.from({length:Number(process.env.JOBS??4)},()=>new Worker(resolve(dir,'episode.mjs')))
 async function batch(jobs){

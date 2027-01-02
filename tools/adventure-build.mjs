@@ -1,7 +1,6 @@
 import {build} from 'esbuild'
 import {readFileSync,writeFileSync} from 'node:fs'
 import {gzipSync} from 'node:zlib'
-import {actorMeshes} from './optimize-actors.mjs'
 import {configure,assertResearchReleaseFence} from '../games/divina-comedia/build.mjs'
 import {landmarkProfile} from '../games/divina-comedia/src/landmark-profile.js'
 import {importScore} from './adventure-profile.mjs'
@@ -16,7 +15,7 @@ const bind={name:'authored-campaign-input',setup(b){
 }}
 const flags=Object.fromEntries(['TEST','MOTOR_TRAINING_PREVIEW','RESEARCH_PREVIEW','VOXEL_PREVIEW','MATERIAL_PLAYGROUND','VOXEL_SUITE','VOXEL_STREAMED_PREVIEW','VOXEL_SELVA_PREVIEW','VOXEL_SELVA_FINE_PREVIEW','VOXEL_SELVA_NATURAL_PREVIEW','VOXEL_SELVA_STREAMED_NATURAL_PREVIEW','VOXEL_SELVA_BLEND_PREVIEW','VOXEL_SELVA_BLEND_PERSISTENCE_PREVIEW','VOXEL_SELVA_STREAMED_FAR_PREVIEW','WATER_PREVIEW','WATER_NETWORK','WATER_CULTIVATION'].map(k=>['__'+k+'__','false']))
 async function bundle(file,{reference=false,plugins=[],...options}={}){
- const out=await build({...(file?{entryPoints:[file]}:{}),bundle:true,write:false,minify:true,target:'es2022',metafile:true,...options,plugins:[...reference?[]:[bind],...plugins,actorMeshes]})
+ const out=await build({...(file?{entryPoints:[file]}:{}),bundle:true,write:false,minify:true,target:'es2022',metafile:true,...options,plugins:[...reference?[]:[bind],...plugins]})
  if(!file&&options.define?.__TEST__!=="true"){
    const retained=assertResearchReleaseFence(out.metafile)
    if([...retained].some(f=>f.startsWith('studio/')))throw Error('Editor no jogo.')

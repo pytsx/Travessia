@@ -53,7 +53,7 @@ export function score(doc) {
     if(!handChannels.digits.every(j=>mask.includes(j))){
       const rest = (primary.startsWith('extend-')&&!primary.startsWith('extend-thumb'))||primary==='raise-indices'?'fist':'relaxed'
       // For isolated curls, support the resting thumb outside the index path.
-      const gesture=primary.startsWith('curl-index-')?{
+      const gesture=primary.startsWith('curl-index-')||primary.startsWith('curl-pinky-')?{
         hands:[side],phases:[0,1].map(at=>({at,hands:{[side]:{pose:'flat'}}})),
       }:rest+'-'+side
       tracks.push({id:'rest-'+side,priority:-1,segments:[{gesture,duration:total}]})

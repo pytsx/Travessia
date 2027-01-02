@@ -1,6 +1,5 @@
 import { readFileSync,writeFileSync } from 'node:fs'
 import { build } from 'esbuild'
-import { actorMeshes } from './optimize-actors.mjs'
 import { chromium } from 'playwright-core'
 import { mkdir,mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -11,7 +10,7 @@ import assert from 'node:assert/strict'
 const root=process.env.CAMERA_PROOF_DIR??await mkdtemp(join(tmpdir(),'studio-camera-contact-'))
 await mkdir(root,{recursive:true})
 // Actual standalone Studio runtime with observation-only pose snapshot in the proof bundle.
-const {outputFiles}=await build({entryPoints:['studio/entry.js'],bundle:true,define:{__TEST__:'true'},minify:true,write:false,loader:{'.gz':'binary','.webp':'dataurl'},plugins:[{name:'observe-camera-only',setup(b){b.onLoad({filter:/studio\/viewport\.js$/},args=>{const source=readFileSync(args.path,'utf8');assert(source.includes('showArms(!external)'));return {contents:source.replace('showArms(!external)','globalThis.__cameraProof={position:cam.position.toArray(),quaternion:cam.quaternion.toArray()};showArms(!external)'),loader:'js'}})}},actorMeshes],target:'es2022'})
+const {outputFiles}=await build({entryPoints:['studio/entry.js'],bundle:true,define:{__TEST__:'true'},minify:true,write:false,loader:{'.gz':'binary','.webp':'dataurl'},plugins:[{name:'observe-camera-only',setup(b){b.onLoad({filter:/studio\/viewport\.js$/},args=>{const source=readFileSync(args.path,'utf8');assert(source.includes('showArms(!external)'));return {contents:source.replace('showArms(!external)','globalThis.__cameraProof={position:cam.position.toArray(),quaternion:cam.quaternion.toArray()};showArms(!external)'),loader:'js'}})}}],target:'es2022'})
 const styles=readFileSync('studio/index.html','utf8').split('</head>')[0].replace('/* LAB STYLES */',readFileSync('studio/lab.css','utf8'))
 const entities=[
  {id:1,kind:'block',x:0,y:0,z:4.5,yaw:0,scale:1.1,solid:true},

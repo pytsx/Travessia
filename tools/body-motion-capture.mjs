@@ -4,7 +4,6 @@ import { build } from 'esbuild'
 import { readFile,writeFile,mkdir } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { chromium } from 'playwright-core'
-import { actorMeshes } from './optimize-actors.mjs'
 const backward=(a,b,view)=>({view,strength:a,commands:[a,b].map((force,i)=>({tick:i?140:40,move:0,turn:0,force,angle:180}))})
 const review={
   'flat-strike':{view:'strike',commands:[{tick:1,move:1,turn:0,speed:1.55},{tick:40,move:0,turn:0,force:110.56,angle:180}]},
@@ -135,7 +134,7 @@ globalThis.start=async()=>{
 }
 `
 const {outputFiles:[file]}=await build({absWorkingDir:root,stdin:{contents:source,resolveDir:root},
-  bundle:true,minify:true,write:false,plugins:[adapter,actorMeshes],
+  bundle:true,minify:true,write:false,plugins:[adapter],
   define:{__TEST__:'false'},loader:{'.gz':'binary','.webp':'dataurl'},target:'es2022'})
 const browser=await chromium.launch({executablePath:process.env.CHROME_BIN,
   args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-audio-output']})

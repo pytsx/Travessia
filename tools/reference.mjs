@@ -1,7 +1,6 @@
 import { build } from 'esbuild'
 import { chromium } from 'playwright-core'
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
-import { actorMeshes } from './optimize-actors.mjs'
 import { boundaries } from './boundaries.mjs'
 import assert from 'node:assert/strict'
 
@@ -22,7 +21,7 @@ try {
         window.result = reference(gameSpec)`, resolveDir: process.cwd() },
       bundle: true, write: false, minify: true, target: 'es2022',
       loader: { '.gz': 'binary', '.webp': 'dataurl' },
-      plugins: [actorMeshes, boundaries(id)],
+      plugins: [boundaries(id)],
     })
     const page = await browser.newPage({ offline: true, viewport: { width: 640, height: 360 } })
     const errors = []

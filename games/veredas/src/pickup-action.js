@@ -83,7 +83,7 @@ export function pickupAuthority(){
   let target=p.target
   const yaw=Math.atan2(target.x-live.x,live.z-target.z)
   const revision=world.pages.revision
-  const query=cylinderToolQuery([volume],(a,b,r)=>world.physics.toolOcclusion(a,b,r))
+  const query=cylinderToolQuery([volume],(a,b,r)=>world.physics.toolOcclusion(a,b,r),{recoverRim:false})
   // Fixed authentic crouch/kneel pose; actual palm trajectory is clipped
   // to the contact window and queries the live native world.
   const make=goal=>beginAimedToolAction(pickupPose,{origin,target:goal,yaw,startTick:world.data.tick,durationTicks,

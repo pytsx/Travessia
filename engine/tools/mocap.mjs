@@ -1,3 +1,5 @@
+import { motionRest } from '../src/motion-rest.js'
+import { humanReference } from '../src/procedural-human.js'
 // Offline retargeting from the CMU public motion database (see license).
 // Directional clips from observed gait/jump windows, 30 Hz, in-place root translation.
 import * as T from 'three'
@@ -5,7 +7,7 @@ import { BVHLoader } from 'three/addons/loaders/BVHLoader.js'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { gzipSync, gunzipSync } from 'node:zlib'
 
-const rig = JSON.parse(gunzipSync(readFileSync('engine/assets/humano-m.gz'))).rig
+const rig=motionRest(humanReference('man').rig)
 const targets = rig.map(([name, parent, p, q]) => {
   const bone = new T.Bone()
   bone.name = name

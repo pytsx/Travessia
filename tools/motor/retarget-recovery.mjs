@@ -1,3 +1,5 @@
+import { motionRest } from '../../engine/src/motion-rest.js'
+import { humanReference } from '../../engine/src/procedural-human.js'
 // Pass a directory containing the six original CMU BVHs. No BVH, world
 // translation or playable keyframe track is shipped to a character.
 import {Bone,Quaternion,AnimationMixer,Vector3} from 'three'
@@ -5,10 +7,9 @@ import {BVHLoader} from 'three/addons/loaders/BVHLoader.js'
 import {readFileSync,writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {createHash} from 'node:crypto'
-import {gunzipSync} from 'node:zlib'
 import {shape} from '../../studio/motor/anatomy.js'
 
-const {rig}=JSON.parse(gunzipSync(readFileSync('engine/assets/humano-m.gz')))
+const rig=motionRest(humanReference('man').rig)
 const target=rig.map(([name,,position,q])=>{
   const b=new Bone()
   b.name=name

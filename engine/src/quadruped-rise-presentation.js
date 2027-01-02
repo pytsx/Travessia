@@ -64,7 +64,8 @@ export function createQuadrupedRisePresentation({rig,mesh,floor,quadruped,clips}
  }
  function poseAt(p){
   const {start,stand,startHip,standHip}=session
-  const rise=smooth((p-.18)/.82)
+  // Keep the palms loaded until the staggered step has landed.
+  const rise=smooth((p-.25)/.75)
   restore(mix(start,stand,rise));placeHip(startHip.clone().lerp(standHip,rise))
   const result={}
   const step=smooth(p/.25),lift=.075*session.scale*Math.sin(Math.PI*step)

@@ -1,7 +1,6 @@
 import { build } from 'esbuild'
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { humanCredits } from '@travessia/engine/credits'
-import { actorMeshes } from '../optimize-actors.mjs'
 const {
   outputFiles: [bundle],
   metafile,
@@ -13,7 +12,6 @@ const {
   target: 'es2022',
   format: 'iife',
   loader: { '.webp': 'dataurl', '.gz': 'binary' },
-  plugins: [actorMeshes],
   metafile: true,
   define: { __TEST__: 'false' },
 })

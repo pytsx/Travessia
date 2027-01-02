@@ -170,7 +170,7 @@ function compose(base,p,strength,sculpt,strokes,look,sculptGain){
 
 export function composeRecipe(library,input,sculpt){
   const recipe=bodyRecipe(input),model=recipe.model
-  // A recipe always uses the engine reference even for a host with legacy UV skins.
+  // Always compose on the full-resolution reference, independent of rendering LOD.
   const supplied=library?.[model]
   const base=supplied?.bodyCount?(supplied.reference??supplied):humanReference(model)
   let cache=variants.get(base)

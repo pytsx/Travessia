@@ -302,18 +302,30 @@ function collisionOverlay(rig){
   const segments=Object.entries(rig.source.physics.segments).map(([name,part])=>{
     const {radius:r,length}=part
     const head=name==='neck_01'
-    const geometry=head||length<=2*r?new T.SphereGeometry(r,12,8):new T.CapsuleGeometry(r,length-2*r,4,10)
+    const sole=name.startsWith('foot_')&&rig.source.physics.soles[name.at(-1)]
+    const geometry=sole?new T.BoxGeometry(2*sole.radius,2*r,sole.toe-sole.heel):head||length<=2*r?new T.SphereGeometry(r,12,8):new T.CapsuleGeometry(r,length-2*r,4,10)
     const mesh=new T.Mesh(geometry,material)
     mesh.renderOrder=9
     group.add(mesh)
     const from=rig.bones[name],to=rig.bones[part.target]
+    if(sole){
+      const inverse=rig.skeleton.boneInverses[rig.skeleton.bones.indexOf(from)]
+      mesh.matrixAutoUpdate=false
+      const bind=inverse.clone().multiply(new T.Matrix4().makeTranslation(sole.x,sole.floor+r,(sole.heel+sole.toe)/2))
+      return {mesh,from,bind}
+    }
     return {mesh,from,to,head}
   })
   const a=new T.Vector3(),b=new T.Vector3(),axis=new T.Vector3(0,1,0)
   return {
     update(){
       rig.root.updateWorldMatrix(true,true)
-      for(const {mesh,from,to,head} of segments){
+      for(const {mesh,from,to,head,bind} of segments){
+        if(bind){
+          mesh.matrix.copy(rig.root.matrixWorld).invert().multiply(from.matrixWorld).multiply(bind)
+          mesh.matrixWorldNeedsUpdate=true
+          continue
+        }
         rig.root.worldToLocal(from.getWorldPosition(a))
         rig.root.worldToLocal(to.getWorldPosition(b))
         if(head)b.sub(a).setLength(rig.source.physics.height-rig.source.physics.landmarks.neck_01[1]).add(a)

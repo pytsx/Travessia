@@ -1,5 +1,4 @@
 import { chromium } from 'playwright-core'
-import { actorMeshes } from '../optimize-actors.mjs'
 import { build } from 'esbuild'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
@@ -12,7 +11,6 @@ const js = await build({
   minify: true,
   format: 'iife',
   target: 'es2022',
-  plugins: [actorMeshes],
   loader: { '.gz': 'binary', '.webp': 'dataurl' },
   define: { __TEST__: 'false' },
 })

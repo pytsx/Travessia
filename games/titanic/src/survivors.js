@@ -63,7 +63,7 @@ function passenger(scene, yard, data, id) {
     color: (x, y) =>
       y < 0.96 ? trousers : y > 1.5 || Math.abs(x) > (female ? 0.59 : 0.67) ? skin : coat,
   })
-  const features = rig.face({ hair, headScale: outfit.headScale })
+  const features = rig.face({ hair, showHair:false, headScale: outfit.headScale })
   const { head, animate } = features
   let presentation
   const cap = [0x6e2119, 0x152131, 0x423425, 0x18414c][id % 4]
