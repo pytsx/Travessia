@@ -185,6 +185,11 @@ export function humanoidBody(rig,{hands=false,contacts=humanoidContactProfile,me
       if(s && d.radius!=null) s.radius=d.radius
     }
   }
+  const measured=rig.source?.physics?.segments
+  if(measured)for(const segment of r.segments){
+    const m=measured[segment.from]
+    if(m){segment.mass=m.mass;segment.radius=m.radius}
+  }
   return validateBody(r,rig)
 }
 export function quadrupedBody(rig,anatomy) {

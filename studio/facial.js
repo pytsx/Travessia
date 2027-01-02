@@ -14,7 +14,7 @@ export function portrait(display, library, model, whole, angleValue) {
   const rim = new T.DirectionalLight(0xccecff,2.8)
   rim.position.set(-3,2,-3)
   scene.add(light,rim,new T.HemisphereLight(0xfffafa,0xc1cee6,1.5))
-  const rig = humanCharacter(scene,library,actorSpec,{model})
+  const rig = humanCharacter(scene,library,actorSpec,{model,closeup:true})
   const skin = new T.Color(model==='woman'?0xd7a17d:0xc58b66), hair = new T.Color(0x342328)
   fittedOutfit(rig,rig.source,{skin,hair,coat:new T.Color(0x266478),
     trousers:new T.Color(0x243746),shoes:new T.Color(0x211f23),fullHead:whole})

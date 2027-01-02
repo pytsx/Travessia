@@ -345,6 +345,7 @@ export function characterWorld(field, {
       dirty=false
     }
   }
+  const defaultHeight=height
   function resolveMovement({controller,probe,contactSeen,supportBall},body,dt,{dx=body.vx*dt,dz=body.vz*dt,jump=false,descent=0,ramp=false,onContact,onSupport,exceptId}={}){
     // A registered moving character may exclude only its own known collider.
     // Legacy callers omit the option and preserve the original native query.
@@ -352,9 +353,10 @@ export function characterWorld(field, {
     if(exceptId!==undefined&&!except)throw Error('Unknown movement collider')
     const filter=except?collider=>collider.handle!==except.handle:undefined
     const x = body.x, z = body.z
+    const height=body.bodyPhysics?.height??defaultHeight
     const feet = field.height(x, z) + body.y + (splitSupport ? body.support || 0 : 0)
     const r = Math.min(height * 0.49, body.r)
-    if (probe.radius() !== r) {
+    if (Math.abs(probe.radius()-r)>1e-7 || Math.abs(probe.halfHeight()-(height/2-r))>1e-7) {
       probe.setRadius(r)
       probe.setHalfHeight(height / 2 - r)
     }

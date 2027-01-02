@@ -12,9 +12,10 @@ export async function grower(scene,world) {
   const group=new T.Group()
   scene.add(group)
   const library=await actors()
-  const rig=humanCharacter(group,library,gameSpec)
+  const rig=humanCharacter(group,library,gameSpec,{closeup:true})
   const coat=new T.Color(0xc7502a),trousers=new T.Color(0x204966),hair=new T.Color(0x35221d)
   fittedOutfit(rig,rig.source,{coat,trousers,hair,skin:new T.Color(0xc18258),shoes:new T.Color(0x422d22)})
+  const face=rig.face({hair})
   const motion=rig.motion({floor:(x,z)=>world.surface(x,z)?.y??world.player.y})
   group.updateMatrixWorld(true)
   const head=rig.bones.Head
@@ -46,6 +47,7 @@ export async function grower(scene,world) {
       else if(b.moving>.1 && t-acted>.3)facing=b.travel
       group.position.set(b.x,b.y,b.z)
       group.rotation.y=Math.PI-facing
+      face.animate(t)
       motion.pose(dt,t,{...b,y:b.grounded?0:b.y,yaw:facing,facing,speed:b.moving||0},true)
       for(const [id,q] of Object.entries(tools))q.visible=equipped===id&&!work?.pickup
       const phase=Math.min(1,(t-acted)/.44)

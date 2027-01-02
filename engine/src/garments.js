@@ -66,6 +66,10 @@ export function createRigWardrobe(rig,{materials=new Map(),geometries=new Map()}
       xyz.push(0,y+yOffset+cap.offset,z);tex.push(.5,(y-uv[0])*uv[1]);ji.push(capBone,0,0,0);wt.push(1,0,0,0)
       for(let i=center-segments-1;i<center-1;i++)idx.push(i,i+1,center)
     }
+    if(rig.source?.fitPoint)for(let i=0;i<xyz.length;i+=3){
+      const p=rig.source.fitPoint(xyz[i],xyz[i+1],xyz[i+2])
+      xyz[i]=p[0];xyz[i+1]=p[1];xyz[i+2]=p[2]
+    }
     const mesh=skin(rig.root,rig.skeleton,xyz,ji,wt,idx,tex,mat);ownedPanels.add(mesh);return mesh
   }
   function merge(id) {
