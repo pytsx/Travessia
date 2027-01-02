@@ -40,8 +40,8 @@ export function* terrainSurfaceSteps({field,extent,resolution=field?.resolution,
     const scale = resolution / (2 * extent),
       u = (o.x + extent) * scale,
       v = (o.z + extent) * scale
-    for (let j = Math.floor(v) - 6; j <= v + 6; j++)
-      for (let k = Math.floor(u) - 6; k <= u + 6; k++) {
+    for (let j = Math.max(0,Math.floor(v)-6); j <= Math.min(resolution,v+6); j++)
+      for (let k = Math.max(0,Math.floor(u)-6); k <= Math.min(resolution,u+6); k++) {
         const d = ((j - v) ** 2 + (k - u) ** 2) / (scale * scale)
         mask[3 * (j * (resolution + 1) + k) + 2] *= 1 - 0.74 * Math.exp(-d / (o.r * o.r * 3 + 0.55))
       }

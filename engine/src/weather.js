@@ -4,6 +4,7 @@ import * as T from 'three'
 import { random } from './physics.js'
 import {updateSceneAtmosphere} from './atmosphere-runtime.js'
 
+const rainCoverLimit=40
 // Validate the climate observation before touching presentation state. Live
 // climate channels are normalized; signed spatial transport remains signed.
 // Dry standalone rainfall does not consume the other presentation fields.
@@ -46,6 +47,9 @@ export function rainfall(scene, quality) {
     windXZ: { value: new T.Vector2(1.9,.817) },
     tint: { value: new T.Color() },
     amount: { value: 0 },
+    coverCount: { value: 0 },
+    coverCenter: { value: Array.from({length:rainCoverLimit},()=>new T.Vector4()) },
+    coverExtent: { value: Array.from({length:rainCoverLimit},()=>new T.Vector2()) },
   }
   const drops = new T.LineSegments(
     geo,
@@ -56,6 +60,9 @@ export function rainfall(scene, quality) {
       vertexShader: `
    uniform float time,amount;
    uniform vec2 travelXZ,windXZ;
+   uniform int coverCount;
+   uniform vec4 coverCenter[${rainCoverLimit}];
+   uniform vec2 coverExtent[${rainCoverLimit}];
    varying float opacity;
    void main(){
     float rate=.81+.015*position.z;
@@ -71,6 +78,23 @@ export function rainfall(scene, quality) {
       opacity=0.;
       gl_Position=vec4(2.,2.,2.,1.);
       return;
+    }
+    // Test the lower tip for both endpoints. Roofs and floors cast a full
+    // rain shadow. A crown has a porous silhouette with a softer edge.
+    vec3 tip=p+speed*.019+cameraPosition;
+    float porosity=fract(sin(dot(position.xz,vec2(17.31,43.73)))*4375.61);
+    for(int i=0;i<coverCount;i++){
+      vec4 cover=coverCenter[i];
+      if(tip.y>=cover.y)continue;
+      vec2 delta=abs(tip.xz-cover.xz)/coverExtent[i];
+      bool blocked=cover.w>.5
+        ? porosity < .94*(1.-smoothstep(.44,1.,length(delta)))
+        : max(delta.x,delta.y)<=1.;
+      if(blocked){
+        opacity=0.;
+        gl_Position=vec4(2.,2.,2.,1.);
+        return;
+      }
     }
     float d=sqrt(d2);
     opacity=amount*(.12+.32*end)*smoothstep(.65,2.5,d)*(1.-smoothstep(5.,12.,d))*(1.-smoothstep(6.,8.,abs(p.y)));
@@ -91,10 +115,17 @@ export function rainfall(scene, quality) {
   drops.frustumCulled = false
   drops.userData.excludeReflection = true
   scene.add(drops)
-  return (s, flash) => {
+  return (s, flash, cover=[]) => {
     if(!validRainObservation(s,flash))throw new RangeError('Invalid rain observation')
     drops.visible = s.rain > 0.005
     if (!drops.visible) return
+    const coverCount=Math.min(cover.length,rainCoverLimit)
+    u.coverCount.value=coverCount
+    for(let i=0;i<coverCount;i++){
+      const {x,y,z,halfX,halfZ,foliage}=cover[i]
+      u.coverCenter.value[i].set(x,y,z,foliage?1:0)
+      u.coverExtent.value[i].set(halfX,halfZ)
+    }
     u.time.value = s.time
     if(s.spatial){
       u.travelXZ.value.set(s.windTravelX*2.068,s.windTravelZ*2.068)
@@ -272,7 +303,7 @@ export function weather(
     lightning = new T.Color()
   const axis = Math.atan2(u.starDir.value.x, -u.starDir.value.z)
   const fogDay = nightPalette ? color(0xa1bdce) : baseFog
-  return (s,spatialSkySource) => {
+  return (s,spatialSkySource,rainCover) => {
     const flash = flashes ? s?.flash : 0
     if(!validWeatherObservation(s,flash))throw new RangeError('Invalid weather observation')
     sky.updateSpatialWeather?.(spatialSkySource)
@@ -374,6 +405,6 @@ export function weather(
     hemi.intensity = soft * ((0.66 + day * 0.34 + cloud * 0.19)*stormOptics.ambientLight*nightScale.ambient*precipitationScale.ambient + flash * 1.35)
     mist.copy(sun.color).multiplyScalar(strength * (light * (1 + 0.5 * fog) + flash * 0.24))
     if (fill) fill.intensity = side * (0.6 + 0.4 * day) * (1 - cloud * 0.63)*nightScale.fill*precipitationScale.fill
-    rain(s, flash)
+    rain(s, flash, rainCover)
   }
 }

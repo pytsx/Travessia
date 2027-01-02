@@ -110,10 +110,20 @@ export function cylinderToolQuery(targets,occlusion=()=>null){
         // Rapier Shape.castShape witnesses are local to shape 2 (cylinder).
         // This authored cylinder has identity rotation. Start-overlap is
         // never advertised as a material impact surface witness.
-        const p=hit.witness2,n=hit.normal2,center=lerp(from,to,hit.time_of_impact)
-        const contactPoint=validPoint(p)?{x:p.x+entry.position.x,y:p.y+entry.position.y,z:p.z+entry.position.z}:null
-        const witness=hit.time_of_impact>1e-7&&contactPoint&&validPoint(n)&&Math.abs(Math.hypot(n.x,n.y,n.z)-1)<=1e-3&&
-          Math.abs(distance(center,contactPoint)-radius)<=Math.max(.001,radius*.025)
+        const p=hit.witness2,center=lerp(from,to,hit.time_of_impact),tolerance=Math.max(.001,radius*.025)
+        const validSurface=(point,normal)=>validPoint(point)&&validPoint(normal)&&Math.abs(Math.hypot(normal.x,normal.y,normal.z)-1)<=1e-3&&
+          Math.abs(distance(center,point)-radius)<=tolerance
+        let contactPoint=validPoint(p)?{x:p.x+entry.position.x,y:p.y+entry.position.y,z:p.z+entry.position.z}:null,n=hit.normal2
+        let witness=hit.time_of_impact>1e-7&&validSurface(contactPoint,n)
+        // At a cylinder rim the cast can return an inaccurate witness. Ask
+        // Rapier for the world-space surface at the same TOI, preserving
+        // ordering, the radius tolerance and the start-overlap exclusion.
+        if(!witness&&hit.time_of_impact>1e-7){
+          const contact=entry.shape.contactShape(entry.position,IDENTITY,sphere,center,IDENTITY,tolerance)
+          if(contact&&Math.abs(contact.distance)<=tolerance&&validSurface(contact.point1,contact.normal1)){
+            contactPoint=contact.point1;n=contact.normal1;witness=true
+          }
+        }
         first={id:entry.id,fraction:hit.time_of_impact,blocking:false,
           ...(witness?{contactPoint,contactNormal:copy(n)}:{})}
       }
