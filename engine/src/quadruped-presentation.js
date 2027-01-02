@@ -229,7 +229,11 @@ export function createQuadrupedPresentation({rig,bones=rig?.bones,mesh,floor,pro
        // Intermediate tips are diagnostic observations, not locked anchors.
        let resolved
        if(w>0){
-         resolved=self?.resolve()
+         // A pole correction rotates the wrist around its fixed support.
+         // Limit its angular velocity through the blend, as in locomotion.
+         const step=Math.max(0,elapsed-(restTransition.last??0))
+         restTransition.last=elapsed
+         resolved=self?.resolve({maxChange:Math.min(.45,8*step)})
          mesh.skeleton.update();let gap=Infinity
          for(let i=0;i<mesh.geometry.getAttribute('position').count;i++){
            mesh.getVertexPosition(i,scratch).applyMatrix4(mesh.matrixWorld)
