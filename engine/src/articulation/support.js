@@ -248,10 +248,7 @@ export function createBodySupport({rig,recipe,surfaces,contacts,skinClearance}) 
     const constrained=steering||planned&&travel.returning
     poleLimits.clear()
     releaseAxes.clear()
-    if(pads.length===4&&!continuous){
-      const forward=V().set(0,0,1).applyQuaternion(actorRotation)
-      for(const id of freeTips)releaseAxes.set(id,forward)
-    }
+
     if(constrained){
       // A planned swing already has its own collision corridor. Keep
       // the feet on those targets. Unconstrained hands may yield instead.
@@ -523,6 +520,16 @@ export function createBodySupport({rig,recipe,surfaces,contacts,skinClearance}) 
       }
     }
     // Same bounded rate as the shared moving-quadruped contact owner.
+    // Free paws can swing around gravity or out from the torso. Probe
+    // both planes without consuming the angular budget twice.
+    if(quadruped&&contacts&&freeTips.size){
+      const vertical=resolve(true).after.max
+      if(vertical>.0005*scale){
+        const forward=V().set(0,0,1).applyQuaternion(actorRotation)
+        for(const id of freeTips)releaseAxes.set(id,forward)
+        if(resolve(true).after.max>=vertical)releaseAxes.clear()
+      }
+    }
     const self=resolve()
     rig.root.updateWorldMatrix(true,true)
     if(continuous)for(const p of pads){
