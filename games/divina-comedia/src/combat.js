@@ -7,8 +7,8 @@ const action = (...commands) => ({window:[0,0], commands})
 const damage = (channel = 'magia') => ({op:'damage', amount:param('amount'), channel})
 const status = (name, amount, merge = 'set') => ({op:'status', status:name, amount, merge})
 const clear = name => ({op:'clear', status:name})
-// Sampled from the mounted original world rig at 24 equal phases. The tip
-// reaches 1.493m without body advance. The authored 2.85m envelope and
+// The procedural wrist follows this reference arc at 24 equal phases.
+// The tip reaches ~1.52 m without body advance. The 2.85 m envelope and
 // marker window remain design/reference metadata. The coordinated lunge
 // now uses the mounted blade pose and native scenery/actor sweep instead
 // of treating this generous arc as independent damaging collision.

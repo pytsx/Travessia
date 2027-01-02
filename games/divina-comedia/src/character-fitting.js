@@ -1,0 +1,91 @@
+import * as T from '@travessia/engine/three'
+import {model} from './personagens.js'
+import {gameSpec} from '../game.js'
+
+// The paused visit owns its renderer, scene, lights and actor pool. An
+// uncommitted rig uses the same model builder without taking a pool lease.
+export function characterFitting(view,beforePlay){
+  const {scene,cast,game,art,display}=view
+  const actor=game.p,canvas=view.gl.domElement
+  const original=cast.hero,hidden=[]
+  const placeholder=document.createComment('Divina')
+  const light=new T.PointLight(0xfff5ee,9.1,5,2)
+  const fill=new T.HemisphereLight(0xfff5ee,0xd2d9eb,1.12)
+  const rim=new T.PointLight(0xffeee0,5.4,3,2)
+  const bounce=new T.PointLight(0xe3edff,2.8,3.2,2)
+  const origin=new T.Vector3()
+  // At a chapter entrance the player faces inwards. Frame them against
+  // the region instead of looking out of the playable bounds.
+  const heading=!game.open&&Math.abs(actor.z)>32?(actor.z>0?0:Math.PI):Math.PI-actor.yaw
+  const defaults={fabric:gameSpec.assets[gameSpec.character.outfit].robe}
+  let started=false
+  const previous=new T.Matrix4(),projection=new T.Matrix4()
+  function hide(object){
+    if(object.visible){object.visible=false;hidden.push(object)}
+  }
+  function enter(stage){
+    canvas.before(placeholder)
+    stage.before(canvas)
+    started=true
+    hide(original.group)
+    for(const batch of cast.batches.values())if(batch.hero)hide(batch.mesh)
+    scene.add(light,fill,rim,bounce)
+    display.post?.reset()
+  }
+  function build(recipe){
+    const group=new T.Group()
+    const pose={...actor,yaw:Math.PI-heading,travel:null,swordFrame:null,bodyRecipe:recipe,fitting:true}
+    const run=model(group,art,pose,{i:game.field.i,height:(x,z)=>game.field.height(x,z)})
+    run(.016,0,false,true)
+    const {rig,surface:mesh,features:face}=run.articulated
+    const sword=group.getObjectByName('Espada do peregrino')
+    if(sword)sword.visible=actor.equipped==='sword'
+    group.updateMatrixWorld(true)
+    rig.root.getWorldPosition(origin)
+    group.name='Peregrino · edição'
+    scene.add(group)
+    const dispose=()=>{
+      group.removeFromParent()
+      run.dispose?.()
+      const shared=new Set([...cast.shared,...art.mats.values()])
+      const local=new Set()
+      group.traverse(o=>{
+        for(const resource of [o.geometry,o.material,o.skeleton]){
+          if(resource&&!shared.has(resource))local.add(resource)
+        }
+      })
+      for(const resource of local)resource.dispose?.()
+    }
+    mesh.receiveShadow=false
+    return {rig,mesh,face,dispose}
+  }
+  function present(camera){
+    camera.updateMatrixWorld()
+    // Re-evaluate camera culling when orbiting, without advancing time.
+    if(!previous.equals(camera.matrixWorld)||!projection.equals(camera.projectionMatrix)){
+      view.animateLevel(view.age,0,camera,false)
+      previous.copy(camera.matrixWorld)
+      projection.copy(camera.projectionMatrix)
+    }
+    const target=origin.clone().add(new T.Vector3(0,1.31,0))
+    light.position.set(-.92,.96,1.54).applyQuaternion(camera.quaternion).add(target)
+    bounce.position.set(.79,-.77,1.32).applyQuaternion(camera.quaternion).add(target)
+    rim.position.set(1.04,.78,-.87).applyQuaternion(camera.quaternion).add(target)
+    display.resizeBackbuffer(innerWidth,innerHeight,Math.min(Math.max(1.15,devicePixelRatio),Math.sqrt(2400000/(innerWidth*innerHeight))))
+    display.presentEditor(scene,camera)
+  }
+  function leave(){
+    if(!started)return
+    started=false
+    placeholder.replaceWith(canvas)
+    view.resize()
+    scene.remove(light,fill,rim,bounce)
+    for(const object of hidden)object.visible=true
+    display.post?.reset()
+    if(beforePlay){
+      game.disposeMotion()
+      game.disposeForestVisit()
+    }else view.draw(0,null)
+  }
+  return {scene,defaults,enter,build,origin,heading,present,leave}
+}

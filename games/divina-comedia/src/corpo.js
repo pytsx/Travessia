@@ -12,7 +12,30 @@ import {
   humanCharacter,
   bodyMesh,
 } from '@travessia/engine/humans'
-export { actors } from '@travessia/engine/humans'
+export { actors } from './procedural-pilgrim.js'
+
+// Aim the mounted tip at the authored arc in model space. Coordinated
+// lunges own their complete pose and contact track and bypass this layer.
+function guideBlade({root,bones:{hand_r:hand}},phase){
+  const curve=gameSpec.strike.curve
+  const gain=T.MathUtils.smoothstep(phase,.19,curve[0][0])*(1-T.MathUtils.smoothstep(phase,curve.at(-1)[0],.81))
+  if(!gain)return
+  const blade=hand.getObjectByName('Espada do peregrino')
+  if(!blade)return
+  let i=1
+  while(i<curve.length-1&&curve[i][0]<phase)i++
+  const [a,low]=curve[i-1],[b,high]=curve[i],yaw=low+(high-low)*clamp((phase-a)/(b-a),0,1)
+  const start=root.worldToLocal(hand.getWorldPosition(new T.Vector3()))
+  const tip=root.worldToLocal(blade.localToWorld(new T.Vector3(0,1.07,0))).sub(start)
+  const line=new T.Vector3(-Math.sin(yaw),0,Math.cos(yaw))
+  start.y-=1.55
+  const d=start.dot(line)
+  const target=line.multiplyScalar(d+Math.sqrt(Math.max(0,d*d+tip.lengthSq()-start.lengthSq()))).sub(start)
+  const parent=root.getWorldQuaternion(new T.Quaternion()).invert().multiply(hand.parent.getWorldQuaternion(new T.Quaternion()))
+  const delta=new T.Quaternion().setFromUnitVectors(tip.normalize(),target.normalize())
+  const aimed=parent.clone().invert().multiply(delta).multiply(parent).multiply(hand.quaternion)
+  hand.quaternion.slerp(aimed,gain)
+}
 function motion(rig, m, region, shadows) {
   const {root}=rig
   const pilot=m.kind==='player' && typeof __TEST__!=='undefined' && __TEST__ &&
@@ -68,7 +91,7 @@ function motion(rig, m, region, shadows) {
       : key === 'prepare' ? phase : key === 'hit' ? 1-m.hurt/0.33
       : key === 'cast' ? 1-m.swing/(friend?0.48:0.38)
       : wind ? 0.273*phase : 0.273+0.727*(1-m.swing/0.38)
-    const sample=()=>pose(dt,m,{
+    const basePose=()=>pose(dt,m,{
       action:key, progress, walking, dead, grounded, flying, heading, upperOverlay:gesture,
       response:dead||wind||active||m.hurt>0?24:10,
       strength:wind||active||m.hurt>0?0.24:speaking?0.68:1,
@@ -84,6 +107,10 @@ function motion(rig, m, region, shadows) {
       grip:!player||!m.equipped||m.equipped==='sword',
       fall:1-m.fall/1.12,stepRise:m.stepRise||0,onContact,presentPose:viewmodel?.capture,
     })
+    const sample=()=>{
+      basePose()
+      if(player&&!m.swordFrame&&m.swing>0&&m.equipped==='sword')guideBlade(rig,1-m.swing/(m.swingDuration||gameSpec.strike.duration))
+    }
     if(pilot && surfaces!==region.surfaces){
       controller?.dispose()
       surfaces=region.surfaces
@@ -108,10 +135,18 @@ function motion(rig, m, region, shadows) {
   return apply
 }
 export function outfit(a, parent, m, id, robe, trim, region) {
-  const woman = m.kind === 'player' ? gameSpec.character.model === 'woman' : id === 1 || id === 3,
+  const woman = m.kind === 'player' ? (m.bodyRecipe?.model??gameSpec.character.model) === 'woman' : id === 1 || id === 3,
     enemy = id === 5
-  const rig = humanCharacter(parent, a.tex.actors, gameSpec, { model: woman ? 'woman' : 'man' })
-  const { source } = rig
+  const model=woman?'woman':'man'
+  const player=m.kind==='player'&&!!a.tex.actors[model]?.headGrid
+  const recipe=m.bodyRecipe??(player?{model}:undefined)
+  const rig=humanCharacter(parent,a.tex.actors,gameSpec,{model,recipe})
+  const {source}=rig
+  const look=source.recipe?.look, style=source.recipe?.outfit
+  const cut=style?.cut??'pilgrim'
+  const skin=new T.Color(look?.skin??(woman?0xd7a17d:0xc58b66))
+  const hair=look?.hair??[0x33221c,0x673918,0xa59482,0x311b18,0xdbccab][id]
+  let surface
   const { root, bones, skeleton, mount, hands } = rig
   const dark = enemy ? '#221c29' : '#302938'
   const waist = woman ? 1.016 : 1.04
@@ -124,12 +159,15 @@ export function outfit(a, parent, m, id, robe, trim, region) {
   const saved = enemy && cache.bind(rig,robe)
   if (!saved) {
     const palette = [robe, '#412a22', dark, enemy ? '#4d525e' : robe].map((c) =>
-      new T.Color(c).multiplyScalar(2.45),
+      new T.Color(c).multiplyScalar(player?1:2.45),
     )
-    bodyMesh(root, skeleton, source, {
-      map: a.tex.armor[0],
-      omit: (x, y) => y > (enemy ? 0.72 : woman ? 0.52 : 0.63) && y < 1.01,
-      color: (x, y) =>
+    const hem=enemy?.685:cut==='travel'?.711:cut==='ceremony'?.385:woman?.49:.59
+    // The trouser mesh must extend inside the actual hem in bind space.
+    const trouserTop=player?Math.max(.53,hem+offset+.11):enemy?.72:woman?.52:.63
+    surface=bodyMesh(root, skeleton, source, {
+      fullHead:player,map: player?null:a.tex.armor[0],hair:player?new T.Color(hair):undefined,
+      omit: (x, y) => y > trouserTop && y < 1.01,
+      color: (x, y) => player && ((y>1.46&&Math.abs(x)<.125)||Math.abs(x)>.718)?skin:
         palette[
           y < 0.43 || Math.abs(x) > (woman ? 0.54 : 0.59)
             ? 1
@@ -145,8 +183,12 @@ export function outfit(a, parent, m, id, robe, trim, region) {
     const gold = a.mat(trim).clone(),
       belt = a.mat('#38251f').clone()
     const lining = a
-      .mat(['#65252a', '#295876', '#452c25', '#c39a64', '#426586', '#511924'][id])
+      .mat(style?.lining??['#65252a', '#295876', '#452c25', '#c39a64', '#426586', '#511924'][id])
       .clone()
+    if(player)for(const [material,color] of [[fabric,robe],[lining,style?.lining??'#452c25']]){
+      material.map=a.tex.armor[0]
+      material.color.set(color).multiplyScalar(2.38)
+    }
     for (const mat of [fabric, gold, belt, lining]) mat.side = T.DoubleSide
     for(const [id,mat] of [['fabric',fabric],['gold',gold],['belt',belt],['lining',lining]])materials.set(id,mat)
     const bands=[[.48,'thigh_l'],[.96,'pelvis'],[1.09,'spine_01'],[1.23,'spine_02'],[1.4,'spine_03'],[1.65,m.kind==='player'?'spine_03':'neck_01']]
@@ -156,7 +198,6 @@ export function outfit(a, parent, m, id, robe, trim, region) {
         fold:pleat,harmonics:[[13,2,1],[23,-3,.45]],dropWave:[.09,8],uv:[.3,.7],bands,
         baseBlend:{left:'thigh_l',right:'thigh_r',anchor:'pelvis',bias:.5,span:.82},cap:closeTop?{bone:'spine_03',offset:-.031}:null})
     }
-    const hem = enemy ? 0.685 : woman ? 0.49 : 0.59
     sew(
       'fabric',
       [
@@ -167,8 +208,8 @@ export function outfit(a, parent, m, id, robe, trim, region) {
         [1.19, 0.19, 0.146, -0.009],
         [1.33, 0.232, 0.178, -0.012],
         [1.437, 0.251, 0.169, -0.027],
-        [1.5, 0.201, 0.128, -0.033],
-        [1.55, 0.105, 0.106, -0.037],
+        ...(cut==='travel'?[[1.501,.213,.153,-.033],[1.53,.16,.128,-.034]]:
+          [[1.5,.201,.128,-.033],[1.55,.105,.106,-.037]]),
       ],
       PI,
       0,
@@ -217,7 +258,7 @@ export function outfit(a, parent, m, id, robe, trim, region) {
         0,
       )
     // A layered shoulder mantle and a draped cowl with a raised brass selvedge.
-    for (const [y, s] of [
+    if(cut!=='travel'&&!player)for (const [y, s] of [
       [1.436, 1],
       [1.49, 0.83],
     ]) {
@@ -245,41 +286,61 @@ export function outfit(a, parent, m, id, robe, trim, region) {
         0.008,
       )
     }
-    sew(
-      'fabric',
-      [
-        [1.482, 0.193, 0.165, -0.027, 0.045],
-        [1.536, 0.177, 0.157, -0.031, 0.05],
-        [1.572, 0.128, 0.132, -0.026, 0.026],
-        [1.606, 0.11, 0.102, -0.028, 0.015],
-      ],
-      PI,
-      0,
-      0.004,
-      m.kind === 'player',
-    )
-    sew(
-      'lining',
-      [
-        [1.478, 0.196, 0.169, -0.027, 0.045],
-        [1.499, 0.196, 0.173, -0.027, 0.045],
-        [1.545, 0.166, 0.163, -0.029, 0.045],
-        [1.568, 0.143, 0.144, -0.025, 0.046],
-      ],
-      PI,
-      0,
-      0.006,
-    )
-    sew(
-      'gold',
-      [
-        [1.539, 0.176, 0.168, -0.029, 0.045],
-        [1.545, 0.173, 0.167, -0.029, 0.045],
-      ],
-      PI,
-      0,
-      0.006,
-    )
+    if(player&&cut!=='travel'){
+      // Nested boundaries run outside the preceding layer at each row,
+      // including through the shoulder slope and the sternum drape.
+      const drop=cut==='ceremony'?.146:.095
+      sew('fabric',[[1.46,.329,.232,-.026,drop],[1.497,.302,.217,-.026,drop*.85],
+        [1.536,.236,.196,-.034,.065],[1.566,.135,.132,-.038,.016]],PI,0,.006)
+      sew('gold',[[1.46,.332,.235,-.026,drop],[1.469,.326,.233,-.026,drop*.96]],PI,0,.006)
+      sew('lining',[[1.522,.295,.226,-.026,.086],[1.551,.236,.213,-.031,.066],
+        [1.572,.15,.159,-.035,.029],[1.596,.115,.118,-.037,.01]],PI,0,.005,true)
+      sew('gold',[[1.522,.298,.23,-.026,.086],[1.528,.288,.227,-.028,.082]],PI,0,.005)
+      sew('fabric',[[1.564,.185,.181,-.033,.043],[1.591,.153,.16,-.034,.039],
+        [1.61,.107,.12,-.039,.014]],PI,0,.003,true)
+      sew('gold',[[1.564,.188,.184,-.033,.043],[1.57,.181,.18,-.033,.042]],PI,0,.003)
+    }else if(cut==='travel'){
+      sew('lining',[[1.499,.244,.185,-.033,.046],[1.522,.209,.173,-.034,.023],[1.546,.145,.137,-.036,.009],
+        [1.563,.097,.104,-.038],[1.572,.082,.093,-.039]],PI,0,.002,true)
+      sew('gold',[[1.499,.247,.189,-.033,.046],[1.504,.24,.187,-.033,.042]],PI,0,.002)
+      sew('gold',[[1.56,.112,.116,-.038],[1.566,.097,.105,-.038]],PI,0,.002)
+    }else{
+      sew(
+        'fabric',
+        [
+          [1.482, 0.193, 0.165, -0.027, 0.045],
+          [1.536, 0.177, 0.157, -0.031, 0.05],
+          [1.572, 0.128, 0.132, -0.026, 0.026],
+          [1.606, 0.11, 0.102, -0.028, 0.015],
+        ],
+        PI,
+        0,
+        0.004,
+        m.kind === 'player',
+      )
+      sew(
+        'lining',
+        [
+          [1.478, 0.196, 0.169, -0.027, 0.045],
+          [1.499, 0.196, 0.173, -0.027, 0.045],
+          [1.545, 0.166, 0.163, -0.029, 0.045],
+          [1.568, 0.143, 0.144, -0.025, 0.046],
+        ],
+        PI,
+        0,
+        0.006,
+      )
+      sew(
+        'gold',
+        [
+          [1.539, 0.176, 0.168, -0.029, 0.045],
+          [1.545, 0.173, 0.167, -0.029, 0.045],
+        ],
+        PI,
+        0,
+        0.006,
+      )
+    }
     // Preserve the original merge/material order and scene-owned buffers.
     for(const id of ['gold','fabric','lining'])wardrobe.merge(id)
     if(enemy)cache.capture(rig,robe,root.children.filter(o=>o.isSkinnedMesh))
@@ -316,8 +377,7 @@ export function outfit(a, parent, m, id, robe, trim, region) {
     mesh(boot, 'rod', '#38251f', 0, 0, 0, 0.092, 0.064, 0.098)
     mesh(boot, 'rod', trim, 0, 0.026, 0, 0.093, 0.009, 0.099)
   }
-  const hair = [0x33221c,0x673918,0xa59482,0x311b18,0xdbccab][id]
-  const features = enemy ? null : rig.face({ hair, skin: woman ? 0xd7a17d : 0xc58b66 })
+  const features = enemy ? null : rig.face({hair,skin,mesh:player?surface:undefined,showHair:player&&!style?.hood})
   const head = features?.head ?? mount('Head', 0, 1.718, -0.01)
   const back = mount('spine_03', 0, 1.48 + offset, -0.156)
   const shadows = ['l', 'r'].map((side) => {
@@ -342,5 +402,12 @@ export function outfit(a, parent, m, id, robe, trim, region) {
     run(dt,talk,viewmodel)
   }
   animate.reset=run.reset
-  return {createViewmodel:()=>viewmodel??=rig.viewmodel({prepareHandInteractions:m.kind==='player'?[brasaReadyInteraction]:[]}),run:animate,head,back,bones,hands,animateFace:features?.animate,rig,source}
+  // The arms and sword use a separate camera framed at 1.64 m for the
+  // 1.83 m reference. Keep its composition as the skeleton changes height.
+  // The world camera still follows the physical eye line.
+  const createViewmodel=()=>viewmodel??=rig.viewmodel({
+    eye:source.physics ? 1.64+(source.physics.height-1.83) : undefined,
+    prepareHandInteractions:m.kind==='player'?[brasaReadyInteraction]:[],
+  })
+  return {createViewmodel,run:animate,head,back,bones,hands,features,surface,animateFace:features?.animate,rig,source}
 }
