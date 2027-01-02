@@ -83,7 +83,7 @@ export function bindFace(features = {}, { morphs, autoBlink = true, brows = true
       const blink = autoBlink && time !== null ? blinkAt(time) : 0
       animate(time,pose.jaw,Math.max(blink,pose.closure),{
         smile:pose.smile,cheek:pose.cheek,frown:pose.frown,stretch:pose.stretch,
-        press:pose.press,purse:pose.round,brow:pose.brow
+        press:pose.press,purse:pose.round,brow:pose.brow,bite:pose.bite,tongue:pose.tongue
       })
       for (const pupil of pupils) {
         pupil.rotation.set(-pose.pitch,pose.yaw,0,'YXZ')

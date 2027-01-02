@@ -1,3 +1,4 @@
+import { faberMarkers, faberPhrasing } from './faber-timing.js'
 import createPiper from '@diffusionstudio/piper-wasm/build/piper_phonemize.js'
 import * as ort from 'onnxruntime-web/wasm'
 
@@ -62,6 +63,10 @@ function adapt(input) {
   for (let i = 0; i < tokens.length; i++) {
     const v = tokens[i],
       next = tokens[i + 1]
+    // The older eSpeak adds a schwa in coda /r/ clusters (Virgílio,
+    // esquerda, porque). Faber otherwise pronounces an extra syllable.
+    if (v === 59 && [30,92].includes(tokens[i-1])) continue
+    if (v === 2 && next === 1) result.push(3,0)
     if (v === 1 || v === 2) continue
     const cluster = clusters.get(v + ',' + next)
     if (cluster) {
@@ -77,7 +82,7 @@ function adapt(input) {
   }
   return [...result, 2]
 }
-let ready,
+let active, ready,
   pending,
   busy = false
 async function processQueue() {
@@ -85,28 +90,30 @@ async function processQueue() {
   busy = true
   while (pending) {
     const { id, text, speaker } = pending
+    active = id
     pending = null
     try {
       const { engine, session } = await ready
-      if (pending) continue
+      if (pending || active !== id) continue
       ids = []
       engine.callMain([
         '-l',
         'pt-br',
         '--input',
-        JSON.stringify([{ text }]),
+        JSON.stringify([{ text:faberPhrasing(text) }]),
         '--espeak_data',
         '/espeak-ng-data',
       ])
       ids = adapt(ids)
-      if (!ids.length) throw Error('Sem fonemas')
+      if (ids.length <= 3) throw Error('Sem fonemas')
       const result = await session.run({
         input: new ort.Tensor('int64', ids, [1, ids.length]),
         input_lengths: new ort.Tensor('int64', [ids.length]),
-        scales: new ort.Tensor('float32', [0.5, speaker === 1 || speaker === 3 ? 1.15 : 1.07, 0.333]),
+        scales: new ort.Tensor('float32', [0.5, speaker === 1 || speaker === 3 ? 1.38 : 1.26, 0.333]),
       })
       const pcm = result.output.data
-      self.postMessage({ id, pcm }, [pcm.buffer])
+      const markers = faberMarkers(ids,result['/Ceil_output_0'].data,pcm.length)
+      self.postMessage({ id, pcm, markers }, [pcm.buffer])
     } catch (error) {
       self.postMessage({ id, error: String(error) + ' ' + error.stack?.slice(0, 350) })
     }
@@ -123,6 +130,7 @@ self.onmessage = ({ data }) => {
     return
   }
   if (data.cancel != null) {
+    if (active === data.cancel) active = null
     if (pending?.id === data.cancel) pending = null
     return
   }

@@ -57,6 +57,18 @@ try{
   return audio.current.playbackRate.value<1&&frame?.viseme==='MBP'&&
     frame.articulation.jaw===0&&frame.articulation.press===1
  })
+ const replay=await page.evaluate(async()=>{
+   const a=lab.audio,buffer=a.current.buffer,hits=a.synthesis.hits
+   const {start,rate}=a.voiceFrame
+   const done=await new Promise(resolve=>a.current.addEventListener('ended',()=>resolve(a.ctx.currentTime-start),{once:true}))
+   const reset=!a.speaking&&!a.speech()
+   const pending=a.say('Uma frase que foi cancelada antes da reprodução.',1)
+   await a.say('Mapa, bolo, pipa. Lívia, siga o farol.',0)
+   await pending
+   return {error:Math.abs(done-buffer.duration/rate),reset,hit:a.synthesis.hits-hits,same:a.current.buffer===buffer}
+ })
+ assert.ok(replay.error<.15 && replay.reset)
+ assert.ok(replay.same && replay.hit===1)
  await checkNativeSilentAudio(page)
  await page.evaluate(()=>lab.audio.silence())
  assert.equal(await page.evaluate(()=>lab.audio.speech()),null)

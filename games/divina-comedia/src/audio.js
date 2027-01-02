@@ -164,7 +164,7 @@ export class AudioDirector {
   voice(buffer, offset, duration, dynamic, markers = []) {
     const id = this.token
     const rate = dynamic ? [0.97, 1.13, 0.92, 1.09, 1, 0.89][this.speaker] || 1 : 1
-    const sample = markers.length ? speechTrack(buffer,{offset,duration,markers}) : null
+    const sample = markers.length ? speechTrack(buffer,{phonetic:true,offset,duration,markers}) : null
     const start = this.ctx.currentTime
     this.current = this.play(
       buffer,

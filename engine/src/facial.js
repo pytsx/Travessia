@@ -12,10 +12,10 @@ const freeze = value => {
 export const facialCatalog = freeze(catalog)
 const { poses, visemes } = facialCatalog
 const limits = { closure: 1, yaw: .38, pitch: .24, brow: 1, tilt: 1, asymmetry: 1,
-  jaw: 1, smile: 1, frown: 1, cheek: 1, press: 1, round: 1, stretch: 1 }
+  jaw: 1, smile: 1, frown: 1, cheek: 1, press: 1, round: 1, stretch: 1, bite: 1, tongue: 1 }
 const channels = Object.keys(limits)
 const signed = ['yaw', 'pitch', 'brow', 'tilt', 'asymmetry']
-const speechShapes = ['press','round','stretch']
+const speechShapes = ['press','round','stretch','bite','tongue']
 const state = () => Object.fromEntries(channels.map(key => [key, 0]))
 const clamp = (n, min = 0, max = 1) => Math.max(min, Math.min(max, n))
 const ease = x => (x = clamp(x), x*x*(3-2*x))
@@ -59,7 +59,7 @@ export function facialRecipe(input) {
 
 // Markers come from the clip owner. With no markers the only evidence is
 // energy, never a guessed phoneme, intention or gameplay event.
-export function speechTrack(buffer, { offset = 0, duration = buffer.duration-offset, markers = [] } = {}) {
+export function speechTrack(buffer, { offset = 0, duration = buffer.duration-offset, markers = [], phonetic = false } = {}) {
   number(offset,0,buffer.duration)
   number(duration,.001,buffer.duration-offset+.001)
   let last = -1
@@ -71,7 +71,7 @@ export function speechTrack(buffer, { offset = 0, duration = buffer.duration-off
   })
   const pcm = buffer.getChannelData(0), rate = buffer.sampleRate
   const start = Math.round(offset*rate), end = Math.min(pcm.length,Math.round((offset+duration)*rate))
-  const articulation = {jaw:0, press:0, round:0, stretch:0}
+  const articulation = {jaw:0, press:0, round:0, stretch:0, bite:0, tongue:0}
   const sample = {level:0, viseme:null, articulation:null}
   return seconds => {
     if (!Number.isFinite(seconds) || seconds < 0 || seconds >= duration) return null
@@ -91,12 +91,20 @@ export function speechTrack(buffer, { offset = 0, duration = buffer.duration-off
     if (cues.length) {
       const previous = lo ? visemes[cues[lo-1][1]] : null
       const next = cues[lo]
-      // Reach the next viseme at its timestamp. Cap anticipation to half
-      // the preceding interval so short consonants retain a hold.
-      const lead = next ? Math.min(.018,(next[0]-(cues[lo-1]?.[0] ?? 0))*.5) : 0
+      // Reach the next viseme at its timestamp, regardless of render cadence.
+      const interval = next ? next[0]-(cues[lo-1]?.[0] ?? 0) : 0
+      // In a short neural stop the entire interval may be just two frames.
+      // Keep the seal for a video frame and anticipate it from the vowel.
+      const contact = previous?.press || previous?.bite
+      const lead = !phonetic ? Math.min(.018,interval*.5) :
+        Math.min(.055,interval*.68,contact ? Math.max(.004,interval-.039) : interval)
       const blend = lead ? ease(1-(next[0]-seconds)/lead) : 0
       const upcoming = next ? visemes[next[1]] : null
-      articulation.jaw = sample.level * ((previous?.jaw ?? 1)*(1-blend) + (upcoming?.jaw ?? 1)*blend)
+      // Voiceless phone positions survive troughs in amplitude. The
+      // unmarked and legacy clip contracts retain their amplitude response.
+      const opening = shape => (shape?.jaw ?? 1) * (!phonetic ? sample.level :
+        shape?.bite ? 1 : .89+.11*sample.level)
+      articulation.jaw = opening(previous)*(1-blend) + opening(upcoming)*blend
       for (const key of speechShapes)
         articulation[key] = (previous?.[key] ?? 0)*(1-blend) + (upcoming?.[key] ?? 0)*blend
       sample.articulation = articulation

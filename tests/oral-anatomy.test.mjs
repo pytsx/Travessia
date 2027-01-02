@@ -65,9 +65,18 @@ for(const recipe of [{model:'man'},{model:'woman',body:{jaw:.65,lipWidth:-.45}},
     assert.equal(upper.at(-1),lower.at(-1))
     assert.notEqual(upper[mid],lower[mid])
     const errors=[]
+    const skull=[]
+    const skinPosition=face.jaw.geometry.attributes.position
+    for(let i=0;i<skinPosition.count;i++)if(skinPosition.getY(i)>m.hingeY+.05){
+      skull.push([i,point(face.jaw,i)])
+    }
+    assert.ok(skull.length)
     for(const [jaw,expression] of [[0,{press:1,smile:.78,cheek:.55}],[.96,{}],[.14,{bite:1}],
-      [.14,{bite:1,smile:.78,cheek:.55}],[.28,{purse:.92}],[.24,{stretch:.8,smile:.78}],[.48,{stretch:.6}],[.34,{tongue:1}],[.65,{purse:.65,smile:.7}]]){
+      [.14,{bite:1,smile:.78,cheek:.55}],[.28,{purse:.92}],[.24,{stretch:.8,smile:.78}],[.48,{stretch:.6}],[.34,{tongue:1}],[.65,{purse:.65,smile:.7}],
+      [.12,{tongue:.54,stretch:.28}],[.19,{tongue:.9}],[.55,{bite:.5}],[.07,{bite:.5,press:.5}],
+      [.21,{purse:.46,bite:.5}],[.19,{stretch:.4,bite:.5}]]){
       face.animate(0,jaw,0,expression)
+      if(jaw===.96)for(const [id,rest] of skull)assert.ok(point(face.jaw,id).distanceTo(rest)<1e-7)
       for(let j=0;j<upper.length;j++){
         const a=point(face.jaw,upper[j]),b=point(face.jaw,lower[j])
         if(!jaw)assert.ok(a.distanceTo(b)<1e-7)
@@ -91,7 +100,7 @@ for(const recipe of [{model:'man'},{model:'woman',body:{jaw:.65,lipWidth:-.45}},
       const oral=triangles(interior,m.center,parts)
       const skin=triangles(face.jaw,m.center)
       const teeth=oral.filter(t=>t.part.endsWith('Teeth'))
-      if(expression.bite){
+      if(expression.bite===1){
         const distance=Math.min(...lower.map(i=>{
           const lip=point(face.jaw,i).sub(m.center).multiplyScalar(1000)
           return Math.min(...teeth.filter(t=>t.part==='upperTeeth').map(t=>

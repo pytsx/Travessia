@@ -29,7 +29,7 @@ export function previewVoice(builtGame) {
     const result = await client.request(clip.caption,clip.speaker)
     if (id !== token || !result) return
     const {buffer,markers} = result
-    const sample = speechTrack(buffer,{markers})
+    const sample = speechTrack(buffer,{phonetic:true,markers})
     cues = createAudioCues(mixer,{speech:{category:'voice',anchor:'listener',priority:1,
       asset:()=>buffer, options:{duration:buffer.duration,level:1.5}}},{limit:1})
     const start = context.currentTime

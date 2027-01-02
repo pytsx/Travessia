@@ -23,7 +23,7 @@ const faceLayer=emotion=>structuredClone(facialRecipe({version:1,layers:[{emotio
 const initialFace=()=>({version:1,cues:[{at:0,layer:faceLayer('surprise')}]})
 const bodyCodec={load:x=>{previewRecipe(x);return structuredClone(x)},validate:previewRecipe}
 const faceCodec={load:x=>{facialScore(x);return structuredClone(x)},validate:facialScore}
-const faceChannels={closure:'Fechamento',yaw:'Olhar lateral',pitch:'Olhar vertical',brow:'Elevação',tilt:'Inclinação',asymmetry:'Assimetria',jaw:'Mandíbula',smile:'Sorriso',frown:'Cantos baixos',cheek:'Bochechas',press:'Compressão',round:'Arredondar',stretch:'Alargar'}
+const faceChannels={closure:'Fechamento',yaw:'Olhar lateral',pitch:'Olhar vertical',brow:'Elevação',tilt:'Inclinação',asymmetry:'Assimetria',jaw:'Mandíbula',smile:'Sorriso',frown:'Cantos baixos',cheek:'Bochechas',press:'Compressão',round:'Arredondar',stretch:'Alargar',bite:'Contato com os dentes',tongue:'Língua'}
 const safeName=x=>String(x).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
 function make(parent,tag,text=''){const n=document.createElement(tag);n.textContent=text;parent.append(n);return n}
 // Same shell slots, same timeline and PresentationDirector; native body/face adapters only.
@@ -193,7 +193,7 @@ export function animationEditor(type,dock,project,builtGame,playGame){
         const duration=await voice.play(clip).catch(error=>status(error.message,true))
         if(!duration||!visible||!stage)return
         stage.reset()
-        clock.load({duration:Math.max(plan.duration,duration)},0)
+        clock.load({duration:Math.max(plan.duration,duration+.15)},0)
         clock.play()
       }
     }
@@ -214,5 +214,5 @@ export function animationEditor(type,dock,project,builtGame,playGame){
       if(id!==next){retain();id=next;const d=drafts.get(id);if(d){({edits,baseline,index,reference,compare}=d);ui.key.value=d.key;ui.model.value=d.model}else{edits=history(item?.data??source(),codec);baseline=JSON.stringify(edits.document);index=0;reference=undefined;compare=false;ui.key.value=item?.key??(item?.trial?'npc-fisico':body?'postura':'expressao')}}
       refresh(drafts.get(id)?.at??0);makeStage();clock.seek(drafts.get(id)?.at??0)
       if(body&&item?.learn)motor.show(item.focus!==false)
-      else if(item?.trial&&!drafts.has(id))clock.play()},hide(){if(body){motor.close(false);input.release()}++generation;retain();visible=false;clock.stop();closeStage()},close(tab){drafts.delete(tab);if(id===tab)id=undefined}}
+      else if(item?.trial&&!drafts.has(id))clock.play()},hide(){if(body){motor.close(false);input.release()}++generation;retain();visible=false;clock.stop();closeStage();voice?.dispose();voice=undefined},close(tab){drafts.delete(tab);if(id===tab)id=undefined}}
 }

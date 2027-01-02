@@ -2,8 +2,9 @@
 // Studio reads the same scripts from its already embedded game.
 export function embeddedVoice(html) {
   const start = html.indexOf('<script id="neural"')
-  const end = html.indexOf('</script>', html.indexOf('<script id="piper"', start))
-  if (start < 0 || end < start) throw Error('Voz neural ausente')
+  const worker = html.indexOf('<script id="piper"', start)
+  const end = html.indexOf('</script>', worker)
+  if (start < 0 || worker < start || end < worker) throw Error('Voz neural ausente')
   return html.slice(start,end+9)
 }
 

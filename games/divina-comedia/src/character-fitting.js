@@ -25,18 +25,18 @@ function fittingVoice(settings,audio){
   function unlock(){
     if(!settings?.voices||!settings.vol||typeof AudioContext==='undefined')return
     context??=new AudioContext()
+    client??=audio.neural??neuralVoice(context,{fixture:workerSource})
     if(context.state==='suspended')context.resume().catch(()=>{})
   }
-  async function play(line,speaker){
+  async function play(line,speaker,onStart){
     stop()
     if(context?.state!=='running'||!settings.voices||!settings.vol)return
-    client??=audio.neural??neuralVoice(context,{fixture:workerSource})
-    if(client.busy)return
+    if(!client||client.busy)return
     const id=token
     const result=await client.request(line,speaker).catch(error=>console.warn(error))
     if(!result||id!==token)return
     const {buffer,markers}=result
-    const track=speechTrack(buffer,{markers})
+    const track=speechTrack(buffer,{phonetic:true,markers})
     const gain=context.createGain(),node=context.createBufferSource()
     gain.gain.value=settings.vol*.7
     node.buffer=buffer
@@ -50,6 +50,7 @@ function fittingVoice(settings,audio){
     sample=track
     start=context.currentTime
     node.start(start)
+    onStart(buffer.duration)
   }
   return {unlock,play,stop,frame:()=>sample?.(context.currentTime-start),
     dispose(){stop();context?.close().catch(()=>{});if(client!==audio.neural)client?.dispose()}}
@@ -100,8 +101,12 @@ export function characterFitting(view,beforePlay,settings,audio){
       elapsed+=dt
       if(elapsed>=next){
         const {emotion,line}=idleExpressions[index++%idleExpressions.length]
-        if(line)voice.play(line,recipe.model==='woman'?1:0)
-        facial.express(emotion,undefined,line?1.7:1.15)
+        if(line&&settings?.voices&&settings.vol){
+          voice.play(line,recipe.model==='woman'?1:0,duration=>{
+            facial.express(emotion,undefined,duration+.35)
+            next=elapsed+duration+2
+          })
+        }else facial.express(emotion,undefined,1.15)
         next=elapsed+(line?5:3.5)
       }
       facial.step(dt,{time,speech:voice.frame()})
