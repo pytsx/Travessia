@@ -46,7 +46,14 @@ try {
     }
     throw Error('No clear approach to authored crate')
   })
-  await wait(()=>lab.game.interact()?.o===lab.game.crate&&!document.querySelector('#interact').hidden)
+  // Interaction hints are drawn on the shared game canvas. Require the
+  // visible canvas to identify the exact authoritative E target.
+  const waitForHint=kind=>page.waitForFunction(kind=>{
+    const g=lab.game,target=g.interact(),canvas=document.querySelector('#game-context')
+    return target?.o===(kind==='crate'?g.crate:g.mount.vehicle)&&!!target.text&&
+      canvas?.getClientRects().length>0&&!canvas.hidden&&canvas.dataset.focus===target.text
+  },kind,{polling:100})
+  await waitForHint('crate')
   const position=()=>page.evaluate(()=>({x:lab.game.crate.x,z:lab.game.crate.z}))
   const displacement=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)
   await page.keyboard.down('e')
@@ -71,7 +78,7 @@ try {
     const g=lab.game,b=g.mount.vehicle,p=g.p
     Object.assign(p,{x:b.x,z:b.z+2.5,yaw:0,y:0,vy:0,vx:0,vz:0,support:0,grounded:true})
   })
-  await wait(()=>lab.game.interact()?.o===lab.game.mount.vehicle&&!document.querySelector('#interact').hidden)
+  await waitForHint('boat')
   await page.keyboard.down('e')
   await wait(()=>lab.game.mount.rider===lab.game.p&&!lab.game.obstacles.includes(lab.game.mount.vehicle))
   for(let j=0;j<3;j++)await page.keyboard.down('e')

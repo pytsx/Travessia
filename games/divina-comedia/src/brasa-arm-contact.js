@@ -87,8 +87,11 @@ export function createBrasaArmContact(){
      let radius=0;for(let i=0;i<count;i++)radius=Math.max(radius,center.distanceTo(landmarks[i]))
      // Broad envelope is only a rejection filter. Refining a broad sphere
      // as if it were actual skin pushes the source needlessly offscreen.
-     const broad=castSphere(eye,center,Math.max(.01,Math.min(.5,radius+.012)))
-     if(broad?.blocking)for(let i=0;i<count;i++)collect(landmarks[i],.015)
+     // The proximal landmarks include the metacarpal pads. Enclose
+     // their thicker skin in both the broad and the refined sweep.
+     const padding=group===0 ? .024:.015
+     const broad=castSphere(eye,center,Math.max(.01,Math.min(.5,radius+padding)))
+     if(broad?.blocking)for(let i=0;i<count;i++)collect(landmarks[i],padding)
     }
     if(side==='r'){
      sphericalGraspSample(brasaSphereGrasp,'r',charge,local);local.applyMatrix4(wrist.matrixWorld)
