@@ -335,7 +335,17 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
     // A second bound on the external balancing moment, independent of
     // how many contacts a compound limb can report. Even with all four
     // limbs loaded, allow at most 45% of weight times root height.
-    const torque=diff.multiplyScalar(weight*height*3).addScaledVector(ang,-weight*.35)
+    // Dissipate trunk rotation as the hands release. A staggered base
+    // adds a longer sagittal lever and needs slightly more damping.
+    // The loaded joints still set the same bound on available torque.
+    // Authored motion documents keep their original damping when the
+    // fitted pair is absent, including deterministic recorded impacts.
+    const fitted=r.recovery.trunkDamping?.[split?'staggered':'parallel']??.35
+    // In a prone oblique fall the upper body must roll onto the palms.
+    // Ease the extra braking as the lateral impulse takes over.
+    const roll=face>0?smooth((Math.abs(lateral)-.1)/.3):0
+    const damping=mix(fitted,.35,roll)
+    const torque=diff.multiplyScalar(weight*height*3).addScaledVector(ang,-weight*damping)
       .clampLength(0,Math.min(limit,weight*height*((stand>0||stage==='extend') ? .40:.45))).multiplyScalar(progress*dt*r.control*r.recovery.strength)
     assistNm=torque.length()/dt
     chest.body.applyTorqueImpulse(torque.clone().multiplyScalar(.45),true)

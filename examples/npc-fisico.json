@@ -532,7 +532,11 @@
               "strength": 1,
               "seconds": 8,
               "slope": 0.8,
-              "ramp": 0.75
+              "ramp": 0.75,
+              "trunkDamping": {
+                "parallel": 0.455,
+                "staggered": 0.465
+              }
             }
           }
         }

@@ -25,6 +25,8 @@ export function validateBodyDefinition(recipe,rig) {
   check(valid(r.control,0,1) && valid(r.lod?.near,0,1000) && valid(r.lod.far,r.lod.near,10000),'control/lod')
   if(r.recovery!==undefined){
     const c=r.recovery
+    const damping=c?.trunkDamping
+    if(damping!==undefined)check(valid(damping?.parallel,0,1)&&valid(damping?.staggered,0,1),'trunkDamping')
     check(c?.contactTransfer===undefined||typeof c.contactTransfer==='boolean','contactTransfer')
     check(valid(c?.seconds,.5,12)&&valid(c.strength,0,1)&&valid(c.slope,.55,1)&&
       (c.ramp===undefined||valid(c.ramp,.3,Math.min(3,c.seconds))),'recovery')

@@ -493,3 +493,23 @@ test('on stairs, press through loaded hands, transfer and descend with one KCC h
     }finally{f.close()}
   }
 })
+
+test('oblique impacts retain successful recoveries across flat ground, banks and steps',()=>{
+  for(const [terrain,angles] of [
+    ['flat',[25,75,135,165,-125,-60]],
+    ['slope',[75,135,165]],
+    ['steps',[75,135,165,-125]]
+  ])for(const angle of angles){
+    const f=fixture({action:'free',terrain},null,[{tick:40,move:0,turn:0,angle,force:120}])
+    try{
+      let entry
+      for(let i=0;i<850&&!f.model.state.returns;i++){
+        f.advance()
+        if(f.model.frame.state==='rising')entry??=f.sim.ticks
+      }
+      const label=terrain+' '+angle
+      assert.equal(f.model.state.returns,1,label)
+      assert.ok(f.sim.ticks-entry<=8/dt,label)
+    }finally{f.close()}
+  }
+})
