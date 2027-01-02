@@ -85,7 +85,8 @@ try{
    for(let k=0;k<n;k++){
     g.tick(dt,input);v.age+=dt;v.camera(dt,null);v.cast.draw(v.age,v.cam,v.outside);frame={phase,count:0,ms:0};const at=performance.now()
     try{v.effects(dt)}finally{frame.effectMs=performance.now()-at;costFrames.push(frame);frame=null}
-    if(k%5===0||k===n-1)rows.push(sample(phase,true))
+    // The supporting knuckles can cross a trunk for a single charge tick.
+    if(phase==='charge'||k%5===0||k===n-1)rows.push(sample(phase,true))
    }
   }
   function snap(phase){
@@ -132,6 +133,7 @@ try{
   assert.ok(row.intensity>0,label+' · fonte luminosa real')
  }
  for(const phase of ['far','near','reinvoke','charge','recover','gateFree','gateNear'])assertHeld(result[phase],phase)
+ assert.equal(evidence.rows.filter(r=>r.phase==='charge'&&r.mesh).length,50)
  for(const row of evidence.rows){
   if(row.mesh){assert.ok(row.mesh.total>0,row.phase+' · amostra da pele real');assert.equal(row.mesh.inside,0,row.phase+' · pele atravessou geometria física')}
   if(row.gl!==undefined)assert.equal(row.gl,0,row.phase+' · erro GL')

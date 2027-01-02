@@ -104,7 +104,7 @@ export function createBrasaArmContact(){
     const extra=Math.min(.075,residual*.85+.005)
     target.x=T.MathUtils.clamp(target.x+normal.x*extra,-.22,.22)
     target.y=T.MathUtils.clamp(target.y+(normal.y+(n?.y??0)*.65)*extra,-.20,.28)
-    target.z=Math.max(-.35,target.z-extra)
+    target.z=Math.max(-.38,target.z-extra)
     moved=viewmodel.tuckArm(side,target,Math.max(amount,T.MathUtils.clamp(residual/.10,0,1)),.5)
    }
    return moved
