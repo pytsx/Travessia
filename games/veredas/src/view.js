@@ -17,7 +17,7 @@ import { workFeedback } from './work-feedback.js'
 import { blueprint } from './recipes.js'
 import { water,riverWaves,riverHalfWidth,riverSurfaceAt,distance,region } from './land.js'
 
-import {veredasTreeKey,veredasTreeScale,veredasTreeBaseY,veredasTreeLod} from './tree-wood-contact.js'
+import {veredasTreeKey,veredasTreeAxes,veredasTreeBaseY,veredasTreeLod} from './tree-wood-contact.js'
 function riverSurface(scene,land) {
   const mat=new T.MeshPhongMaterial({color:0x248e99,transparent:true,opacity:.75,
     shininess:34,specular:0xfff8d8,side:T.DoubleSide,depthWrite:false,vertexColors:true})
@@ -184,7 +184,7 @@ export async function landscapeView(canvas,game,options={}) {
             const tree=forest.instantiate(veredasTreeKey(q))
             trees.set(q.id,tree)
             o=tree.root
-            o.scale.setScalar(veredasTreeScale(q))
+            veredasTreeAxes(q,o.scale)
           } else o=loose(q)
           o.position.set(q.x,q.kind==='tree'?veredasTreeBaseY(q):q.y,q.z)
           o.rotation.y=q.yaw

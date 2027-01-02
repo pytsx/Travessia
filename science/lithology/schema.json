@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "domain": "lithology",
+  "fields": {
+    "porosity": [
+      "fraction",
+      "measured min/median/max",
+      3,
+      0,
+      1
+    ],
+    "dryBulkKgM3": [
+      "kg/m3",
+      "measured min/median/max",
+      3,
+      100,
+      5000
+    ],
+    "unconfinedMPa": [
+      "MPa",
+      "unconfined compressive strength min/median/max",
+      3,
+      0,
+      1000
+    ],
+    "correlation": [
+      "1",
+      "Pearson porosity vs dry mass density, porosity vs strength, density vs strength",
+      3,
+      -1,
+      1
+    ]
+  },
+  "ordered": [
+    "porosity",
+    "dryBulkKgM3",
+    "unconfinedMPa"
+  ]
+}

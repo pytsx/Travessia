@@ -1,0 +1,108 @@
+{
+  "seed": 234890,
+  "age": 100000,
+  "cpu": "Intel(R) Core(TM) Ultra 9 285H",
+  "node": "v24.16.0",
+  "owners": 141,
+  "scope": "Static LOD0 base leaf support / top, 16 directions. Peak triangles include sectors. Timings only sampling from existing sites + crown solve and culling margin, 3 warmups.",
+  "baseline": {
+    "sites": {
+      "Quercus alba": 28,
+      "Quercus macrocarpa": 19,
+      "Quercus nigra": 30,
+      "Quercus velutina": 20,
+      "Quercus rubra": 16
+    },
+    "triangles": 947757,
+    "leafy": 86,
+    "differentFromCandidate": 78,
+    "medianAspect": 1.0464,
+    "maeToCandidate": 0.2182,
+    "maeToSpeciesMedian": 0.7883,
+    "maeToSample": 0.7597,
+    "withinP05P95": 0.1977,
+    "medianMs": 11.5743
+  },
+  "candidate": {
+    "sites": {
+      "Quercus alba": 28,
+      "Quercus macrocarpa": 19,
+      "Quercus nigra": 30,
+      "Quercus velutina": 20,
+      "Quercus rubra": 16
+    },
+    "triangles": 947757,
+    "leafy": 86,
+    "differentFromCandidate": 0,
+    "medianAspect": 0.873,
+    "maeToCandidate": 0,
+    "maeToSpeciesMedian": 0.5701,
+    "maeToSample": 0.5416,
+    "withinP05P95": 0.3372,
+    "medianMs": 10.6777
+  },
+  "times": {
+    "baseline": [
+      13.3996,
+      10.9966,
+      11.5743,
+      10.5113,
+      7.8461,
+      12.766,
+      14.1259,
+      11.3269,
+      15.5955,
+      12.6486,
+      4.7501
+    ],
+    "candidate": [
+      9.1422,
+      11.3739,
+      8.9855,
+      7.1871,
+      10.6777,
+      11.4827,
+      11.7678,
+      11.7699,
+      12.0575,
+      9.1812,
+      5.2177
+    ]
+  },
+  "sensitivity": {
+    "speciesMedian": {
+      "sites": {
+        "Quercus alba": 28,
+        "Quercus macrocarpa": 19,
+        "Quercus nigra": 30,
+        "Quercus velutina": 20,
+        "Quercus rubra": 16
+      },
+      "triangles": 947757,
+      "leafy": 86,
+      "differentFromCandidate": 82,
+      "medianAspect": 0.8284,
+      "maeToCandidate": 0.034,
+      "maeToSpeciesMedian": 0.5587,
+      "maeToSample": 0.5365,
+      "withinP05P95": 0.3488
+    },
+    "fitWithoutResiduals": {
+      "sites": {
+        "Quercus alba": 28,
+        "Quercus macrocarpa": 19,
+        "Quercus nigra": 30,
+        "Quercus velutina": 20,
+        "Quercus rubra": 16
+      },
+      "triangles": 947757,
+      "leafy": 86,
+      "differentFromCandidate": 83,
+      "medianAspect": 0.8396,
+      "maeToCandidate": 0.0343,
+      "maeToSpeciesMedian": 0.5624,
+      "maeToSample": 0.5396,
+      "withinP05P95": 0.314
+    }
+  }
+}

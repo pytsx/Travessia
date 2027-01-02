@@ -1,5 +1,6 @@
 import { noise, random, waves } from '@travessia/engine'
 import {valleyHistory} from './genesis.js'
+import {sampleOak} from '@travessia/engine/natural-oaks'
 import { edition } from './edition.js'
 import {landClimatology,climateGeneratorKey,treeHabitatDensity} from './climatology.js'
 import { prototypePhysicalMaterials as profiles } from '@travessia/engine/physical-materials'
@@ -83,8 +84,11 @@ export function landscape(seed,climatologyKey=null,genesis=false) {
     return items.filter((q,i)=>{
       if(i<authoredCount||q.kind!=='tree')return true
       if(history){
-        const {canopy,soil}=history.sampleAt(q.x,q.z)
-        return habitatRoll()<Math.min(1,canopy*1.32+.08*soil)
+        const site=history.sampleAt(q.x,q.z)
+        if(habitatRoll()>=Math.min(1,site.canopy*1.32+.08*site.soil))return false
+        const oak=sampleOak(seed,q.x,q.z,site)
+        if(oak)q.oak=oak
+        return true
       }
       return habitatRoll()<treeHabitatDensity(climatology.sampleAt(q.x,q.z))
     }).map((q,i)=>({...q,id:[rx,rz,i].join(':')}))

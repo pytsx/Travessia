@@ -1,2 +1,4 @@
 /engine/src/shoulder-v1.json text eol=lf
 /docs/anatomy/*.json text eol=lf
+engine/src/*-profiles.json text eol=lf
+science/**/*.json text eol=lf

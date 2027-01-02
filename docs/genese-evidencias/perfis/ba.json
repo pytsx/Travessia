@@ -1,0 +1,122 @@
+{
+  "warmups": 12,
+  "count": 60,
+  "weather": "clear",
+  "reverse": true,
+  "main": {
+    "camera": [
+      0,
+      19,
+      32,
+      -0.10594174604292864,
+      0.32652487388602786,
+      0.03685911695677062,
+      0.93850906158452,
+      59
+    ],
+    "hour": 12,
+    "wind": 6,
+    "width": 960,
+    "height": 540,
+    "age": 100000,
+    "seed": 234890,
+    "trees": 141,
+    "profiles": 0,
+    "loadMs": 18195.59999999404,
+    "heapBytes": 244498291,
+    "resources": {
+      "geometries": 103,
+      "textures": 64
+    },
+    "gpu": "ANGLE (Intel, Intel(R) Arc(TM) 140T GPU (16GB) (0x00007D51) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "error": 0,
+    "memory": {
+      "workingSetBytes": 1967927296,
+      "gpuSharedBytes": 627142656,
+      "gpuDedicatedBytes": 0
+    },
+    "chrome": "159.0.8154.113",
+    "html": "d5857b5fd28560f2e81e90110ddca9596214031630d093f3c9855b9887008810",
+    "image": "3e11dba318325086bc0b0a95929b3da57a2f268e9dfe8be504c519999680a733",
+    "owners": "306a1547e3d996a010d5f3789acfda622fbb65068201333cca7a573ffef865c0",
+    "frameMs": {
+      "mean": 11.511666667709749,
+      "p50": 10.600000008940697,
+      "p95": 17.399999991059303
+    },
+    "fps": 86.86839437463928,
+    "gpuMs": {
+      "mean": 4.202370216666667,
+      "p50": 3.277239,
+      "p95": 8.556614
+    },
+    "triangles": {
+      "mean": 187705.25,
+      "p50": 156366,
+      "p95": 281723
+    },
+    "calls": {
+      "mean": 93,
+      "p50": 76,
+      "p95": 144
+    }
+  },
+  "candidate": {
+    "camera": [
+      0,
+      19,
+      32,
+      -0.10594174604292864,
+      0.32652487388602786,
+      0.03685911695677062,
+      0.93850906158452,
+      59
+    ],
+    "hour": 12,
+    "wind": 6,
+    "width": 960,
+    "height": 540,
+    "age": 100000,
+    "seed": 234890,
+    "trees": 141,
+    "profiles": 113,
+    "loadMs": 19164,
+    "heapBytes": 224471853,
+    "resources": {
+      "geometries": 103,
+      "textures": 64
+    },
+    "gpu": "ANGLE (Intel, Intel(R) Arc(TM) 140T GPU (16GB) (0x00007D51) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "error": 0,
+    "memory": {
+      "workingSetBytes": 1958367232,
+      "gpuSharedBytes": 625197056,
+      "gpuDedicatedBytes": 0
+    },
+    "chrome": "159.0.8154.113",
+    "html": "093ca703db421d895f88621b11a9b0e78131aa0185add764ef63578313c66b7b",
+    "image": "ff55f3f8b9cb8e60fa2d46d1b4af65944db53defd84ad20044111ee1973923c3",
+    "owners": "306a1547e3d996a010d5f3789acfda622fbb65068201333cca7a573ffef865c0",
+    "frameMs": {
+      "mean": 11.553333334128062,
+      "p50": 10.5,
+      "p95": 17.19999998807907
+    },
+    "fps": 86.55510674534439,
+    "gpuMs": {
+      "mean": 4.410194,
+      "p50": 3.527552,
+      "p95": 8.195052
+    },
+    "triangles": {
+      "mean": 187706,
+      "p50": 155679,
+      "p95": 283787
+    },
+    "calls": {
+      "mean": 93,
+      "p50": 76,
+      "p95": 144
+    }
+  }
+}

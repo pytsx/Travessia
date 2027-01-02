@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "dataset": "ambiente-v1",
+  "sources": {
+    "hamon": {
+      "license": "US-PD",
+      "citation": "McCabe & Markstrom, USGS OFR 2007-1088, equations 7 and 8. Numeric transcription.",
+      "population": "Hamon potential evapotranspiration (PET), monthly mean air temperature and day length, no site calibration.",
+      "url": "https://pubs.usgs.gov/of/2007/1088/pdf/of07-1088_508.pdf#page=9",
+      "evidence": "https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits",
+      "path": "ambiente-v1/hamon.json",
+      "sha256": "8b6587384faac84b06abd9ed88dac429ad8a9fabbad6a3689e65a40aecadd4a0"
+    }
+  }
+}

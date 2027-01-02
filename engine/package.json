@@ -46,6 +46,8 @@
     "./terrain-revision-queue": "./src/terrain-revision-queue.js",
     "./environment-scheduler": "./src/environment-scheduler.js",
     "./world-genesis": "./src/world-genesis.js",
+    "./natural-oaks": "./src/natural-oaks.js",
+    "./natural-site": "./src/natural-site.js",
     "./geology-surface": "./src/geology-surface.js",
     "./crown-growth": "./src/crown-growth.js",
     "./crown-view": "./src/crown-view.js",

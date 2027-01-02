@@ -1,0 +1,15 @@
+{
+  "bytes": 221,
+  "domain": "lithology",
+  "records": {
+    "U12e.04-F": {
+      "complete": 15,
+      "total": 16,
+      "uncertainty": null
+    }
+  },
+  "schemaSha256": "e90df2a6848d7fc3fae5007eefda7904e6ff96ae4960701e5793ff09e0bc5ac9",
+  "sha256": "fda387574ac2b10f8bb15784c54ec04209d592a55aa801b4733b0bd2235af63d",
+  "sourcesSha256": "9ef59509518ee9e944b2f089676471b217cc6fc4cf18a2881f9332ee9ee09dd6",
+  "version": 1
+}

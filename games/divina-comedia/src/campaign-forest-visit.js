@@ -37,7 +37,7 @@ export function* createCampaignForestVisitSteps(game){
  if(groundingFallback){console.warn('Forest terrain pose unsupported; using previous root presentation for entire visit',groundingFallback);prepared=manifest.trees.map(row=>prepare(row,false))}
  for(const {row,model,d,solved} of prepared){
   if(field.cover&&trees.size%6===0)yield
-  d.crown=solveCrownGrowth(model,d.m.elements,field)
+  d.crown=solveCrownGrowth(model,d.m.elements,field,row.source.oak)
   if(!heights.has(row.variant))heights.set(row.variant,reactionLocalHeight(model.wood,model.leaf,model.sectors))
   bindReactionDescriptor(d,row.id,'tree',heights.get(row.variant));if(solved){d.rootGrounding=Object.freeze({offsets:solved.offsets,maxAbs:solved.maxAbs,baseOffset:solved.baseOffset});d.bounds.radius+=solved.maxAbs;rootRows.push({id:d.reactionId,ground:d.rootGrounding,gradient:!!model.wood[0][2].rootGroundGradient})}if(campaignStructuralResponse&&model.articulation){const structure=structuralRootProfile(row.source);rootStructures.set(row.id,structure);d.bounds.radius+=Math.max(0,structure.response.maxDeflectionM-.16)}trees.set(row.index,{row,model,descriptor:d})
   if(row.obstacle)reactiveTrees.push({source:row.obstacle,descriptor:d,variant:row.variant});if(campaignBranchImpact&&model.articulation)branchRows.push({id:d.reactionId,x:d.m.elements[12],z:d.m.elements[14],groups:model.articulation.map(r=>({...r,reactionId:d.reactionId+':l:'+r.id,profile:branchResponseProfile(r,d.m.elements).profile,...(campaignStructuralResponse?{structure:structuralBranchProfile(r,d.m.elements)}:{})}))})

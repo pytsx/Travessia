@@ -1,6 +1,7 @@
 import {checkpointChecksum,checkpointJSON} from './checkpoint-storage.js'
 import {prototypeResistance} from './physical-materials.js'
 import {formTerrainSteps} from './world-genesis.js'
+import {sampleOak} from './natural-oaks.js'
 import {noise} from './physics.js'
 import {validateTerritory,regionalOrigin,masks,fieldSample,smooth,unit,segmentDistance} from './territorial-intent.js'
 import {runoff,drainTerritory} from './drainage-corridor.js'
@@ -227,7 +228,8 @@ export function livingEnvironment({recipe:d,field,extent,climatology,protectedSi
     if(!locks.has(key))locks.set(key,[])
     locks.get(key).push({x,z,radius})
    }
-   register({id,x,z,y:field.height(x,z),cell:k,layer,kind,scale,yaw:r(6)*Math.PI*2,tint:r(7)})
+   const oak=formation&&layer===0&&kind!=='riparian'?sampleOak(d.seed,x,z,formation.sampleAt(x,z,site)):null
+   register({id,x,z,y:field.height(x,z),cell:k,layer,kind,scale,yaw:r(6)*Math.PI*2,tint:r(7),...(oak?{oak}:{})})
   }
  }
  seedLayer(0,3.7);seedLayer(1,2.12);seedLayer(2,.79)

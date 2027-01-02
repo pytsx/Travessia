@@ -1,5 +1,7 @@
 # Gênese de mundos vivos
 
+Veja também a [biblioteca científica de perfis naturais](genese-perfis-naturais.md), com a integração dos carvalhos, os perfis ambientais opcionais e a prova A/B.
+
 A gênese calcula um estado de partida para o terreno, a vegetação e os materiais da Travessia. Por exemplo, em uma encosta ensolarada a chuva remove material, o escoamento o transporta para cotas mais baixas e a perda de solo reduz as oportunidades de germinação. Em um vale úmido a cobertura cresce, muda o sombreamento e favorece musgo. Troque a chuva mantendo o território e a semente para inspecionar a diferença.
 
 Esta implementação estende a área [Ambiente](ambientes-vivos.md) da PR #486. O histórico longo termina antes dos períodos de chuva, seca ou estações que o autor programou em dias. O relógio de jogo assume a partir daí.

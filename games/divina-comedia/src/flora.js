@@ -1,5 +1,5 @@
 import {divinaMaterialPresentation} from './material-presentation.js'
-import {solveCrownGrowth} from '@travessia/engine/crown-growth'
+import {solveCrownGrowth,crownSpherePadding} from '@travessia/engine/crown-growth'
 import {crownView,applyCrownGrowth} from '@travessia/engine/crown-view'
 import {materialInputs} from '@travessia/engine/material-relations'
 import {branchResponseMax,structuralBranchResponseMax} from '@travessia/engine/vegetation-branch-response'
@@ -101,8 +101,9 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
           if(reactive){if(!modelHeights.has(id))modelHeights.set(id,reactionLocalHeight(model.wood,model.leaf,model.sectors));bindReactionDescriptor(wood,authored?.id??'t:'+sceneryIndex,'tree',modelHeights.get(id));const obstacle=authored?authored.obstacle:nativeTree(source);if(obstacle)reactiveTrees.push({source:obstacle,descriptor:wood})}
         }
         if(!wood.crown&&!placement&&!resident&&!chapterEdit(i)&&mode==='campaign')
-          wood.crown=solveCrownGrowth(model,wood.m.elements,f)
-        if(wood.crown)wood.bounds.radius+=wood.crown.padding
+          wood.crown=solveCrownGrowth(model,wood.m.elements,f,source.oak)
+        if(wood.crown)wood.bounds.radius+=source.oak&&model.sectors
+          ?crownSpherePadding(model,wood.m.elements,wood.crown):wood.crown.padding
         if(source.material)wood.resource=source
         batch.wood.push(wood)
         // Preserve the original RNG consumption, including bare trees and
