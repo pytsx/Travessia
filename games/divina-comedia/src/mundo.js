@@ -13,6 +13,7 @@ import { limit, reliefSteps, newSeed } from './relevo.js'
 import {names,acts,regions,marks} from './adventure-content.js'
 export {names,acts,regions,marks}
 const bounds = { x: limit, z: limit }
+export const treeMovementPadding = o => o.kind==='tree'||o.kind==='cypress' ? .22 : 0
 export function move(field, obstacles, body, dx, dz) {
   moveBody(obstacles, body, dx, dz, bounds)
 }

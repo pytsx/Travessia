@@ -65,6 +65,7 @@ import {
   turn,
   clamp,
   blocked,
+  treeMovementPadding,
 } from './mundo.js'
 import { dialogue, memory, style } from './memoria.js'
 
@@ -202,7 +203,7 @@ export class Game {
     if(this.materialPlayground&&this.voxelPreview?.syncMotion){this.voxelPreview.syncMotion();return}
     if (this.motionSolids === this.obstacles) return
     const solids=this.open?this.obstacles.filter(o=>o.kind!=='building').concat(this.open.blocks):this.obstacles
-    this.character.sync(solids.map(o=>this.motionSolid(o)))
+    this.character.sync(solids.map(o=>({...this.motionSolid(o),movementPadding:treeMovementPadding(o)})))
     this.motionSolids = this.obstacles
   }
   // The material/mark receiver owns regional-local coordinates even while
@@ -1715,6 +1716,7 @@ export class Game {
     const nativeDx=mx+fromX-startX+advance.dx,nativeDz=mz+fromZ-startZ+advance.dz
     if(this.voxelStreamed&&!this.voxelPreview?.permitsMovement?.(dt,nativeDx,nativeDz))return
     this.character.step(p, dt, { dx:nativeDx, dz:nativeDz,
+      useMovementClearance:true,
       onSupport:this.cameraSlopeEnabled?normal=>{this.cameraSupport=normal}:undefined,
       onContact:this.connection?undefined:vegetation?.wall })
     if(this.riverLoop)resolveGameRiverLoop(this,{x:startX,z:startZ},mx+fromX-startX+advance.dx)

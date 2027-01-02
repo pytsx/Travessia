@@ -1,8 +1,8 @@
 import { strike } from './prova.mjs'
 import assert from 'node:assert/strict'
 import { Game } from '../src/jogo.js'
-import { steer } from '@travessia/engine'
-import { angle, dist, blocked, regions, exit } from '../src/mundo.js'
+import { indexObstacles, steer } from '@travessia/engine'
+import { angle, dist, blocked, regions, exit, treeMovementPadding } from '../src/mundo.js'
 import { fresh } from '../src/memoria.js'
 import { campaignFormation } from '../src/campaign-genesis.js'
 
@@ -67,6 +67,19 @@ export function travel(origin,inspect=()=>{},verbose=true,checkpoint,sample){
         return route[0]??goal
       }
       let navigation={}
+      let physicalObstacles, routeObstacles
+      // Route the walking input around the same trunk clearance as the player capsule.
+      function routeBlocked(a,b,r){
+        if(physicalObstacles!==g.obstacles){
+          physicalObstacles=g.obstacles
+          routeObstacles=physicalObstacles.map(o=>{
+            const padding=treeMovementPadding(o)
+            return padding?{...o,r:o.r+padding}:o
+          })
+          indexObstacles(routeObstacles)
+        }
+        return blocked(routeObstacles,a,b,r)
+      }
       let last = '',
         stuck = 0,
         prev = 999
@@ -154,7 +167,7 @@ export function travel(origin,inspect=()=>{},verbose=true,checkpoint,sample){
         // New beast paths expose a direct-walk torch obstacle in chapter 4.
         // Use the existing bounded route planner solely to choose ordinary
         // player W/strafe input, preserving the combat policy and time limit.
-        const heading=!foe&&d>2.25?steer(navigation,g.time,p,walkTo(p,goal),p.r,g.obstructed):p.yaw
+        const heading=!foe&&d>2.25?steer(navigation,g.time,p,walkTo(p,goal),p.r,routeBlocked):p.yaw
         const relative=heading-p.yaw, forward=retreat?-.6:guarding?0:d>(foe?2.25:1.2)?1:0
         g.tick(dt, {
           z: forward*Math.cos(relative),
