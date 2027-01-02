@@ -47,9 +47,6 @@ export function rainfall(scene, quality) {
     windXZ: { value: new T.Vector2(1.9,.817) },
     tint: { value: new T.Color() },
     amount: { value: 0 },
-    coverCount: { value: 0 },
-    coverCenter: { value: Array.from({length:rainCoverLimit},()=>new T.Vector4()) },
-    coverExtent: { value: Array.from({length:rainCoverLimit},()=>new T.Vector2()) },
   }
   const drops = new T.LineSegments(
     geo,
@@ -60,9 +57,11 @@ export function rainfall(scene, quality) {
       vertexShader: `
    uniform float time,amount;
    uniform vec2 travelXZ,windXZ;
+   #ifdef RAIN_COVER
    uniform int coverCount;
    uniform vec4 coverCenter[${rainCoverLimit}];
    uniform vec2 coverExtent[${rainCoverLimit}];
+   #endif
    varying float opacity;
    void main(){
     float rate=.81+.015*position.z;
@@ -79,6 +78,7 @@ export function rainfall(scene, quality) {
       gl_Position=vec4(2.,2.,2.,1.);
       return;
     }
+    #ifdef RAIN_COVER
     // Test the lower tip for both endpoints. Roofs and floors cast a full
     // rain shadow. A crown has a porous silhouette with a softer edge.
     vec3 tip=p+speed*.019+cameraPosition;
@@ -96,6 +96,7 @@ export function rainfall(scene, quality) {
         return;
       }
     }
+    #endif
     float d=sqrt(d2);
     opacity=amount*(.12+.32*end)*smoothstep(.65,2.5,d)*(1.-smoothstep(5.,12.,d))*(1.-smoothstep(6.,8.,abs(p.y)));
     p+=speed*(.019*end);
@@ -115,12 +116,21 @@ export function rainfall(scene, quality) {
   drops.frustumCulled = false
   drops.userData.excludeReflection = true
   scene.add(drops)
-  return (s, flash, cover=[]) => {
+  return (s, flash, cover) => {
     if(!validRainObservation(s,flash))throw new RangeError('Invalid rain observation')
+    // Hosts with no shelter geometry keep the original, smaller uniform
+    // block. Compile the roof/canopy variant only on explicit opt-in.
+    if(cover&&!u.coverCount){
+      u.coverCount={value:0}
+      u.coverCenter={value:Array.from({length:rainCoverLimit},()=>new T.Vector4())}
+      u.coverExtent={value:Array.from({length:rainCoverLimit},()=>new T.Vector2())}
+      drops.material.defines.RAIN_COVER=1
+      drops.material.needsUpdate=true
+    }
     drops.visible = s.rain > 0.005
     if (!drops.visible) return
-    const coverCount=Math.min(cover.length,rainCoverLimit)
-    u.coverCount.value=coverCount
+    const coverCount=Math.min(cover?.length??0,rainCoverLimit)
+    if(u.coverCount)u.coverCount.value=coverCount
     for(let i=0;i<coverCount;i++){
       const {x,y,z,halfX,halfZ,foliage}=cover[i]
       u.coverCenter.value[i].set(x,y,z,foliage?1:0)

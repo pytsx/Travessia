@@ -85,3 +85,21 @@ test('standalone rainfall still accepts a dry partial observation without unrela
  try{rain({rain:0,altitude:100});assert.equal(scene.getObjectByName('Rain').visible,false)}
  finally{dispose(scene)}
 })
+
+test('rain cover allocates shelter uniforms only for participating hosts and clears stale occluders',()=>{
+ const scene=new T.Scene(),rain=rainfall(scene,0)
+ try{
+  const state={rain:.8,time:2,day:1,windTravel:0,wind:0}
+  const {material}=scene.getObjectByName('Rain'),u=material.uniforms
+  rain(state,0)
+  assert.equal(u.coverCount,undefined)
+  const cover={x:2,y:5,z:9,halfX:4,halfZ:6,foliage:true}
+  rain(state,0,[cover])
+  assert.equal(material.defines.RAIN_COVER,1)
+  assert.equal(u.coverCount.value,1)
+  assert.deepEqual(u.coverCenter.value[0].toArray(),[2,5,9,1])
+  assert.deepEqual(u.coverExtent.value[0].toArray(),[4,6])
+  rain(state,0)
+  assert.equal(u.coverCount.value,0)
+ }finally{dispose(scene)}
+})
