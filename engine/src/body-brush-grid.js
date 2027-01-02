@@ -113,11 +113,18 @@ export function brushGrid(scene,mesh,source){
   surface.setIndex(indices)
   surface.boundingSphere=mesh.boundingSphere.clone()
   const proxy=new T.Mesh(surface,new T.MeshBasicMaterial())
+  const posed=new Float32Array(count*3)
   function pose(){
     mesh.updateWorldMatrix(true,false)
     mesh.skeleton.update()
     const matrices=mesh.skeleton.boneMatrices
-    const rest=mesh.geometry.attributes.position.array,p=world.array
+    const p=world.array
+    const rest=posed
+    rest.set(mesh.geometry.attributes.position.array)
+    for(const [index,morph] of (mesh.geometry.morphAttributes.position??[]).entries()){
+      const f=mesh.morphTargetInfluences[index]
+      if(f)for(let i=0;i<rest.length;i++)rest[i]+=f*morph.array[i]
+    }
     for(let i=0,j=0;i<p.length;i+=3,j+=4){
       const x=rest[i],y=rest[i+1],z=rest[i+2],flex=pivots[j+3]
       const a=pivots[j],b=pivots[j+1],c=pivots[j+2]

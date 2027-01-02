@@ -11,6 +11,7 @@ No editor da Divina, antes de entrar ou durante a pausa, abra **Camadas**. As vi
 | [Personagem](camadas/layer-final.jpg) | Composição final |
 | [Esqueleto](camadas/layer-skeleton.jpg) | Articulações e proporções |
 | [Músculos](camadas/layer-muscle.jpg) | Influência muscular na superfície |
+| [Flexores](camadas/layer-flexors.jpg) | Flexores dos cotovelos e joelhos com tendões, controle de 0° a 120° |
 | [Gordura](camadas/layer-soft.jpg) | Distribuição do tecido adiposo |
 | [Pele](camadas/layer-skin.jpg) | Silhueta com roupa esportiva no lugar do figurino |
 | [Cabelo](camadas/layer-hair.jpg) | Cabelo sobre a cabeça |
@@ -21,7 +22,36 @@ Músculos e gordura são mapas de influência sobre uma superfície contínua. A
 
 A carga comum gera as duas variantes, mede a superfície densa e simplifica a malha para o jogo. Documentos com campos corporais anteriores passam pelo compositor. Permanecem os canais de animação e suas transformações de referência. Foram removidas as duas malhas comprimidas, a textura de rosto e o importador dessas malhas.
 
-### Evidências locais e pendências
+### Estudo de contração em movimento
+
+Abra a [comparação interativa local](camadas/contracao.html) com os quatro JPEGs do diretório. Para ver no GitHub, compare [sem correção](camadas/skin-flex-off.jpg) com [correção ativa](camadas/skin-flex-on.jpg). O teste no Chrome fixa a flexão em 90°, usa o controle de musculatura no máximo e desliga apenas os quatro coeficientes no desenho de controle. Observe o contorno interno do braço. A [vista de 120°](camadas/layer-flexion.jpg) mostra os volumes de diagnóstico.
+
+Em **Camadas → Flexores**, arraste **Flexão** para variar os dois cotovelos e o joelho esquerdo com o direito em repouso. Gire para o perfil ou alterne para **Pele** mantendo o ângulo. A pose de inspeção não entra no JSON. Repouso, caminhada e corrida continuam disponíveis. O tom vermelho localiza o ventre muscular e as pontas claras localizam os tendões. São quatro volumes representativos, sem separação dos músculos individuais de cada grupo.
+
+#### Fundamentos adaptados
+
+- Loper et al., *SMPL: A Skinned Multi-Person Linear Model*, seção 3. A mesma pele recebe correções relativas de posição e normal antes de ser transformada pelos ossos. A função é nula na pose de referência. A mandíbula tem seu próprio canal.
+- Osman et al., *STAR: Sparse Trained Articulated Human Body Regressor*, seção 3. A rotação local em quaternion altera apenas a região do membro envolvido. A máscara usa os pesos dos ossos, a coordenada ao longo do membro e o lado da dobra. Musculatura e tecido adiposo da receita modulam a resposta. A influência é local, embora o formato de transporte dos alvos ao Three.js seja denso.
+- Scheepers et al., *Anatomy-Based Modeling of the Human Musculature*, seções 4.1 e 4.2. A distância entre as duas inserções menos a parcela tendínea determina o comprimento do ventre. O raio varia pelo inverso da raiz da razão entre comprimentos, mantendo constante o volume do ventre idealizado. A distância em linha reta é uma aproximação, com encurtamento limitado a 44%. O campo de deslocamento da pele redistribui o volume nas laterais do mesmo membro por duas iterações de integração do fluxo sobre os triângulos.
+- Keller et al., *From Skin to Skeleton: Towards Biomechanically Accurate 3D Digital Humans*, seções 4.3 e 5.1. As articulações do rig ajustado dão as referências rígidas e amostras ponderadas da superfície medem a espessura de tecido. A medição usa a superfície densa quando compartilha o esqueleto. Cada inserção é expressa na coordenada local do respectivo osso.
+
+O código usa equações e campos próprios. As inserções, amplitudes e limites são escolhas da Travessia. Não incorporamos bases de treino, pesos, malhas ou software dos artigos. Não há inferência de força muscular, calibração clínica ou novo controlador. A massa, a flutuação e os colisores físicos continuam derivados da anatomia de repouso. Os alvos de pose alteram o contorno visual e a superfície de seleção. Os painéis de tecido independentes ainda seguem seus próprios pesos.
+
+#### Resultados reproduzíveis
+
+Execute `node --test tests/body-muscles.test.mjs`. A prova isola cotovelos e joelho esquerdo com ombros na posição de referência, em 0°, 60°, 90° e 120°. Mede o volume orientado da superfície após deformação e compensação radial, comparando com o repouso e com a mesma pose sem os quatro alvos. A última coluna é a magnitude máxima do deslocamento corretivo no braço esquerdo antes da transformação pelos ossos.
+
+| Receita | Maior desvio do volume em relação ao repouso | Maior diferença com e sem correção em relação ao volume de repouso | Deslocamento máximo |
+|---|---:|---:|---:|
+| Masculina padrão | 0,222% | 0,0066% | 7,50 mm |
+| Feminina padrão | 0,200% | 0,0053% | 6,35 mm |
+| Masculina, músculo +1 e gordura −1 | 0,138% | 0,0491% | 18,25 mm |
+| Masculina, músculo −1 e gordura +1 | 0,270% | 0,0002% | 2,97 mm |
+| Feminina, 1,56 m, braço curto, músculo e gordura +1 | 0,230% | 0,0020% | 6,42 mm |
+
+A medida de volume global não exclui interpenetração local. São cinco receitas e quatro ângulos, sem validação contra escaneamentos. A bateria geral durante a implementação teve 3028 aprovações em 3032. Além das três falhas anteriores do NPC, a saída da postura agachada de um quadrúpede registrou um salto do punho de 0,277 rad. Limitar a velocidade da correção do plano de dobra durante a transição reduziu o pico de saída para menos de 0,18 rad nos oito cenários. O limite do teste continua em 0,24 rad. Na revalidação, os 163 testes focados passaram e a bateria específica de resposta do NPC passou em 13 de 16. A suíte geral ainda precisa ser repetida na versão final.
+
+### Evidências locais e pendências da migração anterior
 
 - FI × CO e FI × GE · 32 recuperações da bateria corporal passaram. No conjunto ampliado de 104 testes, 101 passaram. Permanecem três falhas do NPC, ao transferir o peso dos calcanhares deitado de costas, após impacto em movimento na encosta e na escada. Impedem a integração.
 - FI × AG · a reprodução dos 991 ticks usa os volumes medidos na captura original junto à pose gravada para conservar o controle determinístico. A calibração da malha atual é testada separadamente. Falta demonstrar aquisição, nado e saída nos extremos.

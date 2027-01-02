@@ -1,3 +1,4 @@
+import {flexionClip,muscleOverlay} from './body-muscle-view.js'
 import {tissueInfluence} from './body-layers.js'
 import {guideProjection} from './body-guides.js'
 import {brushGrid} from './body-brush-grid.js'
@@ -26,7 +27,7 @@ export function preview(stage,library,editor,world){
     resize=new ResizeObserver(()=>renderer.setSize(stage.clientWidth,stage.clientHeight,false))
     resize.observe(stage)
   }
-  let overlay,layer
+  let overlay,layer,flexClip,angle=90
   let rig,mesh,project,grid,hover,helper,mixer,face,yaw=.06,pitch=world?.12:0,view='Corpo',bones=false,pose='idle',zoom=1
   function clear(){
     if(!rig)return
@@ -43,6 +44,16 @@ export function preview(stage,library,editor,world){
   }
   function play(){
     mixer.stopAllAction()
+    if(pose==='flex'){
+      flexClip??=flexionClip(rig,mesh.units)
+      const action=mixer.clipAction(flexClip).play()
+      action.paused=true
+      action.clampWhenFinished=true
+      action.setLoop(T.LoopOnce,1)
+      action.time=angle
+      mixer.update(0)
+      return
+    }
     const clip=rig.clips[pose]
     if(clip)mixer.clipAction(clip).play()
     mixer.setTime(clock)
@@ -61,7 +72,7 @@ export function preview(stage,library,editor,world){
       mesh=bodyMesh(rig.root,rig.skeleton,rig.source,{fullHead:true,hair:new T.Color(hair),color:()=>skin})
       face=rig.face({hair})
     }
-    if((!actor||!['final','clothes'].includes(mode))&&!['skeleton','muscle','soft','physics'].includes(mode)){
+    if((!actor||!['final','clothes'].includes(mode))&&!['skeleton','muscle','soft','physics','flexors'].includes(mode)){
       // Bind coordinates keep the sportswear on the same vertices for all proportions.
       mesh.geometry.setAttribute('pattern',new T.BufferAttribute(rig.source.pattern,3))
       const mat=mesh.material,shaderHook=mat.onBeforeCompile
@@ -79,7 +90,10 @@ export function preview(stage,library,editor,world){
             diffuseColor.rgb=vec3(.021,.055,.061)*(1.-.45*float(abs(cloth.y-1.0)<.017 || cloth.y>1.195 && cloth.y<1.215));`)
       }
     }
-    if(['skeleton','muscle','soft','physics'].includes(mode)){
+    if(mode==='flexors'){
+      face.detail.visible=false
+      overlay=muscleOverlay(rig,mesh)
+    }else if(['skeleton','muscle','soft','physics'].includes(mode)){
       face.detail.visible=false
       const colors=mesh.geometry.getAttribute('color')
       const influence=tissueInfluence(rig.source,mode)
@@ -94,6 +108,7 @@ export function preview(stage,library,editor,world){
     }
     project=null
     grid=brushGrid(scene,mesh,rig.source)
+    flexClip=null
     mixer=new T.AnimationMixer(rig.root)
     play()
     helper=new T.SkeletonHelper(rig.root)
@@ -110,7 +125,7 @@ export function preview(stage,library,editor,world){
     if(!drag)clock+=Math.min(.05,(ms-last)*.001)
     last=ms
     if(!world)rig.root.rotation.y=yaw
-    mixer.setTime(clock)
+    if(pose!=='flex')mixer.setTime(clock)
     face.animate(clock,0,0)
     helper.visible=bones||layer==='skeleton'
     overlay?.update()
@@ -285,7 +300,7 @@ export function preview(stage,library,editor,world){
     project??=guideProjection(rig.source,mesh,camera)
     return project(face,height)
   }
-  return {show,cancelDrag,guides,pose(id){pose=id;play()},toggle(){return bones=!bones},
+  return {show,cancelDrag,guides,pose(id,degrees=angle){pose=id;angle=degrees;play()},toggle(){return bones=!bones},
     turn(angle){yaw+=angle;pitch=0},
     align(angle){yaw=angle;pitch=0;zoom=1},
     focus(id){view=id;zoom=1;yaw=id==='Mãos'?-1.32:id==='Pés'?-.75:0;pitch=id==='Pés'?.6:world&&id==='Corpo'?.12:0},

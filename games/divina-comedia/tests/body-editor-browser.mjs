@@ -47,7 +47,55 @@ try{
   await layer('muscle')
   await page.locator('input[name=muscle]').press('ArrowLeft')
   await click('Desfazer')
+  await layer('flexors')
+  const flexion=page.locator('input[name=flexion]')
+  const response=()=>page.evaluate(async()=>{
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())))
+    const group=lab.view.scene.getObjectByName('Flexores anatômicos')
+    const skin=group.parent.children.find(node=>node.units)
+    const channels=skin.morphTargetDictionary
+    return {radius:group.children[0].scale.x,jaw:skin.morphTargetInfluences[channels.jaw],
+      weights:skin.units.map(u=>skin.morphTargetInfluences[channels[u.id]])}
+  })
+  await flexion.press('Home')
+  const extended=await response()
+  await flexion.press('End')
+  const folded=await response()
+  assert(folded.radius>extended.radius)
+  assert(folded.weights[0]>extended.weights[0]&&folded.weights[2]>extended.weights[2])
+  assert.equal(folded.weights[3],0)
+  assert.equal(folded.jaw,0)
+  await click('Girar à direita')
+  await click('Girar à direita')
+  await page.screenshot({path:'dist/layer-flexion.jpg',quality:92})
+  // Same native actor, light, camera, angle and edit. Suppress only the four
+  // corrective coefficients in the control draw, never the jaw or skeleton.
+  await flexion.fill('90')
+  await page.locator('input[name=muscle]').press('End')
+  await layer('skin')
+  await click('Tronco')
+  await click('Perfil')
+  await click('Girar à esquerda')
+  await page.mouse.move(1170,715)
+  const compare=async enabled=>{
+    await page.evaluate(async enabled=>{
+      const actor=lab.view.scene.getObjectByName('Peregrino · edição')
+      let skin
+      actor.traverse(node=>{if(node.units)skin=node})
+      if(enabled)delete skin.syncMuscles
+      else skin.syncMuscles=function(){
+        for(const unit of this.units)this.morphTargetInfluences[this.morphTargetDictionary[unit.id]]=0
+      }
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())))
+    },enabled)
+    await page.screenshot({path:'dist/skin-flex-'+(enabled?'on':'off')+'.jpg',quality:96})
+  }
+  await compare(false)
+  await compare(true)
+  await click('Desfazer')
+  await page.selectOption('.tr-body .motion','idle')
   await layer('soft')
+  assert(!await page.evaluate(()=>!!lab.view.scene.getObjectByName('Flexores anatômicos')))
   await page.locator('input[name=fat]').press('ArrowRight')
   await click('Desfazer')
   await layer('physics')

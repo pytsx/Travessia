@@ -11,10 +11,11 @@ const groups={
   Membros:{upperArmLength:'Comprimento do braço',upperArms:'Bíceps',forearmLength:'Comprimento do antebraço',forearms:'Antebraços',thighLength:'Comprimento da coxa',thighs:'Coxas',shinLength:'Comprimento da perna',calves:'Panturrilhas'},
   Rosto:{jaw:'Mandíbula',cheeks:'Maçãs do rosto',noseWidth:'Largura nasal',noseProjection:'Projeção nasal',lipWidth:'Largura da boca',upperLip:'Lábio superior',lowerLip:'Lábio inferior'},
 }
-const layers={final:'Personagem',skeleton:'Esqueleto',muscle:'Músculos',soft:'Gordura',skin:'Pele',hair:'Cabelo',physics:'Física'}
+const layers={final:'Personagem',skeleton:'Esqueleto',muscle:'Músculos',flexors:'Flexores',soft:'Gordura',skin:'Pele',hair:'Cabelo',physics:'Física'}
 const controls={
   skeleton:['height','torso','shoulderSpan','hipSpan','upperArmLength','forearmLength','thighLength','shinLength'],
   muscle:['muscle','chest','upperArms','forearms','thighs','calves','glutes'],
+  flexors:['muscle','upperArms','thighs','fat'],
   soft:['fat','mass','belly','waist','hips','cheeks'],
   physics:['height','mass','muscle','fat','shoulderSpan','hipSpan']
 }
@@ -41,7 +42,7 @@ const tools={Volume:'volume',Mover:'move',Atenuar:'erase',Girar:'turn'}
 const hints={Volume:'Suba para dar volume. Desça para reduzir.',Mover:'Arraste a pele na direção desejada.',
   Atenuar:'Arraste para reduzir a escultura local.',Girar:'Arraste o personagem para girar.'}
 const baseRegions=[['Rosto','face'],['Estrutura','body'],['Tronco','torso'],['Membros','arm'],['Mãos','hand'],['Pés','foot']]
-const motions={idle:'Repouso',walk:'Caminhar',run:'Correr','crouch-idle':'Agachar','':'Pose T'}
+const motions={idle:'Repouso',flex:'Flexão',walk:'Caminhar',run:'Correr','crouch-idle':'Agachar','':'Pose T'}
 const fmt=n=>n.toFixed(2).replace('.',',')
 const clamp=(n,min,max)=>Math.min(max,Math.max(min,n))
 
@@ -62,6 +63,7 @@ export function openBodyEditor({library,initial={},onApply,world}){
   const ring=document.createElement('div')
   ring.className='paint';ring.hidden=true;dialog.append(ring)
   const past=[],future=[]
+  let angle=90
   let source,render,pending,notice='',timer,broken=false,tab='',view='Corpo',pose='idle',bones=false
   let tool='Volume',mirror=true,radius=78,force=.55,unit=.003,seed=draft.seed??'',held=false
   let layer='final',smallBrush=false,spacing=3,guides=false
@@ -207,6 +209,7 @@ export function openBodyEditor({library,initial={},onApply,world}){
   }
   function groupSliders({width:w,height:h,portrait,pw,rail}){
     const entries=Object.entries(groups[tab])
+    if(tab===layers.flexors)entries.unshift(['flexion','Flexão'])
     const cols=portrait?2:1
     const bw=portrait?w-24:rail-20
     const dy=clamp((h-(portrait?h*.544+104:215))/Math.ceil(entries.length/cols),32,56)
@@ -217,7 +220,20 @@ export function openBodyEditor({library,initial={},onApply,world}){
     iconButton('close-panel','Fechar ajustes',x+bw-24,y+24,29,hide,'x')
     for(const [i,[key,name]] of entries.entries()){
       const left=x+19+i%cols*bw/cols,top=y+58+Math.floor(i/cols)*dy
-      const [min,max]=controlRange(key),value=draft.body[key]??draft.look[key],track=bw/cols-38
+      const track=bw/cols-38
+      if(key==='flexion'){
+        label(name,left,top,13,ink,580)
+        label(pose==='flex'?angle+'°':'Manual',left+track,top,12,teal,670,'right')
+        slider(key,name,angle,0,120,1,left,top+Math.min(19,dy*.46),track,v=>{
+          pose='flex'
+          guides=false
+          angle=v
+          render.pose(pose,v)
+          redraw()
+        })
+        continue
+      }
+      const [min,max]=controlRange(key),value=draft.body[key]??draft.look[key]
       const display=key==='age'?value+' anos':fmt(value)+(key==='height'?' m':'')
       const short=portrait||pw<255?name.replace('Comprimento d','D').replace('Do ','').replace('Da ','').replace('Envergadura dos ',''):name
       label(short[0].toUpperCase()+short.slice(1),left,top,portrait?11:13,ink,580)
@@ -406,7 +422,7 @@ export function openBodyEditor({library,initial={},onApply,world}){
     if(!compact&&h>=680&&view==='Corpo'){
       if(world)box(margin-10,h-145,guides?222:306,62,15,'#f4ffffb8',null)
       label(controls[layer]?'Camada · '+layers[layer]:guides&&source?'Envergadura de '+fmt(source.physics.proportions.span*source.physics.height)+' m':hints[tool],margin,h-125,13,ink,600)
-      label(controls[layer]?(layer==='physics'?'Volumes derivados da anatomia':'A cor indica a intensidade do relevo.'):guides?'Altura de '+fmt(source.physics.height)+' m':'Arraste o fundo para girar. Use a roda para aproximar.',margin,h-103,12,ink,480)
+      label(controls[layer]?(layer==='flexors'?'Ajuste a flexão para ver a contração.':layer==='physics'?'Volumes derivados da anatomia':'A cor indica a intensidade do relevo.'):guides?'Altura de '+fmt(source.physics.height)+' m':'Arraste o fundo para girar. Use a roda para aproximar.',margin,h-103,12,ink,480)
     }
     if(groups[tab])groupSliders(size)
     else if(card)stylePanel(size)

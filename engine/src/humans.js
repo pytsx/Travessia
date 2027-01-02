@@ -1,3 +1,4 @@
+import {articulatedSkin} from './body-muscles.js'
 import {hairMesh} from './human-hair.js'
 import { generatedCast, generatedVariant } from './body-cast.js'
 import { validateBody } from './body-attributes.js'
@@ -73,7 +74,7 @@ async function decodeHumanActors(buffers) {
   const clips = Object.fromEntries(Object.entries({ ...tracks, ...captured }).map(([key,value]) => [key,makeClip(key,value)]))
   return { man, woman, clips }
 }
-export function skin(root, skeleton, points, joints, weights, indices, uv, material, colors, normals) {
+export function skin(root, skeleton, points, joints, weights, indices, uv, material, colors, normals, source) {
   const geo = new T.BufferGeometry()
   geo.setAttribute('position', new T.Float32BufferAttribute(points, 3))
   geo.setAttribute('skinIndex', new T.Uint16BufferAttribute(joints, 4))
@@ -83,7 +84,7 @@ export function skin(root, skeleton, points, joints, weights, indices, uv, mater
   geo.setIndex(indices)
   if (normals) geo.setAttribute('normal', new T.Float32BufferAttribute(normals, 3))
   else geo.computeVertexNormals()
-  const mesh = new T.SkinnedMesh(geo, material)
+  const mesh = articulatedSkin(geo,material,source)
   mesh.castShadow = mesh.receiveShadow = true
   mesh.boundingSphere = new T.Sphere(new T.Vector3(0, 1, 0), 1.85)
   mesh.bind(skeleton, new T.Matrix4())
@@ -156,7 +157,7 @@ export function humanRig(parent, source) {
 }
 
 export function bindHumanMesh(root, skeleton, { geometry, material, boundingSphere }) {
-  const mesh = new T.SkinnedMesh(geometry, material)
+  const mesh = articulatedSkin(geometry,material)
   mesh.boundingSphere = boundingSphere.clone()
   mesh.castShadow = mesh.receiveShadow = true
   mesh.bind(skeleton, new T.Matrix4())
@@ -218,6 +219,7 @@ export function bodyMesh(root, skeleton, source, { map = null, omit, color, hair
     new T.MeshPhongMaterial({ vertexColors: true, map, shininess: 8, specular: 0x121016 }),
     colors,
     source.normals && prefix(source.normals,3),
+    source,
   )
   if((source.beds || source.nativeNails) && !map) nailBeds(mesh,source,shoes)
   if(source.pivots)correctFlexion(mesh,prefix(source.pivots,4))
@@ -278,12 +280,13 @@ function correctFlexion(mesh,pivots){
   material.customProgramCacheKey=()=>key+'-flex'
   material.onBeforeCompile=shader=>{
     prior.call(material,shader)
-    shader.vertexShader='attribute vec4 flexPivot;\n'+shader.vertexShader.replace('#include <skinning_vertex>',`#include <skinning_vertex>
+    shader.vertexShader='attribute vec4 flexPivot;\n'+shader.vertexShader.replace('#include <skinning_vertex>',`vec3 flexRest=transformed;
+      #include <skinning_vertex>
       if(flexPivot.w>0.){
         vec4 hinge=bindMatrix*vec4(flexPivot.xyz,1.);
         vec3 center=(bindMatrixInverse*(boneMatX*skinWeight.x+boneMatY*skinWeight.y)*hinge).xyz;
         vec3 radial=transformed-center;
-        float loss=length(position-flexPivot.xyz)/max(length(radial),.0001)-1.;
+        float loss=length(flexRest-flexPivot.xyz)/max(length(radial),.0001)-1.;
         transformed+=radial*clamp(loss,0.,.36)*flexPivot.w;
       }`)
   }
@@ -1268,7 +1271,7 @@ function solePoints({bones, skeleton},physics) {
 const heads=new WeakMap()
 function faceSection(source) {
   if(heads.has(source))return heads.get(source)
-  const result={...source,indices:[],beds:null,nativeNails:null,pivots:null,pattern:null}
+  const result={...source,indices:[],beds:null,nativeNails:null,pivots:null,pattern:null,tissues:null}
   const compact=source.bodyCount>0
   const remap=new Map()
   const fields={points:3,normals:3,joints:4,weights:4,pigment:3,scalp:1,lipTint:1,occlusion:1}
@@ -1305,7 +1308,16 @@ function articulatedFace({ root, skeleton }, source, features, hair, tone, mesh)
     delta[3*i+1]=-.009*weight*(source.headScale??1)
   }
   face.geometry.morphTargetsRelative=true
-  face.geometry.morphAttributes.position=[new T.BufferAttribute(delta,3)]
+  // The speaking channel stays at index zero. A full-body mesh also has
+  // independent limb targets, with a matching normal for each position.
+  const morphs=face.geometry.morphAttributes
+  const jaw=new T.BufferAttribute(delta,3)
+  jaw.name='jaw'
+  if(morphs.position?.[0]?.name==='jaw')morphs.position[0]=jaw
+  else {
+    morphs.position=[jaw,...(morphs.position??[])]
+    if(morphs.normal)morphs.normal.unshift(new T.BufferAttribute(new Float32Array(delta.length),3))
+  }
   face.updateMorphTargets()
   const blink=features.animate
   features.jaw=face
